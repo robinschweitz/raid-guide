@@ -11,12 +11,6 @@ import { GEAR, JEWELRY } from "../src/training/Gear.ts";
 // - ItemLimitCategory: limited per ItemLimitCategory.dbc (Player.cpp l.14210); not read here, so a worn pair is refused.
 const ITEMS = (data as unknown as { items: Record<string, { name: string; flags: number; maxCount: number; itemLimitCategory: number }> }).items;
 const ITEM_FLAG_UNIQUE_EQUIPPABLE = 0x80000;
-/**
- * Known faults, open with Fable (6 Dec 2026): the Enhancement Shaman's two MACE (50050, Cudgel of Furious Justice, Flags 0x80000;
- * Gear.ts calls it the Bonebreaker Scepter). No raid or golden run has that premade. Each must still be a fault, so a fix
- * removes it here.
- */
-const OPEN = ["shaman:melee: 2 × 50050 Cudgel of Furious Justice (unique-equippable)"];
 
 test("no premade wears a unique-equippable item, or more than its maxcount, twice", () => {
   const faults: string[] = [];
@@ -36,8 +30,7 @@ test("no premade wears a unique-equippable item, or more than its maxcount, twic
       if (item.itemLimitCategory) faults.push(`${key}: ${count} × ${entry} ${item.name} (ItemLimitCategory ${item.itemLimitCategory})`);
     }
   }
-  for (const open of OPEN) assert.ok(faults.includes(open), `${open} is no fault any more: remove it from OPEN`);
-  assert.deepEqual(faults.filter((f) => !OPEN.includes(f)), []);
+  assert.deepEqual(faults, []);
 });
 
 test("Kalexand's weapons: Havoc's Call 50012 in both hands, two copies allowed (Flags 0, maxcount 0)", () => {

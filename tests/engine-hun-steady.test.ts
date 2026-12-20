@@ -16,13 +16,13 @@ import { hunterLab } from "./hunter-helpers.ts";
 const STEADY = 49052;
 const f = Math.fround;
 
-// Multi-Shot's 475 ms and Arcane Shot's instant are tested where they join the kit (Task 6).
+// Multi-Shot's 413 ms and Arcane Shot's instant are tested where they join the kit (Task 6).
 test("cast times: (entry + 500) × m_modAttackSpeedPct[RANGED_ATTACK] from the sheet's ranged haste", () => {
   const l = hunterLab();
   // Fable (6 Dec 2026): derived from the sheet's ranged haste (Object.cpp l.3532–3534), not pinned.
   const pct = l.hunter.sheet!.ranged!.speedPct;
   assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), Math.trunc(f(2000 * pct)));
-  assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), 1901, "the hand computation: int32(2000 × 0.95098603)");
+  assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), 1653, "the hand computation: int32(2000 × 0.95098603 × 100 / 115)");
 });
 
 test("Steady Shot's bonus: irand(688, 948) + int32(91.5 × 3000 × 0.001); no dazed part at an undazed target", () => {

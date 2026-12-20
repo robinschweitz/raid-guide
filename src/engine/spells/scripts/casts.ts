@@ -489,6 +489,9 @@ export const EFFECT_CASTS: Readonly<Record<number, readonly number[]>> = { 146: 
  */
 export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [41637, 33110] };
 
+/** The spells a spell casts at its hit target by Spell::m_preCastSpell (S l.9204–9211, 3370): Faerie Fire (Feral) 16857 in the bear forms its damage 60089. */
+export const HIT_CASTS: Readonly<Record<number, readonly number[]>> = { 16857: [60089] };
+
 /**
  * The spells Aura::HandleAuraSpecificMods casts by id (SAU l.1339–1925; spells/specificMods.ts), by the applied aura's spell: runner.ts checkKit
  * adds them for that spell (the caster may lack the condition, so the list holds more than a fight casts, never less); the export gives
@@ -501,8 +504,13 @@ export const AURA_CASTS: Readonly<Record<number, readonly number[]>> = { 225: [4
 // at the apply and its counter 58428 at the removal (SAU l.1947–1959; the Assassination Rogue), 17 Dec 2026 (specificMods.ts).
 export const SPECIFIC_MOD_CASTS: Readonly<Record<number, readonly number[]>> = { 48066: [56160, 47755, 63654, 63653, 63655, 63652], 48300: [63675, 75999],
   1784: [31665, 31666, 58427, 58428], 19574: [34471],
+  // Blood Plague and Frost Fever: Ebon Plague 51735 or Crypt Fever 50510 (SAU l.1581–1624), whose SPELL_AURA_LINKED casts 65142 (SAE
+  // l.5832–5860); the Unholy Death Knight, 20 Dec 2026 (specificMods.ts).
+  55078: [51735, 50510], 55095: [51735, 50510], 51735: [65142], 50510: [65142],
   // Fingers of Frost's 44544 adds its visual buff 74396 (AddAura, SAU l.1479–1490; scripts/mageFrost.ts; the Frost Mage, 17 Dec 2026).
-  44544: [74396] };
+  44544: [74396],
+  // Divine Illumination: the paladin's T10 Holy 2P bonus 71166 (SAU l.1990–2005; specificMods.ts; 19 Dec 2026).
+  31842: [71166] };
 
 /**
  * The spells AuraEffect::HandleAuraDummy casts by id at an aura's apply (SAE l.5192–5420; spells/auraDummy.ts), by the applied aura's spell:
@@ -530,7 +538,7 @@ export const SHAPESHIFT_CASTS: Readonly<Record<number, readonly number[]>> = { 1
  * The spells Spell::EffectSchoolDMG casts by id, by the damage spell: runner.ts checkKit adds them; the export gives them cast fields.
  * Shadow Bite 54053: Improved Felhunter's mana 54425 for the pet of an owner with the talent (SE l.445–458).
  */
-export const SCHOOL_DMG_CASTS: Readonly<Record<number, readonly number[]>> = { 54053: [54425] };
+export const SCHOOL_DMG_CASTS: Readonly<Record<number, readonly number[]>> = { 54053: [54425], 48127: [48301] };
 
 /**
  * The spells Spell::EffectDummy casts by id (SE l.691–806), by the spell: runner.ts checkKit adds them; the export gives them cast fields.

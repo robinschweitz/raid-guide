@@ -300,8 +300,9 @@ spellScripts["spell_dk_pestilence"] = {
         const talons = rankedOn(caster, ICY_TALONS_R1);
         if (talons !== undefined) castTriggered(world, caster, caster, recordOf(talons)!.effects.find((e) => e.i === 0)!.trigger, at);
       }
-      if (rankedOn(target, EBON_PLAGUE_R1, caster) !== undefined || rankedOn(target, CRYPT_FEVER_R1, caster) !== undefined)
-        throw new Error("Pestilence's refresh of Ebon Plague or Crypt Fever (DK l.1958–1961): not in the premade, not built");
+      // The caster's Ebon Plague, else its Crypt Fever (l.1958–1961).
+      const extra = rankedOn(target, EBON_PLAGUE_R1, caster) ?? rankedOn(target, CRYPT_FEVER_R1, caster), held = extra === undefined ? undefined : auraBy(target, extra, caster);
+      if (held) refreshDuration(world, target, held, at);
     },
   },
 };

@@ -156,6 +156,7 @@ export class PalView {
     dummies.forEach((u, k) => {
       const y = dummies.length === 1 ? 0 : k === 0 ? SIDE / 2 : -SIDE / 2;
       const unit = dummyModule.spawn(this.world, { x: DISTANCE, y }, Math.PI);
+      unit.ai["attacksNobody"] = false; // the captured NPC 32854 fights
       unit.ai["script"] = "view";
       this.#units.set(u.guid, unit);
     });

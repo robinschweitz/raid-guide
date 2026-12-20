@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { castSpeedOf, castTimeOf, cooldownOf, critDamage, damageDone, damageTaken, gcdOf, powerCostOf, spellPowerShare, threatOf, effectValue } from "../src/engine/spells/damage.ts";
+import { validateAttribute6, castSpeedOf, castTimeOf, cooldownOf, critDamage, damageDone, damageTaken, gcdOf, powerCostOf, spellPowerShare, threatOf, effectValue } from "../src/engine/spells/damage.ts";
 import { spellInfo, type SpellInfo } from "../src/engine/spells/data.ts";
 import { applyModF, OP } from "../src/engine/spells/mods.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
@@ -133,11 +133,21 @@ test("not built yet: each is an error, not a silent skip", () => {
   assert.throws(() => castTimeOf(unarmed, fireballWith(42833, { dmgClass: 3 })), /ranged cast time without a ranged weapon/);
   // Happiness (power type 4) is not built; rage and energy are (the warriors and the rogues, 11 Dec 2026).
   assert.throws(() => powerCostOf(m, fireballWith(42833, { powerType: 4 })), /power type 4/);
-  assert.throws(() => damageDone(WORLD, m, boss(), fireballWith(42833, { attributesEx: ex(6, 0x20000000) }), 0, 1000, "direct"), /IGNORE_CASTER_DAMAGE_MODIFIERS/);
   // MOD_COOLDOWN (aura 196, P l.11176) on the caster.
   const cd = mage();
   cd.sheet!.auraEffects.push({ spell: 42833, i: 0, aura: 196, amount: -1, misc: 0, miscB: 0 });
   assert.throws(() => cooldownOf(cd, fb), /MOD_COOLDOWN/);
+});
+
+test("SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS (SI l.1655–1677): a direct spell takes only a lowering aura or the caster's own of its family, a DoT none", () => {
+  const m = mage(), plain = spellInfo(42833), marked = fireballWith(42833, { attributesEx: ex(6, 0x20000000) });
+  const aura = (amount: number, source: number, family: number) => ({ spell: 1, amount, source, family });
+  assert.equal(validateAttribute6(plain, "direct", aura(10, 99, 0), m), true, "without the attribute every aura");
+  assert.equal(validateAttribute6(marked, "direct", aura(10, 99, marked.family), m), false, "another caster's");
+  assert.equal(validateAttribute6(marked, "direct", aura(10, m.id, marked.family + 1), m), false, "another family's");
+  assert.equal(validateAttribute6(marked, "direct", aura(10, m.id, marked.family), m), true, "his own, of the spell's family");
+  assert.equal(validateAttribute6(marked, "direct", aura(-10, 99, 0), m), true, "a lowering one");
+  assert.equal(validateAttribute6(marked, "dot", aura(-10, m.id, marked.family), m), false, "a DoT");
 });
 
 test("mechanic damage taken (U l.8735–8762; the Feral Druid, 11 Dec 2026): a victim's MOD_MECHANIC_DAMAGE_TAKEN_PERCENT counts for a spell of that mechanic only", () => {

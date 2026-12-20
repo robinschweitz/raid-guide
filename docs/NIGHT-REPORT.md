@@ -6996,3 +6996,30 @@ and the engine parts listed under the charmed runners there.
 
 **Not verified:** the browser lab and the human under the charm in the HUD (Task 13 Step 3, Task 17 Step 3): the controller's try on 7 Dec 2026 (25N seed 1, the human as Valdris, charmed at 41.3 s in the engine run) did not get past the pull, as the browser pane ran throttled with no window open; it is still to do; capture 3 was not taken; the charm statistics use 200 engine runs, not 1000; a
 player's combat reach is taken as 1.5; why Paritypri lay dead at the Vault twice; the DK's swing count (not matched, see above).
+
+## Kit parity: every spec against the reference server (20 Dec 2026)
+
+**What was compared.** For each of the 31 specs a fresh character on the AzerothCore reference server (premade talents by
+CMSG_LEARN_TALENT, glyphs, the trainer's gear) cast every spell of its kit at a Heroic Training Dummy through a headless client
+(tools/parity-kit.ts, tools/parity-headless.ts; tests/fixtures/kits/). tests/engine-kit-parity-1..4.test.ts cast the same in the engine:
+the sheet's numbers, amounts with crits, misses, cast times, mana costs, and the auras with stacks and durations. All 31 match but for the
+limits kit-parity-lab.ts KNOWN names.
+
+**What was wrong in the engine and is fixed at its cause:**
+- Class passives of SkillLineAbility.dbc were missing (the hunter's 15 % ranged haste 34082, Judgement's 60091 and others); Survival of
+  the Fittest in the bear forms; item armour of ranged and caster weapons; the sheet's spell mods in float32.
+- About 35 SpellInfoCorrections were missing in tools/character-data.ts; the finishers' points per combo point in the spell's value.
+- LAUNCH_TARGET handlers run in effect order: Icy Touch's Frost Fever comes after its damage.
+- isPositiveSpell is the server's whole rule now (SI l.3057–3291 and spell_custom_attr): 15 of 978 spells changed.
+- Ebon Plague and Crypt Fever, Mind Trauma, the hit roll of the original caster, CheckCast's pet presence.
+- The Enhancement Shaman wore two unique-equippable maces, which the server refuses; he wears two Havoc's Calls now (Gear.ts, the guide's source).
+
+**Golden:** all 36 runs changed, attributed by replaying the state before (018ab68) with one change at a time. The launch order alone gives 31
+of the 36 runs exactly. The other five differ first at Durgur: his Divine Protection's markers 61987 and 61988 are negative on the server
+(spell_custom_attr 4096), so each can roll Redoubt; with both markers positive the run checked (25n spikes 7, 30 s) is identical.
+
+**Gaps** (all in GAPS.md, "Kit parity"): spells the server refused at the dummy (pets, dispels, raid members, creature types), rage, energy and
+runic power costs, cooldowns, the procs' chances, totem buffs.
+
+**Not verified:** the new weapons and the passives were not looked at in the browser; the bots' damage was not measured again against the Rising
+Gods logs.

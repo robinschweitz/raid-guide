@@ -14,11 +14,12 @@ test("Fal'inrush in the ranged slot: 688–948, 3000 ms, ammo 91.5, × 1.05 (Ran
   assert.deepEqual([w.min, w.max, w.delay, w.ammoDps], [688, 948, 3000, 91.5]);
   assert.equal(w.totalPct, f(1.05));
   assert.equal(w.attackTime, 3000);
-  // 169 haste rating: m_modAttackSpeedPct = f(100 / (100 + rating%)); the swing int32(3000 × pct).
+  // 169 haste rating and Advantaged State 34082's 15 %: m_modAttackSpeedPct = f(100 / (100 + rating%)) × f(100 / 115); the swing int32(3000 × pct),
+  // the reference server's 2480 (tests/fixtures/kits/hunter-hunter.json rangedAttackTime).
   assert.equal(s.ratings[18], 169);
-  assert.ok(Math.abs(s.rangedHaste - 5.154) < 0.01, `${s.rangedHaste}`);
+  assert.ok(Math.abs(s.rangedHaste - 20.927) < 0.01, `${s.rangedHaste}`);
   assert.equal(w.swing, Math.trunc(f(3000 * w.speedPct)));
-  assert.equal(w.swing, 2852, "int32(3000 × 100 / 105.154)");
+  assert.equal(w.swing, 2480, "int32(3000 × 100 / 105.154 × 100 / 115)");
 });
 
 test("the ranged damage range: AP / 14 × speed and ammo × speed on the weapon (unnormalized 3.0, normalized 2.8)", () => {

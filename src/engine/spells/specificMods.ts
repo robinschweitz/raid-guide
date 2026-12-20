@@ -6,6 +6,7 @@
 // - the apply part's Devouring Plague case (SAU l.1534–1547; the Shadow Priest, 11 Dec 2026): Improved Devouring Plague;
 // - the removal part's Power Word: Shield case (SAU l.1773–1832; S7a1 Task 6): Rapture.
 // - the apply-or-remove part's Kill Command case (SAU l.1979–1988; S8a2 Task 9): its Dungeon Set 3 branch throws.
+// - the apply-or-remove part's Divine Illumination case (SAU l.1990–2005, 19 Dec 2026): the T10 Holy 2P bonus.
 // - the apply-or-remove part's Stealth case (SAU l.1931–1960; the Assassination Rogue, 17 Dec 2026): Overkill; Master of Subtlety throws.
 // Every other case of the switch is not built; the auras the runners apply reach none of them (the families' cases name their spells).
 // Registered here too, at the same apply and removal points: the cooldown that starts on the aura's event (Aura::_ApplyForTarget and
@@ -193,4 +194,46 @@ auraHooks.onSpecificMods((world, _caster, holder, aura, apply, _onReapply, at) =
   if (!apply) { castTriggered(world, holder, holder, OVERKILL_COUNTER, at); return; }
   for (const held of holder.auras.filter((a) => a.spell === OVERKILL_COUNTER)) removeAuraEntry(world, holder, held, "default", at);
   castTriggered(world, holder, holder, OVERKILL_BUFF, at);
+});
+
+/** Ebon Plaguebringer 51161's Ebon Plague and Crypt Fever 49632's (the premade's ranks), by the talent (SAU l.1605–1622). */
+const PLAGUES: Readonly<Record<number, number>> = { 51161: 51735, 49632: 50510 };
+/** SPELL_AURA_LINKED 284 (SpellAuraDefines.h l.347). */
+const AURA_LINKED = 284;
+/**
+ * The apply part's SPELLFAMILY_DEATHKNIGHT case for Blood Plague and Frost Fever (family 15, flags [2] 0x2; SAU l.1581–1624; the Unholy Death
+ * Knight, 20 Dec 2026), at every apply and reapply: not at the caster itself; the caster's OVERRIDE_CLASS_SCRIPTS 7282, the first with
+ * SpellIconID 1766 (Ebon Plaguebringer), else the last (Crypt Fever), casts its plague at the holder, triggered by effect 0.
+ * AuraEffect::HandleAuraLinked (SAE l.5832–5860) of that plague: at its real apply (no reapply) the caster (65142 needs one:
+ * TARGET_UNIT_TARGET_ENEMY) casts the trigger at the holder with the effect's amount as the base points; at its removal the trigger goes too.
+ */
+auraHooks.onSpecificMods((world, caster, holder, aura, apply, onReapply, at) => {
+  const record = recordOf(aura.spell);
+  if (!record || record.family !== 15) return;
+  if (apply && caster && caster.id !== holder.id && (record.familyFlags[2]! & 0x2)) {
+    const talents = auraEffectsOf(caster).filter((e) => e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && e.misc === 7282);
+    const talent = talents.find((e) => recordOf(e.spell)?.icon === 1766) ?? talents.at(-1);
+    if (talent) {
+      const plague = PLAGUES[talent.spell];
+      if (!plague) throw new Error(`talent ${talent.spell}: its rank of Crypt Fever or Ebon Plague (SAU l.1605–1622) is not built`);
+      castTriggered(world, caster, holder, plague, at, { triggeredBy: aura.spell, byAura: { holder, held: aura, effect: 0 } });
+    }
+  }
+  const linked = record.effects.find((e) => e.aura === AURA_LINKED);
+  if (!linked) return;
+  if (!apply) { for (const a of holder.auras.filter((x) => x.spell === linked.trigger && x.source === aura.source)) removeAuraEntry(world, holder, a, "default", at); }
+  else if (!onReapply && caster) castTriggered(world, caster, holder, linked.trigger, at, { amounts: { 0: linked.points }, triggeredBy: aura.spell, byAura: { holder, held: aura, effect: linked.i } });
+});
+
+/** Divine Illumination, the paladin's T10 Holy 2P bonus and its buff (SAU l.1996–2003). */
+const DIVINE_ILLUMINATION = 31842, T10_HOLY_2P = 70755, T10_HOLY_2P_BUFF = 71166;
+/**
+ * The apply-or-remove part's SPELLFAMILY_PALADIN case for Divine Illumination 31842 (SAU l.1990–2005; found missing by the kit capture, 19 Dec
+ * 2026): with a caster holding the set bonus 70755, the holder casts 71166 at itself, triggered, at every apply; at the removal it goes.
+ */
+auraHooks.onSpecificMods((world, caster, holder, aura, apply, _onReapply, at) => {
+  if (aura.spell !== DIVINE_ILLUMINATION || !caster) return;
+  if (!caster.sheet?.auras.includes(T10_HOLY_2P) && !caster.auras.some((a) => a.spell === T10_HOLY_2P)) return;
+  if (apply) castTriggered(world, holder, holder, T10_HOLY_2P_BUFF, at);
+  else for (const held of holder.auras.filter((a) => a.spell === T10_HOLY_2P_BUFF)) removeAuraEntry(world, holder, held, "default", at);
 });

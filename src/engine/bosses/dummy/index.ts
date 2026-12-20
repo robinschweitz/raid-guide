@@ -42,7 +42,8 @@ function spawn(world: World, at: Vec, facing: number): Unit {
   return addUnit(world, {
     kind: "boss", name: "Heroic Training Dummy", level: DUMMY.level, pos: at, facing,
     combatReach: DUMMY.combatReach, runSpeed: DUMMY.runSpeed, maxHp: DUMMY.health, keepsHealth: true,
-    ai: { script: "dummy", engaged: false },
+    // NullCreatureAI: it never has a victim, whoever leads its threat list (spells/threat.ts taunt).
+    ai: { script: "dummy", engaged: false, attacksNobody: true },
   });
 }
 

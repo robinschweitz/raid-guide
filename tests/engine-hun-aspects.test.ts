@@ -22,18 +22,18 @@ test("a runner hunter holds Dragonhawk from the build: RAP 5576 with it", () => 
   assert.equal(l.hunter.sheet!.rangedAttackPower, 5576);
 });
 
-test("Quick Shots: the timer int32(3000 × 0.95098603 × 100 / 115) = 2480 and Steady Shot 1653 while it is held", () => {
+test("Quick Shots: the timer int32(3000 × 0.95098603 × (100 / 115)²) = 2157 and Steady Shot 1438 while it is held (Advantaged State 34082 and Quick Shots)", () => {
   const l = hunterLab(() => null, { enable: true, keep: [DRAGONHAWK] });
   applyAura(l.world, l.hunter, l.hunter, spellInfo(QUICK_SHOTS), 0, unitRng(l.world, l.hunter));
   assert.ok(heldOf(l.hunter, QUICK_SHOTS, l.hunter));
-  assert.equal(swingTime(l.hunter, 2), 2480);
-  assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), 1653);
+  assert.equal(swingTime(l.hunter, 2), 2157);
+  assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), 1438);
 });
 
 test("Quick Shots procs from Auto Shot at 10 % (spell_proc 61847, Improved Aspect of the Hawk's CHANCE_OF_SUCCESS)", () => {
   const l = hunterLab(castSequence([AUTO]), { enable: true, keep: [DRAGONHAWK], seed: 7 });
   const from = l.world.events.length;
-  run(l.world, 600 * 2852, l.systems);
+  run(l.world, 600 * 2480, l.systems);
   const shots = eventsOf(l.world.events.slice(from), "spell").filter((e) => e.spell === AUTO && e.unit === l.hunter.id).length;
   const procs = eventsOf(l.world.events.slice(from), "aura").filter((e) => e.spell === QUICK_SHOTS && e.on && e.unit === l.hunter.id).length;
   assert.ok(shots > 500, `${shots} shots`);

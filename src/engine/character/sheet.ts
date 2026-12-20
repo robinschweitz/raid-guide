@@ -12,7 +12,7 @@ import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spe
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
 import { handlerApplied, totalModifier, totalMultiplier } from "../spells/stacking.ts";
 import { checkShapeshiftWith } from "../spells/shapeshift.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, SPECS, specKey, STANCE_SPELLS } from "./specs.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, FORM_PASSIVES, LEADER_OF_THE_PACK, SURVIVAL_OF_THE_FITTEST, MASTER_SHAPESHIFTER, RACIALS, RAID_BUFFS, SCRIPT_TRIGGERS, SPECS, specKey, STANCE_SPELLS } from "./specs.ts";
 
 /** Titan's Grip's damage reduction (EffectTitanGrip SE l.6226: CastSpell(unitTarget, 49152, true)). */
 const TITANS_GRIP_PENALTY = 49152;
@@ -510,6 +510,8 @@ export function sheetOf(input: CharacterInput): Sheet {
   const boost = shapeshifter ? MASTER_SHAPESHIFTER.forms[form] : undefined;
   if (shapeshifter && !boost) throw new Error(`Master Shapeshifter ${shapeshifter} in form ${form} (HandleShapeshiftBoosts SAE l.1520–1608) is not built`);
   if (boost) add(boost);
+  const fittest = (SURVIVAL_OF_THE_FITTEST.forms as readonly number[]).includes(form) ? auras.map(spellOf).find((s) => s.family === SURVIVAL_OF_THE_FITTEST.family && s.icon === SURVIVAL_OF_THE_FITTEST.icon && s.effects.some((e) => e.i === 0 && e.aura === AURA.MOD_TOTAL_STAT_PERCENTAGE)) : undefined;
+  if (fittest) add(SURVIVAL_OF_THE_FITTEST.spell);
   const buffs = input.buffs ?? RAID_BUFFS;
   for (const id of buffs) add(id);
   // Item sets: a bonus once enough of its items are worn (Item.cpp l.33).
@@ -590,11 +592,11 @@ export function sheetOf(input: CharacterInput): Sheet {
    * Player::ApplySpellMod, P l.10035–10115, the runner's spellMod: base × (1 + Σpct) + flat, percents
    * adding up as they do on every op but DAMAGE and DOT); a modifier affects a spell of its family whose
    * family flags meet its class mask, and one of family 0 every spell (SpellInfo::IsAffected, SpellInfo.cpp
-   * l.1338–1350). In doubles, as the sheet computes.
+   * l.1338–1350). In float32, as CalcValue keeps it: Demonic Aegis' 180 × 1.3f is 233.99998, 233 (the kit capture, 19 Dec 2026).
    */
   const modded = (s: SpellData, index: number, amount: number): number => {
     // IGNORE_CASTER_MODIFIERS (SI l.1356–1360) is not checked: passive records carry no attributesEx.
-    const apply = (op: number, value: number) => spellMod(s, op, value, mods, (x) => x);
+    const apply = (op: number, value: number) => spellMod(s, op, value, mods, Math.fround);
     // CalcValue keeps a float through both (SI l.450–461); the aura's amount is its int32 (SAE l.456).
     return Math.trunc(apply([3, 12, 23][index] ?? -1, apply(8, amount)));
   };
@@ -606,7 +608,7 @@ export function sheetOf(input: CharacterInput): Sheet {
     const stacks = buffs.includes(id) ? input.stacks?.[id] ?? 1 : 1;
     // Master Shapeshifter's boost: CastCustomSpell's base point 0 is the talent's amount (AuraEffect::GetAmount, its own effect after the
     // spell mods), through the boost's CalcValue (SI l.409–470: ApplyEffectModifiers), not the DBC's.
-    const points = (e: SpellData["effects"][number]) => (id === boost && e.i === 0 ? modded(spellOf(shapeshifter!), 0, spellOf(shapeshifter!).effects.find((x) => x.i === 0)!.points) : e.points);
+    const points = (e: SpellData["effects"][number]) => (id === SURVIVAL_OF_THE_FITTEST.spell && e.i === 0 ? fittest!.effects.find((x) => x.i === 2)!.points : id === boost && e.i === 0 ? modded(spellOf(shapeshifter!), 0, spellOf(shapeshifter!).effects.find((x) => x.i === 0)!.points) : e.points + levelPart(id, e.i, D.level));
     for (const e of s.effects) {
       if (!AURA_EFFECTS.has(e.effect) || !e.aura || !inRange(id, e.i)) continue;
       effects.push({ aura: e.aura, amount: (givenOf(id, e.i) ?? modded(s, e.i, points(e))) * stacks, misc: e.misc, miscB: e.miscB, spell: id, i: e.i });
@@ -697,9 +699,12 @@ export function sheetOf(input: CharacterInput): Sheet {
   // ring, a trinket) is TOTAL_VALUE (P l.7033–7050).
   const BASE_ARMOUR = new Set([1, 2, 3, 4, 6]);
   for (const item of items) {
-    const own = item.armor - item.bonusArmor;
+    // The bonus is taken off only an armour that is there (P l.7031–7032): a ranged weapon's ArmorDamageModifier (its extra damage in the
+    // client's data) is armour on the server, TOTAL_VALUE (P l.7053–7055; found by the kit capture, 19 Dec 2026).
+    const own = item.armor ? item.armor - Math.trunc(item.bonusArmor) : 0;
     if (item.cls === 4 && BASE_ARMOUR.has(item.subclass)) armorMod.base += own; else armorMod.total += own;
-    armorMod.total += item.bonusArmor;
+    // Only above 0 (P l.7054): a caster weapon's is negative.
+    if (item.bonusArmor > 0) armorMod.total += item.bonusArmor;
   }
   // An enchant's armour (type 4, school 0) is TOTAL_VALUE.
   armorMod.total += enchantEffects.filter((x) => x.type === 4 && x.arg === 0).reduce((a, x) => a + x.amount, 0);
@@ -1006,6 +1011,16 @@ export function sheetMemo(input: CharacterInput): Sheet {
   return sheet;
 }
 
+type RawLevels = { effects: { i: number; perLevel?: number; dieSides?: number }[]; cast?: { baseLevel: number; spellLevel: number; maxLevel: number } };
+/** An effect's per-level part (SI l.418–427) for a caster of `level`; 0 for most (the passives: Cat Form 3025, the bears' 1178 and 9635, Magic Absorption). */
+function levelPart(spell: number, i: number, level: number): number {
+  const { effects, cast: c } = D.spells[spell] as unknown as RawLevels, perLevel = effects.find((x) => x.i === i)?.perLevel;
+  if (!perLevel) return 0;
+  if (!c) throw new Error(`spell ${spell} effect ${i}: a per-level part needs the spell's levels (its cast fields: tools/character-data.ts castIds)`);
+  if (c.maxLevel > 0 && level > c.maxLevel) level = c.maxLevel; else if (level < c.baseLevel) level = c.baseLevel;
+  return Math.trunc(Math.fround((level - Math.max(c.baseLevel, c.spellLevel)) * Math.fround(perLevel)));
+}
+
 /**
  * A buff's or debuff's amounts by effect as `caster` casts it: SpellEffectInfo::CalcValue (SI l.409–470) with the caster's spell mods.
  * - The per-level part (SI l.418–427): the caster's level clamped to MaxLevel (when set) and BaseLevel, less max(BaseLevel, SpellLevel),
@@ -1017,7 +1032,7 @@ export function sheetMemo(input: CharacterInput): Sheet {
  */
 export function castAmounts(caster: Sheet, spell: number): Record<number, number> {
   const s = spellOf(spell);
-  const raw = D.spells[spell] as unknown as { effects: { i: number; perLevel?: number; dieSides?: number }[]; cast?: { baseLevel: number; spellLevel: number; maxLevel: number } };
+  const raw = D.spells[spell] as unknown as RawLevels;
   const record = recordOf(spell);
   const ignoresMods = !!record && recordHasAttr(record, ATTR.IGNORE_CASTER_MODIFIERS);
   const out: Record<number, number> = {};
@@ -1026,14 +1041,7 @@ export function castAmounts(caster: Sheet, spell: number): Record<number, number
     const r = raw.effects.find((x) => x.i === e.i)!;
     if ((r.dieSides ?? 0) > 1) throw new Error(`spell ${spell} effect ${e.i}: a roll in a received buff's or a debuff's amount (SI l.437–444) is not built`);
     let points = e.points;
-    if (r.perLevel) {
-      if (!raw.cast) throw new Error(`spell ${spell} effect ${e.i}: a per-level part needs the spell's levels (its cast fields: tools/character-data.ts castIds)`);
-      const c = raw.cast;
-      let level = caster.level;
-      if (c.maxLevel > 0 && level > c.maxLevel) level = c.maxLevel; else if (level < c.baseLevel) level = c.baseLevel;
-      level -= Math.max(c.baseLevel, c.spellLevel);
-      points += Math.trunc(Math.fround(level * Math.fround(r.perLevel)));
-    }
+    points += levelPart(spell, e.i, caster.level);
     // SPELL_ATTR3_IGNORE_CASTER_MODIFIERS: no spell mod applies (IsAffectedBySpellMod SI l.1352–1362); none of the providers has it.
     if (ignoresMods) { out[e.i] = points; continue; }
     const apply = (op: number, value: number) => spellMod(s, op, value, caster.spellMods, (x) => x);

@@ -32,6 +32,7 @@ export function palLab(decide: Decider = () => null, opts: { seed?: number; dist
   const sheet = opts.sheet ?? palSheet(opts.keep ?? []);
   const pal = addUnit(world, { kind: "player", name: "Durgur", cls: "paladin", role: "tank", pos: { x: 0, y: 0 }, facing: 0, maxHp: sheet.maxHealth, sheet });
   const dummy = dummyModule.spawn(world, { x: opts.distance ?? 3, y: 0 }, Math.PI);
+  dummy.ai["attacksNobody"] = false; // it stands for a creature that fights (EffectTaunt's GetVictim)
   world.combatStart = 0;
   // In combat with the dummy from 0, without the engage's threat, as dkLab (npc_training_dummy::JustEnteredCombat).
   dummy.ai["engaged"] = true;

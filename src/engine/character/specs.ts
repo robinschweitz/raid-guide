@@ -354,6 +354,13 @@ export const FORM_PASSIVES: Readonly<Record<number, { spells: readonly number[];
  */
 export const MASTER_SHAPESHIFTER = { family: 0, icon: 2851, forms: { 1: 48420, 5: 48418, 8: 48418, 31: 48421, 2: 48422 } as Readonly<Record<number, number>> } as const;
 
+/**
+ * Survival of the Fittest in the bear forms (HandleShapeshiftBoosts SAE l.1585–1590; the kit comparison of 20 Dec 2026 found a bear's armour a
+ * fifth short without it): the first MOD_TOTAL_STAT_PERCENTAGE effect 0 of SPELLFAMILY_DRUID 7 with SpellIconID 961 casts 62069 with its
+ * spell's effect 2 (33 at rank 3) as base point 0.
+ */
+export const SURVIVAL_OF_THE_FITTEST = { family: 7, icon: 961, spell: 62069, forms: [5, 8] } as const;
+
 /** Leader of the Pack: the talent (17007) makes a cat or bear cast 24932 (l.1492–1497). */
 export const LEADER_OF_THE_PACK = { talent: 17007, aura: 24932 } as const;
 
@@ -379,10 +386,23 @@ export const SCRIPT_TRIGGERS: Readonly<Record<number, readonly number[]>> = {
  * line 771, AcquireMethod 2, learned with the skill line as 49410's row 17035 is): it procs 56817 on a dodge
  * or a parry (spell_proc HitMask 48). Runic Focus 61455 (S2b, the spell parity at the dummies: an Icy Touch crit of 200 %):
  * ADD_PCT_MODIFIER SPELLMOD_CRIT_DAMAGE_BONUS +100 % for its class mask, "a Death Knight's spells cause double damage on
- * critical hits" (Unit::SpellCriticalDamageBonus U l.9199–9235 applies the mod to the 50 % bonus, l.9227–9229). [I] Others are
- * added as the check finds them.
+ * critical hits" (Unit::SpellCriticalDamageBonus U l.9199–9235 applies the mod to the 50 % bonus, l.9227–9229). The list is complete against
+ * SkillLineAbility.dbc (19 Dec 2026, every passive row of AcquireMethod 1 or 2 of a class's skills, Player::learnSkillRewardedSpells
+ * P l.12281–12326), but for the rows that change nothing here: the defence states (5301, 13358, 16092, 24949, 32215, 45903 and their
+ * 5302, 24948, 32216, 45904, markers without an effect; the aura states themselves are the engine's), the rows of amount 0 (45471, 66530),
+ * the dummies 59921 and 59879, and Improved Enslave Demon 18822 (no such spell in a kit).
  */
 export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
+  // Advantaged State 34082 (19 Dec 2026, found by the kit parity: every ranged attack time 15 % too long): SkillLineAbility.dbc row 15148
+  // gives it to the hunter (ClassMask 4) with skill line 183, AcquireMethod 2: MOD_RANGED_HASTE +15 % (HandleAuraModRangedHaste SAE
+  // l.4860–4868), and a proc of the marker 34084.
+  hunter: [34082],
+  // Judgement Anti-Parry/Dodge Passive 60091 (19 Dec 2026): skill line 184 (Retribution), AcquireMethod 2: IGNORE_COMBAT_RESULT, so a
+  // judgement is neither dodged nor parried.
+  paladin: [60091],
+  // Flame Shock Passive 75461 (19 Dec 2026): skill line 375 (Elemental Combat), AcquireMethod 2: ABILITY_PERIODIC_CRIT, Flame Shock's ticks
+  // can crit (CalcPeriodicCritChance SAE l.1060–1080).
+  shaman: [75461],
   deathknight: [49410, 56816, 61455],
   // Savage Defense 62600 (learnt at 40 with the class; the Feral Druid as a bear, 11 Dec 2026): its stances hold it to the bear forms; on a
   // crit it procs the absorb 62606 (spell_dru_savage_defense).
@@ -403,7 +423,8 @@ export const CLASS_PASSIVES: Readonly<Record<string, readonly number[]>> = {
   // Chaos Bolt Passive 58284 (the Destruction Warlock, 17 Dec 2026): SkillLineAbility.dbc row 19982 gives it to the warlock (ClassMask 256)
   // with skill line 593 (Destruction), AcquireMethod 2 (LEARNED_ON_SKILL_LEARN), so every warlock holds it. Its effect 1 after SIC
   // l.4003–4012: MOD_ABILITY_IGNORE_TARGET_RESIST +100 % for Chaos Bolt (class mask [1] 0x20000), the partial resist undone (U l.2388–2401).
-  warlock: [58284],
+  // Demonic Immolate 75445 (19 Dec 2026): the same skill line and method: ABILITY_PERIODIC_CRIT for Immolate (family 5, mask 0x4).
+  warlock: [58284, 75445],
 };
 
 /**

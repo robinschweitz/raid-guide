@@ -15,11 +15,11 @@ import { hunterLab } from "./hunter-helpers.ts";
 const ARCANE = 49045, MULTI = 49048, KILL = 61006;
 const f = Math.fround;
 
-test("cast times: Multi-Shot int32(500 × m_modAttackSpeedPct[RANGED_ATTACK]) = 475, Arcane Shot instant", () => {
+test("cast times: Multi-Shot int32(500 × m_modAttackSpeedPct[RANGED_ATTACK]) = 413, Arcane Shot instant", () => {
   const l = hunterLab();
   const pct = l.hunter.sheet!.ranged!.speedPct;
   assert.equal(castTimeOf(l.hunter, spellInfo(MULTI)), Math.trunc(f(500 * pct)));
-  assert.equal(castTimeOf(l.hunter, spellInfo(MULTI)), 475);
+  assert.equal(castTimeOf(l.hunter, spellInfo(MULTI)), 413);
   assert.equal(castTimeOf(l.hunter, spellInfo(ARCANE)), 0);
 });
 

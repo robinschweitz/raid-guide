@@ -506,7 +506,7 @@ export function applyModF(unit: Unit, spell: SpellInfo, op: number, base: number
 
 /**
  * The arithmetic of Player::ApplySpellMod (P l.10041–10113) over a list of modifiers, for both the runner
- * (applyModF: float32) and the character sheet (sheet.ts: doubles, `f` the identity, the caller truncating).
+ * (applyModF) and the character sheet (sheet.ts), both in float32, the caller truncating.
  * Effects other than ADD_FLAT/PCT_MODIFIER, and those of another op or not affecting the spell
  * (SpellInfo::IsAffected), are skipped. The value is not rounded beyond `f`: AzerothCore's T is int32 for
  * some ops and float for others, so the caller truncates where it works in int32. The spell's own checks

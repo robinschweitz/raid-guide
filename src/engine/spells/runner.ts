@@ -80,7 +80,7 @@ import { autoShotDue, runAutoShot, startAutoRepeat } from "./autoRepeat.ts";
 import "./stamina.ts";
 // The held auras that move a runner's sheet (S6a Task 2): its listener registers at import.
 import { refreshHeld, remadeSheet } from "../character/held.ts";
-import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS, SPIRIT_OF_REDEMPTION } from "./scripts/casts.ts";
+import { AURA_CASTS, DISPEL_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_CASTS, HIT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS, SPIRIT_OF_REDEMPTION } from "./scripts/casts.ts";
 // Aura::HandleAuraSpecificMods' cases (S7a1 Task 5): its listener registers at import.
 import "./specificMods.ts";
 import "./auraDummy.ts";
@@ -474,7 +474,6 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Horn of Winter 57623: with the raid buffs (its own stage); the sheet holds the static 57623 it would refresh [Fable, 24 Nov 2026].
  * - Death Grip 49576: pull positioning, later [Fable, 24 Nov 2026].
  * - The Glyph of Blood Tap: not in the premade's glyphs (63334, 60200, 58613, 58680, 59309, 58629).
- * - Pestilence's refresh of Ebon Plague and Crypt Fever (DK l.1958–1961): Unholy talents, not in the premade; the script throws.
  * Open points S2a3 adds (docs/superpowers/plans/2026-11-24-blood-dk-s2a3.md):
  * - The school lock and the modules' instant casts [Fable, 24 Nov 2026]: creature.ts schoolLocked refuses a locked school in
  *   startCast and before Deathwhisper's Frostbolt Volley 72905 (skipped, its reschedule kept: boss_lady_deathwhisper.cpp
@@ -697,7 +696,7 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *
  * Open points S7b adds (docs/superpowers/plans/2026-12-07-disc-priest-s7b.md; the captures tests/fixtures/spells/paritypri-*.json):
  * - Fixed: Prayer of Healing 48072 (targets 21/37) is positive, as SpellInfo::_IsPositiveTarget lists only enemy targets (SI l.3274–3295):
- *   procs.ts ALLY_TARGETS takes 37, so its SpellLevel threat is forwarded (S l.5830–5832). The raid capture's threat updates showed it.
+ *   procs.ts isPositiveSpell takes 37, so its SpellLevel threat is forwarded (S l.5830–5832). The raid capture's threat updates showed it.
  * - Prayer of Healing also heals the members' pets on the reference (paritypri-raid.json: 10 hits); a run has no pets, so nothing differs.
  * - Rapture: the 500 ms window was not verified by one damage source (paritypri-shields.json's window segment: 62465 broke no shield),
  *   and no break fell in its 12 s cooldown; its gain was (24 breaks, 24 × 47755 at 2.5 %, 24 holder gains).
@@ -784,6 +783,7 @@ function checkKit(unit: Unit, kit: readonly number[]): void {
     addScriptCasts("spell", id, `spell ${named(id)}`);
     // The spells its aura's specific mods cast (scripts/casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's 56160, SAU l.1549–1558).
     for (const cast of SPECIFIC_MOD_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (Aura::HandleAuraSpecificMods)`);
+    for (const cast of HIT_CASTS[id] ?? []) add(cast, true, `spell ${named(id)} casts ${cast} at its hit (Spell::DoTriggersOnSpellHit)`);
     // The spells its aura's DUMMY handler casts (scripts/casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
     for (const cast of DUMMY_CASTS[id] ?? []) add(cast, true, `spell ${named(id)}'s aura casts ${cast} (AuraEffect::HandleAuraDummy)`);
     // The spells its PERIODIC_DUMMY's tick casts (scripts/casts.ts PERIODIC_DUMMY_CASTS: Explosive Shot's 53352, SAE l.5980–5986).

@@ -17,8 +17,9 @@ test("the wolf's stats from Ocnan's", () => {
   // (5161 + 935 × 10) × 1.05 (17223's MOD_INCREASE_HEALTH_PERCENT).
   assert.equal(s.maxHealth, Math.trunc(f(f(5161 + 9350) * f(1.05))));
   assert.equal(s.maxHealth, 15236);
-  // 9784 × 1.05 (17223's MOD_BASE_RESISTANCE_PCT) + CalculatePct(14163, 35) = 4957 (34904's armour).
-  assert.equal(s.armor, 15230);
+  // 9784 × 1.05 (17223's MOD_BASE_RESISTANCE_PCT) + CalculatePct(14219, 35) = 4976 (34904's armour; the hunter's with
+  // his gun's ArmorDamageModifier, Player::_ApplyItemBonuses P l.7053–7055).
+  assert.equal(s.armor, 15249);
   // 2 × 192 − 20 = 364 base; CalculatePct(5576, AddPct(22, 15) = 25) = 1394 mods.
   assert.deepEqual(s.attackPowerFields, { base: 364, mods: 1394, multiplier: 0 });
   assert.equal(s.attackPower, 1758);

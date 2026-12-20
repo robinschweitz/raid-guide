@@ -16,12 +16,12 @@ import { heldOf } from "./priest-helpers.ts";
 
 const RAPID_FIRE = 3045, READINESS = 23989, AIMED = 49050, ARCANE = 49045, STEADY = 49052, RAPID_KILLING = 34949, RK_BUFF = 35099;
 
-test("Rapid Fire: the timer int32(3000 × f(0.95098603 × f(100 / 140))) = 2037, Steady Shot 1358; its cooldown 300000 − 120000 (Rapid Killing)", () => {
+test("Rapid Fire: the timer int32(3000 × 0.95098603 × (100 / 115) × (100 / 140)) = 1771, Steady Shot 1181; its cooldown 300000 − 120000 (Rapid Killing)", () => {
   const l = hunterLab(castSequence([RAPID_FIRE]), { enable: true });
   run(l.world, 10, l.systems);
   assert.ok(heldOf(l.hunter, RAPID_FIRE, l.hunter));
-  assert.equal(swingTime(l.hunter, 2), 2037);
-  assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), 1358);
+  assert.equal(swingTime(l.hunter, 2), 1771);
+  assert.equal(castTimeOf(l.hunter, spellInfo(STEADY)), 1181);
   assert.equal(casterState(l.hunter)!.cooldowns[RAPID_FIRE], 180000);
 });
 

@@ -67,12 +67,12 @@ test("the gargoyle appears 3 yd at the DK's front left, its stats from the owner
   assert.ok(Math.abs(gargoyle.pos.x - 3 * Math.cos(Math.PI / 4)) < 1e-9 && Math.abs(gargoyle.pos.y - 3 * Math.sin(Math.PI / 4)) < 1e-9, JSON.stringify(gargoyle.pos));
   assert.equal(gargoyle.kind, "pet");
   assert.equal(world.units[dk.id]!.pet, undefined, "a guardian, not his Pet");
-  // CalculateSPAmount (DK l.825–845): 75 % of his attack power (no Impurity aura: its effect is a DUMMY effect, no aura); stamina 30 %.
+  // CalculateSPAmount (DK l.825–845): 75 % of his attack power, raised by Impurity's 20 % (his premade has it at 5/5; l.836–837) to 90 %; stamina 30 %.
   const scaling = scalingOf(gargoyle)[54566]!;
   const damageDone = recordOf(54566)!.effects.find((e) => e.aura === 13)!;
   const stamina = recordOf(54566)!.effects.find((e) => e.aura === 29 && e.misc === 2)!;
   assert.ok(scaling[stamina.i]! > 0, "30 % of his stamina");
-  assert.equal(scaling[damageDone.i], Math.trunc(Math.fround(Math.fround(Math.trunc(totalAttackPower(dk.sheet!)) * 75) / 100)));
+  assert.equal(scaling[damageDone.i], Math.trunc(Math.fround(Math.fround(Math.trunc(totalAttackPower(dk.sheet!)) * 90) / 100)));
 });
 
 test("the gargoyle takes the owner's aura on the dummy and casts Gargoyle Strike at it after its descent", () => {

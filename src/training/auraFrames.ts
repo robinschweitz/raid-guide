@@ -15,7 +15,7 @@
 import type { Unit, World } from "../engine/types.ts";
 import type { SpellRecord as ClientSpell } from "../gateway/SpellRecords.ts";
 import { EFFECT, recordOf } from "../engine/spells/data.ts";
-import { ALLY_TARGETS, isPositiveSpell, POSITIVITY_CHECKED } from "../engine/spells/procs.ts";
+import { isPositiveSpell, positiveTarget, POSITIVITY_CHECKED } from "../engine/spells/procs.ts";
 import { isAttackable } from "../engine/units.ts";
 import { auraCount } from "./unitFrames.ts";
 
@@ -71,8 +71,8 @@ export function visibleOnClient(record: ClientSpell): boolean {
  * Whether the aura is positive (its slot's AFLAG_POSITIVE; harmful otherwise). _InitFlags asks SpellInfo::IsPositiveEffect per effect of the
  * applied mask; we read the whole spell's positivity, as clientInput.ts positiveFlag does: for a spell the engine checked (procs.ts
  * POSITIVITY_CHECKED) its isPositiveSpell; for any other, the same rule over the client's record (SPELL_ATTR0_AURA_IS_DEBUFF, an
- * APPLY_AREA_AURA_ENEMY effect or a PERIODIC_DAMAGE aura at the caster are negative, else positive when every effect's targets are ally
- * targets, procs.ts ALLY_TARGETS). The rest of _IsPositiveEffect (SI l.3057–3262: aura types, the spell_custom_attr rows) is not read
+ * APPLY_AREA_AURA_ENEMY effect or a PERIODIC_DAMAGE aura at the caster are negative, else positive when no effect targets
+ * an enemy, procs.ts positiveTarget). The rest of _IsPositiveEffect (SI l.3057–3262: aura types, the spell_custom_attr rows) is not read
  * for those: our reading, docs/GAPS.md.
  */
 export function positiveAura(spell: number, record: ClientSpell): boolean {
@@ -83,7 +83,7 @@ export function positiveAura(spell: number, record: ClientSpell): boolean {
     .filter((e) => e.effect !== 0);
   if (effects.some((e) => e.effect === 129)) return false;
   if (effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_DAMAGE && e.target === 1)) return false;
-  return effects.every((e) => ALLY_TARGETS.has(e.target) && (e.targetB === 0 || ALLY_TARGETS.has(e.targetB)));
+  return effects.every((e) => positiveTarget(e.target, e.targetB));
 }
 
 /** An aura the frames show: the held entry with its record's verdicts. */

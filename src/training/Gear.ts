@@ -31,7 +31,7 @@ const STAFF = 50805;                              // Abracadaver
 const set = (head: number, shoulders: number, chest: number, legs: number, hands: number) => ({ 1: head, 3: shoulders, 5: chest, 7: legs, 10: hands });
 
 const SHIELD = 50794;                             // Neverending Winter
-const MACE = 50050;                               // Bonebreaker Scepter
+const MACE = 50050;                               // Cudgel of Furious Justice (unique-equippable: one only)
 const GREATSWORD = 50048;                         // Quel'Delar, Might of the Faithful (item_template's name; unique-equippable, Flags 0x80000)
 
 /**
@@ -131,10 +131,14 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
   // class 6, tab 2, slot 15, "Phase 5": data/sql/playerbots/updates/2026_04_28_00_playerbots_bis_gear.sql l.3985). The guide's "Best -
   // Realistic" two Havoc's Calls are its dual-wield build, which the premade's talents are not.
   "deathknight:melee:unholy": { ...set(50096, 50098, 50094, 50097, 50095), ...PLATE, 15: CLOAKS.frost, 16: 49623 },
-  // Frost Witch's Garb (892, restoration), mace and shield; Battlegear (894, enhancement), two maces;
-  // Regalia (893, elemental), Abracadaver.
+  // Frost Witch's Garb (892, restoration), mace and shield; Battlegear (894, enhancement), two Havoc's Calls, Blade of Lordaeron Kings,
+  // in their lowest version as the Frost DK's: "two Havoc's Call, Blade of Lordaeron Kings are also very strong" (Wowhead's "Enhancement
+  // Shaman DPS Phase 4 Best in Slot Gear", Woah, updated 2024/01/09, read 20 Dec 2026,
+  // https://www.wowhead.com/wotlk/guide/classes/shaman/enhancement/dps-bis-gear-pve-phase-4); its best pair has the spell power mace Royal
+  // Scepter of Terenas II in the main hand. They replace two Cudgels of Furious Justice 50050, which are unique-equippable: the reference
+  // server refused the second (EQUIP_ERR_ITEM_UNIQUE_EQUIPABLE 67, Item.h l.114; 20 Dec 2026). Regalia (893, elemental), Abracadaver.
   "shaman:healer": { ...set(50837, 50839, 50835, 50838, 50836), ...MAIL, 15: CLOAKS.caster, 16: MACE, 17: SHIELD },
-  "shaman:melee": { ...set(50832, 50834, 50830, 50833, 50831), ...MAIL, 15: CLOAKS.caster, 16: MACE, 17: MACE },
+  "shaman:melee": { ...set(50832, 50834, 50830, 50833, 50831), ...MAIL, 15: CLOAKS.caster, 16: 50012, 17: 50012 },
   "shaman:ranged": { ...set(50843, 50845, 50841, 50844, 50842), ...MAIL, 15: CLOAKS.caster, 16: STAFF },
   // Bloodmage's Regalia (883), Abracadaver and Lana'thel's Bloody Nail.
   "mage:ranged": { ...set(50276, 50279, 50278, 50277, 50275), ...CLOTH, 15: CLOAKS.caster, 16: STAFF, 18: 50033 },

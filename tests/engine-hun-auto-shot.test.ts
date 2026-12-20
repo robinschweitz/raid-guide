@@ -24,18 +24,18 @@ function noAspect<T extends ReturnType<typeof hunterLab>>(l: T): T {
 const shotsOf = (l: ReturnType<typeof hunterLab>, from: number) =>
   casterState(l.hunter)!.log.filter((x) => x.spell === AUTO && x.launched >= from).map((x) => x.launched);
 
-test("Auto Shot fires at once, then every int32(3000 × m_modAttackSpeedPct) = 2852 ms", () => {
+test("Auto Shot fires at once, then every int32(3000 × m_modAttackSpeedPct) = 2480 ms (the sheet's haste, 34082's 15 %)", () => {
   const l = noAspect(hunterLab(castSequence([AUTO]), { enable: true }));
-  assert.equal(swingTime(l.hunter, 2), 2852);
+  assert.equal(swingTime(l.hunter, 2), 2480);
   run(l.world, 7000, l.systems);
-  assert.deepEqual(shotsOf(l, 0), [0, 2852, 5704]);
+  assert.deepEqual(shotsOf(l, 0), [0, 2480, 4960]);
 });
 
 test("a Steady Shot cast (0x20000) does not delay the next shot", () => {
   const l = noAspect(hunterLab(castSequence([AUTO, STEADY]), { enable: true }));
   run(l.world, 6000, l.systems);
-  assert.deepEqual(shotsOf(l, 0).slice(0, 2), [0, 2852]);
-  assert.ok(casterState(l.hunter)!.log.some((x) => x.spell === STEADY && x.launched === 1901), "Steady Shot cast from 0 to 1901");
+  assert.deepEqual(shotsOf(l, 0).slice(0, 2), [0, 2480]);
+  assert.ok(casterState(l.hunter)!.log.some((x) => x.spell === STEADY && x.launched === 1653), "Steady Shot cast from 0 to 1653");
 });
 
 test("moving does not stop Auto Shot (U l.3838)", () => {
@@ -44,7 +44,7 @@ test("moving does not stop Auto Shot (U l.3838)", () => {
   l.hunter.move = { kind: "point", to: { x: 0, y: 0 }, speed: 7, id: 1 };
   run(l.world, 3000, l.systems);
   assert.ok(casterState(l.hunter)!.autoRepeat, "still held");
-  assert.deepEqual(shotsOf(l, 1000), [2852]);
+  assert.deepEqual(shotsOf(l, 1000), [2480]);
 });
 
 test("out of range: no shot; it checks again at the next step (50 ms) and fires once back in range [Q 1]", () => {

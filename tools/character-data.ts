@@ -16,8 +16,8 @@ import { ClientFiles } from "../src/gateway/ClientFiles.ts";
 import { SpellRecords } from "../src/gateway/SpellRecords.ts";
 import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
-import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
-import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SPIRIT_OF_REDEMPTION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "../src/engine/spells/scripts/casts.ts";
+import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, SURVIVAL_OF_THE_FITTEST, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
+import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SPIRIT_OF_REDEMPTION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, HIT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "../src/engine/spells/scripts/casts.ts";
 import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
@@ -268,7 +268,7 @@ for (const id of new Set(Object.values(imbuesOf).flatMap((m) => Object.values(m)
 }
 
 // ---- the passive spells' effects ----
-const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
+const spellIds = new Set<number>([...RAID_BUFFS, CHILL_OF_THE_THRONE, ...Object.values(RACIALS).flat(), LEADER_OF_THE_PACK.aura, SURVIVAL_OF_THE_FITTEST.spell, ...Object.values(SCRIPT_TRIGGERS).flat(), ...Object.values(CLASS_PASSIVES).flat(),
   ...Object.values(FORM_PASSIVES).flatMap((f) => [...f.spells, ...(f.heartOfTheWild ? [f.heartOfTheWild] : [])]), ...Object.values(MASTER_SHAPESHIFTER.forms)]);
 for (const def of Object.values(SPECS)) for (const id of def.self) spellIds.add(id);
 // The ICC zone buff's ranks (src/engine/iccBuff.ts, 17 Dec 2026): every rank of both factions, so a server profile may name any; with cast
@@ -432,6 +432,7 @@ castIds.add(FOCUS_MAGIC);
 castIds.add(57567);
 // S7a1 Task 5: the spells Aura::HandleAuraSpecificMods casts (casts.ts SPECIFIC_MOD_CASTS: the Glyph of PW:S's heal 56160).
 for (const id of Object.values(SPECIFIC_MOD_CASTS).flat()) castIds.add(id);
+for (const id of Object.values(HIT_CASTS).flat()) castIds.add(id);
 // Charmed runners Task 1: Lady Deathwhisper's Dominate Mind 71289 and its scale aura 73261 (boss_lady_deathwhisper.cpp l.399–405,
 // l.651–655) as runner auras on the charmed: their records (AOE_CHARM, +200 % damage done, +500 % healing taken; MOD_SCALE) and the
 // spell_linked_spell row (−71289, −73261) that removes the scale aura with the charm (spell_linked_spell.sql l.52).
@@ -1228,9 +1229,12 @@ const effectOf = (s: SpellOut, i: number): SpellOut["effects"][number] => {
 };
 const classMask = (s: SpellOut, i: number, mask: [number, number, number]) => { effectOf(s, i).classMask = mask.map((m) => m >>> 0) as [number, number, number]; };
 const orClassMask = (s: SpellOut, i: number, word: number, bits: number) => { const e = effectOf(s, i); e.classMask[word] = (e.classMask[word]! | bits) >>> 0; };
+/** SPELL_DAMAGE_CLASS_MAGIC 1 and SpellLevel 0, with `base` BaseLevel 0 as well (cast spells only). */
+const magicLevel0 = (s: SpellOut, base: boolean): void => { if (s.cast) { s.cast.dmgClass = 1; s.cast.spellLevel = 0; if (base) s.cast.baseLevel = 0; } };
 const setClassMaskWords = (s: SpellOut, i: number, w0: number, w2: number) => { const e = effectOf(s, i); e.classMask[0] = w0 >>> 0; e.classMask[2] = w2 >>> 0; };
 // SharedDefines.h (SD) bits used below.
 const ATTR1_ALLOW_WHILE_STEALTHED = 0x20, ATTR1_NO_REFLECTION = 0x80, ATTR1_NO_THREAT = 0x400;                // SD l.412, 414, 417
+const ATTR1_NO_REDIRECTION = 0x8, ATTR3_IGNORE_CASTER_MODIFIERS = 0x20000000;  // SD l.410, 510
 const ATTR2_IGNORE_LINE_OF_SIGHT = 0x4;                                                                       // SD l.446
 const ATTR3_COMPLETELY_BLOCKED = 0x8, ATTR3_DOT_STACKING_RULE = 0x80, ATTR3_SUPPRESS_CASTER_PROCS = 0x10000;  // SD l.484, 488, 497
 const ATTR3_SUPPRESS_TARGET_PROCS = 0x20000, ATTR3_CAN_PROC_FROM_PROCS = 0x04000000;                          // SD l.498, 507
@@ -1472,6 +1476,80 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   // SIC l.728–735: Master of Subtlety's 31666: effect 0 SPELL_EFFECT_SCRIPT_EFFECT 77 (EffectScriptEffect's rogue case, SE l.4180–4192; the
   // Subtlety Rogue, 17 Dec 2026; Overkill's 58428 above).
   [[31666], (s) => { effectOf(s, 0).effect = 77; }],
+  // The kit comparison (19–20 Dec 2026) found two of these missing (63675, 52752); the rest came from holding the whole file against the
+  // exported spells.
+  // SIC l.354–359: Ebon Plague: family flags [2] 0x10, effect 1 a MOD_DAMAGE_PERCENT_TAKEN 87, SPELL_ATTR3_DOT_STACKING_RULE.
+  [[51735, 51734, 51726], (s) => { s.familyFlags[2] = 0x10; effectOf(s, 1).aura = 87; setAttrEx(s, 3, ATTR3_DOT_STACKING_RULE); }],
+  // SIC l.317–330: Master Shapeshifter's boosts: Stances of the cat (FORM_CAT 1), moonkin (31) and Tree of Life (2) alone.
+  [[48420], (s) => { s.stances = 1; }],
+  [[48421], (s) => { s.stances = 1 << 30; }],
+  [[48422], (s) => { s.stances = 2; }],
+  // SIC l.394–398: Improved Devouring Plague's damage: BonusMultiplier 0, SPELL_ATTR3_IGNORE_CASTER_MODIFIERS.
+  [[63675], (s) => { effectOf(s, 0).bonusMultiplier = 0; setAttrEx(s, 3, ATTR3_IGNORE_CASTER_MODIFIERS); }],
+  // SIC l.547–553: Seal of Light's heal: SpellLevel 0, BaseLevel 0, SPELL_DAMAGE_CLASS_MAGIC.
+  [[20167], (s) => magicLevel0(s, true)],
+  // SIC l.555–559: Hand of Reckoning; l.1015–1019: Shadowflame's DoTs: SPELL_ATTR1_NO_REDIRECTION.
+  [[62124, 47960, 61291], (s) => setAttrEx(s, 1, ATTR1_NO_REDIRECTION)],
+  // SIC l.604–607: Arcane Missiles' missiles; l.737–740: Slice and Dice; l.1291–1294: Feral Charge (Cat)'s leap and daze.
+  [[5143, 5144, 5145, 8416, 8417, 10211, 10212, 25345, 27075, 38699, 38704, 42843, 42846, 5171, 6774, 50259, 61138, 61132], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_TARGET_PROCS)],
+  // SIC l.610–614: Glyph of Holy Light's heal; l.617–623: Beacon of Light's copies (without SPELL_ATTR6_IGNORE_HEALTH_MODIFIERS 0x08000000).
+  [[54968], (s) => { setAttrEx(s, 3, ATTR3_IGNORE_CASTER_MODIFIERS); if (s.cast) s.cast.dmgClass = 1; }],
+  [[53652, 53653, 53654], (s) => { setAttrEx(s, 3, ATTR3_IGNORE_CASTER_MODIFIERS); setAttrEx(s, 6, 0, 0x08000000); if (s.cast) s.cast.dmgClass = 1; }],
+  // SIC l.691–694: Kindred Spirits: SPELL_ATTR4_ALLOW_ENETRING_ARENA 0x00200000 (SD l.539), which nothing here reads: left out.
+  // SIC l.697–700: Chimera Shot's serpent damage; l.984–987: Ancestral Awakening's heal.
+  [[53353, 52752], (s) => setAttrEx(s, 3, ATTR3_IGNORE_CASTER_MODIFIERS)],
+  // SIC l.767–770, 2227–2230: Killing Spree's jump: RangeEntry 6 (100 yd), its teleport RangeEntry 2 (combat range).
+  [[57840], (s) => rangeEntry(s, 6)],
+  [[57842], (s) => rangeEntry(s, 2)],
+  // SIC l.793–799: Impurity: effect 0 an APPLY_AURA DUMMY on the caster, SPELLFAMILY_DEATHKNIGHT 15.
+  [[49220, 49633, 49635, 49636, 49638], (s) => { const e = effectOf(s, 0); e.effect = 6; e.aura = 4; e.target = 1; s.family = 15; }],
+  // SIC l.828–832: Death and Decay's damage: SPELL_ATTR2_IGNORE_LINE_OF_SIGHT, SPELL_ATTR6_IGNORE_PHASE_SHIFT 0x2000 (SD l.605).
+  [[52212], (s) => { setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); setAttrEx(s, 6, 0x2000); }],
+  // SIC l.910–915: Lightning Overload's copies: no cooldown, SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS 0x20000000 (SD l.621).
+  [[45297, 45284], (s) => { if (s.cast) { s.cast.recovery = 0; s.cast.categoryRecovery = 0; } setAttrEx(s, 6, 0x20000000); }],
+  // SIC l.940–946: Earth Shield's heal: SpellLevel 0, BaseLevel 0, SPELL_DAMAGE_CLASS_MAGIC, SPELL_ATTR3_IGNORE_CASTER_MODIFIERS.
+  [[379], (s) => { magicLevel0(s, true); setAttrEx(s, 3, ATTR3_IGNORE_CASTER_MODIFIERS); }],
+  // SIC l.1010–1013: Unstable Affliction's backfire: SPELL_PREVENTION_TYPE_NONE 0.
+  [[31117], (s) => { if (s.cast) s.cast.preventionType = 0; }],
+  // SIC l.1044–1052: Improved Demonic Tactics: effect 1 as effect 0; their MiscValues SPELLMOD_EFFECT1 3 and SPELLMOD_EFFECT2 12.
+  [[54347, 54348, 54349], (s) => { const e0 = effectOf(s, 0), e1 = effectOf(s, 1); e1.effect = e0.effect; e1.aura = e0.aura; e1.target = e0.target; e0.misc = 3; e1.misc = 12; }],
+  // SIC l.1072–1075: Magic Absorption: SpellLevel 0.
+  [[29441, 29444], (s) => { if (s.cast) s.cast.spellLevel = 0; }],
+  // SIC l.1131–1134: Arcane Blast's debuff: SPELL_ATTR0_NO_IMMUNITIES 0x20000000 (SD l.399).
+  [[36032], (s) => { s.attributes = (s.attributes | 0x20000000) >>> 0; }],
+  // SIC l.1172–1175: Sweeping Strikes: SPELL_ATTR0_NOT_SHAPESHIFTED 0x00010000 (SD l.386).
+  [[12328], (s) => { s.attributes = (s.attributes | 0x00010000) >>> 0; }],
+  // SIC l.1178–1182: Damage Shield: SPELL_DAMAGE_CLASS_MAGIC, SpellLevel 0.
+  [[59653], (s) => magicLevel0(s, false)],
+  // SIC l.1184–1187: Retaliation, Shield Wall, Recklessness; l.4646–4649: Presence of Mind.
+  [[20230, 871, 1719, 12043], (s) => setAttrEx(s, 6, ATTR6_NO_CATEGORY_COOLDOWN_MODS)],
+  // SIC l.1284–1288: Feral Charge (Cat): effect 1's radius EFFECT_RADIUS_3_YARDS 15 (SpellMgr.h l.416).
+  [[49376], (s) => { effectOf(s, 1).radius = radiusOf(15); setAttrEx(s, 3, ATTR3_SUPPRESS_TARGET_PROCS); }],
+  // SIC l.2983–2986: Mutated Transformation: SPELL_ATTR2_CANT_CRIT 0x20000000 (SD l.473).
+  [[70402, 72511, 72512, 72513], (s) => setAttrEx(s, 2, 0x20000000)],
+  // SIC l.3868–3877: Strangulate, Silence, Bash: SPELL_ATTR7_CAN_CAUSE_INTERRUPT 0x00000800 (SD l.640).
+  [[47476, 15487, 5211, 6798, 8983], (s) => setAttrEx(s, 7, 0x00000800)],
+  // SIC l.4104–4109: Rapture's energizes.
+  [[63652, 63653, 63654, 63655], (s) => { setAttrEx(s, 1, ATTR1_NO_THREAT); setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); setAttrEx(s, 3, ATTR3_SUPPRESS_TARGET_PROCS); }],
+  // SIC l.4357–4360: Seed of Corruption's detonation.
+  [[27285, 47833, 47834], (s) => setAttrEx(s, 1, ATTR1_NO_REFLECTION)],
+  // SIC l.4375–4378: Honor Among Thieves.
+  [[51698, 51700, 51701], (s) => setAttrEx(s, 3, ATTR3_DOT_STACKING_RULE)],
+  // SIC l.4502–4505: Commanding Shout; l.4556–4559: Ancestral Awakening's search; l.4574–4577: Replenishment.
+  [[469, 47439, 47440, 52759, 57669], (s) => setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT)],
+  // SIC l.4775–4778: Siphon Life's heal.
+  [[63106], (s) => setAttrEx(s, 3, ATTR3_SUPPRESS_CASTER_PROCS)],
+  // SIC l.4892–4896: Charge's stun: SPELL_ATTR0_NO_ACTIVE_DEFENSE 0x00200000 (SD l.391).
+  [[7922], (s) => { s.attributes = (s.attributes | 0x00200000) >>> 0; }],
+  // SIC l.4931–4945: Intercept and its hit: without SPELL_ATTR0_IS_ABILITY 0x10, NOT_SHAPESHIFTED 0x10000 and DO_NOT_SHEATH 0x40000, with
+  // ALLOW_ITEM_SPELL_IN_PVP 0x2000 (SD l.374–388); the hit with SPELL_ATTR7_NO_ATTACK_DODGE 0x00800000 and NO_ATTACK_PARRY 0x01000000 (SD
+  // l.652–653) and SpellLevel 0.
+  [[20252, 20253], (s) => { s.attributes = ((s.attributes & ~0x50010) | 0x2000) >>> 0; }],
+  [[20253], (s) => { setAttrEx(s, 7, 0x01800000); if (s.cast) s.cast.spellLevel = 0; }],
+  // SIC l.5167–5175: Bestial Wrath, The Beast Within: SPELL_ATTR2_NO_SCHOOL_IMMUNITIES 0x04000000 (SD l.470).
+  [[19574, 34471], (s) => setAttrEx(s, 2, 0x04000000)],
+  // SIC l.5190–5194: Judgements of the Wise' energize: SPELLFAMILY_PALADIN 10, family flags 0x200, 0, 0.
+  [[31930], (s) => { s.family = 10; s.familyFlags = [0x200, 0, 0]; }],
 ];
 // Both stores take them: a module spell is a spell AzerothCore corrects like any other.
 for (const store of [spells, moduleSpells]) for (const [ids, fix] of CORRECTIONS) for (const id of ids) if (store[id]) fix(store[id]!);

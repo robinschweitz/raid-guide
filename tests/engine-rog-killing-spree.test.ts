@@ -94,7 +94,7 @@ test("a listed enemy out of the teleport's range at a tick: the casts fail and t
   run(world, 20, systems);
   const aura = me.auras.find((a) => a.spell === KILLING_SPREE)!;
   const until = aura.until;
-  dummy.pos = { x: dummy.pos.x + 40, y: dummy.pos.y };
+  dummy.pos = { x: dummy.pos.x + 120, y: dummy.pos.y }; // beyond 57840's 100 yd (SpellInfoCorrections.cpp l.766–770)
   run(world, 1000, systems);
   assert.equal(me.auras.find((a) => a.spell === KILLING_SPREE)?.until, until, "the aura keeps its end");
   const strikes = world.events.slice(from).filter((e) => (e.e === "damage" || e.e === "miss") && "source" in e && e.source === me.id && "spell" in e && e.spell === STRIKE);

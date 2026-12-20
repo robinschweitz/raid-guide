@@ -73,14 +73,14 @@ test("a creature's swing table at the wolf (U l.3012–3189): its dodge from beh
   pet.facing += Math.PI;
   const behind = creatureTable(world, boss, pet, 0);
   assert.deepEqual(behind, { ...front, block: 0 }, "a pet dodges from behind; it cannot block (l.3049–3054, l.3081–3084)");
-  // His swings at it (combat.ts strike → melee.ts creatureSwing): through its armour (15230), a block takes Creature::GetShieldBlockValue,
+  // His swings at it (combat.ts strike → melee.ts creatureSwing): through its armour (15249), a block takes Creature::GetShieldBlockValue,
   // 80 / 2 + uint32(192 / 20) = 49 (Creature.h l.157–160).
   pet.facing -= Math.PI;
   const outcomes = new Set<string>();
   for (let i = 0; i < 300; i++) { pet.hp = pet.maxHp; outcomes.add(strike(world, boss, pet, 10000)); }
   const hits = eventsOf(world.events, "damage").filter((e) => e.unit === pet.id);
   assert.ok(outcomes.has("dodge") && outcomes.has("block") && outcomes.has("crit") && !outcomes.has("parry"), [...outcomes].join());
-  const normal = 10000 * (1 - 15230 / (15230 + 467.5 * 83 - 22167.5));
+  const normal = 10000 * (1 - 15249 / (15249 + 467.5 * 83 - 22167.5));
   for (const e of hits) {
     const whole = e.crit ? 2 * normal : normal;
     assert.ok(Math.abs(e.amount + (e.blocked ?? 0) - whole) <= 2, `${e.amount} + ${e.blocked ?? 0} against ${whole}`);

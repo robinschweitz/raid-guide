@@ -23,7 +23,7 @@ import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
 import { jumpTo, startConfused, startFleeing, stopMoving } from "../movement.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
-import { holds } from "./scripts/common.ts";
+import { auraEffectAmountByIcon, holds } from "./scripts/common.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
 import { isAttackable, unitDef } from "../units.ts";
 import { isControlledCreature } from "./creatureControl.ts";
@@ -385,6 +385,7 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   186 /* MOD_ATTACKER_SPELL_HIT_CHANCE: the runner's spell hit roll (rolls.ts); a module's spell at a holder an error (taken.ts) */,
   185 /* MOD_ATTACKER_RANGED_HIT_CHANCE: the ranged miss roll's (melee.ts meleeOutcome; Evasion 26669) */,
   AURA.MOD_WEAPON_CRIT_PERCENT /* 52 held, without an item requirement (checkEffects): melee.ts playerCritPercentage (Elemental Devastation 29178) */,
+  284 /* LINKED: specificMods.ts (Ebon Plague 51735, Crypt Fever 50510) */,
   272 /* IGNORE_MELEE_RESET: swing.ts resetSwingOnCast (Maelstrom Weapon 53817) */,
   AURA.MOD_MECHANIC_DAMAGE_TAKEN_PERCENT /* 255 on the victim: damage.ts damageTaken, melee.ts meleeDamageTaken (Mangle 48566) */,
   229 /* MOD_AOE_DAMAGE_AVOIDANCE: a module's area damage at a runner (aoe.ts moduleAoeAtPet), the runner's own areas (cast.ts aoeDamageReduction) */, AURA.PERIODIC_DAMAGE, AURA.DUMMY, AURA.ADD_FLAT_MODIFIER, AURA.ADD_PCT_MODIFIER, AURA.MOD_ATTACKER_SPELL_CRIT_CHANCE,
@@ -1733,6 +1734,8 @@ const REFLECT_AURAS: readonly number[] = [28, 74];
  * Evade and reflection are not built (no target here has them).
  */
 export function rollHit(world: World, rng: Rng, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext): HitResult {
+  // AddUnitTarget's roll is the original caster's when there is one (S l.2461–2462): Haunt's heal 48210, which its holder casts, is the warlock's.
+  if (ctx.originalCaster !== undefined) caster = world.units[ctx.originalCaster] ?? caster;
   if (isImmuneToSpell(world, target, spell, caster)) return "immune";
   // The reflect roll (O l.3792–3803; Spell Reflection 23920, the warriors, 11 Dec 2026): not built, an error at an enemy holder.
   if (target !== caster && holdsAuraType(target, REFLECT_AURAS) && isEnemyOf(world, caster, target))
@@ -1777,6 +1780,9 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
 
 /**
  * DoAllEffectOnLaunchTarget for one hit target (S l.8696–8770), effect by effect:
+ * - `handler`: the effect's LAUNCH_TARGET handler that does no damage (launchTargets: a trigger, an interrupt, a leap, a charge), at its
+ *   place among the others: Icy Touch's Frost Fever (effect 1) comes after its own damage (effect 0) and before the crit roll, so neither
+ *   Glacier Rot nor Tundra Stalker counts the disease the cast itself brings (the kit comparison, 20 Dec 2026);
  * - m_damage: the school-damage effect's value, done and taken; EffectWeaponDmg at the spell's last weapon effect, for
  *   all of them (SE l.3557–3570); a heal effect's heal (heal.ts launchHeal, by the original caster) takes m_damage below 0
  *   (SE l.1663, l.1685), so it meets neither the AoE reduction nor, unbuilt, a chain;
@@ -1791,13 +1797,14 @@ const inMask = (mask: number | undefined, e: EffectData): boolean => mask === un
  * melee spell's chance is melee.ts meleeSpellCritChance. The area auras (IsAreaAuraEffect) are not built (checkEffects).
  */
 export function launchDamage(world: World, caster: Unit, target: Unit, spell: SpellInfo, ctx: CastContext, rng: Rng, amounts: Record<number, number> | undefined,
-  launched: Record<number, number>, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number, shared?: Record<number, number>): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number; amounts?: Record<number, number> } {
+  launched: Record<number, number>, targets: number, multipliers: Record<number, number> | null, at: number, mask?: number, shared?: Record<number, number>, handler: (e: EffectData) => void = () => undefined): { damage: number; heal: number; crit: boolean; rolled?: number; beforeTaken?: number; amounts?: Record<number, number> } {
   let damage = 0, heal = 0;
   const out: { rolled?: number; beforeTaken?: number; amounts?: Record<number, number> } = {};
   // EffectWeaponDmg's last weapon effect is the spell's (SE l.3557–3570), whatever the target's mask: one outside it is not built.
   const lastWeapon = spell.effects.reduce((last, e) => (WEAPON_EFFECTS.has(e.effect) ? e.i : last), -1);
   if (lastWeapon >= 0 && !inMask(mask, spell.effects.find((e) => e.i === lastWeapon)!)) throw new Error(`spell ${spell.id}: its weapon damage at a target immune to the last weapon effect is not built`);
   for (const e of spell.effects) {
+    if (inMask(mask, e)) handler(e);
     if (!target.alive || !inMask(mask, e)) continue;
     if (isHealEffect(e)) {
       // The script's OnEffectLaunchTarget on this heal effect (SpellScript.launchTarget; Prayer of Mending's heal, S7a2 Task 2).
@@ -1864,6 +1871,8 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
       // Shadow Bite (SE l.445–458): a pet whose player owner holds Improved Felhunter's ADD_FLAT_MODIFIER (warlock family, icon 214, effect
       // 0) casts 54425 at itself, triggered, with basepoints 4 for rank 1 54037, else 8.
       if (spell.family === 5 && (spell.familyFlags[1]! & 0x400000) && caster.kind === "pet") improvedFelhunter(world, caster, at);
+      // Mind Blast in Shadowform (SE l.462–482).
+      if (spell.family === 6 && (spell.familyFlags[0]! & 0x2000)) mindTrauma(world, caster, target, rng, at);
     } else if (e.i === lastWeapon) {
       // Devastate's Sunder Armor and its stacks' bonus (SE l.3596–3608), before the weapon damage (the warriors, 11 Dec 2026).
       const devastate = spell.family === 4 && (spell.familyFlags[1]! & 0x40) ? devastateBonus(world, caster, target, spell, rng, ctx, at) : 0;
@@ -1957,8 +1966,7 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
     if (mask === 0) throw new Error(`spell ${spell.id}: ${unit.name} is hit with no effect left in its mask (immune to its effects); not built`);
     // Its LAUNCH_TARGET handlers in effect order (HandleEffects per effect of the target's mask, S l.8710–8714). A trigger at the
     // effect's own targets (its implicit target: the caster for 1, the explicit target for 6 and 25); INTERRUPT_CAST at the hit target.
-    for (const e of spell.effects) {
-      if (!inMask(mask, e)) continue;
+    const handler = (e: EffectData): void => {
       if (triggers(e) && needsTarget(e) && unit === (e.target === 1 ? caster : explicit)) { if (!launchPrevented(world, caster, spell, e)) fire(e, unit); }
       else if (e.effect === EFFECT.INTERRUPT_CAST) interruptCast(world, caster, unit, spell, e, at);
       // Spell::EffectLeapBack (SE l.5311–5335) at LAUNCH_TARGET: speedXY = MiscValue / 10, speedZ = damage / 10 (the effect's value), the
@@ -1966,8 +1974,8 @@ function launchTargets(world: World, caster: Unit, explicit: Unit | null, spell:
       else if (e.effect === LEAP_BACK) jumpTo(world, unit, e.misc / 10, effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]) / 10, spell.family !== FAMILY_HUNTER);
       // Spell::EffectCharge (SE l.5164–5203) at LAUNCH_TARGET: the caster's MoveCharge to the hit target (charge.ts).
       else if (e.effect === CHARGE_EFFECT) chargeTo(world, caster, unit, spell);
-    }
-    const hit = launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched, targets.length, multipliers, at, mask, shared);
+    };
+    const hit = launchDamage(world, caster, unit, spell, ctx, rng, amounts, launched, targets.length, multipliers, at, mask, shared, handler);
     for (const e of spell.effects) if (inMask(mask, e)) launched[e.i] = (launched[e.i] ?? 0) + 1;
     return { unit, miss: false, result: "hit" as const, ...hit, ...masked };
   });
@@ -2848,8 +2856,10 @@ function leechHeal(world: World, caster: Unit, original: Unit, target: Unit, spe
  *   cast spells' exclude auras), and an unchecked positivity too (procs.ts isPositiveSpell);
  * - then the paladin case (S l.9183–9202), which overrides it: a SPELLFAMILY_PALADIN spell with family flags[1] 0x40000000 (Hand of
  *   Reckoning 62124, S6a Task 8) sets it from the caster's PROC_TRIGGER_SPELL effects in order: 26017 (Vindication 26016) ends the search,
- *   67 is kept and the search goes on.
+ *   67 is kept and the search goes on;
+ * - the druid case (S l.9204–9211): Faerie Fire (Feral) 16857 in bear or dire bear form (5, 8) its damage 60089.
  */
+const FAERIE_FIRE_DAMAGE = 60089;
 function preCastSpell(caster: Unit, spell: SpellInfo): number | null {
   let precast: number | null = null;
   if (spell.family) {
@@ -2859,6 +2869,7 @@ function preCastSpell(caster: Unit, spell: SpellInfo): number | null {
       if (!isPositiveSpell(spellInfo(ex))) precast = ex;
     }
   }
+  if (spell.id === 16857 && (caster.sheet?.form === 5 || caster.sheet?.form === 8)) return FAERIE_FIRE_DAMAGE;
   if (spell.family !== 10 || !(spell.familyFlags[1]! & 0x40000000)) return precast;
   let found: number | null = precast;
   for (const e of auraEffectsOf(caster)) {
@@ -2919,7 +2930,8 @@ const durationLeft = (a: Aura, at: number): number => (a.until === Infinity ? -1
 /**
  * DoTriggersOnSpellHit (S l.3358–3425), after the damage or heal and the procs (S l.3077), before AfterHit:
  * - the precast part (S l.3363–3376): Unit::AddAura (U l.14824–14861) of the precast spell at the hit unit: alive, not immune to the spell
- *   (immunity.ts), the aura created or refreshed with no hit roll. 61987 and 60089's cases are not the kit's;
+ *   (immunity.ts), the aura created or refreshed with no hit roll. 61987's case is not the kit's; Faerie Fire (Feral)'s 60089 is cast
+ *   at the unit, triggered (l.3370);
  * - the ADD_TARGET_TRIGGER part (S l.3378–3409; prepareHitTriggers): each saved trigger in order, when CanExecuteTriggersOnHit and
  *   roll_chance_i(chance) (`chance > irand(0, 99)`, Random.h; one draw from the casting unit's own stream, as every roll here, even at 100),
  *   is cast at the hit unit, triggered (m_caster->CastSpell(unit, id, true): no triggering aura, no original caster); a trigger of duration
@@ -2929,7 +2941,8 @@ const durationLeft = (a: Aura, at: number): number => (a.until === Infinity ? -1
  */
 function doTriggersOnSpellHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, at: number, rng: Rng, ctx: CastContext, mask: number | undefined): void {
   const precast = preCastSpell(caster, spell);
-  if (precast !== null) {
+  if (precast === FAERIE_FIRE_DAMAGE) castTriggeredNow(world, caster, target, precast, at, {});
+  else if (precast !== null) {
     const info = spellInfo(precast);
     if (target.alive && !isImmuneToSpell(world, target, info, caster)) {
       if (info.effects.some((e) => isImmuneToEffect(world, target, info, e))) throw new Error(`spell ${precast}: AddAura at a unit immune to some of its effects (U l.14847–14853) is not built`);
@@ -3790,6 +3803,18 @@ function improvedFelhunter(world: World, pet: Unit, at: number): void {
   });
   if (talent === undefined) return;
   castTriggered(world, pet, pet, IMPROVED_FELHUNTER_MANA, at, { amounts: { 0: talent === 54037 ? 4 : 8 } });
+}
+
+/** FORM_SHADOW 28 (UnitDefines.h); Mind Trauma. */
+const FORM_SHADOW = 28, MIND_TRAUMA = SCHOOL_DMG_CASTS[48127]![0]!;
+/**
+ * Mind Blast's Mind Trauma (SE l.467–481; 20 Dec 2026): in Shadowform, with Improved Mind Blast's ADD_FLAT_MODIFIER (priest family, icon 95),
+ * the talent's effect 1 in percent casts 48301 at the target, triggered.
+ */
+function mindTrauma(world: World, caster: Unit, target: Unit, rng: Rng, at: number): void {
+  if (caster.sheet?.form !== FORM_SHADOW) return;
+  const talent = auraEffectAmountByIcon(caster, AURA.ADD_FLAT_MODIFIER, 6, 95, 0);
+  if (talent && rollChance(rng, recordOf(talent.spell)!.effects.find((e) => e.i === 1)!.points)) castTriggered(world, caster, target, MIND_TRAUMA, at);
 }
 
 /** SPELL_ATTR0_ALLOW_CAST_WHILE_DEAD, SPELL_ATTR2_ALLOW_DEAD_TARGET (SD l.393, l.444); SPELL_ATTR0_PASSIVE is ATTR.PASSIVE. */

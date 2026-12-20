@@ -703,13 +703,13 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   if (apBonus) flat += Math.trunc(f(f(apBonus / 14) * apMultiplier(weaponOfHand(attacker, hand), !!spell?.effects.some((e) => e.effect === 121))));
   let mod = f(1);
   if (!(school & 1)) {
-    const pct = auras.filter((e) => e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & school) !== 0 && (!spell || validateAttribute6(spell, "direct")));
+    const pct = auras.filter((e) => e.aura === AURA.MOD_DAMAGE_PERCENT_DONE && (e.misc & school) !== 0 && (!spell || validateAttribute6(spell, "direct", e, attacker)));
     // An item-dependent aura (U l.10030–10035) counts when its item fits, which the sheet's passive auras do (sheet.ts makes them active
     // only so: One-Handed Weapon Specialization 20198 on Seal of Vengeance's holy 42463, S6a Task 4); a held one is not built.
     if (pct.some((e) => e.itemClass !== -1 && !e.key.startsWith("p:"))) throw new Error(`${attacker.name}: a held item-dependent MOD_DAMAGE_PERCENT_DONE on a non-physical melee hit (U l.10024–10035) is not built`);
     mod = f(mod * pct.reduce((m, e) => f(m + f(f(m * e.amount) / 100)), f(1)));
   }
-  mod = f(mod * auraProductF(attacker, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && (!spell || validateAttribute6(spell, "direct"))));
+  mod = f(mod * auraProductF(attacker, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && (!spell || validateAttribute6(spell, "direct", e, attacker))));
   if (auras.some((e) => e.aura === AURA.MOD_DAMAGE_DONE_VERSUS_AURASTATE)) throw new Error(`${attacker.name}: MOD_DAMAGE_DONE_VERSUS_AURASTATE (U l.10045–10049) is not built`);
   if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && DONE_SCRIPTS_NOT_BUILT.has(e.misc) && isAffected(spell, e.family, e.classMask))
     throw new Error(`${attacker.name}: the class script ${e.misc} of MeleeDamageBonusDone (U l.10068–10119) is not built`);
@@ -719,7 +719,7 @@ export function meleeDamageDone(world: World, attacker: Unit, victim: Unit, dama
   // Marked for Death (7598–7602, U l.10096–10106): + its amount while the victim holds a Hunter's Mark (markedForDeath); in the same list order.
   // Dirty Deeds' 6427 and 6428 (U l.10107–10117; the Subtlety Rogue, 17 Dec 2026): damage.ts dirtyDeeds, in the same list order.
   // Rage of Rivendare 7293 (U l.10089–10094; 18 Dec 2026): damage.ts rageOfRivendare, in the same list order.
-  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || MARKED_FOR_DEATH.has(e.misc) || DIRTY_DEEDS_MELEE.has(e.misc)) && validateAttribute6(spell, "direct") && isAffected(spell, e.family, e.classMask)) {
+  if (spell) for (const e of auras) if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || MARKED_FOR_DEATH.has(e.misc) || DIRTY_DEEDS_MELEE.has(e.misc)) && validateAttribute6(spell, "direct", e, attacker) && isAffected(spell, e.family, e.classMask)) {
     if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, null));
     else if (e.misc === RAGE_OF_RIVENDARE) mod = addPct(mod, rageOfRivendare(victim, e));
     else if (DIRTY_DEEDS_MELEE.has(e.misc)) mod = addPct(mod, dirtyDeeds(attacker, victim, e, spell));

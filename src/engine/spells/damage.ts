@@ -76,7 +76,8 @@ const firstSchoolBit = (mask: number): number => mask & -mask;
  * points per level) between the spell's levels (SI l.419–430), a roll of 1 … DieSides (SI l.433–448;
  * exported `points` already holds the +1 for DieSides > 0), then as a float the effect modifiers
  * (Unit::ApplyEffectModifiers U l.11396: ALL_EFFECTS, then EFFECT1/2/3), returned as int32 (SI l.521).
- * No combo points (SI l.456) and no creature scaling (SI l.464, players only) in S1.
+ * The caster's combo points add PointsPerComboPoint each before the modifiers (SI l.454–459; the finishers lacked it until the kit capture
+ * of 19 Dec 2026). No creature scaling (SI l.464, players only).
  * `basePoints`, the cast's own amount (SPELLVALUE_BASE_POINT0…), replaces `e.points` and goes through the same
  * roll (SpellEffectInfo::CalcBaseValue, then CalcValue SI l.409–448).
  */
@@ -91,6 +92,7 @@ export function effectValue(caster: Unit, spell: SpellInfo, e: EffectData, rng: 
   }
   if (e.dieSides > 1) points += range(rng, 0, e.dieSides - 1);
   else if (e.dieSides < 0) points += range(rng, e.dieSides, 1); // irand(DieSides, 1), no +1 in `points`
+  if (e.perCombo) points = f(points + f(f(e.perCombo) * comboPointsOf(caster)));
   let value = applyModF(caster, spell, OP.ALL_EFFECTS, points, ctx);
   value = applyModF(caster, spell, [OP.EFFECT1, OP.EFFECT2, OP.EFFECT3][e.i]!, value, ctx);
   return Math.trunc(value);
@@ -160,7 +162,7 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   // a held one is not built.
   const keep = (e: AuraEffectView): boolean => {
     if (e.itemClass !== -1 && spell.itemClass === -1 && e.misc === 1 && !recordHasAttr(recordOf(e.spell)!, ATTR.AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM)) return false;
-    if (!validateAttribute6(spell, kind, e) || !(e.misc & spell.school)) return false;
+    if (!validateAttribute6(spell, kind, e, caster) || !(e.misc & spell.school)) return false;
     if (e.itemClass !== -1 && !e.key.startsWith("p:")) throw new Error(`spell ${spell.id}: a held MOD_DAMAGE_PERCENT_DONE aura that needs an item (U l.8248–8255) is not built`);
     return true;
   };
@@ -183,17 +185,17 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   // The victim's type is read only for a caster with such an aura (the product of none is 1).
   if (auraEffectsOf(caster).some((e) => e.aura === AURA.MOD_DAMAGE_DONE_VERSUS)) {
     const typeMask = creatureTypeMask(world, victim);
-    mod = f(mod * auraProductF(caster, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && validateAttribute6(spell, kind, e)));
+    mod = f(mod * auraProductF(caster, AURA.MOD_DAMAGE_DONE_VERSUS, (e) => (e.misc & typeMask) !== 0 && validateAttribute6(spell, kind, e, caster)));
   }
   const healthless35 = victim.alive && victim.hp < Math.trunc(f(f(victim.maxHp * 35) / 100));
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind, e)) mod = addPct(mod, e.amount);
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 4919 || e.misc === 4920) && healthless35 && validateAttribute6(spell, kind, e, caster)) mod = addPct(mod, e.amount);
   // The class scripts after IsAffectedOnSpell (U l.8291–8292): Merciless Combat and Tundra Stalker's 7277 (l.8345–8362). No caster holds
   // both a Molten Fury and a 7277 effect, so their order inside the server's one loop (Molten Fury first, per aura) cannot differ.
   // Marked for Death's 7598–7602 (l.8379–8388; S8a1 Task 4): + its amount while the victim holds a Hunter's Mark (melee.ts markedForDeath).
   // Dirty Deeds' 6427, 6428, 6579, 6580 (l.8389–8402; the Subtlety Rogue, 17 Dec 2026): dirtyDeeds.
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc)) && validateAttribute6(spell, kind, e) && isAffected(spell, e.family, e.classMask)) {
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc)) && validateAttribute6(spell, kind, e, caster) && isAffected(spell, e.family, e.classMask)) {
       if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, spell));
       else if (e.misc === RAGE_OF_RIVENDARE) mod = addPct(mod, rageOfRivendare(victim, e));
       else if (DIRTY_DEEDS_SPELL.has(e.misc)) mod = addPct(mod, dirtyDeeds(caster, victim, e, spell));
@@ -215,7 +217,7 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   }
   // The Death Knight's cases (U l.8519–8530): Improved Icy Touch, GetDummyAuraEffect(SPELLFAMILY_DEATHKNIGHT, icon 2721,
   // effect 0) (U l.5597–5609 over the DUMMY auras), AddPct of its amount for Icy Touch (family flag[0] 0x2): the sheet's passive
-  // talent or a held aura alike (auraEffectsOf). Glacier Rot (icon 196) is not in the premade's talents (S4's Frost DK): an error.
+  // talent or a held aura alike (auraEffectsOf).
   if (spell.family === 15) {
     if (spell.familyFlags[0] & 0x2) {
       const iit = dkDummyAmount(caster, 2721);
@@ -369,11 +371,12 @@ export function dkDummyAmount(caster: Unit, icon: number): number | undefined {
 
 /**
  * SpellInfo::ValidateAttribute6SpellDamageMods (SI l.1655–1677): without SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS every
- * done mod counts; with it a DoT takes none (l.1675–1676). A direct spell with it would need the aura's caster, family
- * and item, which the runner's aura views do not carry: an error (no S1 spell is one); Scourge Strike's 70890 special case is built.
+ * done mod counts; with it a DoT takes none (l.1675–1676), and a direct spell (Lightning Overload's 45284 and 45297, SIC l.910–915) only an
+ * aura that lowers it, or one of its own spell family the caster cast itself, not from an item (the views do not carry the cast item: no
+ * item's passive of a class family is a done-percent aura); Scourge Strike's 70890 special case is built.
  * Necrosis' 51460 takes none (l.1669–1671).
  */
-export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot", aura?: { spell: number }): boolean {
+export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot", aura?: Pick<AuraEffectView, "spell" | "amount" | "source" | "family">, caster?: Unit): boolean {
   if (!hasAttr(spell, ATTR.IGNORE_CASTER_DAMAGE_MODIFIERS)) return true;
   // Scourge Strike's shadow part 70890 with an aura effect (SI l.1661–1667; the Unholy Death Knight, 18 Dec 2026): the aura's spell has icon
   // 3086, or is SPELLFAMILY_DEATHKNIGHT with family flags & flag96(8388608, 64, 16) or icon 235 or 154. Without one it falls through to the
@@ -385,8 +388,7 @@ export function validateAttribute6(spell: SpellInfo, kind: "direct" | "dot", aur
   }
   // Necrosis' damage: no profits for done and taken (SI l.1669–1671; S12a2 Task 3).
   if (spell.id === 51460) return false;
-  if (kind === "dot") return false;
-  throw new Error(`spell ${spell.id}: SPELL_ATTR6_IGNORE_CASTER_DAMAGE_MODIFIERS on a direct spell is not built`);
+  return kind !== "dot" && aura !== undefined && (aura.amount < 0 || (aura.source === caster?.id && aura.family === spell.family));
 }
 
 /**
@@ -533,7 +535,7 @@ export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage
   if (mechanics.size) {
     let max = 0, min = 0;
     for (const e of auraEffectsOf(victim)) {
-      if (e.aura !== MOD_MECHANIC_DAMAGE_TAKEN_PERCENT || !validateAttribute6(spell, _kind, e)) continue;
+      if (e.aura !== MOD_MECHANIC_DAMAGE_TAKEN_PERCENT || !validateAttribute6(spell, _kind, e, caster)) continue;
       if (recordOf(e.spell)?.family === 15 && e.source !== caster.id) continue;
       if (!mechanics.has(e.misc)) continue;
       if (e.amount > 0) { if (e.amount > max) max = e.amount; } else if (e.amount < min) min = e.amount;

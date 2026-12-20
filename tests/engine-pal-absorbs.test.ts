@@ -170,6 +170,7 @@ test("Lay on Hands' heal threat goes to his enemies × 0.5 × a paladin's 0.5 ×
 
 test("the positivity of Task 10's spells (SpellInfo::_IsPositiveEffect SI l.3057–3262): AURA_IS_DEBUFF makes 66233 and Forbearance negative", () => {
   const positive = (id: number) => isPositiveSpell(spellInfo(id));
-  for (const id of [SACRED_SHIELD, SS_ABSORB, DIVINE_SACRIFICE, LAY_ON_HANDS, DIVINE_PROTECTION, AD_HEAL, 61987, 61988, DIVINE_GUARDIAN_AURA]) assert.ok(positive(id), `${id}`);
-  for (const id of [AD_DEBUFF, FORBEARANCE]) assert.ok(!positive(id), `${id}`);
+  for (const id of [SACRED_SHIELD, SS_ABSORB, DIVINE_SACRIFICE, LAY_ON_HANDS, DIVINE_PROTECTION, AD_HEAL, DIVINE_GUARDIAN_AURA]) assert.ok(positive(id), `${id}`);
+  // 61987 and 61988 by their spell_custom_attr rows (SPELL_ATTR0_CU_NEGATIVE_EFF0 0x1000).
+  for (const id of [AD_DEBUFF, FORBEARANCE, 61987, 61988]) assert.ok(!positive(id), `${id}`);
 });

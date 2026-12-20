@@ -164,6 +164,8 @@ export function setStance(world: World, unit: Unit, spell: number, at: number): 
   if (!oldForm && !form) {
     if (unit.cls !== "deathknight") throw new Error(`${unit.name}: a stance without a form outside a Death Knight's presences is not built`);
     swapSheet(world, unit, inputWith(unit, spell), at);
+    // A sheet that is not its input's memoised one keeps only the auras it had (remadeSheet's filter): an error, not a lost presence.
+    if (spell && !unit.sheet.auras.includes(spell)) throw new Error(`${unit.name}: the presence ${spell} is not on its sheet (a changed sheet's candidate filter, remadeSheet)`);
     return;
   }
   if (unit.cls === "warrior") {

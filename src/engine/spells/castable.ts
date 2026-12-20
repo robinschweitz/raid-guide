@@ -67,7 +67,7 @@ const ALLOW_ONLY_ABILITY = 263;
  */
 const REQ_TARGET_FACING_CASTER: ReadonlySet<number> = new Set([1776]);
 /** SPELL_ATTR0_ONLY_STEALTHED, SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL, SPELL_ATTR1_ONLY_PEACEFUL_TARGETS (SharedDefines.h l.387, l.398, l.415). */
-const ONLY_STEALTHED = { ex: 0, bit: 0x00020000 }, NOT_IN_COMBAT_ONLY_PEACEFUL = { ex: 0, bit: 0x10000000 }, ONLY_PEACEFUL_TARGETS = { ex: 1, bit: 0x00000100 };
+const ONLY_STEALTHED = { ex: 0, bit: 0x00020000 }, NOT_IN_COMBAT_ONLY_PEACEFUL = { ex: 0, bit: 0x10000000 }, ONLY_PEACEFUL_TARGETS = { ex: 1, bit: 0x00000100 }, EXCLUDE_CASTER = { ex: 1, bit: 0x00080000 };
 
 /** DISPEL_ENRAGE (SharedDefines.h DispelType). */
 const DISPEL_ENRAGE = 9;
@@ -290,6 +290,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
     && !auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => e.misc === 1 && isAffected(spell, e.family, e.classMask))) return said(detail, "aura", "SPELL_FAILED_AFFECTING_COMBAT");
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
   if (!target?.alive) return "target";
+  // SPELL_ATTR1_EXCLUDE_CASTER at herself (SI l.1679–1680: SPELL_FAILED_BAD_TARGETS): Vigilance, Hand of Sacrifice, Misdirection, Focus Magic.
+  if (unitTarget && target === caster && hasAttr(spell, EXCLUDE_CASTER)) return said(detail, "target", "SPELL_FAILED_BAD_TARGETS");
   if (unitTarget && !targetFits(world, caster, spell, target)) return "target";
   // CheckTarget's creature type (SI l.1819–1825: SPELL_FAILED_TARGET_IS_PLAYER at a player), in CheckCast's target checks (S l.6109–6113):
   // the charm table's Shackle Undead 10955 and Turn Evil 10326 at a raid player are refused [Fable, 7 Dec 2026, Checkpoint A Q2].
@@ -316,6 +318,9 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // CheckTarget's ExcludeTargetAuraSpell (SI l.1860–1861: SPELL_FAILED_TARGET_AURASTATE; S7a1 Task 3): Power Word: Shield at a holder of
   // Weakened Soul 6788, from any caster.
   if (unitTarget && spell.cast.excludeTargetAuraSpell && holds(target, spell.cast.excludeTargetAuraSpell)) return said(detail, "aura", "SPELL_FAILED_TARGET_AURASTATE");
+  // CheckCast's pet presence (S l.6184–6198: SPELL_FAILED_NO_PET; 20 Dec 2026): a spell with an effect at TARGET_UNIT_PET 5 needs a pet
+  // (GetGuardianPet, a dead one too) before its script's own check; a charmed unit in its place (GetCharm) is not built (no kit charms one).
+  if (caster.pet === undefined && spell.effects.some((e) => e.target === 5)) return said(detail, "target", "SPELL_FAILED_NO_PET");
   // CheckItems after the target checks, before the range (S l.6245, l.6252): the cast item, the reagents, a created item's room (items.ts).
   const items = checkItems(caster, spell, unitTarget ? target : null);
   if (items) return said(detail, "items", items);

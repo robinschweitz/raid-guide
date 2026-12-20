@@ -23,33 +23,35 @@ Only gaps with evidence in a source are listed. **A closed gap is deleted with t
 | --- | --- | --- | --- | --- |
 | Blood DK (Valdris) | done (S2a1–S2a3) | done (S2b) | done (S2c1) | done (S2c2) |
 | Fire Mage (Almaamanar) | done (S1a, S1b) | done (S1b2) | done (S1c) | done (dummy, 12 Dec 2026) |
-| Arcane Mage (`mage:ranged:arcane`, further spec) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Frost Mage (`mage:ranged:frost`, further spec) | partial (full kit 18 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Arcane Mage (`mage:ranged:arcane`, further spec) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Frost Mage (`mage:ranged:frost`, further spec) | done (full kit 18 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
 | Resto Druid (Khaonan) | done (S3a1, S3a2) | done (S3b) | done (S3c1) | done (S3c2) |
 | Prot Paladin (Durgur) | done (S6a) | done (S6b) | done (S6c1) | done (S6c2) |
 | Disc Priest (Stalorent) | done (S7a1, S7a2) | done (S7b) | done (S7c1, S7c1b) | done (S7c2) |
-| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | missing (S8b) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; pet frame and pet bar 18 Dec 2026, tests only, not seen in the browser; S8c2's auto-repeat traces and checks open) |
-| Survival Hunter (key hunter:hunter:survival, not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Beast Mastery Hunter (key hunter:hunter:beast-mastery, not in the raid) | partial (full kit 17 Dec 2026; the wolf's Charge without its root and attack power) | missing | rotation (17 Dec 2026, mod-playerbots' order; the guide unread) | bar only (not checked in the browser) |
-| Rogue (Teresa) | partial (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Assassination Rogue (rogue:melee:assassination) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Subtlety Rogue (a second rogue spec, `rogue:melee:subtlety`; not in the default raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Warlock (Stellena) | partial (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy); pet frame and pet bar 18 Dec 2026 (tests only, not seen in the browser) |
-| Destruction Warlock (warlock:ranged:destruction) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
+| MM Hunter (Ocnan) | done (S8a1, S8a2; full bar 17 Dec 2026: Freezing and Immolation Trap built; Explosive and Frost Trap 17 Dec 2026, cast by the trap object) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); traps in the kit 17 Dec 2026, not in the rotation | partial (bar on the dummy, 12 Dec 2026; pet frame and pet bar 18 Dec 2026, tests only, not seen in the browser; S8c2's auto-repeat traces and checks open) |
+| Survival Hunter (key hunter:hunter:survival, not in the raid) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Beast Mastery Hunter (key hunter:hunter:beast-mastery, not in the raid) | partial (full kit 17 Dec 2026; the wolf's Charge without its root and attack power) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026, mod-playerbots' order; the guide unread) | bar only (not checked in the browser) |
+| Rogue (Teresa) | done (Combat, manual starter, 11 Dec 2026; full bar with Stealth and Vanish 17 Dec 2026; Instant and Deadly Poison IX and the axes 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Assassination Rogue (rogue:melee:assassination) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Subtlety Rogue (a second rogue spec, `rogue:melee:subtlety`; not in the default raid) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Warlock (Stellena) | done (Affliction, manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy); pet frame and pet bar 18 Dec 2026 (tests only, not seen in the browser) |
+| Destruction Warlock (warlock:ranged:destruction) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Demonology Warlock (warlock:ranged:demonology) | done (full kit 18 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (18 Dec 2026) | missing (start page spec choice) |
 | Frost DK (Kalexand) | done (S12a1, S12a2) | done (S12b) | rotation (13 Dec 2026; Horn of Winter 17 Dec 2026; Rising Gods check: see Bot rotations) | partial (bar on the dummy, 12 Dec 2026; S12c2 rest) |
-| Balance Druid (Yegos) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | partial (sheet only, 18 Dec 2026; spell capture not taken) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Fury Warrior (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | partial (18 Dec 2026: a static check against AzerothCore and two fixes; no capture yet, see Warrior) | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Protection Warrior (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
-| Arms Warrior (spec key warrior:melee:arms; not in the raid) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Elemental Shaman (stand-in for Yegos) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
-| Restoration Shaman (stand-in for Khaonan) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (17 Dec 2026; reported, not judged); totems and Mana Tide (17 Dec 2026) | done (dummy) |
-| Enhancement Shaman (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
-| Retribution Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing (capture tool tools/parity-ret.ts built 18 Dec 2026, not run; see Retribution below) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Holy Paladin (not in the raid) | partial (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | missing | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
-| Shadow Priest (not in the raid) | partial (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | missing (tooling only, 18 Dec 2026: tools/parity-shadow.ts, no capture yet) | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
-| Holy Priest (not in the raid; spec key priest:healer:holy) | partial (full kit 17 Dec 2026) | missing | rotation (17 Dec 2026) | missing (start page spec choice) |
-| Feral Druid, cat (stand-in for a melee) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
-| Feral Druid, bear (stand-in for a tank) | partial (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | missing | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
+| Unholy Death Knight (deathknight:melee:unholy) | done (full kit 18 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (18 Dec 2026) | missing (start page spec choice) |
+| Balance Druid (Yegos) | done (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 2ca94c5) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Fury Warrior (stand-in for a melee) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Protection Warrior (stand-in for a tank) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
+| Arms Warrior (spec key warrior:melee:arms; not in the raid) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Elemental Shaman (stand-in for Yegos) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems (17 Dec 2026) | done (dummy) |
+| Restoration Shaman (stand-in for Khaonan) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026; reported, not judged); totems and Mana Tide (17 Dec 2026) | done (dummy) |
+| Enhancement Shaman (stand-in for a melee) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); totems and Fire Nova (17 Dec 2026) | done (dummy) |
+| Retribution Paladin (not in the raid) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Holy Paladin (not in the raid) | done (manual starter, 11 Dec 2026; full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); reported, not judged | done (dummy) |
+| Shadow Priest (not in the raid) | done (manual starter, 11 Dec 2026; full bar 17 Dec 2026, commit 49f63c3) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (13 Dec 2026; Rising Gods check: see Bot rotations); not passed | done (dummy) |
+| Holy Priest (not in the raid; spec key priest:healer:holy) | done (full kit 17 Dec 2026) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026) | missing (start page spec choice) |
+| Feral Druid, cat (stand-in for a melee) | done (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026; Rising Gods check: see Bot rotations) | done (dummy) |
+| Feral Druid, bear (stand-in for a tank) | done (manual starter, 11 Dec 2026; full bar and form changes in the fight 17 Dec 2026, commit 2ca94c5) | done: sheet and kit, spell by spell (20 Dec 2026; "Kit parity") | rotation (17 Dec 2026; reported, not judged) | done (dummy) |
 
 "Model" means the unit plays as models.ts MODELS (a damage or healing figure per second, no spells). The sheet itself is
 captured for deathknight-tank, druid-healer, mage-ranged, paladin-tank, priest-healer (tests/fixtures/sheets/) and
@@ -58,8 +60,8 @@ the combo trainer's T1 (the next-button hint, commit 2e4e065), the bots' time be
 see "Before the pull" under Runner and bots). In progress: the combo trainer's T2 (the review; plan 2026-12-07-combo-trainer-t2.md).
 Not yet built: multiplayer.
 
-"Engine kit: partial (... full bar/kit ...)" means: every spell a raider of the spec has on the bar is built (the class guides cited at
-specs.ts KITS), but the spec has no parity run against the reference server, so the kit is not called done. "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
+"Engine kit: done (... full bar/kit ...)" means: every spell a raider of the spec has on the bar is built (the class guides cited at
+specs.ts KITS) and the kit was compared with the reference server spell by spell ("Kit parity" names what was not). "Human in the HUD: done (dummy)" means: a bar and a start-page entry, played by hand on the dummy in the browser; no boss fight
 played with it. The start page lists every spec of SPECS (src/training/startCharacters.ts startSpecs, 17 Dec 2026): each class and role, then
 each of its specs, the default first, with the spec's own TalentTab.dbc name and icon (the tree of the premade build's most points,
 sheet.ts talentTabOf); a spec without a human HUD (HUMAN_SPECS) is shown "soon". The choice carries the spec's name to the address
@@ -86,9 +88,8 @@ strikes, Death Coil and the Gargoyle without an error, about 6.8k damage per sec
 Unfinished:
 - The guide's opener in Unholy Presence for the Gargoyle, then the swap to Blood Presence: the rotation stays in Blood Presence.
 - Death and Decay is on in the rotation (Wowhead: "keep it down at all times"); its ground placement by a bot not checked in the browser.
-- Not checked against a reference run: Scourge Strike's multiplier and 70890's amounts, Rage of Rivendare's +10 %, Butchery's runic power
-  on a kill, Crypt Fever / Ebon Plaguebringer (SpellAuras.cpp l.1589–1627), Desolation, Dirge, Morbidity, Outbreak, Impurity, Night of the
-  Dead on the pet ghoul; the Glyph of Scourge Strike's refresh (not in the premade) throws.
+- Not compared with the reference server: Butchery's runic power on a kill, Desolation, Night of the Dead on the pet ghoul; the Glyph of
+  Scourge Strike's refresh (not in the premade) throws.
 - Hit: the sheet's melee hit is 7.80 % against the 8 % cap (Draenei, no hit talents in the premade): a 0.2 % shortfall, items not swapped.
 - Shadowmourne is item level 284 (the guide's and mod-playerbots' two-hander for this 2H premade), above the other premades' 251–271.
 
@@ -203,7 +204,7 @@ or 57531 on Clearcasting's or Presence of Mind's spend), Reign of the Unliving (
 67713, then Pillar of Flame 67714 at the target) and the Mana Sapphire's three charges (items.ts takeItems). The bot: server/rotations/
 arcane-mage.json (wowtbc.gg's Arcane Mage PvE guide, read 17 Dec 2026, and mod-playerbots' ArcaneMageStrategy); about 8,100 damage per
 second on the dummy (seed 1, 110 s), not compared with anything. Not built or not checked:
-- **Parity on the reference server** — missing: no run of the Arcane premade against AzerothCore; the kit is "partial" until then.
+
 - **Human in the HUD** — missing: the start page offers one spec per class and role; the Arcane bar exists (actionBar.ts) but no page
   picks it.
 - **Rising Gods check** — missing: the bot's damage is not compared with Rising Gods logs.
@@ -253,7 +254,7 @@ Icy Veins, Cold Snap, Summon Water Elemental, Mirror Image, Blizzard, Ice Barrie
 The bot: server/rotations/frost-mage.json (Wowhead's Frost Mage rotation guide by Foolipe, updated 2 Mar 2023, and wowtbc.gg's Frost Mage
 PvE guide, both read 17 Dec 2026; mod-playerbots' FrostMageStrategy agrees on the order). No new rotation conditions. Not built or not
 checked:
-- **Parity on the reference server** — missing: no run of the Frost premade against AzerothCore; the kit is "partial" until then.
+
 - **Human in the HUD** — missing: the start page lists the spec (startCharacters.ts) but no fight with it has been played by hand.
 - **Rising Gods check** — missing: the bot's damage is not compared with Rising Gods logs. No dummy run of the bot was measured.
 - **Frostbite (11071, 12496, 12497)** — the premade has no point in it (PremadeSpecName.8.2's talent string), so Frostbolt roots nothing; the ADD_TARGET_TRIGGER
@@ -368,20 +369,6 @@ checked:
   Justice, Light (its heal 20167 with spell_bonus_data's AP share, heal.ts) and Wisdom, Judgement of Justice, Divine Protection, the
   Hands of Protection, Freedom, Sacrifice and Salvation (spell_pal_hand_of_salvation), Cleanse, Repentance, Turn Evil (the client's
   creature type test, clientTargets.ts clientCreatureType, Wow.exe 0x71f300).
-  Parity on the reference server (18 Dec 2026, stopped by the owner's change of plan before any capture):
-  - **Built:** the capture tool `tools/parity-ret.ts` (setup with the lock and the snapshot, the units A and B 31146 and N 32854, segments
-    `rotation` with Seal of Vengeance, `command` with Seal of Command, `execute` with N kept at 19 % by `.damage N pct` for Hammer of
-    Wrath; restore and the lock's release as S12b's), its fixture type (S6b's PalFixture) and PalView's `role`/`race` options
-    (tests/parity-paladin-view.ts) for the Ret premade's sheet. Typechecked only; never run against the server.
-  - **Missing:** the reference character Parityret (a Dwarf, `tools/parity-create.sh Parityret 2 2`, then `tools/parity-character.ts
-    setup|read paladin:melee` for tests/fixtures/sheets/paladin-melee.json and its row in tests/engine-sheet-parity.test.ts); the
-    capture (tests/fixtures/spells/parityret.json); the exact and coarse tests (Crusader Strike, Divine Storm and its heal 54172, the
-    judgements with Glyph of Judgement and Heart of the Crusader 54499, Judgements of the Wise 31930, Exorcism with The Art of War
-    59578, Consecration with its glyph, Hammer of Wrath with Sanctified Wrath, Avenging Wrath, Righteous Vengeance 61840, Sheath of
-    Light 54203, Vengeance 20053, the two-hander's white swings); every mismatch they would find. The seal hit 42463, Holy Vengeance's
-    ticks and Judgement of Vengeance were checked at the Prot premade's stats in S6b.
-  - **The fight auras the sheet read may catch** (seals, The Art of War, Vengeance, Avenging Wrath) must leave the view's sheet buffs:
-    PalView's TRANSIENT list is S6b's (the tank's), not yet the Ret's.
   Missing:
   - **Seal of Command** (18 Dec 2026, unchecked: no smoke test, golden not run, not seen in the browser) — built:
     spell_pal_seal_of_command_aura's CheckProc/HandleProc (PAL l.182–218: icon 3025 refused; 3 targets, 1 for flags[1] 0x60000; 20424
@@ -412,7 +399,7 @@ checked:
   - **Aura Mastery** — not in the kit: its 64364 is an area aura on the holders of the paladin's own Concentration Aura, which the
     raid's received auras do not model; for the same reason Improved Concentration Aura's 63510 reaches no one.
   - **Beacon of Light's copy of Lay on Hands and of a HoT tick** — built as AzerothCore writes them, not checked in a test.
-  - No bot rotation, no parity run, no boss fight played; the browser check is the dummy.
+  - No bot rotation, no boss fight played; the browser check is the dummy.
 
 ## Shadow Priest (manual starter, 11 Dec 2026)
 
@@ -450,19 +437,7 @@ Missing:
   use.
 - **A health leech's killing tick** — built as AzerothCore writes it (ModifyDamage adds damage − health), not checked in a test.
 - **The pacified melee under Dispersion** — not met: a caster runner does not swing.
-- No bot rotation, no parity run, no boss fight played; the browser check is the dummy.
-- **Parity on the reference server (18 Dec 2026, stopped by the owner before any capture)** — not checked — the plan
-  docs/superpowers/plans/2026-12-18-shadow-priest-b.md; the capture tool tools/parity-shadow.ts (setup, units, capture
-  costs|rotation|weaving, restore; the lock and S7b's snapshot), the view tests/parity-shadow-view.ts and the lab tests/parity-shadow-lab.ts
-  are written and type-check, never run live. Still to do: make Paritysha (Human Priest, `tools/parity-create.sh Paritysha 1 5 female`,
-  `tools/parity-character.ts setup priest:ranged`), read her sheet (tests/fixtures/sheets/priest-ranged.json, add priest:ranged to
-  tests/engine-sheet-parity.test.ts REFERENCE), run the capture, write the comparisons (Mind Blast, SW:D, Mind Flay 58381, Mind Sear 53022,
-  the DoT ticks, Devouring Plague's leech heal, Vampiric Embrace 15290, the costs, SW:D's backlash 32409, Improved Devouring Plague 63675).
-  Design points found: the target is the Unkillable Test Dummy 32854 frozen by `.freeze` (9454, MOD_STUN), not a training dummy, because
-  npc_training_dummy's DamageTaken sets the damage to 0 (npcs_special.cpp l.310–325) and Devouring Plague's heal is DealDamage's return
-  (SpellAuraEffects.cpp l.6545–6548); Devouring Plague's ticks are logged as SMSG_SPELLNONMELEEDAMAGELOG (SAE l.6532–6533), so the
-  reference client's combat log shows them as SPELL_DAMAGE; Shadow Weaving 15332 (SPELL_AURA_ADD_TARGET_TRIGGER 109 → 15258) is not built
-  and 15258 is not in characters.json, so the rotation segment unlearns the talent and a separate `weaving` segment captures the stacks.
+- No bot rotation, no boss fight played; the browser check is the dummy.
 
 ## Discipline Priest (Stalorent)
 
@@ -564,10 +539,6 @@ Spirit of Redemption 20711 (spells/spiritOfRedemption.ts, 18 Dec 2026: Unit::Kil
   l.1879; no caller in the fights): a raid whose last living member is the spirit wipes 15 s later here. A boss module's auras on her
   (no `since`) stay through the spirit as through a death (combat.ts removeAllAurasOnDeath). WATER_BREATHING 82 is held and inert (no
   breath timer).
-- **Not checked against the reference server** — no parity run: the new scripts are tests against the AzerothCore rules only;
-  Serendipity 63734 (stacks, consumed by Greater Heal and Prayer of Healing), Surge of Light 33151 (free, instant, no crit), Holy
-  Concentration's proc 63725, Inspiration 15359 and the Glyph of Circle of Healing's sixth target run through the generic proc and spell
-  mod paths, untested for this spec.
 - **Out of the kit** — Desperate Prayer 48173 and Lightwell 48087 (neither is a talent of the premade; the guide too says Lightwell is
   rarely used), Mass Dispel and the single-target raid buffs (as the Discipline Priest's). Fortitude, Spirit and Shadow Protection stay
   FIXED_SHARE (providers.ts), as hers.
@@ -722,7 +693,7 @@ Tests: tests/engine-spec-survival.test.ts. Not checked: a reference run, Rising 
 - **Noxious Stings' OVERRIDE_CLASS_SCRIPTS 7989** and **T.N.T.'s DUMMY** — inert: no AzerothCore code reads them (grep of
   src/server, 17 Dec 2026). Not checked against a capture.
 - **Charm table row** — exported (charm.ts CHARM_PREMADES), not checked against a reference run.
-- **Parity** — missing (no reference captures). **Human in the HUD** — missing: the bar exists (actionBar.ts), the start page has no
+- **Human in the HUD** — missing: the bar exists (actionBar.ts), the start page has no
   spec choice.
 
 ## Beast Mastery Hunter (17 Dec 2026)
@@ -769,7 +740,7 @@ Tests: tests/engine-spec-beast-mastery.test.ts. Not checked: a reference run, Ri
   the wolf 1.2k, against the Marksmanship bot's 6.6k and 0.5k under the same seed; both go to Aspect of the Viper once and stay in it.
   Not compared with Rising Gods logs or a reference run (tools/uwu-dps.ts has no Beast Mastery entry).
 - **Charm table row** — exported (charm.ts CHARM_PREMADES), the Marksmanship premade's slots; not checked against a reference run.
-- **Parity** — missing (no reference captures). **Human in the HUD** — the bar exists (actionBar.ts) and HUMAN_SPECS holds the key; the
+- **Human in the HUD** — the bar exists (actionBar.ts) and HUMAN_SPECS holds the key; the
   start page's spec choice with him is not checked in the browser.
 
 ## Rogue (Teresa)
@@ -822,7 +793,7 @@ Tests: tests/engine-spec-beast-mastery.test.ts. Not checked: a reference run, Ri
     break by a triggered hostile spell**: a triggered cast is never told apart as an aura's [I].
   - **The combo points' clear at the target's death, Premeditation (RETAIN_COMBO_POINTS), Envenom, Mutilate's and Hemorrhage's cases** (SE
     l.3612–3653) — not built (an error where reached).
-  - No bot rotation, no parity run, no boss fight played; the browser check is the dummy (energy, combo lamps, Sinister Strike, Rupture's
+  - No bot rotation, no boss fight played; the browser check is the dummy (energy, combo lamps, Sinister Strike, Rupture's
     ticks, Slice and Dice, Adrenaline Rush, the combo refusal's text).
 - **The rogue's bot on the runner** — not modelled (model `melee`, 5,000 per second; no stage designed) — raid.ts DEFAULT_RAID; models.ts.
 - **A model rogue's poisons; her Savage Combat kept while she lives, her last poison's 12 s after death** — simplified [I] (a runner
@@ -919,7 +890,7 @@ tests/engine-spec-assassination.test.ts.
   - Cold Blood's RestoreSpellMods on a missed, dodged or parried combo point spell (S l.2761–2769) is not modelled itself: Cold Blood has a
     generated proc entry, so its charge goes only by a proc on a hit (removeSpellMods leaves it), which keeps it on a miss as well [I].
   - Envenom without the caster's Deadly Poison (SE l.515–556's other path) cannot be cast (its TargetAuraState), so it is untested.
-  - Parity against the AzerothCore reference server: missing (Mutilate, Envenom and Hunger for Blood numbers unchecked).
+
   - Rising Gods rate check of the rotation: not done. On the dummy (no warrior) Expose Armor at 4–5 points takes about a third of her
     finishers, as the guide orders; Envenom about 1–2 a minute there.
   - The human: the start page offers no spec choice yet (the HUD bar exists: actionBar.ts). Not checked in the browser.
@@ -986,7 +957,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   P l.10081–10086), Backlash, Pyroclasm, Aftermath's daze, Improved Immolate's ABILITY_PERIODIC_CRIT on Conflagrate's DoT.
 - **The Imp's re-summon after its death** — missing, as the Felhunter's (the pet is summoned at the pull).
 - **Death Coil 47860, Banish 18647, Health Funnel 47856** — off the bar as on the Affliction bar (above).
-- **Parity** — missing (no reference run of this spec). **Bot** — not checked against Rising Gods logs. **Human** — plays from the bar in
+- **Bot** — not checked against Rising Gods logs. **Human** — plays from the bar in
   the tests; the start page has no spec choice yet.
 
 ## Frost Death Knight (Kalexand)
@@ -1060,18 +1031,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   rotations"). See "The full-kits merge", Guardians.
 - **Starfall in an animal form** (its aura removed, DRU l.1027–1032) — an error where met; a Balance Druid in cat or bear form is not
   played.
-- **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations); no parity run.
-- **Parity on the reference server** — partial (18 Dec 2026, docs/superpowers/plans/2026-12-18-balance-druid-parity.md; stopped early
-  by the owner's "fewer tests, more development"). Done: Paritybal (a Night Elf druid on the test account, like Yegos) made with the
-  premade's talents, glyphs and gear; its sheet read (tests/fixtures/sheets/druid-ranged.json) and equal to ours
-  (tests/engine-sheet-parity.test.ts, every stat). Built, not yet run to the end: tools/parity-balance.ts (setup, exact, stats, restore;
-  lock, snapshot and restore tried live: the restore put everything back). Missing:
-  - **The spell capture** (`exact`, `stats`): the first `exact` run stopped at Insect Swarm when the shared page was reloaded (Vite's
-    full reload on a change in the main checkout); no fixture was kept. A capture needs the page left alone for about 40 minutes.
-  - **The comparisons** of the plan (damage rolls of Wrath, Starfire, Moonfire, the Starfall stars and splash; Moonfire and Insect Swarm
-    ticks; cast times with Nature's Grace; costs; Eclipse's rules and rates; Moonkin Form's mana return; Clearcasting and Omen of Doom;
-    Languish; Starfall's stars and cooldown; Force of Nature by a click at the dummy while aimed): not written.
-  - Typhoon and Owlkin Frenzy are not in the premade (no Typhoon 50516, no Owlkin Frenzy 48389 among its talents).
+- **The Balance Druid's bot** — built 13 Dec 2026 (server/rotations/balance-druid.json; see Bot rotations).
 - **Moonkin Aura, Earth and Moon, Faerie Fire from the provider table** — simplified (not his casts) — spec S5.
 - **The Feral Druid in cat form, a manual starter** (11 Dec 2026; tests/training-feral-druid.test.ts; stand-in for a melee). Built: the form held
   from the build; energy as her power (InitDataForForm); the form's weapon (SpellShapeshiftForm.dbc attackSpeed 1000 ms, the level-60 range
@@ -1091,9 +1051,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     and its triggers (root 45334, interrupt 19675, daze 50259, the leap 61138).
   - **Weapon enchants in the form**: AzerothCore lets them proc in cat (CastItemCombatSpell P l.7435–7438); ours follow the sheet's hand as
     before — not checked against a reference run.
-  - **The cat's sheet** — no parity fixture against the reference server (the feral attack power and the form damage are read from the
-    source only).
-  - No bot rotation, no parity run, no boss fight played.
+  - No bot rotation, no boss fight played.
 - **The Feral Druid as a bear, a manual starter** (11 Dec 2026; tests/training-feral-druid.test.ts; stand-in for a tank). Built: Dire Bear
   Form held from the build; rage from 0 at the pull (Unit::setPowerType; the pre-pull refill now goes by the power type, not the class);
   Mangle (Bear), Lacerate, Maul, Swipe (Bear), Faerie Fire (Feral), Demoralizing Roar, Growl, Challenging Roar, Barkskin, Berserk; Enrage
@@ -1105,7 +1063,6 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     through the runner's Heroic Strike path).
   - **The bear's threat** (the form's threat modifier, Maul's and Lacerate's bonus threat) — read from the generic paths, not checked
     against a reference run; no tank swap or boss fight played.
-  - **The bear's sheet** — no parity fixture (armour, attack power, avoidance read from the source only).
 - **A druid's forms in the fight** — built 17 Dec 2026 (stance.ts setStance, spells/power.ts, clientInput.ts): every druid's bar has her
   other form (Dire Bear for Restoration, Balance and cat; Cat for the bear) and, through autoUnshift, her caster-form spells. Built from the
   source: HandleAuraModShapeshift's apply and removal (SAE l.2009–2270: the movement impairing auras, IsRemovedOnShapeLost, the next-swing
@@ -1126,7 +1083,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   - **No reference run** of a shift (the power values, Furor's rolls, the kept mana's regeneration) — not checked.
   - **The form's model**: cat and bear show the druid's own model in the 3D view, not the form's display (SpellShapeshiftForm.dbc
     creature display by race) — seen in the browser, 11 Dec 2026.
-  - No bot rotation, no parity run.
+  - No bot rotation.
 
 ## Warrior
 
@@ -1181,7 +1138,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     Blood Beasts, the controlled creatures and the pets and guardians: see Bot rotations, "Guardians in the rotations").
   - In the lab the Protection Warrior replaces Durgur (raid.ts labStandInPool [Fable, 11 Dec 2026]: the dummy raid's last tank when the
     default raid's pool has no tank; tests/engine-raid-stand-in.test.ts).
-  - Fury has a bot rotation since 17 Dec 2026 (see Bot rotations); Protection none yet. No parity run, no boss fight played by hand;
+  - Fury has a bot rotation since 17 Dec 2026 (see Bot rotations); Protection none yet. No boss fight played by hand;
     the browser check is the dummy only (Fury as Kalexand, Protection as Durgur: rage, Bloodthirst, Whirlwind, Shield Slam, Devastate's
     Sunder Armor, Revenge refused without the defense state; 17 Dec 2026 Fury again with two Glorenzelg: 13 white swings of both hands
     in about 12 s, Bloodthirst, Whirlwind's main- and off-hand strikes).
@@ -1220,20 +1177,8 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     Shattering Throw, and the guide's check that Rend outlasts Bladestorm (no condition reads a debuff's time left as at least).
   - **Left out of the gear**: Shadowmourne (a legendary) and the Ruby Sanctum items (Penumbra Pendant, Sharpened Twilight Scale), as for
     every premade.
-  - No parity run against the reference server; no browser check; the start page has no spec choice, so a human cannot pick Arms.
-- **Fury's parity on the reference server** (18 Dec 2026, stopped by the owner's call before any capture: "weniger tests mehr entwickeln")
-  — not checked — a tools/parity-warrior.ts after tools/parity-frostdk.ts, a fixture, tests as engine-fdk-parity*.test.ts. Done so far: a
-  static comparison of the Fury rules with AzerothCore. It found two errors, both fixed. (1) Slam's and Execute's triggered spells 50783
-  and 20647 lacked SPELL_ATTR3_ALWAYS_HIT (SpellInfoCorrections.cpp l.43–58; tools/character-data.ts). The engine rolled a second miss,
-  dodge, parry and block on them. (2) rage.ts read aura 223 as MOD_RAGE_FROM_DAMAGE_DEALT; it is 213 (SpellAuraDefines.h l.276). Fury holds
-  neither; Arms' Endless Rage 29623 does. Missing:
-  - **The capture**: Paritywar (a Draenei warrior on account 2, not made yet), the sheet fixture warrior-melee.json and a kit session. It
-    would hold dummies A, B and E within Whirlwind's 8 yd and Cleave's three targets, C outside, and 32854 hitting him for the rage taken,
-    then brought below 20 % for Execute.
-  - **The comparisons not done**: the swings of both hands under Titan's Grip; the strikes (Bloodthirst, Whirlwind and its off hand,
-    Slam, Heroic Strike, Cleave, Execute); Deep Wounds' ticks; rage per swing and per hit taken (Unit::RewardRage U l.15748–15779);
-    Unbridled Wrath's PPM; Bloodsurge's Slam!; Flurry's charges and haste; Recklessness' charges; Glyph of Heroic Strike's refund;
-    Improved Berserker Rage; Bloodrage.
+  - No browser check; the start page has no spec choice, so a human cannot pick Arms.
+- **Fury against the reference server: rage** — not compared (Kit parity compares hits, costs and auras, not rage per swing or hit taken):
   - **Rage edge cases where the engine differs, with no effect against a boss**. AzerothCore gives the attacker rage for fully absorbed
     spell and periodic damage too (U l.1146–1154); the engine gives it for white swings only. AzerothCore gives the victim rage only
     when it survives the hit (U l.1292–1297); the engine's takenRage runs before the death check (combat.ts l.578).
@@ -1255,11 +1200,11 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   totems (built 17 Dec 2026: see "The shaman's totems" below); Heroism and the heals are on her bar since 17 Dec 2026 (below);
   **Bloodlust, Fire Nova, Hex, Earth Shield** (other specs); **the shoulder visual 72958** (a cosmetic
   periodic trigger, skipped by runner.ts COSMETIC_PASSIVE_TRIGGERS); spell_jump_distance (not exported; no kit spell has a row checked);
-  no bot rotation; no parity run.
+  no bot rotation.
 - **The Restoration Shaman, a manual starter** (11 Dec 2026; tests/training-shaman.test.ts; stand-in for Khaonan): Riptide, Chain Heal
   (its largest-deficit jumps and Riptide's × 1.25), Healing Wave, Lesser Healing Wave, Earth Shield, Nature's Swiftness, Tidal Force,
   Cleanse Spirit, Water Shield, Wind Shear. Ancestral Awakening 52759 is helpful (its target 56, read as harmful before 11 Dec 2026).
-  Missing (Mana Tide, the totems and Healing Stream built 17 Dec 2026: see below; Earthliving's weapon proc too): no parity run; the browser
+  Missing (Mana Tide, the totems and Healing Stream built 17 Dec 2026: see below; Earthliving's weapon proc too): the browser
   check of the stand-in for Khaonan is still owed.
 - **The Enhancement Shaman, a manual starter** (11 Dec 2026; tests/training-enhancement-shaman.test.ts; stand-in for a melee): auto attack,
   Stormstrike (its strikes 32175 and 32176; melee.ts weaponEffectDamage's shaman case), Lava Lash (spell_sha_lava_lash), Earth, Flame and Frost
@@ -1277,7 +1222,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     Stormstrike and Windfury Attack too; Lava Lash's own script adds its 25 % again) — built as AzerothCore; to check against Rising Gods [Fable].
   - **Feral Spirit** (two wolves) — built 17 Dec 2026, on the kit and the bar (see "The full-kits merge", Guardians); in the bot's
     enhancement rotation since the same day (Bot rotations, "Guardians in the rotations").
-  - No bot rotation, no parity run, no boss fight played.
+  - No bot rotation, no boss fight played.
 - **A human in a class, role or spec the raid does not hold** (shaman, and later warrior and other specs) — provisional [Fable, 11 Dec 2026]:
   raid.ts standInOf puts the character in the last member of that role (name, role, place kept; class and spec changed; in the lab from
   labChoices' pool). A member of the same class and role in another spec does not hold the spec (17 Dec 2026): the last such member plays
@@ -1334,8 +1279,6 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
 - **Heroism's moment** (no playbook has a rule; no shaman in the default raid) — owner decision pending (recommended: wait
   for a shaman in a raid setup) — playbooks — NR S5b "Owner questions" 2.
 - **Whether Exhaustion survives death** — not checked (no result recorded) — heroism.ts — spec S5 §S5b.
-- **The Enhancement premade wears two unique-equippable Cudgels of Furious Justice 50050** — known wrong — src/training/
-  Gear.ts `shaman:melee` — tests/gear-unique.test.ts OPEN (open with Fable).
 
 ## Bot rotations (13 Dec 2026)
 
@@ -1706,7 +1649,6 @@ Nothing below is tuned; the numbers are the tool's.
 - **A kill removes auras at the step's time; a module's auras stay on a dead unit** — simplified — combat.ts kill — RT S1b.
 - **Proc cooldowns on world time** (AzerothCore: the real clock) — simplified — procs.ts — RT S1b (SA l.2216–2224).
 - **Aura::RefreshSpellMods; m_spellModTakingSpell for triggered casts** — not modelled — mods.ts, cast.ts — RT S1b.
-- **isPositiveSpell is a checked list, not SpellInfo::_IsPositiveEffect** — simplified — procs.ts — RT S1b.
 - **A channel whose aura went with > 300 ms left; channel interrupts other than MOVE** — not modelled (throws) — runner — RT
   S1b (S l.4620–4626).
 - **A dead caster's damage still adds threat** — known wrong (AzerothCore skips it) — threat.ts — RT S1b (S l.3616–3621).
@@ -1915,7 +1857,7 @@ Nothing below is tuned; the numbers are the tool's.
   order and sizes with the sweep; a raid row's debuff strip, the human's dispellable ones highlighted; the aura tooltip with the
   AuraDescription), main.ts (records loaded as met, gateway SpellRecords dispel / implicitTargetsB / auraDescription), inputs.ts cancelAura
   (Lua CancelUnitBuff 0x804220 → 0x802f80). Still open:
-  - Helpful or harmful by the whole spell (positiveAura: POSITIVITY_CHECKED, else the ALLY_TARGETS rule over the client record), not
+  - Helpful or harmful by the whole spell (positiveAura: POSITIVITY_CHECKED, else the enemy targets of the client record), not
     _IsPositiveEffect per effect (SI l.3057–3262) — simplified.
   - The `|4singular:plural;` escape's rule (the number before it) — not traced in Wow.exe.
   - Slot order: sheet auras first, then fight auras; a freed slot reused (SA l.65–75) — not modelled.
@@ -2114,6 +2056,22 @@ Nothing below is tuned; the numbers are the tool's.
 
 ### Parity tooling
 
+- **Kit parity (20 Dec 2026): what it does not compare** — tools/parity-kit.ts (capture on the reference server, unbuffed against a Heroic
+  Training Dummy), tests/kit-parity-lab.ts (KNOWN names each accepted difference and why), tests/engine-kit-parity-1..4.test.ts,
+  tests/fixtures/kits/. Every spec's sheet and every spell of its kit match: amounts with crits, misses, cast time, mana cost, auras with
+  stacks and duration. Not compared — not checked:
+  - **Spells the server refused in the capture** (the engine refuses them too, so nothing of their effect is seen): with no pet Kill Command,
+    Mend Pet, Bestial Wrath, Intimidation, Demonic Empowerment; with nothing to dispel Purge, Tranquilizing Shot, Dispel Magic and the
+    cleanses; at a raid member only Hand of Sacrifice, Righteous Defense, Misdirection, Vigilance, Tricks of the Trade, Binding Heal; on a
+    wrong creature type Hex, Polymorph, Sap, Hibernate, Shackle Undead, Turn Evil, Repentance; on a reaction Overpower, Revenge, Rune
+    Strike; the Combat Rogue's Backstab and Ambush (his axes); Demonic Circle: Teleport, Disengage, Enhancement's Fire Nova; a spell the
+    spec's form forbids.
+  - **Energy, rage and runic power costs, cooldowns and the GCD**: the capture fills the bar and cheats the cooldowns.
+  - **Totem buffs, Inspiration, Renewed Hope**: the raid's buff system (raidBuffs.ts) has no part in the lab.
+  - **The procs' chances** (trinkets, talents): only that they come, not how often.
+  - **One millisecond of weapon speed**: the server's floats carry each item's haste put on and taken off (Enhancement: 2600 ms there, 2599
+    here, 0.03 % of the weapon damage); the comparison allows it — simplified — sheet.ts weaponOf.
+  - tools/parity-ret.ts, parity-shadow.ts and parity-balance.ts were planned for the same comparison and never run; parity-kit.ts does it.
 - **The mage has no suite in tools/parity-mutants.ts** (suites dk, druid, buffs, paladin, priest) — not checked (S1b2's
   five mutants were run by hand) — tools/parity-mutants.ts SUITES — NR S1b2.
 - **The parity tool does not read GetSpellHitModifier()** — not checked (hit rating only) — tools/parity-character.ts —

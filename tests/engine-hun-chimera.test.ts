@@ -33,11 +33,11 @@ test("with Serpent Sting up: 53353 cast at the hit, base int32(634 × 7 × 40 %)
   const sting = heldOf(l.dummy, SERPENT, l.hunter)!;
   assert.equal(sting.until, chimera.landed + 21000);
   assert.equal(casterState(l.hunter)!.cooldowns[CHIMERA], chimera.launched + 9000);
-  // 53353 (nature, ranged class) lands its base 1775 × 1.05 (Ranged Weapon Specialization 19509, MOD_DAMAGE_PERCENT_DONE misc 127, in the
-  // done step) = int32(1863.75) = 1863; no crit at seed 1.
+  // 53353 (nature, ranged class) lands its base 1775: SPELL_ATTR3_IGNORE_CASTER_MODIFIERS (SpellInfoCorrections.cpp, the capture of
+  // 20 Dec 2026) keeps Ranged Weapon Specialization 19509 out; no crit at seed 1.
   const hit = eventsOf(l.world.events.slice(from), "damage").find((e) => e.spell === CHIMERA_SERPENT)!;
   assert.equal(hit.crit, undefined);
-  assert.equal(hit.amount + (hit.resisted ?? 0) + (hit.absorbed ?? 0), 1863);
+  assert.equal(hit.amount + (hit.resisted ?? 0) + (hit.absorbed ?? 0), 1775);
 });
 
 test("Serpent Sting's part: GetAmount 634 (the tick after the done bonus, SAE l.553–565), CalculatePct(634, 7 × 40) = 1775 (HUN l.477–486)", () => {

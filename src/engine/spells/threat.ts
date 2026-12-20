@@ -29,10 +29,11 @@ export { schoolThreatFactor } from "./mods.ts";
  *   ordered list's first reference is the taunter's when one taunts, and the next is taken when its threat is higher
  *   (l.523–528): either way the highest threat among the living on the list (available: alive, not offline).
  * - Hand of Reckoning (l.3524–3526, "cast before checking canhavethreatlist"; S6a Task 8): 62124 casts 67485 at a target whose victim is
- *   not the caster, first.
+ *   not the caster, first. Its victim is the one it attacks (Unit::GetVictim): the training dummy (NullCreatureAI, its ai.attacksNobody)
+ *   attacks nobody, so it takes the damage every time (the kit capture, 19 Dec 2026).
  */
 export function taunt(world: World, caster: Unit, target: Unit, spell = 0, at = world.time): void {
-  if (spell === HAND_OF_RECKONING && victim(world, target) !== caster.id) castTriggered(world, caster, target, HAND_OF_RECKONING_DAMAGE, at);
+  if (spell === HAND_OF_RECKONING && (target.ai["attacksNobody"] || victim(world, target) !== caster.id)) castTriggered(world, caster, target, HAND_OF_RECKONING_DAMAGE, at);
   if (target.kind === "player") return;
   if (victim(world, target) === caster.id) return;
   const threats: number[] = [];
