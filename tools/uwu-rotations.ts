@@ -23,16 +23,16 @@ const MODES = ["10N", "10H", "25N", "25H"];
 const CLASSES = ["deathknight", "druid", "hunter", "mage", "paladin", "priest", "rogue", "shaman", "warlock", "warrior"];
 /** uwu-logs' tree (1–3) of each class, as our KITS key; a tree we have no kit for is absent. */
 const TREES: Record<string, Record<number, string>> = {
-  deathknight: { 1: "deathknight:tank", 2: "deathknight:melee" },
+  deathknight: { 1: "deathknight:tank", 2: "deathknight:melee", 3: "deathknight:melee:unholy" },
   druid: { 1: "druid:ranged", 2: "druid:melee", 3: "druid:healer" },
-  hunter: { 2: "hunter:hunter" },
-  mage: { 2: "mage:ranged" },
+  hunter: { 1: "hunter:hunter:beast-mastery", 2: "hunter:hunter", 3: "hunter:hunter:survival" },
+  mage: { 1: "mage:ranged:arcane", 2: "mage:ranged", 3: "mage:ranged:frost" },
   paladin: { 1: "paladin:healer", 2: "paladin:tank", 3: "paladin:melee" },
-  priest: { 1: "priest:healer", 3: "priest:ranged" },
-  rogue: { 2: "rogue:melee" },
+  priest: { 1: "priest:healer", 2: "priest:healer:holy", 3: "priest:ranged" },
+  rogue: { 1: "rogue:melee:assassination", 2: "rogue:melee", 3: "rogue:melee:subtlety" },
   shaman: { 1: "shaman:ranged", 2: "shaman:melee", 3: "shaman:healer" },
-  warlock: { 1: "warlock:ranged" },
-  warrior: { 2: "warrior:melee", 3: "warrior:tank" },
+  warlock: { 1: "warlock:ranged", 2: "warlock:ranged:demonology", 3: "warlock:ranged:destruction" },
+  warrior: { 1: "warrior:melee:arms", 2: "warrior:melee", 3: "warrior:tank" },
 };
 const BEAR = new Set([48480, 48568, 48564, 48562]); // Maul, Lacerate, Mangle (Bear), Swipe (Bear): rank 10 / 3 / 5 / 8
 const HEALERS = new Set(["druid:healer", "paladin:healer", "priest:healer", "shaman:healer"]);

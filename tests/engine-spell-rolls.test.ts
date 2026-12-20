@@ -84,7 +84,7 @@ test("a caster without a sheet cannot crit (U l.8895); every magic school is bui
   const frost = { ...spellInfo(42833), school: 16 };
   assert.doesNotThrow(() => critChance(mage(), boss(), frost));
   const ranged = { ...spellInfo(42833), cast: { ...spellInfo(42833).cast, dmgClass: 3 } };
-  assert.throws(() => critChance(mage(), boss(), ranged), /not built yet/);
+  assert.throws(() => critChance(mage(), boss(), ranged), /crit of damage class 3 in the magic part/);
 });
 
 test("rollMiss: irand(1, 10000) < chance (O l.3632–3635): 0 never misses, 10001 always, 10000 misses unless the draw is 10000", () => {

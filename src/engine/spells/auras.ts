@@ -16,7 +16,7 @@ import { ATTR, AURA_EFFECTS, auraLinksOf, ccDamageCap, EFFECT, firstRankOf, hasA
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { diminishedDuration } from "./diminishing.ts";
 import { applyModF, auraEffectsOf, auraKey, AURA, heldAmount, isAffected, MODELLED_CONTROL, OP, type AuraEffectView, type CastContext } from "./mods.ts";
-import { critDoneChance } from "./rolls.ts";
+import { periodicCritChance } from "./rolls.ts";
 import { castSpeedOf, damageDone, effectValue } from "./damage.ts";
 import { healingDone } from "./heal.ts";
 import { auraHooks, auraScripts, castHooks, inScript, type RemoveMode } from "./hooks.ts";
@@ -790,7 +790,7 @@ function periodicOf(world: World, caster: Unit, target: Unit, spell: SpellInfo, 
     // DoEffectCalcAmount (`calc`, SAE l.578) between the done bonus and the stacks.
     const done = healingDone(caster, target, spell, e.i, value, ctx, { kind: "dot", includeDonePct: false });
     const amount = (calc ? calc(done) : done) * stacks;
-    const crit = casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell, ctx) : 0;
+    const crit = periodicCritChance(caster, spell, casterAuras, ctx);
     return { amount, every, next: first, effect: e.i, crit, tick: 0, total, old: value * stacks, kind: PERIODIC_HEAL };
   }
   if (e.aura !== AURA.PERIODIC_DAMAGE && e.aura !== PERIODIC_LEECH_AURA) return { amount: value * stacks, every, next: first, effect: e.i, crit: 0, tick: 0, total, old: value * stacks, kind: e.aura };
@@ -798,7 +798,7 @@ function periodicOf(world: World, caster: Unit, target: Unit, spell: SpellInfo, 
   // stacks) before the bonus (l.553). PERIODIC_LEECH takes the same (l.557–563).
   const done = damageDone(world, caster, target, spell, e.i, value, "dot", 1, ctx);
   const amount = (calc ? calc(done) : done) * stacks;
-  const crit = casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell, ctx) : 0;
+  const crit = periodicCritChance(caster, spell, casterAuras, ctx);
   return { amount, every, next: first, effect: e.i, crit, tick: 0, total, old: value * stacks, ...(e.aura === PERIODIC_LEECH_AURA ? { kind: PERIODIC_LEECH_AURA } : {}) };
 }
 

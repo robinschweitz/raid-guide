@@ -36,7 +36,7 @@ export const SCRIPT_CASTS = {
   spell_sha_thunderstorm: [],
   spell_sha_lightning_shield: [49279],
   spell_sha_elemental_focus: [],
-  spell_sha_lightning_overload: [45284, 45297],
+  spell_sha_lightning_overload: [45284, 45297, 49240, 49269],     // the last two: Rising Gods (scripts/shaman.ts)
   // The shamans' full kits (17 Dec 2026): Heroism's Exhaustion on each hit unit (SHA l.897–901).
   spell_sha_heroism: [57723],
   // Earthliving Weapon's proc is the default PROC_TRIGGER_SPELL's (52000); the script only checks it (SHA l.722–748).

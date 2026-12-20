@@ -8,10 +8,10 @@ import { applyInputs } from "../src/training/inputs.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { assignedSlots } from "../src/engine/director.ts";
 
-function shaman() {
+function shaman(profile: "azerothcore" | "rising-gods" = "azerothcore") {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Wolkenruf", cls: "shaman", role: "ranged" }];
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "shaman" });
+  const { world, systems } = buildScenario({ profile, seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "shaman" });
   const me = world.units.find(u => u.ai.controlled)!;
   me.target = 0;
   const bar = barOf("shaman:ranged");
@@ -57,6 +57,30 @@ test("Lightning Overload copies some Lightning Bolts at half their damage (SHA l
   const copies = world.events.filter(e => e.e === "damage" && e.source === me.id && e.spell === 45284);
   assert.ok(bolts.length >= 20, `bolts: ${bolts.length}`);
   assert.ok(copies.length > 0 && copies.length < bolts.length, `overloads: ${copies.length} of ${bolts.length}`);
+});
+
+test("On Rising Gods the overload is 49240 with its own points, and overloads again; an extended Flame Shock ticks to its end (uwu-logs, December 2026)", () => {
+  const { world, systems, me, press } = shaman("rising-gods");
+  for (let i = 0; i < 80; i++) { press(49238); run(world, 2600, systems); }
+  const damage = world.events.filter(e => e.e === "damage" && e.source === me.id), of = (spell: number) => damage.filter(e => e.e === "damage" && e.spell === spell);
+  const bolts = of(49238), copies = of(49240);
+  assert.equal(of(45284).length, 0, "AzerothCore's copy is not cast");
+  assert.ok(copies.length / bolts.length > 0.3 && copies.length / bolts.length < 0.75, `overloads: ${copies.length} of ${bolts.length}`);
+  // A chain of two or more: after one bolt, two copies land before the next one.
+  const order = damage.filter(e => e.e === "damage" && (e.spell === 49238 || e.spell === 49240)).map(e => e.e === "damage" ? e.spell : 0).join(" ");
+  assert.match(order, /49240 49240/, "an overload overloads again");
+  press(49233); run(world, 1600, systems);
+  const start = world.time;
+  for (let i = 0; i < 3; i++) {
+    const cd = casterState(me)!.cooldowns[60043] ?? 0;
+    if (cd > world.time) run(world, cd - world.time + 50, systems);
+    press(60043); run(world, 2600, systems);
+  }
+  const held = world.units[0]!.auras.find(a => a.spell === 49233 && a.source === me.id)!, until = held.until, every = held.periodic!.every;
+  run(world, until - world.time + 100, systems);
+  const ticks = world.events.filter(e => e.e === "damage" && e.source === me.id && e.spell === 49233 && e.tick && e.t > start).map(e => e.t);
+  assert.ok(until - ticks.at(-1)! <= every + 100, `the last tick ${until - ticks.at(-1)!} ms before the end`);
+  for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i]! - ticks[i - 1]! <= every + 100, "no pause between the ticks");
 });
 
 function restoShaman() {

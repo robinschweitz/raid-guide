@@ -2,7 +2,8 @@
 // Rising Gods' damage on the boss). Offline: the logs side reads data/uwu-cache only (tools/uwu-fetch.ts fills it).
 //
 //   node tools/uwu-dps.ts [spec ...] [--modes 10N,10H] [--difficulty 10n] [--seeds 1-5] [--profile rising-gods] [--seconds 600]
-//       spec: a KITS key (mage:ranged) or none for every damage spec of the default raid
+//       spec: a KITS key (mage:ranged) or none for every damage spec of the default raid; a spec the raid lacks plays in it as the
+//       start page puts it in (raid.ts withStandIn), in runs of its own
 //   node tools/uwu-dps.ts --debuffs [--modes ...] [--seeds ...]
 //       the boss's debuffs and the raid's composition only
 //
@@ -133,11 +134,16 @@ export function killDebuffs(kill: Kill): Map<number, number> {
 
 export interface EngineRun { seed: number; seconds: number; players: PlayerFight[]; debuffs: Map<number, number>; raid: string[] }
 
-/** The engine's runs: the owner's playbook, the default raid; each damage member's fight. */
-export async function engineRuns(difficulty: string, profile: string, seeds: number[], seconds: number): Promise<EngineRun[]> {
+/** The engine's runs: the owner's playbook, the default raid (with `standIn` in it, a spec it lacks); each damage member's fight. */
+export async function engineRuns(difficulty: string, profile: string, seeds: number[], seconds: number, standIn?: string): Promise<EngineRun[]> {
   const { simulate } = await import("../src/engine/recording.ts");
   const { KITS } = await import("../src/engine/character/specs.ts");
   const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8"));
+  if (standIn) {
+    const { DEFAULT_RAID, withStandIn } = await import("../src/engine/raid.ts");
+    const [cls, role, spec] = standIn.split(":") as [string, never, string | undefined];
+    book.raid = withStandIn(book.raid ?? DEFAULT_RAID, cls, role, spec);
+  }
   const out: EngineRun[] = [];
   for (const seed of seeds) {
     const r = simulate({ profile: profile as never, playbook: book, seed, start: "pull", difficulty: difficulty as never, seconds, toEnd: true });
@@ -256,7 +262,10 @@ if (import.meta.main) {
   const names = new Map<number, string>();
   for (const x of killList) for (const p of x.players) for (const [id, s] of Object.entries(p.answer?.SPELLS ?? {})) if (!names.has(Number(id))) names.set(Number(id), s.name);
   const nameOf = (id: number): string => (names.get(id) ?? String(id)).slice(0, 28);
-  const runs = await engineRuns(opt("--difficulty", "10n"), opt("--profile", "rising-gods"), seedList(opt("--seeds", "1-5")), Number(opt("--seconds", "600")));
+  const raid = new Set((await import("../src/engine/raid.ts")).DEFAULT_RAID.map((m) => specKeyOf(m)));
+  const run = (standIn?: string): Promise<EngineRun[]> => engineRuns(opt("--difficulty", "10n"), opt("--profile", "rising-gods"), seedList(opt("--seeds", "1-5")), Number(opt("--seconds", "600")), standIn);
+  const others = wanted.filter((spec) => !raid.has(spec));
+  const runs = await run(others.length === wanted.length ? others[0] : undefined);
 
   // The raid: composition and the boss's debuffs.
   console.log(`Rising Gods: ${killList.length} Saurfang kills (${modes.join(", ")}), ${killList.filter((x) => x.players.every((p) => p.answer)).length} with every player's answer cached; ours: ${runs.length} seeds, ${runs.map((r) => r.seconds.toFixed(0)).join(", ")} s`);
@@ -280,7 +289,8 @@ if (import.meta.main) {
   for (const spec of wanted) {
     const logs: PlayerFight[] = [];
     for (const x of killList) for (const p of x.players) if (p.spec === spec && p.answer) logs.push(fightOfAnswer(spec, `${x.mode} ${x.report}`, p.name, x.seconds, p.answer));
-    const ours = runs.flatMap((r) => r.players.filter((p) => p.spec === spec));
+    const own = raid.has(spec) || (others.length === wanted.length && spec === others[0]) ? runs : await run(spec);
+    const ours = own.flatMap((r) => r.players.filter((p) => p.spec === spec));
     const dps = (fs: PlayerFight[]): number[] => fs.map((f) => f.bossDamage / f.seconds);
     const byMode = modes.map((m) => { const d = dps(logs.filter((f) => f.label.startsWith(m))); return `${m} ${d.length ? `${k(quantile(d, 0.5))}k (${k(quantile(d, 0.25))}–${k(quantile(d, 0.75))}, ${d.length})` : "none"}`; }).join("; ");
     console.log(`\n${spec}: ours ${k(quantile(dps(ours), 0.5))}k (${dps(ours).map((x) => k(x)).join(", ")}) | RG ${byMode}`);

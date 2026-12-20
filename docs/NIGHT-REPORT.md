@@ -7023,3 +7023,29 @@ runic power costs, cooldowns, the procs' chances, totem buffs.
 
 **Not verified:** the new weapons and the passives were not looked at in the browser; the bots' damage was not measured again against the Rising
 Gods logs.
+
+## The bots' damage against Rising Gods, measured again (20 Dec 2026)
+
+**What was measured.** All 22 damage specs on Saurfang 10N beside Rising Gods' players in the cached 10N and 25N kills (tools/uwu-dps.ts; a spec the
+default raid lacks now plays as a stand-in), spell by spell. Numbers: docs/GAPS.md, "Damage dealers against Rising Gods".
+
+**What was wrong and is fixed at its cause:**
+- Periodic crits: Rupture's ticks never crit, Rip's, Rake's and Lacerate's at 0 % (CalcPeriodicCritChance, SAE l.1060-1091). The kit parity now also
+  compares who crits at all.
+- The done-damage cases of SpellPctDamageModsDone that depend on the target's debuffs or health: Twisted Faith and the Glyph of Mind Flay, Death's Embrace,
+  Soul Siphon, the Glyphs of Smite and Shadow Word: Death; the crit cases Improved Faerie Fire and Improved Insect Swarm. The reference server was
+  measured again for Mind Flay, Mind Blast, Drain Soul and Drain Life with those debuffs on the dummy: they match.
+- Rising Gods differs from AzerothCore (profile "rising-gods" only): Lightning Overload is the rank's own spell and an overloaded Lightning Bolt overloads
+  again (45 % of bolts, ours 29 % before, about half now); a Flame Shock extended by the T10 4-piece keeps ticking (32 to 52 ticks a fight); Ebon
+  Plague's 30 % on diseases reaches every player (the Shadow Priest's Devouring Plague).
+
+**Changed by it (Saurfang 10N, seeds 1-3, median):** Shadow 6.87k to 7.50k, Elemental 6.87k to 7.57k; Affliction 8.23k (seeds 1-5) to 8.96k. The rest
+moved within the seeds' spread.
+
+**Checked:** tsc; the full suite (3404 tests; the one failure expected an error's old wording and passes now); the kit parity of all 31 specs; golden: all 36
+runs identical; the speed test alone.
+
+**Gaps** (docs/GAPS.md): gear, no Heroism, no flask, food or potion, one paladin's blessings, the stand-in replacing the Frost DK.
+
+**Not verified:** nothing was looked at in the browser (no change to the page); 10H was not measured again after the fixes; most Rising Gods groups are
+one to four players; pets are not in the logs' answers, so Beast Mastery, Demonology and Unholy are compared without them.

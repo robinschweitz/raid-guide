@@ -21,7 +21,7 @@ import { recalculateScaling, FERAL_SPIRIT_SCALING } from "../../character/petShe
 
 /** SPELL_SHAMAN_* (SHA l.36–107). */
 const GLYPH_OF_THUNDERSTORM = 62132, LAVA_FLOWS_R1 = 51480, LAVA_FLOWS_TRIGGERED_R1 = 64694, LIGHTNING_SHIELD_DAMAGE_R1 = 26364;
-const LIGHTNING_OVERLOAD_LB = 45284, LIGHTNING_OVERLOAD_CL = 45297;
+const LIGHTNING_OVERLOAD_LB = 45284, LIGHTNING_OVERLOAD_CL = 45297, RG_OVERLOAD_LB = 49240, RG_OVERLOAD_CL = 49269;
 /** SHAMAN_ICON_ID_SHAMAN_LAVA_FLOW (SHA l.94); SPELLFAMILY_SHAMAN 11; SPELL_AURA_DUMMY 4. */
 const f = Math.fround;
 const AURA_PERIODIC_HEAL = 8, AURA_ADD_PCT_MODIFIER = 108;
@@ -88,6 +88,11 @@ auraScripts.spell_sha_elemental_focus = {
 // -30675 Lightning Overload (spell_sha_lightning_overload SHA l.1405–1460): CheckProc a spell, a player holder, an action target, Lightning
 // Bolt or Chain Lightning (flags[0] & 0x3), Chain Lightning only at roll_chance_i(33); OnEffectProc 0 (DUMMY) PreventDefaultAction, then
 // half the damage (half again for a critical hit) as basepoints 0 of 45297 (Chain Lightning) or 45284, cast at the target, triggered.
+// Rising Gods (World.profile "rising-gods"), from the 22 Elemental Shaman kills on uwu-logs (Marrowgar, Deathwhisper, Saurfang in all modes,
+// December 2026; tools/uwu-rotations.ts' cache): the rank's own copy 49240 or 49269 with its own points and coefficient (Spell.dbc), never 45284 or
+// 45297; and an overloaded Lightning Bolt overloads again at the same chance: 736 overloads on 1625 bolts (45 %, AzerothCore's 33 % at most),
+// and 1075, 410, 105, 26 and 9 bolts with 0, 1, 2, 3 and more (a chain at 1/3: 1083, 361, 120, 40, 20), the later ones as strong as the first
+// (0.62 and 0.60 of a bolt). Not seen in the logs and left as AzerothCore's: whether an overloaded Chain Lightning overloads again.
 auraScripts.spell_sha_lightning_overload = {
   casts: SCRIPT_CASTS.spell_sha_lightning_overload,
   prevents: [0],
@@ -102,6 +107,10 @@ auraScripts.spell_sha_lightning_overload = {
     0: (c) => {
       const spell = c.ev.spell, target = c.ev.target;
       if (!spell || !target || c.ev.damage === null) return "prevent";
+      if (c.world.profile === "rising-gods") {
+        castTriggered(c.world, c.holder, target, spell.familyFlags[0]! & 0x2 ? RG_OVERLOAD_CL : RG_OVERLOAD_LB, c.ev.at, { triggeredBy: c.spell });
+        return "prevent";
+      }
       let damage = c.ev.damage;
       if (c.ev.hitMask & CRITICAL_HIT) damage = Math.trunc(damage / 2);
       damage = Math.trunc(damage / 2);
@@ -117,6 +126,8 @@ auraScripts.spell_sha_lightning_overload = {
 // Burst): OnEffectProc 0 PreventDefaultAction; the actor's Flame Shock on the action target (PERIODIC_DAMAGE, SHAMAN flags[0] 0x10000000,
 // by the actor) gains the amount in seconds; a duration past the maximum becomes the maximum (SetMaxDuration), so its total ticks
 // (AuraEffect::GetTotalTicks SAE l.7094: the maximum over the amplitude) grow with it.
+// Rising Gods: every second gained ticks. AzerothCore's total ticks only grow when the new duration passes the maximum, so an extended Flame
+// Shock stays on without ticking (30 s with 7 ticks); on uwu-logs it ticks up to 22–31 s after its cast with no pause (22 Elemental kills, December 2026).
 auraScripts.spell_sha_t10_elemental_4p_bonus = {
   casts: SCRIPT_CASTS.spell_sha_t10_elemental_4p_bonus,
   prevents: [0],
@@ -137,6 +148,11 @@ auraScripts.spell_sha_t10_elemental_4p_bonus = {
         flameShock.max = newDuration;
         for (const p of flameShock.periodic ? [flameShock.periodic, ...(flameShock.periodicAlso ?? [])] : flameShock.periodicAlso ?? []) {
           if (p.total !== undefined) p.total = totalTicksOf(newDuration, p.every);
+        }
+      }
+      if (c.world.profile === "rising-gods") {
+        for (const p of flameShock.periodic ? [flameShock.periodic, ...(flameShock.periodicAlso ?? [])] : flameShock.periodicAlso ?? []) {
+          if (p.total !== undefined && p.next <= newUntil) p.total = Math.max(p.total, (p.tick ?? 0) + 1 + Math.floor((newUntil - p.next) / p.every));
         }
       }
       return "prevent";

@@ -9,7 +9,7 @@ import { next, type Rng } from "../rng.ts";
 import { charmTables } from "../hooks.ts";
 import { ATTR, creatureCombatOf, DIFFICULTY, DMG_CLASS, EFFECT, hasAttr, recordOf, type SpellInfo } from "./data.ts";
 import { avoidanceSheet } from "./avoidance.ts";
-import { applyModF, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, AURA, controlStateOf, heldSum, isAffected, OP, registerApplied, type CastContext } from "./mods.ts";
+import { applyModF, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, AURA, controlStateOf, heldSum, isAffected, OP, registerApplied, type AuraEffectView, type CastContext } from "./mods.ts";
 import { registeredOwner } from "../petOwners.ts";
 import { hasInArc } from "./meleeTable.ts";
 import { isAffectingArea } from "./aoe.ts";
@@ -61,8 +61,8 @@ export const rollMiss = (rng: Rng, chance: number): boolean => 1 + Math.floor(ne
  * `positive` (SpellInfo::IsPositive, a heal's): the victim's ATTACKER_SPELL_CRIT_CHANCE and resilience (l.8995–9008), the level
  * penalty (l.9109) and ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE (l.9193–9194) are a harmful spell's only.
  * The magic class's OVERRIDE_CLASS_SCRIPTS of the caster (l.9007–9043, positive spells too): classScriptCrit, Renewed Hope's cases built.
- * Resilience at a player victim (l.9006) since charmed runners Task 7. Not built: IsCritCapable, the Glyph of Shadowburn (an error), the family switch (Glyph of Fire Blast, Improved
- * Faerie Fire, Sacred Shield on Flash of Light, ...; l.9045–9104), but for Lava Burst's case.
+ * Resilience at a player victim (l.9006) since charmed runners Task 7. Not built: IsCritCapable, the Glyph of Shadowburn (an error), of the family switch (l.9045–9104) the Glyph of
+ * Fire Blast, Shiv and Sacred Shield on Flash of Light.
  */
 export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: CastContext, positive = false): number {
   let chance = critDoneChance(caster, spell, ctx);
@@ -78,6 +78,16 @@ export function critChance(caster: Unit, victim: Unit, spell: SpellInfo, ctx?: C
     if (spell.cast.dmgClass === DMG_CLASS.MAGIC && victim.kind === "player") chance -= avoidanceSheet(victim).resilience;
   }
   if (spell.cast.dmgClass === DMG_CLASS.MAGIC) chance += classScriptCrit(caster, victim, spell);
+  // The family switch, the druid's (U l.9056–9077; 20 Dec 2026): Improved Faerie Fire (GetDummyAuraEffect(SPELLFAMILY_DRUID, icon 109, 0)) on every
+  // druid spell at a victim with AURA_STATE_FAERIE_FIRE (any druid's Faerie Fire), then Improved Insect Swarm (icon 1771) on Starfire at a
+  // victim with any druid's Moonfire.
+  if (spell.cast.dmgClass === DMG_CLASS.MAGIC && spell.family === 7) {
+    const talent = (icon: number): number => auraEffectsOf(caster).find((e) => e.aura === AURA.DUMMY && e.i === 0 && e.family === 7 && recordOf(e.spell)?.icon === icon)?.amount ?? 0;
+    // AURA_STATE_FAERIE_FIRE as stealth.ts hasFaerieFireState, whose import here would close a cycle.
+    if (victim.auras.some((a) => { const r = recordOf(a.spell); return r?.family === 7 && (r.familyFlags[0]! & 0x400) !== 0; })) chance += talent(109);
+    if ((spell.familyFlags[0]! & 0x4) && spell.icon === 1485
+      && auraEffectsOf(victim).some((e) => e.aura === AURA.PERIODIC_DAMAGE && e.family === 7 && (recordOf(e.spell)!.familyFlags[0] & 0x2) !== 0)) chance += talent(1771);
+  }
   // The family switch (U l.9045–9104), the shaman's Lava Burst (flags[1] 0x1000, l.9096–9103): the victim's Flame Shock by this caster
   // (PERIODIC_DAMAGE, SHAMAN flags[0] 0x10000000) makes it 100 unless the victim's ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE is −100 or below.
   if (spell.cast.dmgClass === DMG_CLASS.MAGIC && spell.family === 11 && (spell.familyFlags[1]! & 0x1000) && victim.auras.some((a) => {
@@ -105,8 +115,8 @@ const WEAKENED_SOUL = 6788;
  * - 7917 (Glyph of Shadowburn): not built, an error (no runner holds it);
  * - every other misc value: nothing, as the switch's default (l.9042–9043). Improved Flash Heal 63506's misc 7997 is a DUMMY, not in this
  *   loop [Fable, 6 Dec 2026, Q9].
- * The family switch after it (l.9045–9104: Glyph of Fire Blast, Improved Faerie Fire, Improved Insect Swarm, Shiv, Sacred Shield's Flash of
- * Light crit, Exorcism, Lava Burst) is not built.
+ * The family switch after it (l.9045–9104) is critChance's: the druid's and Lava Burst; Exorcism melee.ts takenCritOverride. Not built: the Glyph
+ * of Fire Blast, Shiv, Sacred Shield's Flash of Light crit.
  */
 function classScriptCrit(caster: Unit, victim: Unit, spell: SpellInfo): number {
   let chance = 0;
@@ -143,8 +153,8 @@ export function checkCritBuilt(spell: SpellInfo): void {
 
 /**
  * The done part of the crit chance (Unit::SpellDoneCritChance U l.8892–8980), as critChance describes it.
- * A DoT's tick uses this part alone: AuraEffect::CalcPeriodicCritChance passes no victim and the tick rolls
- * it as it is (SAE l.1060–1075, l.6390). With `ctx` (the cast as the spell mod taking spell) the crit auras
+ * A magic DoT's tick uses this part alone (periodicCritChance): AuraEffect::CalcPeriodicCritChance passes no victim and the tick rolls
+ * it as it is (SAE l.1060–1091, l.6390). With `ctx` (the cast as the spell mod taking spell) the crit auras
  * register in the cast (U l.8918–8930).
  */
 export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext): number {
@@ -153,8 +163,8 @@ export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext
   if (!caster.sheet) return -100;
   checkCritBuilt(spell);
   if (hasAttr(spell, ATTR.CANT_CRIT)) return 0;
-  // A ranged-class spell's crit is the melee one (BASE_ATTACK): melee.ts meleeSpellCritChance, never this magic part.
-  if (spell.cast.dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: crit of damage class 3 in the magic part is not built yet (melee.ts meleeSpellCritChance)`);
+  // A melee- or ranged-class spell's crit is weaponCritDoneChance's, never this magic part.
+  if (spell.cast.dmgClass === DMG_CLASS.MELEE || spell.cast.dmgClass === DMG_CLASS.RANGED) throw new Error(`spell ${spell.id}: crit of damage class ${spell.cast.dmgClass} in the magic part (rolls.ts weaponCritDoneChance)`);
   if (spell.cast.dmgClass === DMG_CLASS.NONE) return 0; // U l.8966–8970
   // A physical-school magic spell has no base crit (U l.8910–8911), but the flat CRITICAL_CHANCE spell mods still
   // apply to its 0 (U l.8974–8976; a percent mod has no base to act on, P l.10075). No crit aura registers.
@@ -176,6 +186,36 @@ export function critDoneChance(caster: Unit, spell: SpellInfo, ctx?: CastContext
   if (ctx) for (const e of auraEffectsOf(caster))
     if (e.aura === AURA.MOD_SPELL_CRIT_CHANCE || (e.aura === AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL && (e.misc & spell.school) !== 0)) registerApplied(ctx, e.key);
   return applyModF(caster, spell, OP.CRITICAL_CHANCE, chance, ctx);
+}
+
+/**
+ * Unit::SpellDoneCritChance's melee and ranged classes (U l.8938–8966, l.8974–8976) of a player or pet: PLAYER_RANGED_CRIT_PERCENTAGE for
+ * RANGED_ATTACK, PLAYER_CRIT_PERCENTAGE otherwise (the sheet's field, with the held MOD_WEAPON_CRIT_PERCENT and MOD_CRIT_PCT), + the
+ * MOD_SPELL_CRIT_CHANCE_SCHOOL auras for the spell's school, then the CRITICAL_CHANCE spell mod. A held MOD_WEAPON_CRIT_PERCENT of an item
+ * class would need its fit to the attack type's weapon (P l.7249–7275): not built for a ranged one.
+ */
+export function weaponCritDoneChance(caster: Unit, spell: SpellInfo, ranged: boolean, ctx?: CastContext): number {
+  const sheet = caster.sheet!;
+  if (ranged) {
+    const held = auraEffectsOf(caster).find((e) => e.aura === AURA.MOD_WEAPON_CRIT_PERCENT && e.itemClass !== -1 && !e.key.startsWith("p:"));
+    if (held) throw new Error(`${caster.name}: a held item-dependent MOD_WEAPON_CRIT_PERCENT ${held.spell} on a ranged attack (P l.7249–7275) is not built`);
+  }
+  let crit = f(f(f(ranged ? sheet.rangedCrit : sheet.meleeCrit) + heldSum(caster, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(caster, AURA.MOD_CRIT_PCT));
+  crit = f(crit + auraSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
+  return applyModF(caster, spell, OP.CRITICAL_CHANCE, crit, ctx);
+}
+
+/**
+ * AuraEffect::CalcPeriodicCritChance (SAE l.1060–1091): a periodic effect's crit chance, the done part alone. 0 without an
+ * ABILITY_PERIODIC_CRIT aura of the caster for the spell, but for Rupture (SPELLFAMILY_ROGUE, flag [0] 0x100000), which crits by itself
+ * since 3.3.3. By the spell's damage class (SpellDoneCritChance U l.8892–8980): magic as a spell, melee with BASE_ATTACK, ranged with RANGED_ATTACK.
+ */
+export function periodicCritChance(caster: Unit, spell: SpellInfo, casterAuras: readonly AuraEffectView[], ctx?: CastContext): number {
+  const rupture = spell.family === 8 && (spell.familyFlags[0] & 0x100000) !== 0;
+  if (!rupture && !casterAuras.some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask))) return 0;
+  const cls = spell.cast.dmgClass;
+  if (!caster.sheet || hasAttr(spell, ATTR.CANT_CRIT) || (cls !== DMG_CLASS.MELEE && cls !== DMG_CLASS.RANGED)) return critDoneChance(caster, spell, ctx);
+  return weaponCritDoneChance(caster, spell, cls === DMG_CLASS.RANGED, ctx);
 }
 
 /**

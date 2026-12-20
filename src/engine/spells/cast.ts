@@ -33,7 +33,7 @@ import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, tra
 import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraKey, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
-import { checkCritBuilt, critChance, critDoneChance, missChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
+import { checkCritBuilt, critChance, missChance, periodicCritChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
 import { calcValue, castSpeedOf, categoryCooldownOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf, holdsConflagrateState, setsConflagrateState } from "./damage.ts";
 import { applyAura, AURA_INTERRUPT, checkAuraBuilt, PERIODIC_HASTE, PERIODIC_LEECH_AURA, PERIODIC_MANA_LEECH, PERIODIC_TRIGGER_SPELL_WITH_VALUE, removeAurasWithInterruptFlags, removeSpellMods, reduceStacks, setStackAmount } from "./auras.ts";
 import { critHeal, healBySpell, healingDone, healingTaken, healTick, launchHeal } from "./heal.ts";
@@ -1866,7 +1866,7 @@ export function launchDamage(world: World, caster: Unit, target: Unit, spell: Sp
         out.amounts = conflagrate.amounts;
       } else {
         const done = damageDone(world, caster, target, spell, e.i, Math.max(0, value), "direct", 1, ctx);
-        d = damageTaken(caster, target, spell, done, "direct");
+        d = damageTaken(caster, target, spell, done, "direct", world.profile);
       }
       // Shadow Bite (SE l.445–458): a pet whose player owner holds Improved Felhunter's ADD_FLAT_MODIFIER (warlock family, icon 214, effect
       // 0) casts 54425 at itself, triggered, with basepoints 4 for rank 1 54037, else 8.
@@ -2827,7 +2827,7 @@ function healthLeechDamage(world: World, caster: Unit, target: Unit, spell: Spel
   // HandleEffects' CalculateSpellDamage at HIT_TARGET (S l.5863): the effect's value, drawn here.
   const value = effectValue(caster, spell, e, rng, ctx, amounts?.[e.i]);
   if (value < 0) return 0;
-  return damageTaken(caster, target, spell, damageDone(world, caster, target, spell, e.i, value, "direct", 1, ctx), "direct");
+  return damageTaken(caster, target, spell, damageDone(world, caster, target, spell, e.i, value, "direct", 1, ctx), "direct", world.profile);
 }
 
 /**
@@ -3286,7 +3286,7 @@ export function procTriggerDamage(world: World, holder: Unit, target: Unit, spel
   const rng = unitRng(world, holder);
   const done = damageDone(world, holder, target, spell, i, amount, "direct");
   // CalculateSpellDamageTaken's magic case (U l.1628–1634): the resilience of a player victim of a player (melee.ts resilienceReduced).
-  const damage = resilienceReduced(world, holder, target, damageTaken(holder, target, spell, done, "direct"), false);
+  const damage = resilienceReduced(world, holder, target, damageTaken(holder, target, spell, done, "direct", world.profile), false);
   if (damage <= 0) return;
   const resisted = rollSpellResist(rng, damage, holder, target, spell.school, spell);
   const ab = absorbDamage(world, holder, target, damage - resisted, spell.school, spell, "direct", at);
@@ -3631,7 +3631,7 @@ function periodicTrigger(spell: SpellInfo, e: EffectData): SpellInfo {
 function damageTick(world: World, caster: Unit, holder: Unit, held: Aura, p: Periodic, at: number): void {
   const spell = spellInfo(held.spell);
   const rng = unitRng(world, caster);
-  let damage = damageTaken(caster, holder, spell, Math.max(0, p.amount), "dot");
+  let damage = damageTaken(caster, holder, spell, Math.max(0, p.amount), "dot", world.profile);
   const crit = rollChance(rng, p.crit);
   if (crit) damage = critDamage(caster, holder, spell, damage);
   // HandlePeriodicDamageAurasTick's resilience (SAE l.6409–6414; melee.ts resilienceReduced; charmed runners Task 7).
@@ -3666,7 +3666,7 @@ function leechTick(world: World, caster: Unit, holder: Unit, held: Aura, p: Peri
   const e = spell.effects.find((x) => x.i === p.effect)!;
   if (e.effect === EFFECT.PERSISTENT_AREA_AURA) throw new Error(`aura ${held.spell}: a PERSISTENT_AREA_AURA health leech's hit roll (SAE l.6470–6472) is not built`);
   const rng = unitRng(world, caster);
-  let damage = damageTaken(caster, holder, spell, Math.max(0, p.amount), "dot");
+  let damage = damageTaken(caster, holder, spell, Math.max(0, p.amount), "dot", world.profile);
   const crit = rollChance(rng, p.crit);
   if (crit) damage = critDamage(caster, holder, spell, damage);
   damage = resilienceReduced(world, caster, holder, damage, crit);
@@ -3708,8 +3708,8 @@ function areaDamageTick(world: World, caster: Unit, target: Unit, area: AreaAura
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (rollHit(world, rng, caster, target, spell, ctx) !== "hit") return;
   if (spell.school & 1) throw new Error(`spell ${spell.id}: a physical persistent area's tick (its armour, SAE l.6378–6383) is not built`);
-  let damage = damageTaken(caster, target, spell, damageDone(world, caster, target, spell, area.effect, Math.max(0, area.amount), "dot", 1), "dot");
-  const critPct = auraEffectsOf(caster).some((x) => x.aura === AURA.ABILITY_PERIODIC_CRIT && isAffected(spell, x.family, x.classMask)) ? critDoneChance(caster, spell) : 0;
+  let damage = damageTaken(caster, target, spell, damageDone(world, caster, target, spell, area.effect, Math.max(0, area.amount), "dot", 1), "dot", world.profile);
+  const critPct = periodicCritChance(caster, spell, auraEffectsOf(caster));
   const crit = rollChance(rng, critPct);
   if (crit) damage = critDamage(caster, target, spell, damage);
   damage = aoeDamageReduction(target, damage, spell.school, !controlledByPlayer(world, caster));
@@ -4403,7 +4403,7 @@ export function conflagrateLaunch(world: World, caster: Unit, target: Unit, spel
   }
   if (!found) return null;
   const dot = spellInfo(found.aura.spell);
-  const pdamage = damageTaken(caster, target, dot, Math.max(0, found.p.amount), "dot") >>> 0;
+  const pdamage = damageTaken(caster, target, dot, Math.max(0, found.p.amount), "dot", world.profile) >>> 0;
   const amplitude = dot.effects.find((x) => x.i === 0)?.amplitude;
   if (!amplitude) throw new Error(`spell ${spell.id}: aura ${dot.id} has no amplitude at effect 0 (SE l.430)`);
   const ticks = Math.trunc(dot.cast.duration / amplitude) & 0xff;

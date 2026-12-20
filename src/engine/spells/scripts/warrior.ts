@@ -49,7 +49,7 @@ spellScripts["spell_warr_bloodthirst"] = {
   onHit: (world, caster, target, spell) => {
     let damage = Math.trunc(f(f(f(calcValue(caster, { ...recordOf(spell.id)!, id: spell.id }, 0, unitRng(world, caster))) * attackPower(caster)) / 100));
     damage = damageDone(world, caster, target, spell, 0, damage, "direct");
-    return damageTaken(caster, target, spell, damage, "direct");
+    return damageTaken(caster, target, spell, damage, "direct", world.profile);
   },
   effectHit: {
     1: (world, caster, _spell, value, at) => { castTriggered(world, caster, caster, BLOODTHIRST, at, { amounts: { 0: value } }); },

@@ -10,9 +10,9 @@
 // server has a float can move a truncation by one point (Fireball's spell power share at 1500: 1724 in
 // doubles, the server's 1725).
 
-import type { Unit, World } from "../types.ts";
+import type { ServerProfile, Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
-import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, formAttackSpeedOf, hasAttr, POWER, rankOf, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, formAttackSpeedOf, hasAttr, plainValue, POWER, rankOf, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraModsOf, auraProductF, auraSum, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { comboPointsOf } from "./combo.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
@@ -151,7 +151,10 @@ export function calcValue(caster: Unit | null, record: SpellRecord & { id: numbe
  * (l.8410–8420); Torment the Weak (w0 0x20600021 or w1 0x9000) AddPct of the caster's GetAuraEffect(DUMMY, SPELLFAMILY_GENERIC, icon 3263,
  * effect 0) while the victim holds an aura of the snare or slow attack mechanic (HasAuraWithMechanic U l.5892–5907: the aura's spell's
  * Mechanic or an effect's) (l.8422–8426).
- * Not built, as no kit spell or aura meets them: _VERSUS_AURASTATE (U l.8266), the other classes' scripted cases.
+ * The priest's and the warlock's (Mind Flay, Smite, Shadow Word: Death; Twisted Faith, Death's Embrace, Soul Siphon) since 20 Dec 2026: the
+ * damage against Rising Gods found them missing (the kit parity's dummy held no other debuff).
+ * Not built, as no kit aura meets them (tests/engine-class-scripts.test.ts): _VERSUS_AURASTATE (U l.8266), Starfire's 5481 (l.8337–8342),
+ * Brambles on Thorns (l.8480–8488).
  * Every one of these filters calls ValidateAttribute6SpellDamageMods (U l.8245, l.8263, l.8269, l.8278).
  */
 function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kind: "direct" | "dot"): number {
@@ -195,12 +198,32 @@ function pctDone(world: World, caster: Unit, victim: Unit, spell: SpellInfo, kin
   // Marked for Death's 7598–7602 (l.8379–8388; S8a1 Task 4): + its amount while the victim holds a Hunter's Mark (melee.ts markedForDeath).
   // Dirty Deeds' 6427, 6428, 6579, 6580 (l.8389–8402; the Subtlety Rogue, 17 Dec 2026): dirtyDeeds.
   for (const e of auraEffectsOf(caster))
-    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc)) && validateAttribute6(spell, kind, e, caster) && isAffected(spell, e.family, e.classMask)) {
+    if (e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && (e.misc === 7277 || e.misc === RAGE_OF_RIVENDARE || (e.misc >= 7598 && e.misc <= 7602) || DIRTY_DEEDS_SPELL.has(e.misc) || PRIEST_WARLOCK_SCRIPTS.has(e.misc)) && validateAttribute6(spell, kind, e, caster) && isAffected(spell, e.family, e.classMask)) {
       if (e.misc === 7277) mod = addPct(mod, classScript7277(victim, e, spell));
       else if (e.misc === RAGE_OF_RIVENDARE) mod = addPct(mod, rageOfRivendare(victim, e));
+      else if (PRIEST_WARLOCK_SCRIPTS.has(e.misc)) mod = addPct(mod, priestWarlockScript(caster, victim, e, healthless35));
       else if (DIRTY_DEEDS_SPELL.has(e.misc)) mod = addPct(mod, dirtyDeeds(caster, victim, e, spell));
       else if (markedForDeath(victim)) mod = addPct(mod, e.amount);
     }
+  // The priest's (U l.8429–8462; 20 Dec 2026): Mind Flay's damage 58381 (w0 0x800000) while the victim holds the caster's Shadow Word: Pain,
+  // the Glyph of Mind Flay 55687's effect 0, then Twisted Faith's effect 1 (GetAuraEffect(OVERRIDE_CLASS_SCRIPTS, PRIEST, icon 2848, 1)); Smite
+  // (w0 0x80) with the Glyph of Smite 55692 at the caster's Holy Fire; Shadow Word: Death (w1 0x2) with its glyph 55682's effect 1 below 35 %.
+  if (spell.family === 6) {
+    const glyph = (id: number, i: number) => auraEffectsOf(caster).find((e) => e.spell === id && e.i === i);
+    if (spell.familyFlags[0] & 0x800000) {
+      if (holdsDot(victim, 6, 0x8000, caster)) {
+        const flay = glyph(55687, 0), faith = auraEffectsOf(caster).find((e) => e.aura === AURA.OVERRIDE_CLASS_SCRIPTS && e.family === 6 && e.i === 1 && recordOf(e.spell)?.icon === 2848);
+        if (flay) mod = addPct(mod, flay.amount);
+        if (faith) mod = addPct(mod, faith.amount);
+      }
+    } else if (spell.familyFlags[0] & 0x80) {
+      const smite = glyph(55692, 0);
+      if (smite && holdsDot(victim, 6, 0x100000, caster)) mod = addPct(mod, smite.amount);
+    } else if (spell.familyFlags[1] & 0x2) {
+      const death = glyph(55682, 1);
+      if (death && healthless35) mod = addPct(mod, death.amount);
+    }
+  }
   // The mage's (U l.8406–8429): Ice Lance's frozen triple, then Torment the Weak (doc above).
   if (spell.family === 3) {
     if (spell.icon === ICON_ICE_LANCE && hasFrozenState(caster, victim, spell)) {
@@ -283,6 +306,33 @@ export function classScript7277(victim: Unit, e: { spell: number; amount: number
     return victim.hp <= Math.trunc(f(f(victim.maxHp * 35) / 100)) ? e.amount : 0;
   }
   return victim.auras.some((a) => a.spell === 55095) ? e.amount : 0;
+}
+
+/** Unit::GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, family, flags [0], 0, 0, caster) (U l.5611–5625): a DoT of the family and flags by this caster. */
+const holdsDot = (victim: Unit, family: number, flags0: number, caster: Unit): boolean =>
+  auraEffectsOf(victim).some((e) => e.aura === AURA.PERIODIC_DAMAGE && e.source === caster.id && e.family === family && (recordOf(e.spell)!.familyFlags[0] & flags0) !== 0);
+
+/** Death's Embrace at the victim 6917, 6926, 6928 and at the caster 6916, 6925, 6927; Soul Siphon 4992, 4993; Twisted Faith 7377. */
+const EMBRACE_VICTIM: ReadonlySet<number> = new Set([6917, 6926, 6928]), EMBRACE_SELF: ReadonlySet<number> = new Set([6916, 6925, 6927]);
+const PRIEST_WARLOCK_SCRIPTS: ReadonlySet<number> = new Set([...EMBRACE_VICTIM, ...EMBRACE_SELF, 4992, 4993, 7377]);
+/**
+ * The percent of those class scripts, or 0 (U l.8294–8336, l.8371–8377; 20 Dec 2026). The caller has checked IsAffectedOnSpell.
+ * - Death's Embrace (l.8296–8303, l.8331–8336): its amount at a victim below 35 % health, or (the Drain Life effect) while the caster is below 20 %;
+ * - Soul Siphon (l.8305–8330): effect 0's value for each stack of the victim's warlock auras (any warlock's) with w1 0x0004071B or w0 0x8044C402,
+ *   at most its amount;
+ * - Twisted Faith (l.8371–8377): its amount while the victim holds the caster's Shadow Word: Pain (w0 0x8000).
+ */
+function priestWarlockScript(caster: Unit, victim: Unit, e: AuraEffectView, healthless35: boolean): number {
+  if (e.misc === 7377) return holdsDot(victim, 6, 0x8000, caster) ? e.amount : 0;
+  if (EMBRACE_VICTIM.has(e.misc)) return healthless35 ? e.amount : 0;
+  if (EMBRACE_SELF.has(e.misc)) return caster.alive && caster.hp < Math.trunc(f(f(caster.maxHp * 20) / 100)) ? e.amount : 0;
+  const step = plainValue(e.spell, 0);
+  let percent = 0;
+  for (const a of victim.auras) {
+    const r = recordOf(a.spell);
+    if (r?.family === 5 && ((r.familyFlags[1]! & 0x0004071b) || (r.familyFlags[0]! & 0x8044c402))) percent += step * (a.stacks ?? 1);
+  }
+  return Math.min(percent, e.amount);
 }
 
 /** OVERRIDE_CLASS_SCRIPTS 7293, Rage of Rivendare (U l.8364–8369 spell, l.10089–10094 melee). */
@@ -518,12 +568,14 @@ export function allEffectsMechanics(spell: SpellRecord): Set<number> {
  * (U l.8806–8808).
  * Mechanic damage taken (U l.8735–8762; the Feral Druid, 11 Dec 2026): for a spell with mechanics (GetAllEffectsMechanicMask), the victim's
  * MOD_MECHANIC_DAMAGE_TAKEN_PERCENT of one of them (ValidateAttribute6SpellDamageMods; a Death Knight's only from this caster): the largest
- * positive amount and the smallest negative one, each AddPct.
+ * positive amount and the smallest negative one, each AddPct. On Rising Gods (`profile`) the Death Knight's counts for everyone: a Shadow
+ * Priest's Devouring Plague ticks 1.34 times his Shadow Word: Pain with an Unholy Death Knight's Ebon Plague in the raid (the median of 67
+ * players), 1.02 times without (24; uwu-logs, December 2026), so its 30 % on diseases reaches it.
  * SpellBaseDamageBonusTaken (flat, U l.8764–8787; the Subtlety Rogue's Hemorrhage 48660, 17 Dec 2026): spellBaseDamageBonusTaken.
  * Not built (no S1 target has them): the victim's dummy auras (processDummyAuras U l.8812). Sanctified Wrath's bypass (U l.8796–8805) is
  * melee.ts ignoreTargetResistModifiers.
  */
-export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage: number, _kind: "direct" | "dot"): number {
+export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage: number, _kind: "direct" | "dot", profile: ServerProfile = "azerothcore"): number {
   // The modelled defensives (defensiveModels.ts, put on without the runner: no `since`) count only in combat.ts
   // dealDamage's takenModifier. The runner's taken step cannot see them: an error. A runner unit casts its defensives through
   // the runner (defensives.ts useDefensive, S2c1 Task 10); only a model unit puts a modelled one on.
@@ -536,7 +588,7 @@ export function damageTaken(caster: Unit, victim: Unit, spell: SpellInfo, damage
     let max = 0, min = 0;
     for (const e of auraEffectsOf(victim)) {
       if (e.aura !== MOD_MECHANIC_DAMAGE_TAKEN_PERCENT || !validateAttribute6(spell, _kind, e, caster)) continue;
-      if (recordOf(e.spell)?.family === 15 && e.source !== caster.id) continue;
+      if (profile !== "rising-gods" && recordOf(e.spell)?.family === 15 && e.source !== caster.id) continue;
       if (!mechanics.has(e.misc)) continue;
       if (e.amount > 0) { if (e.amount > max) max = e.amount; } else if (e.amount < min) min = e.amount;
     }

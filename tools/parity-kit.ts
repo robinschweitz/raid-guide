@@ -70,6 +70,9 @@ export const PRE: Readonly<Record<number, readonly number[]>> = {
   48577: [48566], 49800: [48566], 52610: [48566], 62078: [], 22570: [48566], 49802: [48566],
   18562: [48441], // Swiftmend: Rejuvenation
   55694: [2687], // Enraged Regeneration: an enrage (Bloodrage)
+  // With the debuff their class scripts ask for, as in a fight (U l.8305–8330, l.8371–8377, l.8429–8442; 20 Dec 2026).
+  48156: [48125], 48127: [48125], // Mind Flay, Mind Blast: Shadow Word: Pain (Twisted Faith, the Glyph of Mind Flay)
+  47855: [47813, 47864], 47857: [47813, 47864], // Drain Soul, Drain Life: Corruption, Curse of Agony (Soul Siphon)
 };
 /**
  * Auras of no button the dummy bears before the cast, one stack each: Envenom's Deadly Poison IX. A poison on the weapons puts it there, as in play:

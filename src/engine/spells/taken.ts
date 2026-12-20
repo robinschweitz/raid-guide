@@ -82,7 +82,7 @@ function reflected(world: World, source: Unit, victim: Unit, info: SpellInfo, am
     held.charges -= 1;
     if (held.charges <= 0) removeAuraEntry(world, victim, held, "expire");
   }
-  if (source.alive && !isImmuneToSpell(world, source, info, source)) applyDamage(world, source, source, info.id, damageTaken(source, source, info, amount, "direct"));
+  if (source.alive && !isImmuneToSpell(world, source, info, source)) applyDamage(world, source, source, info.id, damageTaken(source, source, info, amount, "direct", world.profile));
   return true;
 }
 
@@ -113,7 +113,7 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   const school = info?.school ?? 1;
   const taken = info === null ? meleeDamageTaken(world, source, victim, base, 0, null, school)
     : kind !== "dot" && info.effects.some((e) => WEAPON_EFFECTS.has(e.effect)) ? meleeDamageTaken(world, source, victim, base, 0, info, school)
-      : damageTaken(source, victim, info, base, kind === "dot" ? "dot" : "direct");
+      : damageTaken(source, victim, info, base, kind === "dot" ? "dot" : "direct", world.profile);
   // A module's area spell at a pet: an NPC's AoE (CalculateAOEDamageReduction after the taken step, S l.8719–8730, SAE l.6396–6405; aoe.ts).
   const damage = moduleAoeAtPet(victim, info, kind === "dot", taken, !controlledByPlayer(world, source));
   const ab = damage > 0 ? absorbDamage(world, source, victim, damage, school, info, kind, world.time) : { damage, absorbed: 0 };

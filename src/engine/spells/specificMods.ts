@@ -118,7 +118,7 @@ function improvedDevouringPlague(world: World, caster: Unit, holder: Unit, aura:
   if (!talent) return;
   const p = aura.periodic?.effect === 0 ? aura.periodic : aura.periodicAlso?.find((x) => x.effect === 0);
   if (!p || p.total === undefined) throw new Error(`aura ${aura.spell}: Improved Devouring Plague without its effect 0's periodic data`);
-  const damage = damageTaken(caster, holder, spellInfo(aura.spell), p.amount, "dot");
+  const damage = damageTaken(caster, holder, spellInfo(aura.spell), p.amount, "dot", world.profile);
   const basepoints0 = Math.trunc((talent.amount * p.total * damage) / 100);
   const heal = Math.trunc(Math.fround(Math.fround(basepoints0 * 15) / 100));
   const byAura = { holder, held: aura, effect: 0 };

@@ -531,14 +531,19 @@ function procChance(c: Candidate, ev: ProcEvent): number {
   return chance;
 }
 
+/** Rising Gods' overloaded Lightning Bolt (scripts/shaman.ts). */
+const OVERLOADED_BOLT = 49240;
+
 /** Aura::GetProcEffectMask (SA l.2262–2396): the effects that proc, or 0. */
 function procEffectMask(world: World, c: Candidate, ev: ProcEvent): number {
   const { entry, record } = c;
   if (ev.cast) {
+    // Rising Gods: an overloaded Lightning Bolt overloads again (49240, which only that profile casts; scripts/shaman.ts).
+    const again = ev.cast.spell === OVERLOADED_BOLT && ev.cast.triggeredBy === c.spell;
     // Not from a spell its own proc triggered (l.2274–2275).
-    if (ev.cast.triggeredBy === c.spell) return 0;
+    if (ev.cast.triggeredBy === c.spell && !again) return 0;
     // A triggered spell procs only auras that allow it (l.2277–2287).
-    if (ev.cast.triggered && !recordHasAttr(record, ATTR.CAN_PROC_FROM_PROCS) && !(entry.attributes & ATTR_P.TRIGGERED_CAN_PROC)
+    if (!again && ev.cast.triggered && !recordHasAttr(record, ATTR.CAN_PROC_FROM_PROCS) && !(entry.attributes & ATTR_P.TRIGGERED_CAN_PROC)
         && !(ev.typeMask & AUTO_ATTACK) && !(ev.typeMask & (P.KILL | P.KILLED | P.DEATH)) && !(ev.spell && hasAttr(ev.spell, ATTR.NOT_A_PROC))) return 0;
   }
   // SPELL_AURA_MOD_STEALTH 16 (l.2295–2300).
@@ -1236,8 +1241,8 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // self; the cast permission's DUMMY on self. No harmful effect: positive.
   // The Elemental Shaman: Lightning Bolt, Chain Lightning, Flame Shock (damage and its DoT), Lava Burst, Earth Shock (MOD_MELEE_HASTE and damage),
   // Frost Shock (snare and damage), Wind Shear (interrupt and threat), Purge (a dispel at the enemy 6), Lightning Shield's damage 49279 and
-  // Lightning Overload's copies 45284 and 45297: all at enemies, harmful.
-  49238, 49271, 49233, 60043, 49231, 49236, 57994, 8012, 49279, 45284, 45297,
+  // Lightning Overload's copies 45284 and 45297, on Rising Gods 49240 and 49269: all at enemies, harmful.
+  49238, 49271, 49233, 60043, 49231, 49236, 57994, 8012, 49279, 45284, 45297, 49240, 49269,
   // Elemental Mastery and its haste 64701, Water Shield and its mana 57961, Lightning Shield, Lava Flows' haste ranks: on self (1), positive.
   16166, 64701, 57960, 57961, 49281, 64694, 65263, 65264,
   // Clearcasting 16246 (Elemental Focus): a cost mod of −40 (SPELLMOD_COST with a negative amount is positive, SI l.3214–3215) and

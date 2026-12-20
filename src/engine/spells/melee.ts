@@ -27,7 +27,7 @@ import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF
 import { allEffectsMechanics, calcValue, classScript7277, RAGE_OF_RIVENDARE, rageOfRivendare, DIRTY_DEEDS_MELEE, dirtyDeeds, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
 import { spellBaseDamageBonusDone } from "./damage.ts";
-import { rollChance, rollSpellResist } from "./rolls.ts";
+import { rollChance, rollSpellResist, weaponCritDoneChance } from "./rolls.ts";
 import { absorbDamage } from "./absorb.ts";
 import { castItemCombatSpell, isPositiveSpell, meleeHitMask, PROC, procMelee, procModuleHit } from "./procs.ts";
 import { noteDamaged } from "./extraAttacks.ts";
@@ -1489,17 +1489,8 @@ export function meleeSpellCritChance(world: World, caster: Unit, victim: Unit, s
   // A player victim (charmed runners Task 6): ApplyResilience's crit part (SpellTakenCritChance U l.9163–9169) below; a sitting victim's
   // crit (U l.9173–9175) is not built: no unit here sits.
   if (spell.family === 4 && spell.familyFlags[1] & 0x100) throw new Error(`spell ${spell.id}: its class case of SpellTakenCritChance (U l.9120–9145) is not built`);
-  const sheet = caster.sheet!;
-  // PLAYER_RANGED_CRIT_PERCENTAGE for RANGED_ATTACK (U l.8941–8954; S8a1 Task 3), PLAYER_CRIT_PERCENTAGE otherwise; a held
-  // MOD_WEAPON_CRIT_PERCENT of an item class would need its fit to the attack type's weapon (P l.7249–7275): not built for a ranged one.
   const ranged = attackTypeOf(spell) === 2;
-  if (ranged) {
-    const held = auraEffectsOf(caster).find((e) => e.aura === AURA.MOD_WEAPON_CRIT_PERCENT && e.itemClass !== -1 && !e.key.startsWith("p:"));
-    if (held) throw new Error(`${caster.name}: a held item-dependent MOD_WEAPON_CRIT_PERCENT ${held.spell} on a ranged attack (P l.7249–7275) is not built`);
-  }
-  let crit = f(f(f(ranged ? sheet.rangedCrit : sheet.meleeCrit) + heldSum(caster, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(caster, AURA.MOD_CRIT_PCT));
-  crit = f(crit + auraSum(caster, AURA.MOD_SPELL_CRIT_CHANCE_SCHOOL, (e) => (e.misc & spell.school) !== 0));
-  crit = applyModF(caster, spell, OP.CRITICAL_CHANCE, crit, ctx);
+  let crit = weaponCritDoneChance(caster, spell, ranged, ctx);
   // The druid's class case (U l.9124–9132; the Feral Druid, 11 Dec 2026): Ferocious Bite (flag [0] 0x00800000, icon 1680) at a bleeding victim
   // + Rend and Tear's GetDummyAuraEffect(SPELLFAMILY_DRUID, 2859, 1).
   if (spell.family === 7 && (spell.familyFlags[0] & 0x00800000) && spell.icon === 1680 && isBleeding(victim)) {

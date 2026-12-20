@@ -230,6 +230,14 @@ function compareSpell(f: KitFixture, sheet: Sheet, id: number, n: number, seen: 
     if (Math.abs(z) > 4.5) found.push(`${what}: ${x1} of ${n1} on the server, ${x2} of ${n2} here (z ${z.toFixed(1)})`);
   };
   rate("crits", (s) => { const own = (s.amounts ?? []).filter((x) => x[0] === id && !x[3]); return [own.filter((x) => x[2]).length, own.length]; });
+  // Crits that cannot happen on one side: the server's own ticks are few (6 or so a spell), so shares alone would hide it (20 Dec 2026:
+  // Rupture, Rip, Rake and Lacerate never crit here).
+  for (const [what, tick] of [["crits", false], ["tick crits", true]] as const) {
+    const own = (samples: readonly Sample[]): [number, number] => share(samples, (s) => { const x = (s.amounts ?? []).filter((y) => y[0] === id && Boolean(y[3]) === tick); return [x.filter((y) => y[2]).length, x.length]; });
+    const [x1, n1] = own(of.samples), [x2, n2] = own(ours.samples);
+    if (x1 > 0 && x2 === 0 && n2 >= 20) found.push(`${what}: ${x1} of ${n1} on the server, none of ${n2} here`);
+    else if (x1 === 0 && x2 > 0 && (1 - x2 / n2) ** n1 < 1e-4) found.push(`${what}: none of ${n1} on the server, ${x2} of ${n2} here`);
+  }
   rate("misses", (s) => { const m = (s.misses ?? []).filter((x) => x[0] === id).length, h = (s.amounts ?? []).filter((x) => x[0] === id && !x[3]).length; return [m > 0 ? 1 : 0, m || h ? 1 : 0]; });
   if (of.plain && ours.plain) {
     if (Math.abs(of.plain.castMs - ours.plain.castMs) > 1 && !onNextSwing(r)) found.push(`cast time ${of.plain.castMs} ms on the server, ${ours.plain.castMs} here`);
@@ -261,6 +269,11 @@ const KNOWN: Readonly<Record<string, Readonly<Record<number, readonly (readonly 
     // Strength of Earth's is also the buff the server still shows after the casts that follow.
     ...Object.fromEntries([51533, 58757].map((spell) => [spell, [["aura 58646 on itself", "the Strength of Earth Totem's, of a cast before"]] as const])),
     ...Object.fromEntries([3738, 8512, 57722, 58643, 58656, 58753, 58774].map((totem) => [totem, [["the engine throws: ", "the totem's area buff needs a raid"]] as const])),
+  },
+  "rogue:melee": {
+    // Prey on the Weak 58670 wants a selected unit of less health (ROG l.526–543). The capture's client had itself selected; at full health the
+    // dummy's 24,009,944 is 99.99999 % in the server's float32 (Unit.h l.1124), so the lab's Rogue has it. Sizes: the other two rogues.
+    48672: [["48672 tick crit", "the capture's client had itself selected: no Prey on the Weak"]],
   },
   ...Object.fromEntries(["priest:healer", "priest:healer:holy"].map((key) => [key, {
     // Of the raid's provisions (raidBuffs.ts), which a world without a run has not; tests/engine-pri-provisions*.test.ts.
