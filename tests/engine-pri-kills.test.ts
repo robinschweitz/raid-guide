@@ -11,7 +11,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 
 const PWS = 48066;
 /** The raid's members with no rotation in ROTATIONS (models): S7c1's raid (raid.ts) as it stands. */
-const MODELS = ["Teresa", "Ocnan", "Stellena", "Kalexand", "Yegos"];
+const MODELS = ["Teresa", "Ocnan", "Naraya", "Kalexand", "Yegos"];
 
 test("ROTATIONS carries the disc rotation for priest:healer", () => {
   assert.equal(ROTATIONS["priest:healer"]?.spec, "priest:healer");

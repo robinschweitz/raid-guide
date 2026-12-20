@@ -25,11 +25,11 @@ const afterPull = (world: World, systems: readonly System[], ms: number) => {
   run(world, world.combatStart! + ms - world.time, systems);
 };
 
-test("Focus Magic's default target is mod-playerbots' (MageActions.cpp l.113–150): Stellena, the first caster damage dealer", () => {
-  assert.equal(focusMagicTargetOf(DEFAULT_RAID, "Almaamanar"), "Stellena");
+test("Focus Magic's default target is mod-playerbots' (MageActions.cpp l.113–150): Naraya, the first caster damage dealer", () => {
+  assert.equal(focusMagicTargetOf(DEFAULT_RAID, "Almaamanar"), "Naraya");
   const two = [...DEFAULT_RAID.filter((m) => m.name !== "Teresa"), { name: "Teresa", cls: "mage", role: "ranged" as const }];
   assert.equal(focusMagicTargetOf(two, "Almaamanar"), "Teresa", "another mage first");
-  const noCaster = DEFAULT_RAID.filter((m) => !["Stellena", "Yegos"].includes(m.name));
+  const noCaster = DEFAULT_RAID.filter((m) => !["Naraya", "Yegos"].includes(m.name));
   assert.equal(focusMagicTargetOf(noCaster, "Almaamanar"), "Stalorent", "else the first healer");
 });
 

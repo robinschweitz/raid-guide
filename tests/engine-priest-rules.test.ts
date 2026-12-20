@@ -103,12 +103,12 @@ test("the slot's first living member out of range: the rule waits, with no cast 
   assert.deepEqual(f.targets(PI), [f.by("Almaamanar").id]);
 });
 
-test("the slot's first member dead (Almaamanar killed before the pull's ask): the rule takes the next living one, Stellena", () => {
+test("the slot's first member dead (Almaamanar killed before the pull's ask): the rule takes the next living one, Naraya", () => {
   const f = saurfang([{ target: "ranged" }]);
   const almaamanar = f.by("Almaamanar");
   almaamanar.hp = 0; almaamanar.alive = false;
   f.until(30_000);
-  assert.deepEqual(f.targets(PI), [f.by("Stellena").id]);
+  assert.deepEqual(f.targets(PI), [f.by("Naraya").id]);
 });
 
 test("once per rule per attempt: after its launch no second 10060 from that rule; a second rule at a later stage casts again once ready", () => {

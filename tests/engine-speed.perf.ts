@@ -18,6 +18,8 @@
 // slowdown (Fable's rule, 13 Dec 2026). It was 0.3 s while most bots were models. Since all ten players cast through the runner (12 units
 // with the wolf and the Felhunter) a run takes about 0.6–0.8 s at the least, measured 19 Dec 2026 on a quiet machine; the owner set
 // 1 s that day, 30 times faster than the fight.
+// 20 Dec 2026: the default raid's shaman took the warlock's place, so 11 units (her totems are no runners): 546 ms at the least, the old ten 516 ms on
+// the same machine in the same minute; the limit stays.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,7 +29,7 @@ import type { Playbook } from "../src/engine/playbook.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 
 /** The units casting through the runner in the scenario (players and pets with a caster state) that the limit was set for. */
-const RUNNERS = 12;
+const RUNNERS = 11;
 /** The owner's limit for them (19 Dec 2026), ms of the thread's CPU. */
 const LIMIT = 1000;
 

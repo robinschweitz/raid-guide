@@ -95,7 +95,7 @@ export function manaRun(bossId: string, seed: number, rotationsOnly: boolean, na
   if (!who) throw new Error(`healer-mana: no mana runner "${name}" (${Object.keys(MANA_UNITS).join(", ")})`);
   const playbook = frame?.playbook ?? JSON.parse(readFileSync(`server/playbooks/${bossId}.json`, "utf8")) as Playbook;
   const rotations = rotationsOnly || file !== undefined ? { ...ROTATIONS, [who.spec]: loadRotation(JSON.parse(readFileSync(file ?? who.file, "utf8"))) } : ROTATIONS;
-  const { world, systems } = buildScenario({ profile: "rising-gods", seed, start: frame?.start ?? "pull", difficulty, playbook, rotations });
+  const { world, systems } = buildScenario({ profile: "rising-gods", consumables: true, seed, start: frame?.start ?? "pull", difficulty, playbook, rotations });
   const khaonan = world.units.find((u) => u.name === name)!;
   if (!casterState(khaonan)) throw new Error(`${name} is not on the runner: no ${who.spec} rotation`);
   let lowest = { margin: Infinity, at: 0, spell: 0 }, shortMs = 0, firstShortAt: number | null = null, lastShortAt: number | null = null, nextSample = 0, coveredMs = 0;

@@ -96,6 +96,13 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
   if ("off" in hold) return false;
   if (hold.against === "victim") {
     const holder = target.target === null ? undefined : world.units[target.target];
+    // A boss no tank can taunt back, on a damage dealer or healer (20 Dec 2026: heroic Lady Deathwhisper in her second phase): nobody who is no
+    // tank goes on past the top living tank's share (ThreatValue::Calculate's own reference, the header), or the one she turned to would keep
+    // her for good. In her first phase she has no victim (target null): no hold.
+    if (target.tauntImmune && holder !== undefined && holder.role !== "tank" && unit.role !== "tank") {
+      const share = shareOfTop(world, unit, target, extra);
+      return share > hold.share || (aoe && share > hold.aoeShare);
+    }
     if (holder?.role !== "tank" || holder === unit) return false;
     const mine = threatValue(target, unit.id) + extra, theirs = threatValue(target, holder.id);
     return mine > hold.share * theirs || (aoe && mine > hold.aoeShare * theirs);

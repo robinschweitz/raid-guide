@@ -1,5 +1,5 @@
 // S5b Task 24: Heroism 32182 as a playbook rule (SHA l.881–907): once per attempt, by a living shaman, on the raid within 100 yd
-// without Exhaustion 57723; Exhaustion on each target (l.897–901). The default raid has no shaman: a test raid with Stellena a shaman
+// without Exhaustion 57723; Exhaustion on each target (l.897–901). The fixture's raid is the ten of before 20 Dec 2026, without a shaman: a test raid with Stellena a shaman
 // [Fable, 5 Dec 2026: in the test raid only].
 import { test } from "node:test";
 import assert from "node:assert/strict";

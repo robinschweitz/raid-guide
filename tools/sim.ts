@@ -39,7 +39,7 @@ interface Run { seed: number; ms: number; checks: { id: string; value: CheckValu
 // The checks are the boss module's (BossModule.checks), printed in this tool's own short form.
 function summarise(seed: number): Run {
   const t0 = performance.now();
-  const { summary: s } = simulate({ profile, playbook, seed, start, difficulty, seconds, every: 500 });
+  const { summary: s } = simulate({ consumables: profile === "rising-gods", profile, playbook, seed, start, difficulty, seconds, every: 500 });
   const ms = performance.now() - t0;
   const zero = s.engaged ?? 0;
   return { seed, ms, checks: s.checks, bossOff: s.bossOff, deaths: s.deaths, stages: s.stages.map((e) => `${e.stage}@${((e.t - zero) / 1000).toFixed(1)}`), bossHp: s.bossHp };
@@ -65,7 +65,7 @@ if (batch > 0) {
   const loaded = file ? loadRotation(JSON.parse(readFileSync(file, "utf8"))) : null;
   const rotations = loaded ? { ...ROTATIONS, [loaded.spec]: loaded } : null;
   for (const seed of (args.get("seeds") ?? "1,7,42").split(",").map(Number)) {
-    const r = simulate({ profile, playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}), ...(rotations ? { rotations } : {}) });
+    const r = simulate({ consumables: profile === "rising-gods", profile, playbook, seed, start, difficulty, seconds, toEnd: true, every: 1000, ...(args.has("no-casters") ? { casters: false } : {}), ...(rotations ? { rotations } : {}) });
     const first = r.frames[0]!.units;
     const kindOf = new Map(first.map((u) => [u.id, u.kind]));
     const bossId = first.find((u) => u.kind === "boss")!.id;
@@ -101,7 +101,7 @@ if (batch > 0) {
   }
 } else {
   const seed = Number(args.get("seed") ?? 1);
-  const { world, systems } = buildScenario({ profile, seed, start, difficulty, playbook });
+  const { world, systems } = buildScenario({ consumables: profile === "rising-gods", profile, seed, start, difficulty, playbook });
   const t0 = performance.now();
   run(world, seconds * 1000, systems);
   const ms = performance.now() - t0;

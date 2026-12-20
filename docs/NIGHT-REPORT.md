@@ -7049,3 +7049,33 @@ runs identical; the speed test alone.
 
 **Not verified:** nothing was looked at in the browser (no change to the page); 10H was not measured again after the fixes; most Rising Gods groups are
 one to four players; pets are not in the logs' answers, so Beast Mastery, Demonology and Unholy are compared without them.
+
+## Flasks, food, potions, a shaman for Heroism, and the heroic deaths (20 Dec 2026)
+
+**What was built.**
+- Consumables (character/consumables.ts, consumables.ts): each spec's flask and Fish Feast from the build, the human's too; a potion 1 s before the pull and
+  one 123 s after it, Runic Mana for the healers, a healthstone or healing potion below 25 % health. The choices and the moments are Rising Gods'
+  (1,017 characters in the cached logs). The potions are on the human's bar; one potion a fight, the cooldown runs from its end.
+- The default raid has a shaman: Naraya, Elemental, in the Affliction Warlock Stellena's place. She casts Heroism 3 s after the pull, at Lady Deathwhisper at
+  the start of phase 2 (raidHeroism.ts). A human of another class replaces another member while one of the role is left.
+- The bots drop their threat (threatDrops.ts): Feign Death, Feint and Vanish, Soulshatter, Fade, Cower, Hand of Salvation; and nobody but a tank goes on past the
+  tanks' threat on a boss that cannot be taunted back.
+
+**The line-ups compared** (10-player heroic, six seeds a boss, with consumables; kills of six at Marrowgar, Deathwhisper, Saurfang): the old ten 6, 0, 0; a shaman for
+the warlock 6, 2, 1; for the druid healer 6, 1, 1; for Balance 5, 1, 0; for the Frost DK 5, 0, 0; for the priest 6, 0, 0. The druid healer is one of the
+owner's first characters, so the warlock went. Six seeds tell the lines apart only roughly.
+
+**Crashes found and fixed at their cause:** a pet's or summon's bounding radius (Deathwhisper 10H seed 8); a vanished rogue hit by a boss' spell (the positivity of 21
+boss spells and a creature's reaction to a raid member); Feign Death or Vanish while a creature casts at the player (the interrupt is built). The full suite found two more with the shaman in the raid: a pet's or the human's hostile spell at
+her totem (refused now, as the server does), and her Elemental Oath on another shaman (its proc does nothing there, as AzerothCore's HandleProc).
+
+**The fights now** (the bots alone, seeds 1-10; kills before | now): Marrowgar 10N 10 | 10, 10H 8 | 10; Lady Deathwhisper 10N 10 | 10, 10H 0 | 2; Saurfang 10N 10 | 10,
+10H 0 | 1.
+
+**Why 10H still wipes** (docs/GAPS.md, "The heroic fights"): at Saurfang the tanks die to five or six swings in six seconds while the Restoration Druid holds
+back by the owner's `off` entries; with four of them on, 5 of 10 kills. At Deathwhisper single deaths add up (a charmed shaman, the Vengeful Shades, phase 2's fanatics).
+
+**Gaps** (docs/GAPS.md): consumables of specs no log shows are our choice [I]; the drops' moment [I]; classes without a drop only wait; 25-player raids have only ten bots.
+
+**Not verified:** the bots' damage was not compared with Rising Gods again; Naraya's cast of Heroism was not watched in the browser (the page showed her in the raid,
+the flask and food auras and the potion buttons).

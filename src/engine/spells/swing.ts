@@ -19,7 +19,7 @@ import { groupRule, groupsOf, handlerApplied, isMember, STACK_RULE, type Grouped
 import { ownerAttacked, petMeleeReach } from "../petAI.ts";
 import { controlledOf } from "../pet.ts";
 import { AURA_INTERRUPT, removeAurasWithInterruptFlags } from "./auras.ts";
-import { playerBoundingRadius } from "./scale.ts";
+import { ownBoundingRadius } from "./scale.ts";
 import { forgetExtraAttackSpell } from "./extraAttacks.ts";
 
 const f = Math.fround;
@@ -281,10 +281,10 @@ export function swingDue(world: World, unit: Unit, state: CasterState): { at: nu
 /**
  * Unit::IsWithinBoundaryRadius (U l.828–836): the exact 3D distance (IsInDist, Position.h l.226–229: no object sizes)
  * below max(the victim's UNIT_FIELD_BOUNDINGRADIUS, MIN_MELEE_REACH); a player victim's is his scale × DEFAULT_WORLD_OBJECT_SIZE
- * (Player::SetObjectScale Player.h l.1103; spells/scale.ts; charmed runners Task 6).
+ * (Player::SetObjectScale Player.h l.1103; spells/scale.ts; charmed runners Task 6), a pet's, guardian's and totem's by scale.ts too.
  */
 export function withinBoundaryRadius(world: World, unit: Unit, victim: Unit): boolean {
-  const bounding = victim.kind === "player" ? playerBoundingRadius(victim) : f(creatureOf(world, victim).boundingRadius);
+  const bounding = ownBoundingRadius(victim) ?? f(creatureOf(world, victim).boundingRadius);
   const r = f(Math.max(bounding, MIN_MELEE_REACH));
   return distSq(unit, victim) < f(r * r);
 }

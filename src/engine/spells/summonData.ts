@@ -12,10 +12,11 @@ import { spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 export interface SummonPropertiesData { category: number; faction: number; type: number; slot: number; flags: number }
 /**
  * A summoned creature (tools/character-data.ts): creature_template's stats, creature_template_spell's spells by index (Creature::m_spells)
- * and the combat reach of its first model.
+ * and the combat reach of its first model; its bounding radius unscaled, creature_model_info.BoundingRadius
+ * (scale.ts ownBoundingRadius multiplies it, 20 Dec 2026).
  */
 export interface SummonCreatureData {
-  name: string; spells: number[]; combatReach: number; /** Its model's DisplayScale (CR l.539). */ scale: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
+  name: string; spells: number[]; combatReach: number; boundingRadius: number; /** Its model's DisplayScale (CR l.539). */ scale: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
   /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */

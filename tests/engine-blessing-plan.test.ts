@@ -13,7 +13,7 @@ test("the default raid: Durgur's Greater Blessings by class and Valdris's small 
   assert.deepEqual(byMember("Valdris"), [48934, 20217], "his class's Greater Might, then the small Kings over it (a 4:4 tie)");
   assert.deepEqual(byMember("Kalexand"), [48934]);
   assert.deepEqual(byMember("Durgur"), [25899]);
-  for (const name of ["Stalorent", "Khaonan", "Almaamanar", "Stellena", "Yegos"]) assert.deepEqual(byMember(name), [25898], name);
+  for (const name of ["Stalorent", "Khaonan", "Almaamanar", "Naraya", "Yegos"]) assert.deepEqual(byMember(name), [25898], name);
   for (const name of ["Ocnan", "Teresa"]) assert.deepEqual(byMember(name), [48934], name);
   assert.ok(plan.every((a) => members[a.member] && paladins.some((p) => p.id === a.paladin)));
 });

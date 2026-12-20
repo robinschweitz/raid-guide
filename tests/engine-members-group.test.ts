@@ -63,7 +63,7 @@ test("groupHealth: the living players of the target's subgroup within 100 yd of 
 
 test("in a Marrowgar scenario: three group-2 members at 60 % hold the condition at a group-2 heal target, not at a group-1 one", () => {
   const { world, priest, by } = raid();
-  for (const n of ["Teresa", "Stellena", "Kalexand"]) { const u = by(n); u.hp = Math.trunc(u.maxHp * 0.6); }
+  for (const n of ["Teresa", "Naraya", "Kalexand"]) { const u = by(n); u.hp = Math.trunc(u.maxHp * 0.6); }
   const c: Check = { kind: "membersBelow", spell: 0, arg: 65, count: 3, group: true };
   const at = (target: Unit) => evaluate({ groupHp: groupHealth(world, priest, target), poolHp: [] } as unknown as CasterView, c).holds;
   assert.equal(at(by("Teresa")), true);

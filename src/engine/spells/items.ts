@@ -6,6 +6,7 @@
 import type { Unit } from "../types.ts";
 import { ATTR, AURA_EFFECTS, carriedItem, carriedItems, hasAttr, type SpellInfo } from "./data.ts";
 import { auraEffectsOfType } from "./mods.ts";
+import { casterState, type CasterState } from "./state.ts";
 
 /** SPELL_AURA_NO_REAGENT_USE (SpellAuraDefines.h). */
 const NO_REAGENT_USE = 256;
@@ -157,6 +158,30 @@ export function takeItems(caster: Unit, spell: SpellInfo): void {
     destroyItems(caster, castItem, 1);
     if (caster.itemCharges) delete caster.itemCharges[castItem];
   } else if (item.stackable === 1) (caster.itemCharges ??= {})[castItem] = left;
+}
+
+/** Whether the spell is a potion's (its cast item ItemTemplate::IsPotion). */
+export const isPotionSpell = (spell: number): boolean => { const item = castItemOf(spell); return item !== null && carriedItem(item).potion === true; };
+/**
+ * Spell::CheckCast's potion test (S l.5909–5911, SPELL_FAILED_NOT_READY): a potion while m_lastPotionId is set, "using a potion in combat for the
+ * 2nd+ time. Cooldown is added only after caster gets out of combat".
+ */
+export const potionHeld = (caster: Unit, spell: number): boolean => casterState(caster)?.lastPotion !== undefined && isPotionSpell(spell);
+/**
+ * A potion's cooldown: SendSpellCooldown keeps its item in m_lastPotionId and adds none (S l.4528–4534); Player::UpdatePotionCooldown starts it
+ * as soon as the player is out of combat (PlayerUpdates.cpp l.1580–1611, asked at the spell's finish S l.4710 and when the combat ends, Unit.cpp
+ * l.10497): the item's category time on its spell and on every other potion's of the category (AddSpellAndCategoryCooldowns P l.11198–11240;
+ * ObjectMgr.cpp l.3886 puts the item spells in their item's category).
+ */
+export function potionUsed(state: CasterState, spell: number, at: number): void {
+  state.lastPotion = castItemOf(spell)!;
+  if (!state.inCombat) startPotionCooldown(state, at);
+}
+export function startPotionCooldown(state: CasterState, at: number): void {
+  if (state.lastPotion === undefined) return;
+  const use = carriedItem(state.lastPotion).use!;
+  delete state.lastPotion;
+  for (const item of Object.values(carriedItems())) if (item.potion && item.use?.category === use.category) state.cooldowns[item.use.spell] = at + use.categoryCooldown;
 }
 
 /**

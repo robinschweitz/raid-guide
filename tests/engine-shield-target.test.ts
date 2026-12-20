@@ -44,7 +44,7 @@ test("a member at full health, dead, or farther than 28.5 yd is skipped", () => 
   assert.equal(shieldTarget(world, priest), null, "nobody hurt: nobody to shield (Unit::IsFullHealth)");
   const teresa = place("Teresa", 5, 20);
   teresa.alive = false;
-  place("Stellena", SPELL_DISTANCE + 1, 10);
+  place("Naraya", SPELL_DISTANCE + 1, 10);
   const ocnan = place("Ocnan", SPELL_DISTANCE - 1, 99);
   assert.equal(shieldTarget(world, priest), ocnan);
   assert.ok(by("Ocnan").hp < by("Ocnan").maxHp);
@@ -54,20 +54,20 @@ test("a member holding Weakened Soul 6788 or Power Word: Shield 48066, from anyo
   const { world, priest, by, place } = raid();
   const teresa = place("Teresa", 5, 20);
   const ocnan = place("Ocnan", 5, 30);
-  const stellena = place("Stellena", 5, 40);
+  const naraya = place("Naraya", 5, 40);
   // Another unit's auras (any caster, any rank: HasAnyAuraOf compares names, PB Bot/PlayerbotAI.cpp l.3384–3405).
   addAura(world, teresa, WEAKENED_SOUL, 15000, by("Khaonan"));
   addAura(world, ocnan, PW_SHIELD, 30000, by("Khaonan"));
-  assert.equal(shieldTarget(world, priest), stellena);
+  assert.equal(shieldTarget(world, priest), naraya);
 });
 
 test("a tie goes to the later member in raid order (MinValueCalculator >=, PB Bot/PlayerbotAI.h l.107–114)", () => {
   const { world, priest, place } = raid();
   const teresa = place("Teresa", 5, 50);
-  const stellena = place("Stellena", 5, 50);
+  const naraya = place("Naraya", 5, 50);
   // The same percent needs the same fraction: set both to exactly half of their own maximum.
-  teresa.hp = teresa.maxHp / 2; stellena.hp = stellena.maxHp / 2;
-  assert.equal(shieldTarget(world, priest), stellena);
+  teresa.hp = teresa.maxHp / 2; naraya.hp = naraya.maxHp / 2;
+  assert.equal(shieldTarget(world, priest), naraya);
 });
 
 test("noTanks leaves both tanks out, the off tank Durgur included; without it Valdris at 30 % wins", () => {

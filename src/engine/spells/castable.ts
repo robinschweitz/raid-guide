@@ -18,7 +18,7 @@ import { AURA_EFFECTS, AURA_STATE, formFlagsOf, hasAttr, isNextMeleeSpell, POWER
 import { scriptCheckCast } from "./scriptCalls.ts";
 import { appliedEffects, applyModF, auraEffectsOfType, controlStateOf, isAffected, OP, type CastContext } from "./mods.ts";
 import { castTimeOf, powerCostOf } from "./damage.ts";
-import { checkItems } from "./items.ts";
+import { checkItems, potionHeld } from "./items.ts";
 import { casterState, type CasterState } from "./state.ts";
 import { checkRuneCost, inCombatAt } from "./runes.ts";
 import { keptOf } from "./power.ts";
@@ -249,14 +249,16 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // A player target needs no unit definition: isEnemyOf answers for him (charmed runners Task 5); nor does a player's pet (13 Dec 2026:
   // a healer bot's Penance at the felhunter; mod-playerbots heals the members' pets, PB Ai/Base/Value/PartyMemberToHeal.cpp l.108–118),
   // of the raid's side for isEnemyOf (friendly.ts raidSide).
-  if (unitTarget && !ally && !raid && target?.alive && !isInRaidWith(target, target) && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
+  // A raid shaman's totem (20 Dec 2026: a pet or a human's hostile spell at it) needs none either: it has its owner's faction (Minion::InitStats,
+  // TemporarySummon.cpp l.371–376), so targetFits refuses a hostile spell at it (isEnemyOf: not an enemy).
+  if (unitTarget && !ally && !raid && target?.alive && !isInRaidWith(target, target) && target.kind !== "totem" && !unitDef(world, target)) throw new Error(`${caster.name} casts ${spell.id} at ${target.name} (kind "${target.kind}"), which has no unit definition: the world has no boss module (world.boss ${world.boss ?? "unset"}) or the target is a player`);
   if (state.casting && !opts.ignoreOwnCast) return "casting";
   if (!caster.alive) return "dead";
   // CheckCast's PLAYER_ALLOW_ONLY_ABILITY (S l.5896–5899): SPELL_FAILED_SPELL_IN_PROGRESS for a player's untriggered cast other than a next-swing
   // spell, after the death check and before the cooldown. A held SPELL_AURA_ALLOW_ONLY_ABILITY 263 sets the flag (HandleAuraAllowOnlyAbility
   // SAE l.3234–3253): Killing Spree 51690's effect 2 (the Combat Rogue, 17 Dec 2026), for its 2 s.
   if (caster.kind === "player" && auraEffectsOfType(caster, ALLOW_ONLY_ABILITY).length > 0 && !isNextMeleeSpell(spell)) return "casting";
-  if ((state.cooldowns[spell.id] ?? 0) > at) return "cooldown";
+  if ((state.cooldowns[spell.id] ?? 0) > at || potionHeld(caster, spell.id)) return "cooldown";
   if ((state.gcd[spell.cast.gcdCategory] ?? 0) > at) return "gcd";
   // CheckCast's form check (S l.5943–5967: strict, untriggered, after the cooldown and the GCD, before the caster aura spell), for a
   // player's form (its sheet's). A held SPELL_AURA_MOD_IGNORE_SHAPESHIFT affecting the spell skips it (l.5948–5955; 17 Dec 2026: Warbringer

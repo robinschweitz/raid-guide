@@ -212,7 +212,7 @@ async function engineFights(boss: string, difficulty: string, profile: string, s
   const book = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8"));
   const out: Fight[] = [];
   for (const seed of seeds) {
-    const r = simulate({ profile: profile as never, playbook: book, seed, start: "pull", difficulty: difficulty as never, seconds, toEnd: true });
+    const r = simulate({ consumables: profile === "rising-gods", profile: profile as never, playbook: book, seed, start: "pull", difficulty: difficulty as never, seconds, toEnd: true });
     const z = r.summary.engaged ?? 0;
     const units = r.frames[0]!.units;
     const name = (id: number): string => units.find((u) => u.id === id)?.name ?? String(id);

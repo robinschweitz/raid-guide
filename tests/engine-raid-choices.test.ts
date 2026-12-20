@@ -42,7 +42,7 @@ test("what the raid cannot make is refused, by name", () => {
   const p = (buffs: NonNullable<Playbook["buffs"]>) => raidBuffsProblem({ ...golden(), buffs }, raid);
   assert.equal(raidBuffsProblem(golden(), raid), null);
   assert.match(p({ blessings: { greater: { Nobody: { mage: "kings" } } } })!, /Nobody.*not a paladin of the raid/);
-  assert.match(p({ blessings: { greater: { Durgur: { shaman: "kings" } } } })!, /no shaman/);
+  assert.match(p({ blessings: { greater: { Durgur: { warlock: "kings" } } } })!, /no warlock/);
   assert.match(p({ blessings: { greater: { Durgur: { mage: "light" as never } } } })!, /not a blessing/);
   assert.match(p({ blessings: { small: { Khaonan: { Valdris: "kings" } } } })!, /Valdris.*not a paladin/);
   assert.match(p({ blessings: { small: { Nobody: { Durgur: "kings" } } } })!, /Nobody.*not in the raid/);

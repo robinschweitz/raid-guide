@@ -29,7 +29,7 @@ test("nobody cursed: no member to cure", () => {
 
 test("healers first, then tanks, then the others (PartyMemberValue.cpp l.67–101)", () => {
   const { world, khaonan, curse } = raid();
-  curse("Stellena");
+  curse("Naraya");
   const valdris = curse("Valdris");
   assert.equal(cureTarget(world, khaonan, DISPEL_CURSE), valdris);
   const stalorent = curse("Stalorent");
@@ -49,19 +49,19 @@ test("the own subgroup first, in reverse order (push_front, l.42–49)", () => {
 
 test("an aura ending within 700 ms, a charmed or dead member, or one 57 yd or farther, is not chosen", () => {
   const { world, khaonan, curse } = raid();
-  curse("Stellena", 500);
+  curse("Naraya", 500);
   const yegos = curse("Yegos");
   yegos.pos = { x: khaonan.pos.x + 60 + yegos.combatReach + khaonan.combatReach, y: khaonan.pos.y };
   curse("Ocnan").alive = false;
   addAura(world, curse("Teresa"), bossOf("deathwhisper").charms[0]!, 10000, boss(world)!);
   assert.equal(cureTarget(world, khaonan, DISPEL_CURSE), null);
-  curse("Stellena", 700);
-  assert.equal(cureTarget(world, khaonan, DISPEL_CURSE)!.name, "Stellena");
+  curse("Naraya", 700);
+  assert.equal(cureTarget(world, khaonan, DISPEL_CURSE)!.name, "Naraya");
 });
 
 test("poolHealth: the pool's living members within 100 yd, in percent", () => {
   const { world, khaonan, by } = raid();
-  by("Stellena").hp = Math.round(by("Stellena").maxHp * 0.5);
+  by("Naraya").hp = Math.round(by("Naraya").maxHp * 0.5);
   by("Yegos").pos = { x: khaonan.pos.x + SIGHT_DISTANCE + 10, y: khaonan.pos.y };
   by("Ocnan").alive = false;
   const hp = poolHealth(world, khaonan);

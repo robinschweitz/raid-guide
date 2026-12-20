@@ -53,6 +53,8 @@ export interface Missile {
 export interface Queued { at: number; spell: number; target: number; amounts?: Record<number, number>; triggeredBy?: number; trigger?: { holder: number; key: string; effect: number }; ifHolds?: number }
 
 export interface CasterState {
+  /** Player::m_lastPotionId: the potion item drunk in this fight, whose cooldown starts at its end (items.ts potionUsed, 20 Dec 2026); absent: none. */
+  lastPotion?: number;
   /** When each aura last came onto the caster (auras.ts applyAura), by spell; rotation.ts buffAfter reads it (13 Dec 2026). */
   gained?: Record<number, number>;
   /**

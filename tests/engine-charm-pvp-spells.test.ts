@@ -25,7 +25,10 @@ test("isEnemyOf: no player is the enemy of a player without a charm; a charmed o
   applyDominateMind(world, boss, c);
   assert.equal(isEnemyOf(world, a, c), false);
   assert.equal(isEnemyOf(world, a, boss), false, "the charmer is his friend");
-  assert.throws(() => isEnemyOf(world, boss, a), /not built/);
+  // 20 Dec 2026: her side's reaction to the raid (friendly.ts): a charmed player has her faction, the others are her enemies; another creature is not built.
+  assert.equal(isEnemyOf(world, boss, a), false);
+  assert.equal(isEnemyOf(world, boss, b), true);
+  assert.throws(() => isEnemyOf(world, boss, boss), /not built/);
 }));
 
 test("isEnemyOf: a raid pet is an enemy of a charmed player only, his own too", () => withCharms(() => {

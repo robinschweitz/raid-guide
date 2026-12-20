@@ -39,7 +39,7 @@ const seed = Number(args.get("seed") ?? 7), seconds = Number(args.get("seconds")
 const start = (args.get("start") ?? "pull") as Start, difficulty = (args.get("difficulty") ?? "10n") as World["difficulty"];
 const follow = args.has("follow");
 
-const { world, systems } = buildScenario({ profile: "rising-gods", seed, start, difficulty, playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
+const { world, systems } = buildScenario({ profile: "rising-gods", consumables: true, seed, start, difficulty, playbook, controlled: slot, ...(cls ? { controlledClass: cls } : {}) });
 const me = inWorld(world).find((u) => u.ai.controlled);
 if (!me) throw new Error(`the slot ${slot} holds no human`);
 const advisor = advisorOf(me);

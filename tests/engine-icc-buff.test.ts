@@ -60,7 +60,7 @@ for (const profile of ["azerothcore", "rising-gods"] as const) {
       if (p.sheet!.mainHand) assert.ok(Math.abs(p.sheet!.mainHand.totalPct / without.mainHand!.totalPct - factor) < 1e-6, `${p.name} main hand TOTAL_PCT`);
     }
     const pets = world.units.filter((u) => u.kind === "pet");
-    assert.ok(pets.length >= 2, "the hunter's and the warlock's pets");
+    assert.ok(pets.length >= 1, "the hunter's pet");
     for (const pet of pets) {
       const owner = world.units[pet.owner!]!;
       assert.equal(iccAura(pet)?.spell, iccAura(owner)!.spell, `${pet.name} takes ${owner.name}'s rank`);

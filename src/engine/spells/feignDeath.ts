@@ -7,6 +7,7 @@ import type { Aura, Unit, World } from "../types.ts";
 import { inWorld } from "../world.ts";
 import { removeAuraEntry, reselectVictim } from "../combat.ts";
 import { recordOf } from "./data.ts";
+import { interruptCastsAt } from "./cast.ts";
 import { casterState } from "./state.ts";
 import { stopAutoRepeat } from "./autoRepeat.ts";
 
@@ -21,7 +22,7 @@ const encounterInProgress = (world: World): boolean => world.boss !== undefined 
 
 /**
  * HandleFeignDeath's apply (SAE l.2957–3053) on a player (another holder: nothing, l.2965–2966):
- * - the unfriendly units casting a unit-target spell at him (l.2979–3009): their interrupt is not built (an error where one is under way);
+ * - the unfriendly units casting a unit-target spell at him are interrupted (l.2979–3009: cast.ts interruptCastsAt), so Lady Deathwhisper's Frostbolt;
  * - ScaleThreat(0) on every threat list holding him (l.3011–3012): his row stays at 0;
  * - in an encounter AttackStop (l.3014–3019): the runner hunter has no melee victim of his own (MELEE_SPECS), nothing; else
  *   CombatStop(false, false) (U l.7302–7325): CombatManager::EndAllPvECombat (CM l.344–351) takes him off every threat list
@@ -34,12 +35,7 @@ const encounterInProgress = (world: World): boolean => world.boss !== undefined 
  */
 export function feignDeathApplied(world: World, holder: Unit, caster: Unit, _held: Aura, at: number): void {
   if (holder.kind !== "player") return;
-  for (const u of inWorld(world)) {
-    if (u === holder || !u.alive || u.kind === "player" || u.kind === "pet") continue;
-    const cast = u.cast;
-    if (cast && cast.target === holder.id && (cast.started ?? at) <= at && cast.until > at)
-      throw new Error(`Feign Death on ${holder.name}: ${u.name}'s spell ${cast.spell} at him under way; its interrupt (SAE l.2979–3009) is not built`);
-  }
+  interruptCastsAt(world, holder, at);
   const encounter = encounterInProgress(world);
   for (const u of inWorld(world)) {
     if (u.threat[holder.id] === undefined) continue;

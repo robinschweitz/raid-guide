@@ -737,5 +737,17 @@
         "deDE": "Ein Knochenstachel, den du von deinem Platz aus nicht triffst: geh in Reichweite, töte ihn und geh dann zurück."
       }
     }
+  ],
+  "raid": [
+    { "name": "Valdris", "role": "tank", "cls": "deathknight" },
+    { "name": "Durgur", "role": "tank", "cls": "paladin" },
+    { "name": "Stalorent", "role": "healer", "cls": "priest" },
+    { "name": "Khaonan", "role": "healer", "cls": "druid" },
+    { "name": "Almaamanar", "role": "ranged", "cls": "mage" },
+    { "name": "Ocnan", "role": "hunter", "cls": "hunter" },
+    { "name": "Teresa", "role": "melee", "cls": "rogue" },
+    { "name": "Stellena", "role": "ranged", "cls": "warlock" },
+    { "name": "Kalexand", "role": "melee", "cls": "deathknight" },
+    { "name": "Yegos", "role": "ranged", "cls": "druid" }
   ]
 }

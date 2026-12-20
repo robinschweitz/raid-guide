@@ -26,7 +26,12 @@ export const CLASS_ROLES: Readonly<Record<string, readonly Role[]>> = {
 /** The most a raid holds (the 10-player modes; 25-player raids come later). */
 export const RAID_MAX = 10;
 
-/** The ten of before (the module's Composition), with the owner's first characters among them. */
+/**
+ * The ten of before (the module's Composition), with the owner's first characters among them, and since 20 Dec 2026 always a shaman for Heroism
+ * (the owner; raidHeroism.ts): Naraya, Elemental, in the Affliction Warlock Stellena's place. Measured over 10-player heroic's three bosses, six seeds
+ * each, against the five other swaps (docs/NIGHT-REPORT.md): the most kills, and the first characters stay. The golden runs keep the old ten
+ * (tests/golden/marrowgar.playbook.json `raid`).
+ */
 export const DEFAULT_RAID: readonly RaidMember[] = [
   { name: "Valdris", role: "tank", cls: "deathknight" },
   { name: "Durgur", role: "tank", cls: "paladin" },
@@ -35,7 +40,7 @@ export const DEFAULT_RAID: readonly RaidMember[] = [
   { name: "Almaamanar", role: "ranged", cls: "mage" },
   { name: "Ocnan", role: "hunter", cls: "hunter" },
   { name: "Teresa", role: "melee", cls: "rogue" },
-  { name: "Stellena", role: "ranged", cls: "warlock" },
+  { name: "Naraya", role: "ranged", cls: "shaman" },
   { name: "Kalexand", role: "melee", cls: "deathknight" },
   { name: "Yegos", role: "ranged", cls: "druid" },
 ];
@@ -72,7 +77,7 @@ export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }
  * that role plays it. Name, role and place stay, so the slot's playbook steps still apply and the raid keeps its size; class and spec change
  * (specs.ts SPECS by specKey). `spec`: the spec's name (SpecDef.spec); absent, the pair's default. A member of the same class and role in
  * another spec does not hold it: the last such member plays it in the chosen spec (its class and slot kept), before any other member of
- * the role. The member carries `spec` only for a spec other than the pair's default (RaidMember.spec). Null when the raid holds the spec
+ * the role; the raid's only shaman last of all. The member carries `spec` only for a spec other than the pair's default (RaidMember.spec). Null when the raid holds the spec
  * already (the human takes that member) or no member has the role; an unknown spec is an error.
  */
 export function standInOf(raid: readonly RaidMember[], cls: string, role: Role, spec?: string): { index: number; member: RaidMember; replaced: RaidMember } | null {
@@ -80,7 +85,10 @@ export function standInOf(raid: readonly RaidMember[], cls: string, role: Role, 
   const key = specKey(cls, role, spec);
   if (raid.some((m) => m.cls === cls && m.role === role && specKey(m.cls, m.role, m.spec) === key)) return null;
   const sameClass = raid.map((m) => m.cls === cls && m.role === role).lastIndexOf(true);
-  const index = sameClass >= 0 ? sameClass : raid.map((m) => m.role).lastIndexOf(role);
+  // The raid keeps its one shaman, for Heroism (raidHeroism.ts; the owner, 20 Dec 2026: "immer einen Schamanen"), while another of the role can go.
+  const oneShaman = cls !== "shaman" && raid.filter((m) => m.cls === "shaman").length === 1;
+  const other = raid.map((m) => m.role === role && !(oneShaman && m.cls === "shaman")).lastIndexOf(true);
+  const index = sameClass >= 0 ? sameClass : other >= 0 ? other : raid.map((m) => m.role).lastIndexOf(role);
   if (index < 0) return null;
   const replaced = raid[index]!;
   const named = key === specKey(cls, role) ? {} : { spec: spec! };

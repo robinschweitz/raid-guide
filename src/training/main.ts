@@ -198,7 +198,7 @@ async function boot(): Promise<void> {
   const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
   const watch = params.has("watch");
   const cls = params.get("cls");
-  const { world, systems } = buildScenario({ profile: "rising-gods", seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}), ...(humanSpec ? { controlledSpec: humanSpec } : {}) }) });
+  const { world, systems } = buildScenario({ profile: "rising-gods", consumables: true, seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}), ...(humanSpec ? { controlledSpec: humanSpec } : {}) }) });
   const me = inWorld(world).find((u) => u.ai.controlled);
   // The human's bar by his spec (actionBar.ts barOf; a spec without one is an error): none for a watcher, nor for a character
   // without a runner state (scenario.ts: no kit), who moves and nothing else.
@@ -304,7 +304,7 @@ async function boot(): Promise<void> {
     const done = (bot: BaselineState): void => { worker.terminate(); current.bot = bot; drawReview(); };
     worker.addEventListener("message", (event: MessageEvent<BaselineAnswer>) => done(event.data.ok ? { state: "done", baseline: event.data.baseline } : { state: "failed", error: event.data.error }));
     worker.addEventListener("error", (event) => done({ state: "failed", error: event.message }));
-    worker.postMessage({ locale, playbook, seed, start, difficulty, profile: world.profile, unit: me.id, name: me.name, span } satisfies BaselineRequest);
+    worker.postMessage({ locale, playbook, seed, start, difficulty, profile: world.profile, consumables: true, unit: me.id, name: me.name, span } satisfies BaselineRequest);
   };
 
   // The camera: in watch mode high over the room at the boss's spot; playing, behind the character.

@@ -93,6 +93,8 @@ import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing, type Hand } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelAura, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
 import type { AdvisedCast } from "../stream.ts";
+import { startPotionCooldown } from "./items.ts";
+import { potionsOf } from "../character/consumables.ts";
 // The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
 import "../raidBuffs.ts";
 
@@ -146,7 +148,8 @@ export function enableCaster(unit: Unit, at = 0, world?: World): void {
     unit.sheet = remadeSheet(unit.name, unit.sheet, { ...unit.sheet.input, runner: true });
   }
   // The carried items' use spells (RAID_CARRY, SpecDef.carry) are checked as the kit's: the human's bar has them (actionBar.ts barOf).
-  const carry = unit.kind === "player" ? { ...RAID_CARRY, ...SPECS[key]?.carry } : {};
+  // With the raid's consumables its potions too (consumables.ts, 20 Dec 2026).
+  const carry: Record<number, number> = unit.kind === "player" ? { ...RAID_CARRY, ...SPECS[key]?.carry, ...(world?.consumables ? potionsOf(key) : {}) } : {};
   const uses = Object.keys(carry).flatMap((entry) => { const use = carriedItem(Number(entry)).use?.spell; return use !== undefined && !kit.includes(use) ? [use] : []; });
   checkKit(unit, [...kit, ...uses]);
   // The power by class (ChrClasses.dbc DisplayPower): a Death Knight's runic power starts at 0 (P l.13829 InitRunes; its
@@ -1100,6 +1103,8 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       if (!state) continue;
       if (state.inCombat && !fighting && state.runes) exitCombat(state.runes, world.time);
       state.inCombat = fighting;
+      // A potion's cooldown starts when the player leaves the combat, by its end or his death (items.ts startPotionCooldown).
+      if (state.lastPotion !== undefined && (!fighting || !unit.alive)) startPotionCooldown(state, world.time);
       // Unit::UpdateReactives (U l.13015–13056, from Unit::Update l.636): REACTIVE_OVERPOWER's end clears a warrior's combo points
       // (l.13038–13043; procs.ts attackerReactives), at the step as the server's at its update.
       if (state.overpowerUntil !== undefined && state.overpowerUntil <= world.time) { delete state.overpowerUntil; if (unit.cls === "warrior") clearComboPoints(world, unit, world.time); }

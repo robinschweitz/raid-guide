@@ -98,7 +98,9 @@ export function charmerOf(world: World, unit: Unit): number | null {
  *   (acore_world creature_template, read 7 Dec 2026: Lady Deathwhisper 36855 and her adds 37890, 37949, 38009, 38010, 38135, 38136 all
  *   21; the Vengeful Shade 38222 is 974 and is never attackable here), and a template is friendly to its own faction
  *   (FactionTemplateEntry::IsFriendlyTo, DBCStructure.h l.987–991).
- * A creature caster is not built (the runner's casters are players and pets). A dead target is the callers' ("can't attack dead" unless
+ * - `by` a creature of the fight (20 Dec 2026: the actor of a hit on a vanished rogue, procs.ts stealthKept) at a raid player or raid pet: the
+ *   factions again, hostile both ways, but friendly to a player under a charm, who has her faction (the same template 21; the Vengeful
+ *   Shade's 974 at a charmed player is taken the same [I]). At another creature: not built (an error). A dead target is the callers' ("can't attack dead" unless
  * the spell IsAllowingDeadTarget, U l.10580–10582: checkCast's ALLOW_DEAD_TARGET, the areas' alive filter). Charmed runners Task 5.
  */
 export function isEnemyOf(world: World, by: Unit, target: Unit): boolean {
@@ -110,6 +112,7 @@ export function isEnemyOf(world: World, by: Unit, target: Unit): boolean {
     if (!owner) throw new Error(`isEnemyOf(${by.name}): a totem without its owner in the world`);
     return target !== owner && isEnemyOf(world, owner, target);
   }
+  if (by.kind !== "player" && by.kind !== "pet" && raidSide(target)) return charmerOf(world, target) === null;
   if (by.kind !== "player" && by.kind !== "pet") throw new Error(`isEnemyOf(${by.name}): the reaction of a ${by.kind} caster is not built`);
   if (target === by) return false;
   const byCharmer = charmerOf(world, by);

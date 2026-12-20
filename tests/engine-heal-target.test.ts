@@ -36,28 +36,28 @@ test("nobody hurt: no target (MinValueCalculator calc(100), l.45)", () => {
 
 test("the lowest health percent plus distance / 10 wins (l.87–95)", () => {
   const { world, khaonan, place } = raid();
-  place("Stellena", 30, 50);  // 50 + 3.0
+  place("Naraya", 30, 50);  // 50 + 3.0
   const teresa = place("Teresa", 5, 52); // 52 + 0.5
   assert.equal(healTarget(world, khaonan), teresa);
 });
 
 test("beyond HealDistance 38.5 yd: health + 30 (PBC l.422)", () => {
   const { world, khaonan, place } = raid();
-  place("Stellena", 45, 60);  // 90
+  place("Naraya", 45, 60);  // 90
   const teresa = place("Teresa", 5, 85); // 85.5
   assert.equal(healTarget(world, khaonan), teresa);
 });
 
 test("beyond 77 yd (HealDistance × 2, Check l.144–145): never", () => {
   const { world, khaonan, place } = raid();
-  place("Stellena", 80, 10);
+  place("Naraya", 80, 10);
   assert.equal(healTarget(world, khaonan), null);
 });
 
 test("dead and charmed members are not chosen (l.82, Check l.144)", () => {
   const { world, khaonan, place } = raid(undefined, "deathwhisper");
-  const stellena = place("Stellena", 5, 10);
-  addAura(world, stellena, bossOf("deathwhisper").charms[0]!, 10000, boss(world)!);
+  const naraya = place("Naraya", 5, 10);
+  addAura(world, naraya, bossOf("deathwhisper").charms[0]!, 10000, boss(world)!);
   const teresa = place("Teresa", 5, 50);
   teresa.alive = false;
   const ocnan = place("Ocnan", 5, 70);
@@ -80,7 +80,7 @@ test("the healer counts himself (the group's loop, l.77–106)", () => {
 
 test("inside the pool only: tanks, the main tank, a group", () => {
   const tanks = raid(["tanks"]);
-  tanks.place("Stellena", 5, 10);
+  tanks.place("Naraya", 5, 10);
   const durgur = tanks.place("Durgur", 5, 80);
   assert.equal(healTarget(tanks.world, tanks.khaonan), durgur);
   const main = raid(["mainTank"]);

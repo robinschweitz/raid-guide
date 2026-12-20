@@ -376,7 +376,7 @@ export class TacticsPage implements Editor {
         this.#inspector.renderChecks();
         return;
       }
-      results.push(simulate({ profile: "rising-gods", playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, every: 1000, rotations }).summary);
+      results.push(simulate({ profile: "rising-gods", consumables: true, playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, every: 1000, rotations }).summary);
       window.setTimeout(next, 0);
     };
     window.setTimeout(next, 0);
@@ -572,7 +572,7 @@ export class TacticsPage implements Editor {
   #simulate(ahead = false): void {
     const t0 = performance.now();
     const part = ahead && this.#span > 0 ? Math.min(bossOf(this.#book.boss).cap * 1000, this.#t + DRAG_AHEAD) : null;
-    this.#recording = simulate({ profile: "rising-gods", playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? bossOf(this.#book.boss).cap * 1000) / 1000, toEnd: true, rotations: { ...this.#used } });
+    this.#recording = simulate({ profile: "rising-gods", consumables: true, playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? bossOf(this.#book.boss).cap * 1000) / 1000, toEnd: true, rotations: { ...this.#used } });
     this.#simMs = performance.now() - t0;
     if (part === null) this.#span = this.#recording.seconds * 1000;
     this.#t = Math.min(this.#t, this.#span);

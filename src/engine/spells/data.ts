@@ -152,7 +152,7 @@ const D = data as unknown as {
  * category's Quantity (ItemLimitCategory.dbc), and its on-use spell with charges (negative: the item is used up) and the item's cooldowns
  * (Player::AddSpellAndCategoryCooldowns P l.11111–11145).
  */
-export interface CarriedItem { maxCount: number; stackable: number; limitCategory?: number; limitCount?: number;
+export interface CarriedItem { /** ItemTemplate::IsPotion (class 0, subclass 1). */ potion?: true; maxCount: number; stackable: number; limitCategory?: number; limitCount?: number;
   use?: { spell: number; charges: number; cooldown: number; category: number; categoryCooldown: number } }
 /** An item's template (characters.json `carried`); an entry not exported is an error. */
 export function carriedItem(entry: number): CarriedItem {

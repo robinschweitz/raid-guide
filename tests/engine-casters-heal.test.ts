@@ -36,22 +36,22 @@ test("Khaonan is enabled with the druid's rotation; Stalorent with the priest's 
 test("a heal entry casts at the chooser's pick", () => {
   const { world, khaonan, by } = scene();
   for (const u of inWorld(world)) if (u.kind === "player") u.hp = u.maxHp;
-  const stellena = by("Stellena");
-  stellena.pos = { ...khaonan.pos };
-  stellena.hp = Math.round(stellena.maxHp / 2);
+  const naraya = by("Naraya");
+  naraya.pos = { ...khaonan.pos };
+  naraya.hp = Math.round(naraya.maxHp / 2);
   setAim(khaonan, { heal: true });
-  assert.deepEqual(casterDecider(world, khaonan, world.time), { spell: 48441, target: stellena.id });
+  assert.deepEqual(casterDecider(world, khaonan, world.time), { spell: 48441, target: naraya.id });
 });
 
-test("a cure entry casts at the member to cure (Deathwhisper's Curse of Torpor 71237 on Stellena)", () => {
+test("a cure entry casts at the member to cure (Deathwhisper's Curse of Torpor 71237 on Naraya)", () => {
   const curer = loadRotation({ spec: "druid:healer", source: SOURCE, entries: [{ id: "decurse", cast: "removeCurse", target: "cure" }, { id: "nourish", cast: "nourish", target: "heal" }] });
   const dw = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
   const { world } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: dw, rotations: { ...ROTATIONS, "druid:healer": curer } });
-  const khaonan = inWorld(world).find((u) => u.name === "Khaonan")!, stellena = inWorld(world).find((u) => u.name === "Stellena")!;
-  stellena.pos = { ...khaonan.pos };
-  addAura(world, stellena, 71237, 15000, boss(world)!);
+  const khaonan = inWorld(world).find((u) => u.name === "Khaonan")!, naraya = inWorld(world).find((u) => u.name === "Naraya")!;
+  naraya.pos = { ...khaonan.pos };
+  addAura(world, naraya, 71237, 15000, boss(world)!);
   setAim(khaonan, { heal: true });
-  assert.deepEqual(casterDecider(world, khaonan, world.time), { spell: 2782, target: stellena.id });
+  assert.deepEqual(casterDecider(world, khaonan, world.time), { spell: 2782, target: naraya.id });
 });
 
 test("the threat hold never holds a heal (the healer's threat on the boss above every tank's)", () => {
@@ -59,11 +59,11 @@ test("the threat hold never holds a heal (the healer's threat on the boss above 
   const b = boss(world)!;
   b.target = by("Valdris").id;
   addThreat(b, khaonan, 1e9, { ignoreModifiers: true });
-  const stellena = by("Stellena");
-  stellena.pos = { ...khaonan.pos };
-  stellena.hp = Math.round(stellena.maxHp / 2);
+  const naraya = by("Naraya");
+  naraya.pos = { ...khaonan.pos };
+  naraya.hp = Math.round(naraya.maxHp / 2);
   setAim(khaonan, { heal: true });
-  assert.equal(casterDecider(world, khaonan, world.time)?.target, stellena.id);
+  assert.equal(casterDecider(world, khaonan, world.time)?.target, naraya.id);
   const last = eventsOf(world.events, "decision").at(-1)!;
   assert.equal(last.hold, undefined);
 });

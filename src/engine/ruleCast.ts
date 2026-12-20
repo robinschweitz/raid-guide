@@ -13,7 +13,7 @@ import { requestCast } from "./spells/runner.ts";
 import type { Intent } from "./spells/castable.ts";
 
 /** Where a rule kind keeps its spent and asked moments in RunState. */
-export interface RuleKeys { spent: "divineSacrifice" | "priestRules"; asked: "divineSacrificeAsked" | "priestRulesAsked" }
+export interface RuleKeys { spent: "divineSacrifice" | "priestRules" | "raidHeroism"; asked: "divineSacrificeAsked" | "priestRulesAsked" | "raidHeroismAsked" }
 
 /** The rule's moment (heroism.ts heroismRules's conditions): its difficulty, its stage, the boss's health at or below its percent. */
 export function ruleMomentHolds(world: World, rule: Mechanic, boss: Unit): boolean {

@@ -48,7 +48,7 @@ test("the members: mainTank is the run's main tank, tanks every tank, group:N th
   assert.deepEqual(pool, ["mainTank", "group:2"]);
   const inside = players.filter((u) => inPool(world, u, pool)).map((u) => u.name);
   // The default raid: Valdris, Durgur, Stalorent, Khaonan, Almaamanar in group 1; the main tank is the puller Valdris.
-  assert.deepEqual(inside, ["Valdris", "Ocnan", "Teresa", "Stellena", "Kalexand", "Yegos"]);
+  assert.deepEqual(inside, ["Valdris", "Ocnan", "Teresa", "Naraya", "Kalexand", "Yegos"]);
   const tanks = players.filter((u) => inPool(world, u, ["tanks"])).map((u) => u.name);
   assert.deepEqual(tanks, ["Valdris", "Durgur"]);
 });

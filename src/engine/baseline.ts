@@ -20,13 +20,13 @@ import { specKeyOf } from "./character/specs.ts";
 export interface BaselineRequest {
   /** The page's locale (the review is drawn in it); required, never a fallback. */
   locale: ClientLocale;
-  playbook: Playbook; seed: number; start: Start; difficulty: World["difficulty"]; profile: World["profile"]; unit: number; name: string; span: ReviewSpan;
+  playbook: Playbook; seed: number; start: Start; difficulty: World["difficulty"]; profile: World["profile"]; /** The raid's consumables (scenario.ts), as the human's run. */ consumables?: boolean; unit: number; name: string; span: ReviewSpan;
 }
 export interface BotBaseline { name: string; output: Output; keptUp: KeptUpResult[] }
 export type BaselineAnswer = { ok: true; baseline: BotBaseline } | { ok: false; error: string };
 
 export function botBaseline(request: BaselineRequest): BotBaseline {
-  const { world, systems } = buildScenario({ seed: request.seed, start: request.start, difficulty: request.difficulty, profile: request.profile, playbook: request.playbook });
+  const { world, systems } = buildScenario({ seed: request.seed, start: request.start, difficulty: request.difficulty, profile: request.profile, playbook: request.playbook, ...(request.consumables ? { consumables: true } : {}) });
   const bot = world.units[request.unit];
   if (!bot || bot.name !== request.name) throw new Error(`the bot baseline: unit ${request.unit} is ${bot?.name ?? "nobody"}, not ${request.name} (the same raid gives the same ids)`);
   const rotation = bot.ai.rotation as ResolvedRotation | undefined;

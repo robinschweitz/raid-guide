@@ -26,6 +26,7 @@ import { SPELL_SPECIFIC, spellSpecificOf } from "../src/engine/spells/spellSpeci
 import { activeRanks, charmAlternatives, charmCastTime, prepareCharmAISpells, CHARM_PREMADES, type CharmLookup, type CharmRecord, type CharmSlot, type CharmSlots } from "../src/engine/charm.ts";
 import { checkShapeshiftWith } from "../src/engine/spells/shapeshift.ts";
 import { GUARDIAN_KINDS } from "../src/engine/character/guardianKinds.ts";
+import { FISH_FEAST, FLASK, POTION_ITEM } from "../src/engine/character/consumables.ts";
 
 const OUT = "src/generated/characters.json";
 const PREMADE = ".pb-build/modules/mod-playerbots/conf/playerbots.conf.dist";
@@ -296,7 +297,7 @@ const kitIds = new Set(Object.values(KITS).flat());
 // The reference captures' spells others cast at a character (specs.ts REFERENCE_SPELLS, stage S2b): the replay names their school.
 // The druid's S3a kit as data only, ahead of its KITS tasks (specs.ts DRUID_S3A_DATA): it enables nothing. (The paladin's S6a list went
 // with S6a Task 11: every spell of it is in KITS or SCRIPT_CASTS.)
-const castIds = new Set<number>([...kitIds, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
+const castIds = new Set<number>([...kitIds, ...Object.values(FLASK), FISH_FEAST, ...Object.values(SCRIPT_CASTS).flat(), ...Object.values(SPECS).flatMap((def) => def.self), ...Object.values(INTERRUPT).map((k) => k.spell),
   ...REFERENCE_SPELLS, ...DRUID_S3A_DATA, ...ICC_BUFF_RANKS]);
 // ---- the pets (S8a2 Task 1: specs.ts PET_KINDS) ----
 // A hunter pet at level 80 (Guardian::InitStatsForLevel PET l.1069–1215): pet_levelstats of creature_entry 1 for every HUNTER_PET
@@ -462,7 +463,7 @@ for (const id of [SPIRIT_OF_REDEMPTION.spell, ...SPIRIT_OF_REDEMPTION.form, SPIR
 // Totem::InitStats sets a totem's display by the owner's race, Totem.cpp l.70–71: player_totem_model's models, read 17 Dec 2026, all have
 // the same reach). The creatures' spells are cast spells (their cast fields), and the closure below follows their triggers.
 interface SummonCreatureOut {
-  name: string; spells: number[]; combatReach: number; scale: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
+  name: string; spells: number[]; combatReach: number; /** creature_model_info.BoundingRadius, unscaled. */ boundingRadius: number; scale: number; minLevel: number; maxLevel: number; faction: number; unitClass: number; type: number;
   baseAttackTime: number; rangeAttackTime: number; damageModifier: number; healthModifier: number; manaModifier: number; armorModifier: number;
   speedRun: number; aiName: string; scriptName: string;
   /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */
@@ -528,10 +529,10 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       got.push(spell);
       spellsOf.set(creature, got);
     }
-    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range, m.DisplayScale FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
+    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range, m.DisplayScale, i.BoundingRadius FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
       const n = (i: number) => Number(r[i]);
       const entry = n(0);
-      summonCreatures[entry] = { name: r[1]!, spells: spellsOf.get(entry) ?? [], combatReach: Math.fround((n(2) > 0 ? n(2) : 0.388999998569489) * n(18)), scale: n(18), minLevel: n(3), maxLevel: n(4), faction: n(5), unitClass: n(6), type: n(7),
+      summonCreatures[entry] = { name: r[1]!, spells: spellsOf.get(entry) ?? [], combatReach: Math.fround((n(2) > 0 ? n(2) : 0.388999998569489) * n(18)), boundingRadius: Math.fround(n(19)), scale: n(18), minLevel: n(3), maxLevel: n(4), faction: n(5), unitClass: n(6), type: n(7),
         baseAttackTime: n(8), rangeAttackTime: n(9), damageModifier: n(10), healthModifier: n(11), manaModifier: n(12), armorModifier: n(13), speedRun: n(14), aiName: r[15] ?? "", scriptName: r[16] ?? "", detectionRange: n(17) };
       for (const id of summonCreatures[entry]!.spells) { castIds.add(id); spellIds.add(id); }
     }
@@ -579,11 +580,11 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
 // SCRIPT_ITEMS) and a spec's starting items (specs.ts SpecDef.carry). From item_template: maxcount and stackable (CanStoreNewItem,
 // GetMaxStackSize), ItemLimitCategory (ItemLimitCategory.dbc 18 Quantity), and the on-use spell (spelltrigger ITEM_SPELLTRIGGER_ON_USE 0)
 // with its charges and the item's cooldowns (Player::AddSpellAndCategoryCooldowns P l.11111–11145); each use spell is a cast spell.
-const carried: Record<number, { maxCount: number; stackable: number; limitCategory?: number; limitCount?: number;
+const carried: Record<number, { potion?: true; maxCount: number; stackable: number; limitCategory?: number; limitCount?: number;
   use?: { spell: number; charges: number; cooldown: number; category: number; categoryCooldown: number } }> = {};
 {
   const spellRows = dbc("Spell.dbc");
-  const entries = new Set<number>([...Object.values(SCRIPT_ITEMS).flat(), ...Object.keys(RAID_CARRY).map(Number), ...Object.values(SPECS).flatMap((def) => Object.keys(def.carry ?? {}).map(Number))]);
+  const entries = new Set<number>([...Object.values(SCRIPT_ITEMS).flat(), ...Object.keys(RAID_CARRY).map(Number), ...Object.values(POTION_ITEM), ...Object.values(SPECS).flatMap((def) => Object.keys(def.carry ?? {}).map(Number))]);
   const scan = (ids: Iterable<number>): void => {
     for (const id of ids) {
       const row = spellRows.row(id);
@@ -595,11 +596,11 @@ const carried: Record<number, { maxCount: number; stackable: number; limitCatego
   scan(castIds);
   if (entries.size) {
     const limits = dbc("ItemLimitCategory.dbc");
-    const cols = ["entry", "maxcount", "stackable", "ItemLimitCategory", ...[1, 2, 3, 4, 5].flatMap((i) => [`spellid_${i}`, `spelltrigger_${i}`, `spellcharges_${i}`, `spellcooldown_${i}`, `spellcategory_${i}`, `spellcategorycooldown_${i}`])];
+    const cols = ["entry", "class", "subclass", "maxcount", "stackable", "ItemLimitCategory", ...[1, 2, 3, 4, 5].flatMap((i) => [`spellid_${i}`, `spelltrigger_${i}`, `spellcharges_${i}`, `spellcooldown_${i}`, `spellcategory_${i}`, `spellcategorycooldown_${i}`])];
     for (const r of query(`SELECT ${cols.join(",")} FROM item_template WHERE entry IN (${[...entries].join(",")})`)) {
       const v = (name: string): number => Number(r[cols.indexOf(name)]);
       const entry = v("entry"), limitCategory = v("ItemLimitCategory");
-      const item: (typeof carried)[number] = { maxCount: v("maxcount"), stackable: v("stackable") };
+      const item: (typeof carried)[number] = { ...(v("class") === 0 && v("subclass") === 1 ? { potion: true as const } : {}), maxCount: v("maxcount"), stackable: v("stackable") };
       if (limitCategory) {
         const row = limits.row(limitCategory);
         if (row === undefined) throw new Error(`item ${entry}: ItemLimitCategory ${limitCategory} not in ItemLimitCategory.dbc`);

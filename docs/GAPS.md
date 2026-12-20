@@ -610,7 +610,7 @@ Spirit of Redemption 20711 (spells/spiritOfRedemption.ts, 18 Dec 2026: Unit::Kil
   - Open for the owner: the warlock's Spell Lock and Devour Magic are both on her own bar (clicked, Fable 10 Dec 2026) and on the pet bar.
 - **A disarm landing on a non-immune unit** (the training dummy 31146: Scorpid Sting plus Chimera Shot) — not built (throws) —
   **an S8c2 prerequisite** [Fable]: build it or refuse it cleanly before the human hunter ships — scripts/hunter.ts.
-- **Feign Death's feigned-state readers and the cast interrupts aimed at him; Disengage on a floor with height (flat model);
+- **Feign Death's feigned-state readers; a charmed raid member's cast at him is not interrupted (a creature's is, 20 Dec 2026); Disengage on a floor with height (flat model);
   the deflect in hit rolls (a boss hit at a deflecting hunter throws); Viper Sting at
   a creature whose mana the fight does not keep; Scorpid Sting's hit at model victims; runner rules for these spells** — not
   modelled / simplified — feignDeath.ts, melee.ts, scripts/hunter.ts — HNR "S8a2 Tasks 14–18" Gaps.
@@ -628,7 +628,7 @@ Spirit of Redemption 20711 (spells/spiritOfRedemption.ts, 18 Dec 2026: Unit::Kil
   l.947–963. **The engage ignores redirects; its threat modifiers unchanged** — simplified [I] — combat.ts ENGAGE.
 - **Volley's area aura has no effect (DUMMY); a lost channel keeps the dynamic object to its duration** — simplified —
   area.ts — S l.3886–3891.
-- **A pet's bounding radius, resistances, flags_extra, 61017 immunity; pets in the heal pool; Predatory Instincts' AoE
+- **A pet's resistances, flags_extra, 61017 immunity; pets in the heal pool; Predatory Instincts' AoE
   avoidance for players; Bite without a cooldown (as the DBC); HandleAuraSpecificMods on a restack** — open points — HNR
   "S8a2" open points.
 - **The premade's item procs on a ranged attacker** (70727, 70730, 71519, 71402) and Monkey Speed 60798 — not modelled
@@ -787,8 +787,7 @@ Tests: tests/engine-spec-beast-mastery.test.ts. Not checked: a reference run, Ri
   - **Blade Flurry's copy** — an error when a second enemy stands within 5 yd (the unmitigated damage is not carried); the dummy fights alone.
   - **Dismantle** (the disarm auras 67, 254, 278 on a creature), **Deadly Throw**
     (a thrown weapon; the premade's ranged slot is a crossbow), **Distract**, **Envenom** (Assassination) — not in the kit.
-  - **Stealth's visibility** (Unit::CanSeeOrDetect: the creatures' target choices, a boss's random targets skipping a stealthed rogue),
-    **Vanish's interrupt of a module cast at her** (EffectSanctuary SE l.4242–4272: an error where one is under way) and
+  - **Stealth's visibility** (Unit::CanSeeOrDetect: the creatures' target choices, a boss's random targets skipping a stealthed rogue) and
     **EvaluateSuppressed** — not built. **A confuse on anything but the inert dummy** (the random movement) — an error. **Stealth's
     break by a triggered hostile spell**: a triggered cast is never told apart as an aura's [I].
   - **The combo points' clear at the target's death, Premeditation (RETAIN_COMBO_POINTS), Envenom, Mutilate's and Hemorrhage's cases** (SE
@@ -1276,8 +1275,15 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   - **The other guardians** — the guardian layer since 17 Dec 2026 (guardians.ts): the Shadowfiend, Force of Nature, Feral Spirit and
     Mirror Image, Raise Dead and Army of the Dead built; the Gargoyle not (see "The full-kits merge", Guardians).
 - **Bloodlust (Horde); a model shaman's Mana Tide** (a runner's is built, 17 Dec 2026) — not modelled — NR S5b "Gaps"; spec S5 §S5b.
-- **Heroism's moment** (no playbook has a rule; no shaman in the default raid) — owner decision pending (recommended: wait
-  for a shaman in a raid setup) — playbooks — NR S5b "Owner questions" 2.
+- **The raid's Heroism without a playbook rule** (raidHeroism.ts, 20 Dec 2026; profile "rising-gods") — 3 s after the pull; at Deathwhisper at the
+  start of phase 2 [I]: the guides save it for then, most Rising Gods kills have none there. It falls away when the human plays a shaman and does
+  not cast it; the HUD gives no hint for the moment.
+- **The bots' consumables** (character/consumables.ts, consumables.ts, 20 Dec 2026) — chosen by Rising Gods' logs; where no log shows a spec, the
+  choice is [I] (marked there). Not modelled: elixirs, scrolls, the mixology of alchemists, Feasts placed in the raid (Well Fed is held from
+  the build), engineers' bombs, drums. A second potion goes 123 s after the pull (the logs' median) whatever the boss does.
+- **The bots' threat drops** (threatDrops.ts, 20 Dec 2026) — at the threat hold already [I], where mod-playerbots waits until two enemies attack the bot.
+  Invisibility is in no mage's kit; the shaman, the balance druid and the death knight have no drop and only wait. The Frost DK can therefore
+  hold heroic Deathwhisper for the first seconds of phase 2.
 - **Whether Exhaustion survives death** — not checked (no result recorded) — heroism.ts — spec S5 §S5b.
 
 ## Bot rotations (13 Dec 2026)
@@ -1408,8 +1414,7 @@ to the logs.
   - The throw sweep (scratch, Marrowgar, Deathwhisper and Saurfang × 10N, 10H, 25N × the default raid and the Enhancement and Shadow
     stand-ins × seeds 1–3, 240 s, Rising Gods' profile): before the change 3 of 81 runs threw (10H Shadow seed 3, 25N Enhancement seeds 1
     and 2), after it 3 (10H default seed 2, 10H Shadow seed 3, 25N Enhancement seed 2); every throw at
-    Deathwhisper, from gaps the charms and adds reach with other draws (a charmed hunter's Steady Shot 49052 suspending a melee timer, a
-    pet's bounding radius, a Cult Fanatic's melee at a totem, CanPierceImmuneAura of Abolish Disease 552 at a cycloned tank, Deathwhisper's
+    Deathwhisper, from gaps the charms and adds reach with other draws (a charmed hunter's Steady Shot 49052 suspending a melee timer, a Cult Fanatic's melee at a totem, CanPierceImmuneAura of Abolish Disease 552 at a cycloned tank, Deathwhisper's
     71001 at a holder of MOD_ATTACKER_SPELL_HIT_CHANCE).
   - **The three throws fixed (17 Dec 2026; the sweep rebuilt as a scratch script: 0 of 81 throw; tests/engine-hun-steady.test.ts,
     tests/engine-charm-immunity.test.ts):**
@@ -1516,7 +1521,7 @@ to the logs.
   raid buffs 3 %; the profile is flat. **The limit** is 1 s for the 12 units that cast through the runner (owner, 19 Dec 2026); a run takes
   about 590–770 ms of CPU at the least (12 runs three times on a quiet machine, 19 Dec 2026). A larger raid is a new decision.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
-  fear at a pet, a pet's bounding radius, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
+  fear at a pet, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 
 ## Damage dealers against Rising Gods (17 Dec 2026; measured again 20 Dec 2026)
 
@@ -1537,10 +1542,10 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 - **Why the rest is open, as far as the logs show it:**
   - Gear: the premades wear item level 251; the logs do not show the players' gear, their crit (the 10H casters about 75 %) and hits do. With
     the same casts a minute, Elemental's Lightning Bolt is 23 % stronger there, Shadow's Mind Flay 31 %.
-  - Heroism or Bloodlust: in every Rising Gods kill, never in the default raid (no shaman). With a Restoration Shaman for the druid healer
+  - Heroism or Bloodlust: in every Rising Gods kill, not in these numbers (a shaman in the default raid since 20 Dec 2026). With a Restoration Shaman for the druid healer
     (10N, seeds 1-5; without | with Heroism): Frost DK 10.5 | 10.5k, Balance 9.6 | 10.1k, Affliction 8.7 | 9.8k, Fire 9.5 | 10.1k,
     Marksmanship 8.2 | 8.8k, Combat 8.4 | 8.5k.
-  - Flask, food and potions: the bots have none; a third to half of the players drank a potion in the fight.
+  - Flask, food, potions and a shaman's Heroism: none in these numbers; the bots have them since 20 Dec 2026 (after it; not measured again here).
   - A melee stand-in replaces the Frost DK and with it Improved Icy Talons' 20 % melee haste: fewer white swings for Feral and Fury. Feral's and
     Fury's bleeds lack another player's +30 % (Mangle, Trauma).
   - One paladin: mod-playerbots' planner gives the physical damage dealers Might; on Rising Gods the DK, the rogue and the cat had Kings (3 of 3).
@@ -1597,12 +1602,12 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 - **Not built: the raid leader's switch at Varian / Garrosh (DATA_BUFF_AVAILABLE false, instance_icecrown_citadel.cpp l.1620–1640)** —
   the buff is always on — iccBuff.ts.
 - **Not fixed: the raid's buffs (facts of the composition, not to be fixed by adding players)**: every Rising Gods kill had Bloodlust
-  or Heroism (33 of 33; the default raid has no shaman); a shaman in 0.69 of the kills (Wrath of Air, Totem of Wrath, Windfury,
+  or Heroism (33 of 33; the default raid has a shaman since 20 Dec 2026, after these numbers); a shaman in 0.69 of the kills (Wrath of Air, Totem of Wrath, Windfury,
   Flametongue: hidden auras, not logged), a Shadow Priest in 0.73 (Misery: 23 of 33 kills, up about 97 % there; our casters miss 2–3 %
   of their spells at the boss, Rising Gods' 0–1 %), a Retribution Paladin in 0.55 (Sanctified and Swift Retribution), Demonic Pact in
   14 of 33, Leader of the Pack in 14 of 33, Commanding Shout in 16 of 33.
-- **Not fixed: gear and consumables** — the premades wear T10 at item level 251 with 251–264 jewellery (src/training/Gear.ts), no
-  flask and no food; Rising Gods' gear is not in the logs. Fish Feast's Well Fed (57399) shows on 54 of 263 players inside the log's
+- **Not fixed: gear and consumables** — the premades wear T10 at item level 251 with 251–264 jewellery (src/training/Gear.ts); flask,
+  food and potions are there since 20 Dec 2026, after these numbers; Rising Gods' gear is not in the logs. Fish Feast's Well Fed (57399) shows on 54 of 263 players inside the log's
   window (12 of 33 kills); flasks are put up before it and show 11 times. The per-hit gaps above (Fireball 1.65 ×, Shadow Bolt 1.33 ×,
   Starfire 1.43 ×, Obliterate 1.52 ×) are what gear, consumables, Totem of Wrath, Demonic Pact and the 3 % damage buffs leave together;
   the logs cannot split them.
@@ -1678,7 +1683,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 - **Resilience at a player victim (crit chance and damage of a player's hit, CanApplyResilience U l.1628–1634)** — built,
   not checked against the reference (no capture) — melee.ts resilienceReduced, cast.ts — charmed runners Task 7.
 - **Cone targets (TARGET_UNIT_CONE_ENEMY_104 built for Cone of Cold): a pet inside a cone, CU_CONE_BACK / CU_CONE_LINE and the
-  other cone targets** — not modelled (errors; a pet's bounding radius is not built, as in the swing) — cast.ts cone — S
+  other cone targets** — not modelled (errors) — cast.ts cone — S
   l.1272–1335, l.9558–9573 (charmed runners Task 11).
 - **The slowed caster's leeway radius (GetLeewayBonusRadius) reads the run speed without UpdateSpeed's float steps; a jumping
   caster** — simplified [I]; an error — movement.ts — O l.1791–1812 (charmed runners Task 11).
@@ -1811,7 +1816,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
     Shield "pre-pull"; Restoration Shaman and Balance name none but a potion) — not added: an entry needs its seconds, and none is
     guessed. Hunter Misdirection at the pull and the Discipline Priest's shields: their files are not this change's.
   - **Presences, potions, flasks** (Frost's "Blood Presence 6 seconds before pull", Blood's Frost Presence, every pre-pot) — not modelled
-    as casts: the presence is held from the build (specs.ts), potions are not modelled.
+    as casts: the presence and the flask are held from the build (specs.ts, consumables.ts); the potion before the pull is drunk (20 Dec 2026).
   - **The human gets no hint for an entry before the pull** (advice.ts humanAim holds `pull` or aims at his selection; decide passes the
     entries before the pull over in the fight) — not built — the combo trainer's [Fable, 7 Dec 2026, Q4] covers only the opener.
   - **The tactics editor has no field for `prePull`** (kept in the file through its edits; its entry line says "before the pull, from n s
@@ -2318,9 +2323,14 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
-- **Saurfang 10H** still wipes to his melee on the tanks; rising-gods 10N wipes in seeds 1, 3, 4 — causes measured (17 Dec 2026, see
-  "Saurfang 10H and 10N (rising-gods) in the engine: why the raid wipes"): the raid's damage about half of Rising Gods', the healers
-  idle (Khaonan's rotation entries off), fewer healers, smaller tanks.
+- **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10): kills
+  Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 2; Saurfang 10N 10, 10H 1 of 10 (before: 10, 8; 10, 0; 10, 0). Left in 10H:
+  - **Khaonan's idle healing**: with the owner's `off` entries nourish-raid, regrowth-raid, rejuvenation-main-tank and healing-touch-swiftness on in memory,
+    Saurfang 10H 5 of 10 kills (1 now; his health left 10 % against 22 % in the mean); Lady Deathwhisper 10H 2 of 9 against 2 of 10: no difference.
+    server/rotations/resto-druid.json is the owner's: their decision.
+  - **Saurfang 10H**: the tanks die to 5–6 swings in 6 s (78–113k) after 160–216 s, or to the Marks' damage on the ranged; the raid follows.
+  - **Lady Deathwhisper 10H**: single deaths before the raid goes: a charmed shaman's Chain Lightning on a healer, the Vengeful Shades on the healers, phase 2's
+    Cult Fanatics in melee on damage dealers, her Frostbolt Volley on top.
 - **Rotation checks, the speed limit (criterion 2) and the reference runs** for the new spells — not rerun after the merge.
 
 ## The crowd control stage (17 Dec 2026)

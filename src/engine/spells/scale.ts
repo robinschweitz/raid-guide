@@ -7,8 +7,8 @@
 //   the object size) and the boundary radius of the swing's facing test (swing.ts withinBoundaryRadius).
 // A hunter pet's (the Beast Mastery Hunter's Bestial Wrath 19574, MOD_SCALE +50; 17 Dec 2026): its native scale (Pet::GetNativeObjectScale
 // PET l.2502–2551, characters.json pets' `scale`) + CalculatePct(1, the sums), at least 0.01 (U l.12832); Creature::SetObjectScale (CR
-// l.3591–3606) makes a pet's UNIT_FIELD_COMBATREACH DEFAULT_COMBAT_REACH 1.5 times it (its bounding radius, 1.0 times it, is not built for a
-// pet: melee.ts). Every other Pet and guardian the same (Heroism's 32182 on a Felhunter or the Spirit Wolves, 19 Dec 2026): its native scale
+// l.3591–3606) makes a pet's UNIT_FIELD_COMBATREACH DEFAULT_COMBAT_REACH 1.5 times it and its UNIT_FIELD_BOUNDINGRADIUS 1.0 times it
+// (ownBoundingRadius, 20 Dec 2026). Every other Pet and guardian the same (Heroism's 32182 on a Felhunter or the Spirit Wolves, 19 Dec 2026): its native scale
 // is its model's DisplayScale (Creature::GetNativeObjectScale CR l.3586–3589, InitEntry l.539), its reach a Pet's 1.5 or a guardian's
 // creature_model_info.CombatReach (DEFAULT_WORLD_OBJECT_SIZE without one) times the scale. Another creature's scale aura is an error.
 
@@ -16,6 +16,7 @@ import type { Aura, Unit, World } from "../types.ts";
 import { AURA_EFFECTS, petDataOf, recordOf } from "./data.ts";
 import { AURA } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
+import { summonCreatureOf, summonStateOf } from "./summonData.ts";
 
 const f = Math.fround;
 /** SPELL_AURA_MOD_SCALE_2 329 (SpellAuraDefines.h). */
@@ -43,6 +44,25 @@ export function petScale(unit: Unit, native: number): number {
 
 /** A player's UNIT_FIELD_BOUNDINGRADIUS (Player::SetObjectScale, Player.h l.1103). */
 export const playerBoundingRadius = (unit: Unit): number => f(playerScale(unit) * DEFAULT_WORLD_OBJECT_SIZE);
+
+/**
+ * UNIT_FIELD_BOUNDINGRADIUS of a player or a player's creature, null for a fight's own creature (melee.ts creatureOf): a player's as above; a
+ * Pet's 1.0 × its scale, a guardian's and a totem's creature_model_info.BoundingRadius × theirs (Creature::SetObjectScale, Creature.cpp
+ * l.3591–3608: `(IsPet() ? 1.0f : minfo->bounding_radius) * scale`). The Shadowfiend, the treants and the wolves stood in a boss's cone
+ * (Deathwhisper's, 20 Dec 2026).
+ */
+export function ownBoundingRadius(unit: Unit): number | null {
+  if (unit.kind === "player") return playerBoundingRadius(unit);
+  if (unit.kind === "pet" && typeof unit.ai.petKind === "string") {
+    const data = petDataOf(unit.ai.petKind);
+    if (data.scale === undefined) throw new Error(`${unit.name}: ${unit.ai.petKind} without a native scale (run node tools/character-data.ts)`);
+    return f((data.guardian ? f(summonCreatureOf(data.entry!).boundingRadius) : 1) * petScale(unit, data.scale));
+  }
+  const summon = summonStateOf(unit);
+  if (!summon) return null;
+  const creature = summonCreatureOf(summon.entry);
+  return f(f(creature.boundingRadius) * f(creature.scale));
+}
 
 /** A runner aura with a scale effect came or went: the player's combat reach follows (Player::SetObjectScale, Player.h l.1104). */
 function scaleChanged(_world: World, unit: Unit, aura: Aura): void {

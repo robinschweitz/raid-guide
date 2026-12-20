@@ -48,7 +48,7 @@ test("judgements and Focus Magic: set, and the default written as absent", () =>
   assert.equal(book.buffs, undefined, "Wisdom is the default");
   setFocusMagic(book, "Almaamanar", "Yegos");
   assert.deepEqual(book.buffs, { focusMagic: { Almaamanar: "Yegos" } });
-  setFocusMagic(book, "Almaamanar", "Stellena");
+  setFocusMagic(book, "Almaamanar", "Naraya");
   assert.equal(book.buffs, undefined, "mod-playerbots' own target");
 });
 

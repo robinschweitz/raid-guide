@@ -30,14 +30,14 @@ import { isControlledCreature } from "./creatureControl.ts";
 import { hasFrozenState } from "./frozen.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_SHADOW_DANCE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
-import { ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
+import { moduleCastOf, ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraKey, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, missChance, periodicCritChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
 import { calcValue, castSpeedOf, categoryCooldownOf, cooldownOf, critDamage, damageDone, damageTaken, effectValue, threatOf, holdsConflagrateState, setsConflagrateState } from "./damage.ts";
 import { applyAura, AURA_INTERRUPT, checkAuraBuilt, PERIODIC_HASTE, PERIODIC_LEECH_AURA, PERIODIC_MANA_LEECH, PERIODIC_TRIGGER_SPELL_WITH_VALUE, removeAurasWithInterruptFlags, removeSpellMods, reduceStacks, setStackAmount } from "./auras.ts";
 import { critHeal, healBySpell, healingDone, healingTaken, healTick, launchHeal } from "./heal.ts";
-import { addItem, CREATE_ITEM, itemCooldownOf, takeItems } from "./items.ts";
+import { addItem, CREATE_ITEM, isPotionSpell, itemCooldownOf, potionUsed, takeItems } from "./items.ts";
 /** SPELL_EFFECT_MODIFY_THREAT_PERCENT (SharedDefines.h). */
 const MODIFY_THREAT_PERCENT = 125;
 import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
@@ -59,7 +59,7 @@ import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } fro
 import { checkAreaBuilt, createArea, pointDistSq, removeArea, type AreaAura } from "./area.ts";
 import { taunt, threatSpells } from "./threat.ts";
 import { absorbDamage } from "./absorb.ts";
-import { interruptCastEffect, isSilenced } from "../creature.ts";
+import { interruptCastEffect, interruptModuleCast, isSilenced } from "../creature.ts";
 import { distSq, isMoving } from "./reach.ts";
 import { isEnemyOf, isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFor, minRangeFor } from "./friendly.ts";
 import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToSpell, schoolImmunitiesOf, templateOf } from "./immunity.ts";
@@ -177,6 +177,29 @@ const NON_UNIT_OBJECT_EFFECTS: ReadonlySet<number> = new Set([0, 3, 4, 12, 13, 1
  * CreatureCombat.worldBoss, the type flag, or flags_extra's DUNGEON_BOSS; the rank alone is not exported [I]), or none of its effects
  * targets a unit (GetUsedTargetObjectType). A module's cast is its `cast` (creature.ts); a runner caster's cast at him is not built.
  */
+/** Whether one of a spell's effects targets a unit (GetUsedTargetObjectType UNIT or UNIT_AND_DEST): Mirror Image's and Feign Death's test. */
+const targetsUnits = (effects: readonly { effect: number }[]): boolean => effects.some((e) => e.effect !== 0 && !NON_UNIT_OBJECT_EFFECTS.has(e.effect));
+/** Whether a boss keeps a cast of this spell at its target (SPELL_ATTR6_IGNORE_PHASE_SHIFT with a world boss' caster; SE l.5060–5068, SAE l.2988–2994). */
+function bossKeepsAim(world: World, u: Unit, attributesEx: readonly number[]): boolean {
+  if (((attributesEx[5] ?? 0) & IGNORE_PHASE_SHIFT) === 0) return false;
+  const c = creatureOf(world, u);
+  return c.worldBoss || (c.flagsExtra & DUNGEON_BOSS) !== 0;
+}
+/**
+ * Feign Death's and Vanish's interrupts (HandleFeignDeath SAE l.2979–3009, EffectSanctuary SE l.4242–4272, the same code): every unfriendly unit
+ * casting at `target` is interrupted (InterruptSpell without a school lock) when the spell targets units, unless it has
+ * SPELL_ATTR6_IGNORE_PHASE_SHIFT and its caster is a boss. A module's cast is its `cast` (all of the room [I], visibility range there). A charmed raid
+ * member's cast at him is not built (docs/GAPS.md).
+ */
+export function interruptCastsAt(world: World, target: Unit, at: number): void {
+  for (const u of inWorld(world)) {
+    if (u === target || !u.alive || u.kind === "player" || u.kind === "pet") continue;
+    const cast = u.cast;
+    if (!cast || cast.target !== target.id || (cast.started ?? at) > at || cast.until <= at) continue;
+    const info = moduleCastOf(cast.spell);
+    if (!bossKeepsAim(world, u, info.attributesEx) && targetsUnits(info.effects)) interruptModuleCast(world, u, target);
+  }
+}
 function initializeImages(world: World, caster: Unit, rng: Rng): void {
   const images = controlledOf(world, caster).filter((u) => (u.ai.guardian as { entry?: number } | undefined)?.entry === NPC_MIRROR_IMAGE);
   if (images.length === 0) return;
@@ -188,11 +211,8 @@ function initializeImages(world: World, caster: Unit, rng: Rng): void {
     const record = recordOf(cast.spell) ?? (isModuleSpell(cast.spell) ? moduleSpellInfo(cast.spell) : undefined);
     if (!record) throw new Error(`${u.name}: its cast ${cast.spell} at ${caster.name}, without a record, retargeted to a Mirror Image (SE l.5060–5084) is not built`);
     if (((record.attributesEx[0] ?? 0) & CHANNELED_ATTRS) !== 0) continue;
-    if (((record.attributesEx[5] ?? 0) & IGNORE_PHASE_SHIFT) !== 0) {
-      const c = creatureOf(world, u);
-      if (c.worldBoss || (c.flagsExtra & DUNGEON_BOSS) !== 0) continue;
-    }
-    if (record.effects.some((e) => e.effect !== 0 && !NON_UNIT_OBJECT_EFFECTS.has(e.effect))) cast.target = images[range(rng, 0, images.length - 1)]!.id;
+    if (bossKeepsAim(world, u, record.attributesEx)) continue;
+    if (targetsUnits(record.effects)) cast.target = images[range(rng, 0, images.length - 1)]!.id;
   }
 }
 /** TARGET_SRC_CASTER 22, TARGET_UNIT_SRC_AREA_ENTRY 7 (SharedDefines.h). */
@@ -2183,7 +2203,8 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
   // SendSpellCooldown skips a spell whose cooldown starts on its event (S l.4537–4542): its aura sets it (specificMods.ts, S7a2 Task 5).
   // An item's spell takes the item's cooldowns (items.ts itemCooldownOf, P l.11122–11145).
   const cooldown = itemCooldownOf(spell.id) ?? cooldownOf(caster, spell, ctx);
-  if (cooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) { state.cooldowns[spell.id] = at + cooldown; shareCategoryCooldown(caster, state, spell, ctx, at); }
+  if (isPotionSpell(spell.id)) potionUsed(state, spell.id, at);
+  else if (cooldown && !hasAttr(spell, COOLDOWN_ON_EVENT)) { state.cooldowns[spell.id] = at + cooldown; shareCategoryCooldown(caster, state, spell, ctx, at); }
   const hits = launchTargets(world, caster, target, spell, targets, masks, ctx, rng, at, undefined, results);
   // SMSG_SPELL_GO after the launch phase (HandleLaunchPhase S l.4090, then SendSpellGo l.4093), before the CAST procs; a
   // spell at a destination names its point (its height as `z`) and no unit. Its rune list first (runeList).

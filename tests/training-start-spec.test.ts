@@ -77,10 +77,15 @@ test("standInOf: the raid's member of the class and role in another spec does no
 
 test("standInOf keeps its rule for a class the raid lacks (the last member of the role) and refuses an unknown spec", () => {
   const raid = raidOf(book("saurfang"));
-  const s = standInOf(raid, "shaman", "ranged")!;
+  const s = standInOf(raid, "warlock", "ranged")!;
   assert.equal(s.replaced.name, "Yegos");
-  assert.deepEqual(s.member, { name: "Yegos", cls: "shaman", role: "ranged" }, "the default spec: no spec named");
-  assert.deepEqual(standInOf(raid, "shaman", "ranged", "elemental")!.member, { name: "Yegos", cls: "shaman", role: "ranged" });
+  assert.deepEqual(s.member, { name: "Yegos", cls: "warlock", role: "ranged" }, "the default spec: no spec named");
+  assert.deepEqual(standInOf(raid, "warlock", "ranged", "affliction")!.member, { name: "Yegos", cls: "warlock", role: "ranged" });
+  // The raid's one shaman stays for Heroism while another of the role can go (the owner, 20 Dec 2026), and goes when there is none.
+  assert.equal(standInOf(raid, "shaman", "ranged"), null, "Naraya plays it");
+  const shamanLast = [...raid.filter((m) => m.cls !== "shaman"), raid.find((m) => m.cls === "shaman")!];
+  assert.equal(standInOf(shamanLast, "warlock", "ranged")!.replaced.name, "Yegos");
+  assert.equal(standInOf(raid.filter((m) => m.role !== "ranged" || m.cls === "shaman"), "warlock", "ranged")!.replaced.name, "Naraya");
   assert.throws(() => standInOf(raid, "mage", "ranged", "frostfire"), /no spec "frostfire" for a mage playing ranged/);
   assert.throws(() => standInOf(raid, "shaman", "ranged", "frost"), /no spec "frost"/);
   assert.throws(() => standInOf(raid, "mage", "tank"), /cannot play tank/);
@@ -96,7 +101,7 @@ test("the start page's slot of a spec: its own member's, else the stand-in's wit
     assert.equal(frostfire.slot, almaSlot);
     assert.equal(frostfire.replaced!.name, "Almaamanar");
   });
-  assert.equal(startSlot(saurfang, false, "shaman", "ranged", "elemental")!.replaced!.name, "Yegos");
+  assert.equal(startSlot(saurfang, false, "warlock", "ranged", "affliction")!.replaced!.name, "Yegos");
 });
 
 test("the lab: its choices and stand-in pool go by spec", () => {

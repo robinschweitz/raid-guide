@@ -1142,6 +1142,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([45438, 33786, 12826, 515
   // combo point, MOD_STUN) and Repentance 20066 (MOD_STUN), all at TARGET_UNIT_TARGET_ENEMY: negative. Aspect of the Pack 13159 (two
   // APPLY_AREA_AURA_RAID effects at the caster): positive.
   14327, 53339, 47838, 57755, 1776, 20066, 13159,
+  // The boss modules' damage spells (20 Dec 2026), read as one may hit a vanished rogue (stealthKept), all negative: a SCHOOL_DAMAGE effect (Impale 69062,
+  // Bone Storm 69075, Coldflame 69146, Deathchill Bolt 70594 and Blast 70906, Shadow Cleave 70670, Dark Martyrdom 70903 and 71236, Shadow Bolt 71254, Frostbolt
+  // 71420 and its volley 72905, Vengeful Blast 71544, Mark of the Fallen Champion 72255, Blood Nova 72380; SI l.3093–3106), PERIODIC_DAMAGE_PERCENT
+  // (Impaled 69065), else at an enemy target (Frost Fever 67767, Bone Slice 69055, Necrotic Strike 70659, Death and Decay 71001, Boiling Blood 72385, Rune of
+  // Blood 72409). None has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic IMMUNE_SHIELD; the spell_custom_attr rows of 69146 (0x20000000) and 72255
+  // (0x8000) set no positivity.
+  67767, 69055, 69062, 69065, 69075, 69146, 70594, 70659, 70670, 70903, 70906, 71001, 71236, 71254, 71420, 71544, 72255, 72380, 72385, 72409, 72905,
+  // The consumables (20 Dec 2026, character/consumables.ts): HEAL 43185, ENERGIZE 43186, the flasks' and Well Fed's attack power 99 and 124,
+  // MOD_DAMAGE_DONE 13, MOD_HEALING_DONE 135, MOD_STAT 29 and health 34, Indestructible's armour 22, Speed's and Wild Magic's ratings 189, every
+  // value above 0 at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row: positive.
+  43185, 43186, 53755, 53758, 53760, 53762, 53908, 53909, 57399, 59699,
   // The warlock's charm table (17 Dec 2026), each read in Spell.dbc, all negative: Banish 18647 (MOD_STUN 12 at effect 0 beside effects 1 and 2:
   // no answer, SI l.3163–3165; SCHOOL_IMMUNITY 39; aura 118 MOD_HEALING_PCT −100, negative below 0, l.3121–3128; all at TARGET_UNIT_TARGET_ENEMY
   // 6, a non-positive target, l.3248–3249, l.3274–3290); Attributes 0x40010000, Mechanic 18 (banish), not MECHANIC_IMMUNE_SHIELD. Curse of

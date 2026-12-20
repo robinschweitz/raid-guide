@@ -66,8 +66,10 @@ const PROC_BUILT: Readonly<Record<number, (unit: Unit) => string | null>> = {
   54646: () => null,
   // Elemental Oath 51470 (13 Dec 2026, the Elemental bot's raid buff): its spell_proc entry names SpellFamilyName 11 with family mask
   // [0, 0x4000, 0] (a shaman's Clearcasting spells), and SpellMgr::CanSpellTriggerProcOnEvent refuses an event spell of another family (SpellMgr.cpp l.918, IsAffected):
-  // a receiver that is no shaman never meets it. A shaman receiver's proc is not built.
-  51470: (unit) => (unit.cls === "shaman" ? "Elemental Oath's proc on a shaman's spells" : null),
+  // a receiver that is no shaman never meets it. A shaman receiver (20 Dec 2026: the default raid's Elemental beside an Enhancement or Restoration
+  // shaman) holds the area effect 0 alone (MOD_SPELL_CRIT_CHANCE 57; effect 1, the spell mod on Clearcasting, is the caster's: target 0), and
+  // AuraEffect::HandleProc has no case for type 57 (SAE l.1308–1345); no charges, no cooldown: its proc does nothing.
+  51470: () => null,
   // Honor Among Thieves 51701 (the Subtlety Rogue's party aura, 17 Dec 2026): its spell_proc entry (a damage or heal crit, 1 s cooldown per
   // holder) and its script (scripts/rogueSubtlety.ts), the rogue its caster (procs.ts candidatesOf).
   51701: () => null,

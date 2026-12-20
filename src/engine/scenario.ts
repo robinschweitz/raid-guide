@@ -31,6 +31,7 @@ import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
 import { petAI } from "./petAI.ts";
 import { applyIccBuffToPlayers, iccBuffOf } from "./iccBuff.ts";
+import { applyConsumables, drinkPotions } from "./consumables.ts";
 // The temporary summons (summons.ts) and their totem layer (totems.ts registers it at import), 17 Dec 2026.
 import { summons } from "./summons.ts";
 import "./totems.ts";
@@ -67,6 +68,8 @@ export interface ScenarioOptions {
    * (the reference runs' check, tools/golden.ts --no-casters).
    */
   casters?: boolean;
+  /** The raid's flasks, food and potions (consumables.ts, 20 Dec 2026): the product's runs have them; absent: none, as the reference and golden runs. */
+  consumables?: boolean;
   /** The rotations by KITS key (S1d's editor passes the one being edited); absent: rotations.ts ROTATIONS. */
   rotations?: Readonly<Record<string, ResolvedRotation>>;
 }
@@ -111,7 +114,7 @@ const starter: System = (world) => {
  */
 export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): readonly System[] => {
   const coached = opts.coach !== false;
-  return [starter, director, threatUpdates, ...module.systems.ai, bots, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, summons, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
+  return [starter, director, threatUpdates, ...module.systems.ai, bots, drinkPotions, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, summons, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
 };
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
@@ -157,6 +160,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   });
   const run = newRunState(world, options.start);
   world.run = run;
+  if (options.consumables) world.consumables = true;
   assign(world, book, run);
   // The puller: the first member of the first tank slot (PullTank).
   const tankSlot = book.slots.find((s) => s.who.role === "tank");
@@ -190,6 +194,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   if (options.casters !== false) enableCasters(world, options.rotations);
   // The ICC zone buff on every runner player (OnPlayerEnter, iccBuff.ts), its maximum health folded before initRaidBuffs fills the health.
   applyIccBuffToPlayers(world, world.time);
+  applyConsumables(world, world.time);
 
   if (options.start === "pull") {
     // The raid waits at the entrance in rows of five facing him (PlaceForStart).

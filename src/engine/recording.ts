@@ -103,6 +103,8 @@ export interface SimulateOptions {
   every?: number;
   /** The spell runner's casters (scenario.ts ScenarioOptions.casters); false: every bot on its model. */
   casters?: boolean;
+  /** The raid's flasks, food and potions (scenario.ts ScenarioOptions.consumables). */
+  consumables?: boolean;
   /** The rotations by KITS key (scenario.ts ScenarioOptions.rotations): the tactics editor's drafts; absent, the files'. */
   rotations?: ScenarioOptions["rotations"];
 }
@@ -161,7 +163,7 @@ function notBuiltOf(world: World): { notBuilt?: NonNullable<Summary["notBuilt"]>
 /** Plays a scenario to its end and records it. */
 export function simulate(options: SimulateOptions): Recording {
   const every = options.every ?? 250;
-  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, profile: options.profile, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
+  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, profile: options.profile, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.consumables ? { consumables: true } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
   const frames: Frame[] = [frameOf(world)];
   let bossAt: { x: number; y: number } | null = null;
   let end = options.seconds * 1000;

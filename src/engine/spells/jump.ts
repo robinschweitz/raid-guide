@@ -14,7 +14,7 @@ import { moveJump, pace } from "../movement.ts";
 import { petDataOf, type EffectData, type SpellInfo } from "./data.ts";
 import { applyModF, OP, type CastContext } from "./mods.ts";
 import { creatureOf } from "./melee.ts";
-import { playerBoundingRadius } from "./scale.ts";
+import { ownBoundingRadius } from "./scale.ts";
 import { summonCreatureOf } from "./summonData.ts";
 
 /** NPC_RISEN_GHOUL (PetDefines.h l.122): the pet ghoul whose template rate templateRunRate reads. */
@@ -36,8 +36,8 @@ const OVERRIDDEN: ReadonlySet<number> = new Set([49376, 57604]);
 export const isBuiltJumpDest = (e: EffectData): boolean =>
   e.effect === JUMP_DEST && e.target === DEST_TARGET_BACK && (e.targetB === 0 || e.targetB === DEST_DEST_RANDOM);
 
-/** UNIT_FIELD_BOUNDINGRADIUS of a unit: a player's from his scale (scale.ts), a creature's from its model (melee.ts creatureOf). */
-export const boundingRadiusOf = (world: World, unit: Unit): number => (unit.kind === "player" ? playerBoundingRadius(unit) : f(creatureOf(world, unit).boundingRadius));
+/** UNIT_FIELD_BOUNDINGRADIUS of a unit: a player's, a pet's and a summon's from its scale (scale.ts), a fight creature's from its model (melee.ts creatureOf). */
+export const boundingRadiusOf = (world: World, unit: Unit): number => ownBoundingRadius(unit) ?? f(creatureOf(world, unit).boundingRadius);
 
 /**
  * SelectImplicitTargetDestTargets of TARGET_DEST_TARGET_BACK (S l.1781–1816): from the explicit unit, the effect's radius (CalcRadius(nullptr): no

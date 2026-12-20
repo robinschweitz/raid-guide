@@ -10,6 +10,7 @@ import type { Aura, Unit, World } from "../types.ts";
 import { inWorld } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
 import { recordOf, type SpellRecord } from "./data.ts";
+import { interruptCastsAt } from "./cast.ts";
 import { casterState } from "./state.ts";
 import { stopAutoRepeat } from "./autoRepeat.ts";
 
@@ -92,16 +93,10 @@ export function removeStalked(world: World, unit: Unit, at: number): void {
  * - EvaluateSuppressed (l.4228): the suppression reads visibility and immunity, not built (the threat rows below decide);
  * - an ICC raid is a dungeon map (Map::IsDungeon: instanceable), so l.4236–4240: ScaleThreat(0) on every threat list holding him (his row
  *   stays at 0, as Feign Death's, feignDeath.ts);
- * - the unfriendly units casting a spell at him (l.4242–4272): a module's cast at him under way is an error (its spell's targets and
- *   SPELL_ATTR6_IGNORE_PHASE_SHIFT, which spare a boss's, are not exported for module spells);
+ * - the unfriendly units casting a unit-target spell at him are interrupted (l.4242–4272: cast.ts interruptCastsAt);
  * - m_lastSanctuaryTime (l.4275): read by Unit::IsInCombatWith's sanctuary grace (no reader here).
  */
 export function sanctuary(world: World, target: Unit, at: number): void {
-  for (const u of inWorld(world)) {
-    if (u === target || !u.alive || u.kind === "player" || u.kind === "pet") continue;
-    const cast = u.cast;
-    if (cast && cast.target === target.id && (cast.started ?? at) <= at && cast.until > at)
-      throw new Error(`Vanish of ${target.name}: ${u.name}'s spell ${cast.spell} at him under way; EffectSanctuary's interrupt (SE l.4242–4272) is not built`);
-  }
+  interruptCastsAt(world, target, at);
   for (const u of inWorld(world)) if (u.threat[target.id] !== undefined) u.threat[target.id] = 0;
 }

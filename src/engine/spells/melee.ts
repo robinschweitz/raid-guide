@@ -36,6 +36,7 @@ import { casterState } from "./state.ts";
 import { getAttackTime, timerClock } from "./swing.ts";
 import { avoidanceSheet } from "./avoidance.ts";
 import { ownerOf } from "../pet.ts";
+import { ownBoundingRadius } from "./scale.ts";
 
 const f = Math.fround;
 
@@ -62,15 +63,14 @@ export function creatureOf(world: World, unit: Unit): CreatureCombat {
 /**
  * A hunter pet's creature data (S8a2): no world boss; CREATURE_TYPE_BEAST 1 (a tamed beast: the wolf family's); flags_extra 0 (the tamed
  * wolf's template is mod-playerbots' random pick, PB PlayerbotFactory.cpp l.1496–1627: none of the tameable wolves carries combat flags
- * [read: an open point]); its armour is its sheet's (Guardian::UpdateArmor). Its bounding radius (the model's) is not built: an error
- * where it is read.
+ * [read: an open point]); its armour is its sheet's (Guardian::UpdateArmor). Its bounding radius: scale.ts.
  */
 function petCreature(unit: Unit): CreatureCombat {
   const sheet = unit.sheet;
   if (!sheet) throw new Error(`${unit.name}: a pet without a sheet`);
   return {
     worldBoss: false, type: 1, flagsExtra: 0, armor: sheet.armor,
-    get boundingRadius(): number { throw new Error(`${unit.name}: a pet's bounding radius (its model's creature_model_info) is not built`); },
+    get boundingRadius(): number { return ownBoundingRadius(unit)!; },
   };
 }
 

@@ -26,8 +26,8 @@ import { kills, type Casts, type Event, type Kill } from "./uwu-rotations.ts";
 import { specKeyOf } from "../src/engine/character/specs.ts";
 
 const BOSS_NAMES = new Set(["Deathbringer Saurfang", "Todesbringer Saurfang"]);
-/** The default raid's damage specs (raid.ts DEFAULT_RAID: Kalexand, Yegos, Stellena, Almaamanar, Ocnan, Teresa). */
-const DAMAGE_SPECS = ["deathknight:melee", "druid:ranged", "warlock:ranged", "mage:ranged", "hunter:hunter", "rogue:melee"];
+/** The default raid's damage specs (raid.ts DEFAULT_RAID: Kalexand, Yegos, Naraya, Almaamanar, Ocnan, Teresa). */
+const DAMAGE_SPECS = ["deathknight:melee", "druid:ranged", "shaman:ranged", "mage:ranged", "hunter:hunter", "rogue:melee"];
 
 export interface SpellStat { casts: number; hits: number; crits: number; misses: number; dmg: number; nonCrit: number; crit: number; ticks: number }
 /** One player's fight (a log player in a kill, or one seed's bot). */
@@ -146,7 +146,7 @@ export async function engineRuns(difficulty: string, profile: string, seeds: num
   }
   const out: EngineRun[] = [];
   for (const seed of seeds) {
-    const r = simulate({ profile: profile as never, playbook: book, seed, start: "pull", difficulty: difficulty as never, seconds, toEnd: true });
+    const r = simulate({ consumables: profile === "rising-gods", profile: profile as never, playbook: book, seed, start: "pull", difficulty: difficulty as never, seconds, toEnd: true });
     const z = r.summary.engaged ?? 0;
     const units = r.frames[0]!.units;
     const bossId = units.find((u) => u.kind === "boss")!.id;

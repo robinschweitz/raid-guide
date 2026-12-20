@@ -345,6 +345,9 @@ export interface RunState {
   /** The heroism rules fired (rule id → ms) and each shaman's next ready Heroism (heroism.ts, S5b). */
   heroism?: Record<string, number>;
   heroismReady?: Record<number, number>;
+  /** The raid's own Heroism without a playbook rule (raidHeroism.ts, 20 Dec 2026): its cast's ms and its first request. */
+  raidHeroism?: Record<string, number>;
+  raidHeroismAsked?: Record<string, number>;
   /** The divine-sacrifice rules spent this attempt (divineSacrifice.ts, S6c1): the ms its cast launched, by rule id. */
   divineSacrifice?: Record<string, number>;
   /** Each divine-sacrifice rule's first request (ms), while its cast has not launched (divineSacrifice.ts). */
@@ -394,6 +397,8 @@ export interface World {
    * from its profile and mode; absent outside Icecrown Citadel (map 631) and outside a training run.
    */
   iccBuff?: { alliance: number; horde: number };
+  /** The raid came with flasks, food and potions (consumables.ts; ScenarioOptions.consumables); absent: without. */
+  consumables?: true;
   /** When the boss was engaged, or null before. */
   combatStart: number | null;
   /** The boss module's id (the playbook's `boss`), set by buildScenario for a training run. */

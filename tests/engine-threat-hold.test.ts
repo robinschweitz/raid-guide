@@ -13,6 +13,16 @@ import { ROTATIONS } from "../src/engine/rotations.ts";
 import { requireWords } from "../src/engine/playbook.ts";
 import { setThreatChoice, setThreatValue, shareOfPercent, threatChoice } from "../src/tactics/editing.ts";
 import { dkLab } from "./dk-helpers.ts";
+import { readFileSync } from "node:fs";
+import { buildScenario } from "../src/engine/scenario.ts";
+import { DEFAULT_RAID } from "../src/engine/raid.ts";
+import { casterState } from "../src/engine/spells/state.ts";
+import { requestCast } from "../src/engine/spells/runner.ts";
+import { isEnemyOf } from "../src/engine/spells/friendly.ts";
+import { dealDamage } from "../src/engine/combat.ts";
+import { dropThreat } from "../src/engine/threatDrops.ts";
+import { feignDeathApplied } from "../src/engine/spells/feignDeath.ts";
+import { sanctuary } from "../src/engine/spells/stealth.ts";
 
 const book = (threatHold?: ThreatHold): Playbook => ({ boss: "marrowgar", middle: [0, 0], slots: [], phases: [], ...(threatHold ? { threatHold } : {}) });
 
@@ -180,4 +190,76 @@ test("the editor's model: presets, own values, absent, and a round trip through 
   assert.equal(presetOf(b.threatHold!), "classic");
   setThreatChoice(b, "absent");
   assert.equal("threatHold" in b, false);
+});
+
+// 20 Dec 2026: an untauntable boss on a damage dealer, and the threat drops (threatDrops.ts).
+test("a boss no tank can taunt back, on a damage dealer: held past 90 % of the top living tank's threat; a tauntable one is not", () => {
+  const { world, boss, mt, ot, mage } = raid();
+  boss.target = mage.id;
+  boss.threat[mage.id] = 901;
+  assert.equal(overThreat(world, mage, boss, false), false, "the tanks taunt this one back");
+  boss.tauntImmune = true;
+  assert.equal(overThreat(world, mage, boss, false), true);
+  assert.equal(overThreat(world, ot, boss, false), false, "a tank goes on");
+  boss.threat[mage.id] = 900;
+  assert.equal(overThreat(world, mage, boss, false), false);
+  boss.threat[mage.id] = 901;
+  boss.target = null;
+  assert.equal(overThreat(world, mage, boss, false), false, "she attacks nobody (Lady Deathwhisper's first phase)");
+  boss.target = mage.id;
+  mt.alive = ot.alive = false;
+  assert.equal(overThreat(world, mage, boss, false), false, "no living tank to hand her to");
+});
+
+/** Saurfang 10n 20 s into the fight, on his tank, with `name` a threat share `share` of the tank's; its threat drops asked once. */
+function dropping(name: string, share: number, swap: Partial<{ cls: string; role: "melee" | "ranged" | "healer" }> = {}) {
+  const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
+  playbook.raid = DEFAULT_RAID.map((m) => (m.name === name ? { ...m, ...swap } : m));
+  const { world, systems } = buildScenario({ profile: "rising-gods", playbook, seed: 1, start: "pull", difficulty: "10n" });
+  while (world.combatStart === null) run(world, 100, systems);
+  run(world, 20000, systems);
+  const boss = world.units.find((u) => u.kind === "boss")!, me = world.units.find((u) => u.name === name)!;
+  const state = casterState(me)!;
+  // Between two casts: a hold lets a cast under way end, and the drop is asked for then.
+  while (state.casting) run(world, 50, systems);
+  const tank = world.units[boss.target!]!;
+  assert.equal(tank.role, "tank");
+  state.requests = [];
+  boss.threat[me.id] = boss.threat[tank.id]! * share;
+  dropThreat(world, me, boss);
+  return { world, systems, boss, me, tank, asked: state.requests.flatMap((r) => (r.kind === "cast" ? [r.intent.spell] : [])) };
+}
+
+test("a bot its threat holds back asks for its class's drop, one with room does not", () => {
+  assert.deepEqual(dropping("Ocnan", 0.5).asked, []);
+  assert.deepEqual(dropping("Ocnan", 0.95).asked, [5384], "Feign Death");
+  assert.deepEqual(dropping("Teresa", 0.95).asked, [48659], "Feint");
+  assert.deepEqual(dropping("Naraya", 0.95, { cls: "warlock" }).asked, [29858], "Soulshatter");
+  assert.deepEqual(dropping("Almaamanar", 0.95).asked, [], "the mage has none in its kit");
+  const { world, systems, boss, me } = dropping("Ocnan", 0.95);
+  const before = boss.threat[me.id]!;
+  run(world, 1600, systems);
+  assert.ok(boss.threat[me.id]! < before / 2, "his row starts again from 0");
+});
+
+test("Feign Death and Vanish end a creature's cast at them (SAE l.2979–3009, SE l.4242–4272), not one at somebody else", () => {
+  for (const name of ["Ocnan", "Teresa"]) for (const at of ["me", "tank"] as const) {
+    const { world, boss, me, tank } = dropping(name, 0.5);
+    boss.cast = { spell: 71420, until: world.time + 2000, target: at === "me" ? me.id : tank.id, started: world.time };
+    if (name === "Ocnan") feignDeathApplied(world, me, me, me.auras[0]!, world.time);
+    else sanctuary(world, me, world.time);
+    assert.equal(boss.cast === null, at === "me", `${name} ${at}`);
+    assert.equal(boss.threat[me.id], 0);
+  }
+});
+
+test("a vanished rogue hit by a boss' spell or swing leaves the stealth, without an error (Aura::GetProcEffectMask's stealth part)", () => {
+  const { world, systems, boss, me } = dropping("Teresa", 0.5);
+  requestCast(me, { spell: 26889, target: me.id }, Math.max(world.time, casterState(me)!.readyAt), { first: true });
+  const hidden = (): boolean => me.auras.some((x) => x.spell === 1784);
+  for (let i = 0; i < 40 && !hidden(); i++) run(world, 50, systems);
+  assert.ok(hidden(), "Vanish's Stealth");
+  assert.equal(isEnemyOf(world, boss, me), true);
+  dealDamage(world, boss, me, 72905, 1000);
+  assert.equal(hidden(), false, "the hit takes it");
 });

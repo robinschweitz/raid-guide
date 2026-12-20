@@ -27,6 +27,8 @@ import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
 import { divineSacrificeRules } from "./divineSacrifice.ts";
 import { priestRules } from "./priestRules.ts";
+import { raidHeroism } from "./raidHeroism.ts";
+import { dropThreat } from "./threatDrops.ts";
 import { casterState } from "./spells/state.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spells/mods.ts";
@@ -467,6 +469,8 @@ export const bots: System = (world) => {
   if (fighting) divineSacrificeRules(world);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): a runner priest's cast at the rule's target.
   if (fighting) priestRules(world);
+  // The raid's Heroism where the playbook has no rule for it (raidHeroism.ts).
+  if (fighting) raidHeroism(world);
   if (fighting) traps(world, run, b);
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
@@ -684,10 +688,14 @@ export const bots: System = (world) => {
       // InitExplicitTargets S l.786–797: Honor Among Thieves' 51699, Ruthlessness' 14157; the Subtlety Rogue, 17 Dec 2026).
       if (target.alive) bot.target = target.id;
       if (isMeleeSpec(bot.cls, bot.role)) {
-        if (!target.alive) stopAttack(bot);
+        // A damage dealer a boss no tank can taunt back has turned to stops swinging while his threat holds his spells [I] (threatHold.ts), as a
+        // raider does: his swings alone kept him ahead of the tanks.
+        if (!target.alive || (bot.role !== "tank" && target.tauntImmune && target.target === bot.id && overThreat(world, bot, target, false))) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);
       }
       if (bot.role === "tank" && target.alive && runnerTaunts(bot) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
+      // A damage dealer its threat holds back, or that the target is on, drops its threat (threatDrops.ts).
+      if (fighting && target.alive) dropThreat(world, bot, target);
       continue;
     }
     if (!target.alive || !inReach(bot, target) || silencedModel) continue;

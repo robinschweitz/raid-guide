@@ -21,8 +21,8 @@ import { castOnce, druidLab } from "./druid-helpers.ts";
 import { palLab } from "./paladin-helpers.ts";
 
 const RS = 56815, HS = 55262, RT = 48982, DC = 56222, ERW = 47568, BS = 49930, DCOIL = 49895, DND = 49938;
-/** A spec's own bar spells, without the raid's item buttons barOf appends (specs.ts RAID_CARRY: the Fel Healthstone). */
-const own = (spec: string): number[] => barOf(spec).spells.filter((id) => !raidItemSpells().includes(id));
+/** A spec's own bar spells, without the raid's item buttons barOf appends (specs.ts RAID_CARRY: the Fel Healthstone; its spec's potions). */
+const own = (spec: string): number[] => barOf(spec).spells.filter((id) => !raidItemSpells(spec).includes(id));
 const ACTION_BAR = own("deathknight:tank");
 const REJUVENATION = 48441, SWIFTMEND = 18562, NOURISH = 50464, BARKSKIN = 22812;
 const CLIENT_DIR = process.env["CLIENT_DIR"] ?? "F:/Wow/wow_second";
@@ -122,7 +122,7 @@ test("the druid's bar is her kit and Tree of Life, every spell once; the keyed r
   assert.deepEqual([...spells].sort((a, b) => a - b), [...KITS["druid:healer"]!, 33891].sort((a, b) => a - b));
   assert.deepEqual(spells.slice(0, BAR_KEYS.length), [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
   assert.deepEqual(spells.slice(BAR_KEYS.length), [33891, 9634, 2893, 33786, 53308, 770, 48463, 48461, 18658]);
-  assert.deepEqual(barOf("druid:healer").spells.slice(spells.length), [47875], "the Fel Healthstone clicked");
+  assert.deepEqual(barOf("druid:healer").spells.slice(spells.length), [47875, 43185, 43186], "the Fel Healthstone, then the Runic Healing and the Runic Mana Potion (character/consumables.ts) clicked");
 });
 
 test("the DK's bar is unchanged (S2c2); a spec without a bar is an error naming it", () => {
@@ -210,7 +210,7 @@ test("the paladin's bar is his kit, every spell once, in the table's order: twel
   const bar = barOf("paladin:tank");
   assert.deepEqual([...own("paladin:tank")].sort((a, b) => a - b), [...KITS["paladin:tank"]!].sort((a, b) => a - b));
   assert.equal(new Set(bar.spells).size, bar.spells.length);
-  assert.deepEqual(bar.spells, [...PAL_BAR, 47875]);
+  assert.deepEqual(bar.spells, [...PAL_BAR, 47875, 43185, 53762]);
   assert.equal(bar.spells[BAR_KEYS.length - 1], HAND_OF_RECKONING);
   assert.ok(bar.spells.indexOf(LAY_ON_HANDS) >= BAR_KEYS.length);
   for (const id of [48827, 48817, 48801]) assert.ok(bar.spells.indexOf(id) < BAR_KEYS.length, `${id} on a key (the spec)`);
@@ -275,7 +275,7 @@ test("the priest's bar is her kit, every spell once, in the spec's order with Fa
   assert.deepEqual([...own("priest:healer")].sort((a, b) => a - b), [...KITS["priest:healer"]!].sort((a, b) => a - b));
   assert.equal(new Set(bar.spells).size, bar.spells.length);
   assert.deepEqual(bar.spells.slice(0, BAR_KEYS.length), PRIEST_KEYED);
-  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955, 34433, 47875]);
+  assert.deepEqual(bar.spells.slice(BAR_KEYS.length), [48068, 48063, 64901, 48173, 48168, 6346, 10890, 586, 48078, 48123, 48135, 48127, 48125, 48158, 48300, 53023, 10955, 34433, 47875, 43185, 43186]);
 });
 
 test("her auras are client spells; every raid-list spell is loaded (a bar spell or a bar aura)", () => {
@@ -318,7 +318,7 @@ test("every key the priest's HUD can show is in GlobalStrings.lua in both locale
   }
 });
 
-test("buttonStates over her bar with the boss selected: 31 states (the Fel Healthstone last); Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
+test("buttonStates over her bar with the boss selected: 33 states (the Fel Healthstone and two potions last); Binding Heal usable and not far; Penance far beyond 30 yd only", () => {
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: SAURFANG, controlled: "healers", controlledClass: "priest" });
   const me = inWorld(world).find((u) => u.ai.controlled)!;
   const boss = world.units.find((u) => u.kind === "boss")!;
@@ -331,8 +331,9 @@ test("buttonStates over her bar with the boss selected: 31 states (the Fel Healt
     return buttonStates(world, me, bar, world.time);
   };
   const near = at(20);
-  assert.equal(near.length, 31);
+  assert.equal(near.length, 33);
   assert.equal(near[30]!.count, 1, "one Fel Healthstone carried (specs.ts RAID_CARRY)");
+  assert.deepEqual(near.slice(31).map((b) => [b.count, b.unusable]), [[0, true], [0, true]], "a run without consumables carries no potion");
   const binding = near[bar.spells.indexOf(48120)]!, penance = () => bar.spells.indexOf(53007);
   assert.equal(binding.unusable, false);
   assert.equal(binding.far, false);

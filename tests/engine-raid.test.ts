@@ -10,7 +10,7 @@ const saurfang = (): Playbook => JSON.parse(readFileSync("server/playbooks/saurf
 test("without a raid of its own a playbook has the ten of before", () => {
   const book = saurfang();
   delete book.raid;
-  assert.deepEqual(raidOf(book).map((m) => m.name), ["Valdris", "Durgur", "Stalorent", "Khaonan", "Almaamanar", "Ocnan", "Teresa", "Stellena", "Kalexand", "Yegos"]);
+  assert.deepEqual(raidOf(book).map((m) => m.name), ["Valdris", "Durgur", "Stalorent", "Khaonan", "Almaamanar", "Ocnan", "Teresa", "Naraya", "Kalexand", "Yegos"]);
   assert.equal(DEFAULT_RAID.length, 10);
 });
 

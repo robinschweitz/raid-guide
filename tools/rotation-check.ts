@@ -53,7 +53,7 @@ export function botRates(spec: string, seeds: readonly number[] = SEEDS): BotRat
   const minutes: number[] = [];
   let name = "";
   seeds.forEach((seed, run) => {
-    const r = simulate({ profile: "rising-gods", playbook, start: "pull", difficulty: "10n", seed, seconds: 600, toEnd: true });
+    const r = simulate({ profile: "rising-gods", consumables: true, playbook, start: "pull", difficulty: "10n", seed, seconds: 600, toEnd: true });
     // The bot: the raid's member whose class and role make the spec (raid.ts raidOf, the order buildScenario adds them in).
     const members = (playbook.raid ?? []).filter((m) => specKeyOf(m) === spec);
     if (members.length !== 1) throw new Error(`rotation-check: ${members.length} members of ${spec} in the default raid`);

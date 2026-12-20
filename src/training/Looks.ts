@@ -16,7 +16,7 @@ export const CLASS_ID: Record<string, number> = { warrior: 1, paladin: 2, hunter
 
 export interface CharacterLook { race: number; female: boolean; skin: number; face: number; hairStyle: number; hairColor: number; facialHair: number }
 
-/** The ten's looks by name (src/engine/raid.ts DEFAULT_RAID). */
+/** The ten's looks by name (src/engine/raid.ts DEFAULT_RAID), and Stellena's, the warlock of the ten before 20 Dec 2026 (the golden runs' raid). */
 export const LOOKS: Record<string, CharacterLook> = {
   Valdris: { race: 1, female: false, skin: 2, face: 3, hairStyle: 5, hairColor: 2, facialHair: 3 },
   Durgur: { race: 3, female: false, skin: 1, face: 2, hairStyle: 3, hairColor: 4, facialHair: 6 },
@@ -26,6 +26,7 @@ export const LOOKS: Record<string, CharacterLook> = {
   Ocnan: { race: 4, female: false, skin: 4, face: 3, hairStyle: 2, hairColor: 3, facialHair: 1 },
   Teresa: { race: 1, female: true, skin: 3, face: 6, hairStyle: 10, hairColor: 0, facialHair: 0 },
   Stellena: { race: 1, female: true, skin: 0, face: 2, hairStyle: 12, hairColor: 7, facialHair: 0 },
+  Naraya: { race: 11, female: true, skin: 2, face: 3, hairStyle: 4, hairColor: 1, facialHair: 2 },
   Kalexand: { race: 11, female: false, skin: 5, face: 2, hairStyle: 4, hairColor: 2, facialHair: 3 },
   Yegos: { race: 4, female: false, skin: 1, face: 5, hairStyle: 6, hairColor: 1, facialHair: 2 },
 };

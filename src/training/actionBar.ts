@@ -15,7 +15,8 @@ import type { BossModule } from "../engine/boss.ts";
 import { hintSpells } from "./adviceWords.ts";
 import { KITS, RAID_CARRY, SPECS } from "../engine/character/specs.ts";
 import { REINCARNATION, SELF_RES } from "../engine/spells/scripts/casts.ts";
-import { castItemOf, itemCount } from "../engine/spells/items.ts";
+import { castItemOf, isPotionSpell, itemCount } from "../engine/spells/items.ts";
+import { FISH_FEAST, FLASK, potionsOf } from "../engine/character/consumables.ts";
 import { petOf } from "../engine/pet.ts";
 import { petSpellsOf } from "../engine/petAI.ts";
 
@@ -301,12 +302,15 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
 export function barOf(spec: string): ActionBar {
   const bar = ACTION_BARS[spec];
   if (!bar) throw new Error(`the spec ${spec} has no action bar (actionBar.ts ACTION_BARS): its human HUD is not built`);
-  const items = raidItemSpells().filter((id) => !bar.spells.includes(id));
+  const items = raidItemSpells(spec).filter((id) => !bar.spells.includes(id));
   return items.length ? { ...bar, spells: [...bar.spells, ...items] } : bar;
 }
 
-/** The use spells of the items every player carries (specs.ts RAID_CARRY): after a spec's own spells on its bar (clicked). */
-export const raidItemSpells = (): number[] => Object.keys(RAID_CARRY).flatMap((entry) => { const use = carriedItem(Number(entry)).use?.spell; return use === undefined ? [] : [use]; });
+/**
+ * The use spells of the items every player carries (specs.ts RAID_CARRY) and of its spec's potions (character/consumables.ts potionsOf, 20 Dec
+ * 2026): after a spec's own spells on its bar (clicked).
+ */
+export const raidItemSpells = (spec: string): number[] => [...Object.keys(RAID_CARRY), ...Object.keys(potionsOf(spec))].flatMap((entry) => { const use = carriedItem(Number(entry)).use?.spell; return use === undefined ? [] : [use]; });
 
 /**
  * The spells whose names and icons the training page loads from the locale's Spell.dbc (game text from game data, decision 9): the
@@ -320,7 +324,7 @@ export function hudSpells(module: BossModule, spec: string | null): number[] {
   // The review can name triggered kit spells that have no button (Living Bomb's explosion).
   // The self-resurrection spells, whose names the death dialog's button shows (Hud.ts: HasSoulstone 0x51acd0).
   return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec), ...petHudSpells(spec)]), ...spellsNamed(module),
-    ...providerDebuffSpells(), ...Object.values(SELF_RES), REINCARNATION.spell])];
+    ...providerDebuffSpells(), ...Object.values(FLASK), FISH_FEAST, ...Object.values(SELF_RES), REINCARNATION.spell])];
 }
 
 /**
@@ -373,7 +377,8 @@ export function buttonState(view: CasterView, spell: number): ButtonState {
   const total = left <= 0 ? 0 : own ? Math.max(cd, info.recovery, info.categoryRecovery) : Math.max(gcd, info.gcd);
   const refusal = view.castable[spell];
   if (refusal === undefined) throw new Error(`spell ${spell}: the view was built without it; buttonState needs its castability`);
-  return { left, total, unusable: refusal !== null && DIMS.has(refusal), far: refusal === "range", lit: view.nextMelee?.spell === spell };
+  // "cooldown" without one running: a potion drunk in this fight, usable again after it (items.ts potionHeld).
+  return { left, total, unusable: refusal !== null && (DIMS.has(refusal) || (refusal === "cooldown" && cd <= 0 && isPotionSpell(spell))), far: refusal === "range", lit: view.nextMelee?.spell === spell };
 }
 
 /**
