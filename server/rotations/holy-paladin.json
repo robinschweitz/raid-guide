@@ -77,13 +77,13 @@
       "target": "mainTank",
       "when": [
         {
-          "hot": "sacredShield",
+          "anyDebuff": "sacredShield",
           "up": false
         }
       ],
       "notes": {
-        "enGB": "{spell:53601} kept on the main tank.",
-        "deDE": "{spell:53601} auf dem Haupttank halten."
+        "enGB": "{spell:53601} kept on the main tank, by any paladin: a second paladin's replaces the first's (Aura::CanStackWith), and mod-playerbots' trigger reads anyone's (BuffOnMainTankTrigger, checkIsOwner false).",
+        "deDE": "{spell:53601} auf dem Haupttank halten, von irgendeinem Paladin: der eines zweiten Paladins ersetzt den des ersten (Aura::CanStackWith), und der Auslöser von mod-playerbots liest den von jedem (BuffOnMainTankTrigger, checkIsOwner false)."
       }
     },
     {

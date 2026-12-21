@@ -109,7 +109,7 @@ test("Curse of Doom 47867 from an uncharmed Stellena at Marrowgar: cast and held
   assert.ok(boss.auras.some((a) => a.spell === CURSE_OF_DOOM && a.source === me.id), "Marrowgar holds her Curse of Doom");
 });
 
-test("Curse of Doom's AfterEffectRemove (WARL l.1080–1091): only a death removal of an expired aura at an honor or XP target calls for the Doomguard, which is not built", () => {
+test("Curse of Doom's AfterEffectRemove (WARL l.1080–1091): only a death removal of an expired aura at an honor or XP target calls for the Doomguard; at the fight's boss the cast without the summon, elsewhere not built", () => {
   const { world, boss, me } = warlockWorld();
   const curse = () => applyAura(world, me, boss, spellInfo(CURSE_OF_DOOM), world.time, unitRng(world, me));
   // Removed by death with time left (IsExpired false), or expired without a death: nothing.
@@ -124,7 +124,14 @@ test("Curse of Doom's AfterEffectRemove (WARL l.1080–1091): only a death remov
   // The last tick's kill: removed by death at its end, Marrowgar (level 83) above her gray level 71.
   const last = curse();
   last.until = world.time;
-  assert.throws(() => removeAuraEntry(world, boss, last, "death", world.time), /Doomguard 18662 .* is not built/);
+  const from = world.events.length;
+  removeAuraEntry(world, boss, last, "death", world.time);
+  assert.deepEqual(world.events.slice(from).filter((e) => e.e === "spell" && e.spell === 18662).map((e) => e.e === "spell" && e.unit), [me.id], "the cast at the boss, whose death ends the fight");
+  // A holder whose death does not end the fight: the Doomguard would fight on, not built.
+  const other = curse();
+  other.until = world.time;
+  boss.kind = "spike";
+  try { assert.throws(() => removeAuraEntry(world, boss, other, "death", world.time), /Doomguard 18662 .* is not built/); } finally { boss.kind = "boss"; }
 });
 
 test("Death Coil 47860 from a charmed Stellena: the leech's damage at the hit, 300 % of it (EffectValueMultiplier 3) healed on her before the damage, and the fear", () => withCharms(() => {

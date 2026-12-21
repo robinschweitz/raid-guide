@@ -67,7 +67,9 @@ export const CHARM_PREMADES: readonly string[] = ["deathknight:tank", "mage:rang
   // 18 Dec 2026: the Unholy Death Knight.
   "deathknight:melee:unholy",
   // The Frost Mage (17 Dec 2026).
-  "mage:ranged:frost"];
+  "mage:ranged:frost",
+  // 21 Dec 2026: the Demonology Warlock, in the 25-player raid (Deathwhisper 25H's Dominate Mind took him: "no charm table").
+  "warlock:ranged:demonology"];
 
 // SharedDefines.h.
 const SPELL_ATTR0_USES_RANGED_SLOT = 0x2, SPELL_ATTR0_PASSIVE = 0x40;

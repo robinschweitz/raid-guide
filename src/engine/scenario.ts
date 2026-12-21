@@ -19,7 +19,7 @@ import { casterDecider, casterOffGcdDecider, enableCasters, enableCompanion } fr
 import { clientCastAdvice, enableAdvisor } from "./advice.ts";
 import { coach } from "./coach.ts";
 import type { ResolvedRotation } from "./rotation.ts";
-import { raidOf } from "./raid.ts";
+import { raidOf, sizedBook, sizeOf } from "./raid.ts";
 import { checkHealPools } from "./healTarget.ts";
 import { checkRaidBuffs } from "./raidChoices.ts";
 import { checkHeroismRules } from "./heroism.ts";
@@ -119,12 +119,13 @@ export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): 
 
 export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty, profile: options.profile });
-  const book = structuredClone(options.playbook);
+  // The playbook as a run of this size reads it (raid.ts sizedBook: the 25-player modes take raid25 and buffs25).
+  const book = structuredClone(sizedBook(options.playbook, sizeOf(options.difficulty)));
   world.playbook = book;
   // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.
   checkHealPools(book);
   // The playbook's raid buff choices (raidChoices.ts, S5b): a name or choice this raid cannot make is the playbook's error.
-  checkRaidBuffs(book);
+  checkRaidBuffs(book, sizeOf(options.difficulty));
   // The playbook's heroism rules (heroism.ts, S5b): an unknown stage or a health outside 1–99 is the playbook's error.
   checkHeroismRules(book);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): the same checks, and a target that is a slot or mainTank.
@@ -149,7 +150,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // frameOf does not write it, so the frames stay as they were.
   // The received buffs are an input of the sheet (character/received.ts, S5a2): every player starts from its own sheet; the raid's
   // composition gives the received sets once everyone stands where the start has them (raidBuffs.ts initRaidBuffs, S5a3).
-  const players: Unit[] = raidOf(book, { tank: module.lab !== true }).map((r, index) => {
+  const players: Unit[] = raidOf(book, { tank: module.lab !== true }, sizeOf(options.difficulty)).map((r, index) => {
     // The member's spec (raid.ts RaidMember.spec) goes to the unit and its sheet only when given: absent, the pair's default.
     const spec = r.spec !== undefined ? { spec: r.spec } : {};
     const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, ...spec, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, []));

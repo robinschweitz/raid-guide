@@ -24,6 +24,7 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { loadRotation } from "../src/engine/rotation.ts";
 import type { StreamEvent } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import { DEFAULT_RAID } from "../src/engine/raid.ts";
 import type { Start } from "../src/engine/scenario.ts";
 import type { World } from "../src/engine/types.ts";
 
@@ -33,7 +34,15 @@ const DIFFICULTIES: readonly World["difficulty"][] = ["10n", "10h", "25n", "25h"
 const STARTS: readonly Start[] = ["storm", "pull", "spikes"];
 const SEEDS = [1, 7, 42] as const;
 
-export const goldenPlaybook = (): Playbook => JSON.parse(readFileSync(PLAYBOOK_FILE, "utf8")) as Playbook;
+/**
+ * The reference playbook. Its 25-player runs keep the ten of the 10-player ones (21 Dec 2026: since the 25-player raid, raid.ts
+ * DEFAULT_RAID_25, a 25 mode without raid25 takes 25, whose fifteen have no rotation of the frozen set above): raid25 and buffs25 are its
+ * 10-player raid and buffs, as every run had them before.
+ */
+export const goldenPlaybook = (): Playbook => {
+  const book = JSON.parse(readFileSync(PLAYBOOK_FILE, "utf8")) as Playbook;
+  return { ...book, raid25: [...(book.raid ?? DEFAULT_RAID)], ...(book.buffs ? { buffs25: book.buffs } : {}) };
+};
 
 const rotations = Object.fromEntries(["blood-dk", "disc-priest", "fire-mage", "prot-paladin", "resto-druid"].map(file => {
   const rotation = loadRotation(JSON.parse(readFileSync(`tests/golden/server/rotations/${file}.json`, "utf8")));

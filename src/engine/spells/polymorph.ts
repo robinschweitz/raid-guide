@@ -10,12 +10,16 @@
 // A polymorphed creature's regeneration (Creature::Update CR l.907–935, Creature::RegenerateHealth CR l.1052–1083) is its module's: the
 // cultists' (bosses/deathwhisper/script.ts regenerate; the crowd control on the cultists, 17 Dec 2026), the only module creatures a polymorph
 // lands on (auras.ts applyAura).
-// Not built: a polymorph from a creature caster (the regen clock is not moved, and a mana user's clock is not kept by the runner), a second
-// transform aura beside the polymorph (setTransForm's order, SAE l.2877–2880).
+// - the active transform (Unit::m_transform, 21 Dec 2026: Deathbringer's Will's 71491 on a player Deathwhisper charms, then a mage's
+//   Polymorph): HandleAuraTransform's apply sets it when none is set, the new spell has SPELL_ATTR0_NO_IMMUNITIES or is negative, or the set
+//   one is positive (SAE l.2875–2878); its remove clears it when it is this spell, then Unit::RestoreDisplayId (U l.12850–12910) applies the
+//   newest forced transform (NO_IMMUNITIES or negative) again, else, without a shapeshift, the newest transform.
+// Not built: a polymorph from a creature caster (the regen clock is not moved, and a mana user's clock is not kept by the runner); a
+// transform's remove beside a shapeshift with no forced transform held (RestoreDisplayId's shapeshift branch, l.12894–12901).
 
 import type { Aura, Unit, World } from "../types.ts";
 import { AURA_EFFECTS, recordOf, type SpellRecord } from "./data.ts";
-import { auraHooks } from "./hooks.ts";
+import { auraHooks, positivity } from "./hooks.ts";
 import { AURA, heldSum } from "./mods.ts";
 import { casterState } from "./state.ts";
 
@@ -29,19 +33,39 @@ const isTransform = (r: SpellRecord | undefined): boolean => !!r?.effects.some((
 const isMagePolymorph = (r: SpellRecord | undefined): boolean =>
   !!r && r.family === FAMILY_MAGE && (r.familyFlags[0] & 0x1000000) !== 0 && AURA_EFFECTS.has(r.effects[0]?.effect ?? 0) && r.effects[0]!.i === 0 && r.effects[0]!.aura === AURA.MOD_CONFUSE;
 
-/** Unit::IsPolymorphed: a held transform aura that is a mage's polymorph; a second transform beside it is an error. */
-export function isPolymorphed(unit: Unit): boolean {
-  let poly = false, transforms = 0;
-  for (const a of unit.auras) {
-    if (a.since === undefined) continue;
-    const r = recordOf(a.spell);
-    if (!isTransform(r)) continue;
-    transforms++;
-    if (isMagePolymorph(r)) poly = true;
-  }
-  if (poly && transforms > 1) throw new Error(`${unit.name}: a polymorph beside another transform aura (the active transform, SAE l.2877–2880) is not built`);
-  return poly;
+/** SPELL_ATTR0_NO_IMMUNITIES (SharedDefines.h l.399). */
+const NO_IMMUNITIES = 0x20000000;
+const forced = (id: number): boolean => (recordOf(id)!.attributes & NO_IMMUNITIES) !== 0 || !positivity.isPositive(id);
+/** The active transform spell (Unit::getTransForm), 0 for none. */
+const transformOf = (unit: Unit): number => (unit.ai.transform as number | undefined) ?? 0;
+
+/** HandleAuraTransform's setTransForm at an apply (SAE l.2875–2878). */
+function setTransformOnApply(unit: Unit, id: number): void {
+  const current = transformOf(unit);
+  if (!current || forced(id) || positivity.isPositive(current)) unit.ai.transform = id;
 }
+
+/** Unit::IsPolymorphed (U l.12815–12825): the active transform is a mage's polymorph. */
+export function isPolymorphed(unit: Unit): boolean {
+  const current = transformOf(unit);
+  return current !== 0 && isMagePolymorph(recordOf(current));
+}
+
+// The active transform (above): at a held transform aura's apply and remove, before the polymorph's own handling below.
+auraHooks.on((_world: World, unit: Unit, aura: Aura, applied: boolean) => {
+  const r = recordOf(aura.spell);
+  if (!r || !isTransform(r)) return;
+  if (applied) { setTransformOnApply(unit, aura.spell); return; }
+  if (transformOf(unit) === aura.spell) delete unit.ai.transform;
+  // RestoreDisplayId (U l.12850–12910): the held transforms from the newest; a forced one first, else the newest without a shapeshift.
+  const held = unit.auras.filter((a) => a !== aura && a.since !== undefined && isTransform(recordOf(a.spell))).reverse();
+  if (!held.length) return;
+  const pick = held.find((a) => forced(a.spell));
+  if (pick) { setTransformOnApply(unit, pick.spell); return; }
+  if (unit.auras.some((a) => a.since !== undefined && recordOf(a.spell)?.effects.some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_SHAPESHIFT)))
+    throw new Error(`${unit.name}: a transform's remove beside a shapeshift (RestoreDisplayId's shapeshift branch, U l.12894–12901) is not built`);
+  setTransformOnApply(unit, held[0]!.spell);
+});
 
 // HandleAuraTransform's polymorph case (SAE l.2882–2891) at a player's apply: the 2 s regeneration clock 1000 ms on.
 auraHooks.on((world: World, unit: Unit, aura: Aura, applied: boolean, at: number) => {

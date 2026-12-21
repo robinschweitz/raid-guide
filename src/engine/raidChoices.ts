@@ -3,7 +3,7 @@
 
 import type { BlessingName, JudgementName, Playbook } from "./playbook.ts";
 import type { RaidMember } from "./raid.ts";
-import { raidOf } from "./raid.ts";
+import { raidOf, type RaidSize } from "./raid.ts";
 import { BLESSING, JUDGEMENT_DEBUFFS, type BlessingCategory } from "./character/providers.ts";
 
 /** The playbook's blessing names by category (providers.ts BLESSING). */
@@ -99,7 +99,7 @@ export function focusMagicTargetOf(raid: readonly RaidMember[], mage: string): s
 }
 
 /** Throws on `buffs` this raid cannot make (buildScenario, before the raid's buffs are given). */
-export function checkRaidBuffs(book: Playbook): void {
-  const problem = raidBuffsProblem(book, raidOf(book, { tank: false }));
+export function checkRaidBuffs(book: Playbook, size: RaidSize = 10): void {
+  const problem = raidBuffsProblem(book, raidOf(book, { tank: false }, size));
   if (problem) throw new Error(`the playbook "${book.boss}": ${problem}`);
 }

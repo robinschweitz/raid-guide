@@ -9,7 +9,7 @@ import type { BuffsPart } from "./Editor.ts";
 import type { Phase } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
-import { RAID_MAX } from "../engine/raid.ts";
+import { raidMax, sizeOf } from "../engine/raid.ts";
 
 export class Lists {
   readonly #editor: Editor;
@@ -114,8 +114,9 @@ export class Lists {
     });
     const add = document.createElement("button");
     add.className = "add"; add.textContent = l.raidAdd;
-    add.disabled = raid.length >= RAID_MAX;
-    if (add.disabled) add.title = l.raidFull.replace("{count}", String(RAID_MAX));
+    const max = raidMax(sizeOf(e.difficulty));
+    add.disabled = raid.length >= max;
+    if (add.disabled) add.title = l.raidFull.replace("{count}", String(max));
     add.addEventListener("click", () => {
       const base = l.roles["ranged"]!;
       let n = raid.length + 1;

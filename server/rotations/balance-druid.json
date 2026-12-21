@@ -26,8 +26,7 @@
       "cast": "faerieFire",
       "when": [
         {
-          "debuff": "faerieFire",
-          "mine": true,
+          "anyDebuff": "faerieFire",
           "up": false
         },
         {
@@ -35,8 +34,8 @@
         }
       ],
       "notes": {
-        "enGB": "{spell:770} kept on the target (Improved Faerie Fire's hit for me). Only on a target that lives at least 25 s by the group's estimated damage (mod-playerbots' FaerieFireTrigger, PB Ai/Class/Druid/DruidTriggers.h l.114; GenericTriggers.cpp l.223–231).",
-        "deDE": "{spell:770} auf dem Ziel halten (Verbessertes Feenfeuer: Trefferchance für mich). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 25 s lebt (mod-playerbots, FaerieFireTrigger)."
+        "enGB": "{spell:770} kept on the target, anyone's (FaerieFireTrigger is a DebuffTrigger with checkIsOwner false, so mod-playerbots reads any druid's; a second druid's replaces the first's, Aura::CanStackWith). Only on a target that lives at least 25 s by the group's estimated damage (mod-playerbots' FaerieFireTrigger, PB Ai/Class/Druid/DruidTriggers.h l.114; GenericTriggers.cpp l.223–231).",
+        "deDE": "{spell:770} auf dem Ziel halten, von irgendeinem Druiden (der Auslöser von mod-playerbots liest jedes Feenfeuer; das eines zweiten Druiden ersetzt das des ersten). Nur auf ein Ziel, das nach dem geschätzten Gruppenschaden mindestens 25 s lebt (mod-playerbots, FaerieFireTrigger)."
       }
     },
     {

@@ -100,7 +100,7 @@ export const MUTANTS: readonly Mutant[] = [
   { suite: "dk", name: "Death Rune Mastery converts one rune", file: DK, find: "let left = mastery ? 2 : 1;", replace: "let left = mastery ? 1 : 1;", fails: [EXACT] },
   { suite: "dk", name: "a dodge taken raises no dodge proc", file: PROCS, find: "r.outcome === \"dodge\" ? HIT.DODGE", replace: "r.outcome === \"dodge\" ? HIT.NORMAL", fails: [EXACT] },
   // creatureTable's parry term (Task 3): the player's parry doubled against a creature's swing.
-  { suite: "dk", name: "a creature's swing parried at twice the chance", file: MELEE, find: "let parry = sheet.mainHand || sheet.offHand ? Math.trunc(f(f(sheet.realParry) * 100)) : 0;", replace: "let parry = sheet.mainHand || sheet.offHand ? Math.trunc(f(f(sheet.realParry) * 200)) : 0;", fails: [STATS] },
+  { suite: "dk", name: "a creature's swing parried at twice the chance", file: MELEE, find: "let parry = victim.kind === \"totem\" || sheet.mainHand || sheet.offHand ? Math.trunc(f(f(sheet.realParry) * 100)) : 0;", replace: "let parry = victim.kind === \"totem\" || sheet.mainHand || sheet.offHand ? Math.trunc(f(f(sheet.realParry) * 200)) : 0;", fails: [STATS] },
 
   // The Restoration Druid (S3b Task 12), against paritydru-raid.json and paritydru-mana.json.
   { suite: "druid", name: "the bloom's bonus for one stack", file: DRUID, find: "heal = healingDone(caster, holder, bloom, 1, heal, undefined, { stack });", replace: "heal = healingDone(caster, holder, bloom, 1, heal, undefined, { stack: 1 });", fails: [D_EXACT] },

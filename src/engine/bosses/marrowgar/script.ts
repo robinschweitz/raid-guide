@@ -119,6 +119,11 @@ function stormDuration(world: World): number {
 }
 
 export const SLICE_PCT: Record<World["difficulty"], number> = { "10n": 200, "25n": 300, "10h": 200, "25h": 300 };
+/**
+ * Bone Slice's MaxAffectedTargets (Spell.dbc 69055: 2, 70814: 3; read 21 Dec 2026, tools/spell-dump.ts): the victim and the nearest
+ * others within 5 yd share it. Before, two in every mode: in 25 the third share fell on nobody and two tanks took 150 % each.
+ */
+export const SLICE_TARGETS: Record<World["difficulty"], number> = { "10n": 2, "25n": 3, "10h": 2, "25h": 3 };
 export const STORM_DAMAGE: Record<World["difficulty"], number> = { "10n": 6000, "25n": 6000, "10h": 12000, "25h": 14000 };
 export const COLDFLAME_DAMAGE: Record<World["difficulty"], number> = { "10n": 6000, "25n": 8000, "10h": 9000, "25h": 11000 };
 /** A Coldflame tick on this run (Spell.dbc 69146/70823/70824/70825; RISING_GODS.coldflame25h). */
@@ -361,8 +366,8 @@ function swing(world: World, boss: Unit, target: Unit): void {
   const ai = state(boss);
   const berserk = hasAura(boss, S.berserk) ? 6 : 1;
   if (ai.boneSlice) {
-    // SLICE_PCT of weapon damage on up to two targets within 5 yd of the victim, split between them (l.636–647).
-    const hit = units(world).filter((p) => dist(p.pos, target.pos) <= 5).sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id - b.id).slice(0, 2);
+    // SLICE_PCT of weapon damage on up to SLICE_TARGETS targets within 5 yd of the victim, split between them (l.636–647).
+    const hit = units(world).filter((p) => dist(p.pos, target.pos) <= 5).sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id - b.id).slice(0, SLICE_TARGETS[world.difficulty]);
     ai.lastSliceTargets = hit.map((p) => p.id);
     emit(world, { e: "spell", unit: boss.id, spell: S.boneSlice, target: target.id });
     // [I] Bone Slice rolled on the attack table like a swing (a melee spell can be dodged, parried, blocked).

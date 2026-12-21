@@ -16,6 +16,7 @@ import { rollChance } from "../rolls.ts";
 import { petOf } from "../../pet.ts";
 import { changeAreaAmounts } from "../areaAura.ts";
 import { petKindOf } from "../../character/petSheet.ts";
+import { emit } from "../../world.ts";
 
 const f = Math.fround;
 
@@ -346,14 +347,17 @@ spellScripts.spell_warl_banish = { casts: SCRIPT_CASTS.spell_warl_banish, before
 // -603 Curse of Doom (spell_warl_curse_of_doom, WARL l.1066–1097): Load needs a player caster (l.1075–1078; a script not loaded runs no hook,
 // so an aura of another caster does nothing). AfterEffectRemove of effect 0 (PERIODIC_DAMAGE): a caster gone, nothing (l.1082–1083); only a
 // removal by death of an expired aura (l.1085–1087: Aura::IsExpired, !GetDuration(), SpellAuras.h l.140; the runner's last tick at the
-// aura's end kills, runner.ts) at an isHonorOrXPTarget holder casts the Doomguard 18662 (l.1089–1090). The summon is not built: an error
-// in exactly that case, never skipped.
+// aura's end kills, runner.ts) at an isHonorOrXPTarget holder casts the Doomguard 18662 (l.1089–1090). The summon (creature 11859, a SmartAI
+// guardian) is not built. At the fight's boss (21 Dec 2026, Marrowgar 25N seed 1: the curse's one hit at 60 s killed him) the cast is
+// shown and the Doomguard left out: his death ends the run (world.ts fightOver), so it would come after the fight. Any other holder is an
+// error, never skipped (docs/GAPS.md).
 auraScripts.spell_warl_curse_of_doom = { casts: SCRIPT_CASTS.spell_warl_curse_of_doom, afterRemove: { 0: (world, holder, aura, mode, at) => {
   const caster = world.units[aura.source];
   if (!caster || caster.kind !== "player") return;
   if (mode !== "death" || aura.until > at) return;
-  if (isHonorOrXPTarget(world, caster, holder))
-    throw new Error(`${caster.name}: Curse of Doom's Doomguard 18662 at ${holder.name}'s death (spell_warl_curse_of_doom, WARL l.1089–1090) is not built`);
+  if (!isHonorOrXPTarget(world, caster, holder)) return;
+  if (holder.kind === "boss") { emit(world, { e: "spell", unit: caster.id, spell: 18662, target: holder.id }); return; }
+  throw new Error(`${caster.name}: Curse of Doom's Doomguard 18662 at ${holder.name}'s death (spell_warl_curse_of_doom, WARL l.1089–1090) is not built`);
 } } };
 
 // -29341 Shadowburn's soul-shard aura (spell_warl_shadowburn, WARL l.1279–1297; the Destruction Warlock, 17 Dec 2026): OnEffectRemove of

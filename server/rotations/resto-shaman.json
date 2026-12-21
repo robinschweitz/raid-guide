@@ -42,13 +42,13 @@
       "target": "mainTank",
       "when": [
         {
-          "hot": "earthShield",
+          "anyDebuff": "earthShield",
           "up": false
         }
       ],
       "notes": {
-        "enGB": "The guide: {spell:49284} on the tank (mod-playerbots: on the main tank, RestoShamanStrategy.cpp l.44).",
-        "deDE": "Der Leitfaden: {spell:49284} auf dem Tank (mod-playerbots: auf dem Haupttank, RestoShamanStrategy.cpp Z. 44)."
+        "enGB": "The guide: {spell:49284} on the tank (mod-playerbots: on the main tank, RestoShamanStrategy.cpp l.44), when nobody's is on him: EarthShieldOnMainTankTrigger checks anyone's (ShamanTriggers.h l.260, checkIsOwner false), and a second shaman's would replace the first (Aura::CanStackWith).",
+        "deDE": "Der Leitfaden: {spell:49284} auf dem Tank (mod-playerbots: auf dem Haupttank, RestoShamanStrategy.cpp Z. 44), wenn keiner darauf liegt: EarthShieldOnMainTankTrigger prüft den von jedem (ShamanTriggers.h Z. 260, checkIsOwner false), und der eines zweiten Schamanen ersetzte den ersten (Aura::CanStackWith)."
       }
     },
     {

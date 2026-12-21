@@ -28,7 +28,7 @@ import { Inspector } from "./Inspector.ts";
 import { Timeline } from "./Timeline.ts";
 import { RaidFrames } from "./RaidFrames.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
-import { DEFAULT_RAID, type RaidMember } from "../engine/raid.ts";
+import { bookRaid, DEFAULT_RAID_25, defaultRaid, raidField, sizedBook, sizeOf, type RaidMember } from "../engine/raid.ts";
 import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rotation.ts";
 import { checkRotation } from "./rotationEdit.ts";
 import { BossFrames } from "./BossFrames.ts";
@@ -228,7 +228,21 @@ export class TacticsPage implements Editor {
   }
 
   // ---- Editor: state ----
-  get book(): Playbook { return this.#book; }
+  /**
+   * The playbook as the editor's parts read and change it: in a 25-player mode its raid and buffs are raid25 and buffs25 (raid.ts sizedBook;
+   * an absent raid25 reads as DEFAULT_RAID_25, and the first change writes its own copy through ownRaid). Saving and the runs use the whole
+   * playbook.
+   */
+  get book(): Playbook {
+    if (sizeOf(this.#difficulty) === 10) return this.#book;
+    const field = (k: string | symbol) => (k === "raid" ? "raid25" : k === "buffs" ? "buffs25" : k) as keyof Playbook;
+    return new Proxy(this.#book, {
+      get: (t, k, r) => (k === "raid" ? t.raid25 ?? DEFAULT_RAID_25 : Reflect.get(t, field(k), r)),
+      set: (t, k, v) => Reflect.set(t, field(k), v),
+      deleteProperty: (t, k) => Reflect.deleteProperty(t, field(k)),
+      has: (t, k) => Reflect.has(t, field(k)),
+    });
+  }
   get recording(): Recording | null { return this.#recording; }
   get frame(): Frame | null {
     const r = this.#recording;
@@ -249,8 +263,12 @@ export class TacticsPage implements Editor {
   get member(): number | null { return this.#member; }
   get threat(): boolean { return this.#threat; }
   get buffs(): BuffsPart | null { return this.#buffs; }
-  raid(): readonly RaidMember[] { return this.#book.raid ?? DEFAULT_RAID; }
-  ownRaid(): RaidMember[] { return (this.#book.raid ??= DEFAULT_RAID.map((m) => ({ ...m }))); }
+  /** The raid of the mode's size (raid.ts: raid or raid25, else the size's default). */
+  raid(): readonly RaidMember[] { return bookRaid(sizedBook(this.#book, sizeOf(this.#difficulty)), sizeOf(this.#difficulty)); }
+  ownRaid(): RaidMember[] {
+    const size = sizeOf(this.#difficulty);
+    return (this.#book[raidField(size)] ??= defaultRaid(size).map((m) => ({ ...m })));
+  }
   targets(): { unit: string; slots: string[]; pick?: "nearest" | "farthest"; isDefault: boolean }[] {
     const own = this.#book.targets;
     return (own ?? defaultTargets(this.#book, bossOf(this.#book.boss))).map((t) => ({ unit: t.unit, slots: [...t.slots], ...(t.pick ? { pick: t.pick } : {}), isDefault: !own }));
@@ -270,7 +288,11 @@ export class TacticsPage implements Editor {
   edit(apply: () => void): void { this.#remember(); apply(); this.#changed(true); }
 
   setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number }>): void {
-    if (change.difficulty) this.#difficulty = change.difficulty;
+    if (change.difficulty) {
+      // Another raid size is another raid (raid or raid25): its member selection does not carry over.
+      if (sizeOf(change.difficulty) !== sizeOf(this.#difficulty)) this.#member = null;
+      this.#difficulty = change.difficulty;
+    }
     if (change.start && change.start !== this.#start) { this.#start = change.start; this.#t = 0; }
     if (change.seed !== undefined) this.#seed = change.seed;
     this.#changed(true);

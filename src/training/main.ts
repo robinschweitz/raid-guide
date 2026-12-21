@@ -17,7 +17,7 @@ import { buildScenario } from "../engine/scenario.ts";
 import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
-import { raidOf, withStandIn } from "../engine/raid.ts";
+import { raidField, raidOf, sizedBook, sizeOf, withStandIn, type RaidSize } from "../engine/raid.ts";
 import type { Role, World } from "../engine/types.ts";
 import { CLASS_IDS, SPECS, specKeyOf } from "../engine/character/specs.ts";
 import { labChoices, standInChoice, startSlot, startSpecs } from "./startCharacters.ts";
@@ -115,8 +115,8 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   // spec the raid does not hold plays as a stand-in (startCharacters.ts startSlot, raid.ts standInOf [Fable, 11 Dec 2026]), shown with the
   // member it replaces; one without a human HUD (specs.ts HUMAN_SPECS) is shown "soon".
   const className = (key: string) => { const id = CLASS_IDS[key]; const c = id === undefined ? undefined : classes.find((x) => x.id === id); if (!c) throw new Error(`no ChrClasses name for ${key}`); return c.name; };
-  const preset = (s: ReturnType<typeof startSpecs>[number]): StartCharacter => {
-    const place = startSlot(book, module.lab === true, s.cls, s.role, s.spec);
+  const preset = (size: RaidSize) => (s: ReturnType<typeof startSpecs>[number]): StartCharacter => {
+    const place = startSlot(book, module.lab === true, s.cls, s.role, s.spec, size);
     const tab = world.talentTabs(CLASS_IDS[s.cls]!).find((t) => t.order === s.tab);
     if (!tab) throw new Error(`TalentTab.dbc has no tab ${s.tab} of ${s.cls} (${s.key})`);
     return { slot: place?.slot ?? "", cls: s.cls, spec: s.spec, className: className(s.cls), specName: tab.name, icon: tab.icon, role: strings.get(s.word) ?? s.word, color: s.color,
@@ -128,7 +128,7 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
     locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: creatureName(module, module.units["boss"]!.entry, locale),
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
-    characters: startSpecs().map(preset),
+    characters: { 10: startSpecs().map(preset(10)), 25: startSpecs().map(preset(25)) },
     background: loading, iconUrl,
     bosses: fights.map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
     initial: {
@@ -186,11 +186,13 @@ async function boot(): Promise<void> {
   const humanSpec = params.has("watch") ? null : params.get("spec");
   if (humanSpec !== null && !params.get("cls")) throw new Error(`the address's spec=${humanSpec} needs its class (cls=)`);
   const standRole = params.has("watch") ? null : params.get("role") as Role | null;
-  const stand = standRole ? standInChoice(savedBook, module.lab === true, params.get("cls")!, standRole, humanSpec ?? undefined) : undefined;
+  // The raid's size by the mode (raid.ts sizeOf): the 25-player modes take the playbook's raid25.
+  const size = sizeOf(params.get("mode") ?? "10n");
+  const stand = standRole ? standInChoice(savedBook, module.lab === true, params.get("cls")!, standRole, humanSpec ?? undefined, size) : undefined;
   if (standRole && !stand) throw new Error(`no stand-in for ${params.get("cls")}:${standRole}${humanSpec ? `:${humanSpec}` : ""} in ${savedBook.boss}`);
   const solo = module.lab && !params.has("watch") ? stand ?? labChoices(savedBook).find(c => c.slot === params.get("slot") && c.member.cls === params.get("cls")
     && (humanSpec === null || SPECS[specKeyOf(c.member)]!.spec === humanSpec)) : undefined;
-  const playbook = solo ? { ...savedBook, raid: [solo.member] } : stand ? { ...savedBook, raid: [...withStandIn(raidOf(savedBook), stand.member.cls, stand.member.role, humanSpec ?? undefined)] } : savedBook;
+  const playbook = solo ? { ...savedBook, raid: [solo.member] } : stand ? { ...savedBook, [raidField(size)]: [...withStandIn(raidOf(sizedBook(savedBook, size), { tank: true }, size), stand.member.cls, stand.member.role, humanSpec ?? undefined)] } : savedBook;
   requireTexts(module);
   // A start the boss does not have is an error (startOf throws), never another start.
   const start = startOf(module, params.get("start") ?? "pull").id;

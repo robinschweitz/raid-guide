@@ -7103,3 +7103,46 @@ always; a charm stays without one only when the druid, the mage and the shaman a
 deaths; Deathwhisper 10H's early deaths at 100–135 s.
 
 **Not verified:** a fight with the Cyclone watched in the browser (the editor's field was checked there); no AzerothCore reference run of the control.
+
+## The 25-player raid for the three bosses (21 Dec 2026)
+
+**The owner's request:** "für die 3 bosse auch noch 25iger fertig machen, also mit 25 bots".
+
+**What was built.** The four modes 10N, 25N, 10H and 25H on the start page and in the tactics editor (GlobalStrings RAID_DIFFICULTY1–4). A
+25-player run has 25 bots in five groups of five (raid.ts DEFAULT_RAID_25): the ten of before and fifteen more, chosen from Rising Gods'
+25-player kills (2 tanks, 6 healers, 17 damage dealers; classes by how often they appear there). A playbook can hold its own `raid25` and
+`buffs25`; the editor edits them in the 25-player modes. The start page offers the 25 raid's characters as stand-ins.
+
+**Fixed at their cause on the way:**
+- Bone Slice hits up to three in 25 (Spell.dbc 70814 MaxAffectedTargets 3; 69055 has 2).
+- Two Holy Paladins, two Restoration Shamans and two Balance Druids replaced each other's Sacred Shield, Earth Shield and Faerie Fire every
+  global cooldown: the rotations now check anyone's aura, as mod-playerbots' triggers do (checkIsOwner false).
+- A Demonology Warlock under Deathwhisper's Dominate Mind had no charm table (now in CHARM_PREMADES).
+- Cultists swing at a Healing Stream Totem whose heals put it on their threat lists: a creature's melee at a totem is built (no dodge,
+  parry or block, the owner's resilience, its armour from the template level; tools/character-data.ts exports flags_extra and armour by
+  level).
+- Deathbringer's Will's transform beside a mage's Polymorph: the active transform is built (setTransForm and RestoreDisplayId).
+- Curse of Doom's last tick on a dying boss: the Doomguard's spell event only, the fight ends.
+
+**The fights now** (bots alone, seeds 1–10, product rotations): every 10N and 25N mode wins 10 of 10; Marrowgar 10H 10; Deathwhisper 10H
+6 of 9; Saurfang 10H 5. 25H: Marrowgar 1, Deathwhisper 0, Saurfang 0. Earlier win counts were measured with the golden rotations
+(`--conditions=reference-rotations`), not the product's.
+
+**Why 25H wipes** (docs/GAPS.md "All modes, 21 Dec 2026"): the bots keep the 10-player positions. In Marrowgar's Bone Storm 21 of 25 stand
+stacked by him, and its first 10 s deal 1.07 M against Rising Gods' 0.31 M (the rest of the storm matches). At Deathwhisper six adds come a
+wave and an untanked fanatic's Shadow Cleave hits 13 at once. Both are the playbooks' positions, the owner's.
+
+**Golden:** the 12 changed 25-player reference runs come from Bone Slice's third share alone (with two targets all 36 were identical);
+the hashes were renewed for that change. The reference playbook keeps its ten in the 25-player modes (tools/golden.ts goldenPlaybook).
+
+**Checked:** tsc; the full suite (3428 tests, 3424 pass, 4 skipped, none fail; kit parity and every-button included); golden: all 36
+identical after the renewal; the speed test passes. A 25-player fight computes at 5–7 × real time in Node (10-player: 17–27 ×).
+
+**Gaps** (docs/GAPS.md): 25H lost on all three bosses (positions, the owner's playbooks); no 25-player slots in the playbooks; the raid
+frames in one column of 25; the 25 raid's buff and healer choices not checked against Rising Gods; a totem's template level drawn at its
+first need [I]; the Doomguard of Curse of Doom; 404s for model files in a 25-player watch run.
+
+**Not verified:** the browser after the last engine changes (the start page's four modes, the 25 raid in the editor and a 25N watch run
+were checked earlier this day); Saurfang 25H not traced; no AzerothCore reference run of a creature's swing at a totem; the parry mutant
+was only checked to apply, not run against the suite.
+

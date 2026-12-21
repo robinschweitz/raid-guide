@@ -16,9 +16,11 @@ import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rota
 
 export interface GameNames extends GameNameLookup {
   boss: string;
-  /** GlobalStrings RAID_DIFFICULTY1 / RAID_DIFFICULTY3 (10 normal / heroic). */
+  /** GlobalStrings RAID_DIFFICULTY1–4 (10 normal, 25 normal, 10 heroic, 25 heroic). */
   normal: string;
+  normal25: string;
   heroic: string;
+  heroic25: string;
   /** The names of the spells the module's pages name (names.ts spellsNamed), from Spell.dbc. */
   spells: ReadonlyMap<number, string>;
   /** A class's localized name (ChrClasses.dbc, by the engine's class key). */

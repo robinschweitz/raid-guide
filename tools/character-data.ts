@@ -468,6 +468,14 @@ interface SummonCreatureOut {
   speedRun: number; aiName: string; scriptName: string;
   /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */
   detectionRange: number;
+  /** creature_template.flags_extra (CREATURE_FLAG_EXTRA_*: NO_CRIT, NO_CRUSHING_BLOWS, NO_PARRY_HASTEN … for a swing at it). */
+  flagsExtra: number;
+  /**
+   * Creature::SelectLevel's armour at each level the template can roll, minLevel first (CR l.1511–1566: urand(minlevel, maxlevel), then
+   * ceil(creature_classlevelstats.BaseArmor × ArmorModifier), CreatureBaseStats::GenerateArmor CD l.327–330). A totem keeps it after
+   * Totem::InitStats sets the owner's level (Totem.cpp l.75: SetLevel only). 21 Dec 2026, a creature's swing at a totem.
+   */
+  armorByLevel: number[];
   /**
    * A guardian's (character/guardianKinds.ts; 17 Dec 2026) rows for Guardian::InitStatsForLevel (PET l.1069–1470): creature_template's rank,
    * exp, dmgschool and family; pet_levelstats of its own entry at LEVEL (l.1146–1177; null without a row), else its class's
@@ -529,14 +537,25 @@ const summonCreatures: Record<number, SummonCreatureOut> = {};
       got.push(spell);
       spellsOf.set(creature, got);
     }
-    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range, m.DisplayScale, i.BoundingRadius FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
+    for (const r of query(`SELECT t.entry, t.name, i.CombatReach, t.minlevel, t.maxlevel, t.faction, t.unit_class, t.type, t.BaseAttackTime, t.RangeAttackTime, t.DamageModifier, t.HealthModifier, t.ManaModifier, t.ArmorModifier, t.speed_run, t.AIName, t.ScriptName, t.detection_range, m.DisplayScale, i.BoundingRadius, t.flags_extra FROM creature_template t JOIN creature_template_model m ON m.CreatureID = t.entry AND m.Idx = 0 JOIN creature_model_info i ON i.DisplayID = m.CreatureDisplayID WHERE t.entry IN (${list})`)) {
       const n = (i: number) => Number(r[i]);
       const entry = n(0);
       summonCreatures[entry] = { name: r[1]!, spells: spellsOf.get(entry) ?? [], combatReach: Math.fround((n(2) > 0 ? n(2) : 0.388999998569489) * n(18)), boundingRadius: Math.fround(n(19)), scale: n(18), minLevel: n(3), maxLevel: n(4), faction: n(5), unitClass: n(6), type: n(7),
-        baseAttackTime: n(8), rangeAttackTime: n(9), damageModifier: n(10), healthModifier: n(11), manaModifier: n(12), armorModifier: n(13), speedRun: n(14), aiName: r[15] ?? "", scriptName: r[16] ?? "", detectionRange: n(17) };
+        baseAttackTime: n(8), rangeAttackTime: n(9), damageModifier: n(10), healthModifier: n(11), manaModifier: n(12), armorModifier: n(13), speedRun: n(14), aiName: r[15] ?? "", scriptName: r[16] ?? "", detectionRange: n(17),
+        flagsExtra: n(20), armorByLevel: [] };
       for (const id of summonCreatures[entry]!.spells) { castIds.add(id); spellIds.add(id); }
     }
     for (const entry of entries) if (!summonCreatures[entry]) throw new Error(`summon ${entry}: summoned by a kit spell, not in creature_template with a model`);
+    // Each rollable level's armour (SummonCreatureOut.armorByLevel).
+    const armorRows = new Map(query("SELECT level, class, BaseArmor FROM creature_classlevelstats").map((r) => [`${r[0]}/${r[1]}`, Number(r[2])]));
+    for (const c of Object.values(summonCreatures)) {
+      const lo = Math.min(c.minLevel, c.maxLevel), hi = Math.max(c.minLevel, c.maxLevel);
+      for (let level = lo; level <= hi; level++) {
+        const base = armorRows.get(`${level}/${c.unitClass}`);
+        if (base === undefined) throw new Error(`summon ${c.name}: no creature_classlevelstats row for level ${level}, class ${c.unitClass}`);
+        c.armorByLevel.push(Math.ceil(Math.fround(base * Math.fround(c.armorModifier))));
+      }
+    }
     // The guardians' rows (character/guardianKinds.ts): an entry with a guardian kind; its InitStatsForLevel auras and addon auras are its
     // sheet's passives (records), its spells cast spells (above).
     for (const entry of entries) {

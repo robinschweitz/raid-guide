@@ -52,7 +52,7 @@ export class TopBar {
         el.append(b);
       }
     };
-    group(this.#difficulty, [["10n", n.normal], ["10h", n.heroic]], e.difficulty, (v) => e.setRun({ difficulty: v as World["difficulty"] }));
+    group(this.#difficulty, [["10n", n.normal], ["25n", n.normal25], ["10h", n.heroic], ["25h", n.heroic25]], e.difficulty, (v) => e.setRun({ difficulty: v as World["difficulty"] }));
     // The engine's pull, then the boss's starts by their spell's name (Spell.dbc) or our words.
     const starts: [string, string][] = [["pull", l.pull], ...bossOf(e.book.boss).starts.map((s): [string, string] =>
       [s.id, !s.label ? s.id : "spell" in s.label ? n.spell(s.label.spell) : s.label.words[e.locale]])];

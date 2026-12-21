@@ -37,6 +37,7 @@ import { getAttackTime, timerClock } from "./swing.ts";
 import { avoidanceSheet } from "./avoidance.ts";
 import { ownerOf } from "../pet.ts";
 import { ownBoundingRadius } from "./scale.ts";
+import { summonCreatureOf, summonStateOf } from "./summonData.ts";
 
 const f = Math.fround;
 
@@ -55,6 +56,7 @@ export const RANGED_ATTACK = 2;
  */
 export function creatureOf(world: World, unit: Unit): CreatureCombat {
   if (unit.kind === "pet") return petCreature(unit);
+  if (unit.kind === "totem") return totemCreature(world, unit);
   const def = unit.kind === "player" ? undefined : unitDef(world, unit);
   if (!def) throw new Error(`${unit.name} (kind "${unit.kind}") has no unit kind of the fight: it has no creature combat data`);
   return def.creature ?? creatureCombatOf(def.entry, DIFFICULTY[world.difficulty]);
@@ -70,6 +72,31 @@ function petCreature(unit: Unit): CreatureCombat {
   if (!sheet) throw new Error(`${unit.name}: a pet without a sheet`);
   return {
     worldBoss: false, type: 1, flagsExtra: 0, armor: sheet.armor,
+    get boundingRadius(): number { return ownBoundingRadius(unit)!; },
+  };
+}
+
+/**
+ * A totem's creature data (21 Dec 2026: Deathwhisper's cultists swing at a Healing Stream Totem whose heals put it on their threat lists,
+ * Spell.cpp l.2862–2865 and ThreatManager::ForwardThreatForAssistingMe TM l.772–798 with the totem as the assistant): its template's
+ * (summonData.ts summonCreatureOf: type, flags_extra), no world boss. Its armour is Creature::SelectLevel's (CR l.1511–1566) at the level the
+ * template rolls, urand(minlevel, maxlevel) (l.1520); Totem::InitStats then sets the owner's level without new stats (Totem.cpp l.75). The
+ * level is drawn at its first need from the totem's own stream [I] (AzerothCore draws it at the summon from the one server generator): only a
+ * creature's swing at a totem reads it.
+ */
+function totemCreature(world: World, unit: Unit): CreatureCombat {
+  const state = summonStateOf(unit);
+  if (!state) throw new Error(`${unit.name}: a totem without its summon state`);
+  const c = summonCreatureOf(state.entry);
+  const lo = Math.min(c.minLevel, c.maxLevel), hi = Math.max(c.minLevel, c.maxLevel);
+  return {
+    worldBoss: false, type: c.type, flagsExtra: c.flagsExtra,
+    get armor(): number {
+      state.templateLevel ??= lo === hi ? lo : range(unitRng(world, unit), lo, hi);
+      const armor = c.armorByLevel[state.templateLevel - lo];
+      if (armor === undefined) throw new Error(`${unit.name}: no armour for template level ${state.templateLevel} (run node tools/character-data.ts)`);
+      return armor;
+    },
     get boundingRadius(): number { return ownBoundingRadius(unit)!; },
   };
 }
@@ -182,9 +209,10 @@ export function meleeMissChance(_world: World, attacker: Unit, victim: Unit, _ha
   return miss < 0 ? 0 : miss > 60 ? 60 : miss;
 }
 
-/** Unit::GetUnitDodgeChance (U l.3546–3561) of a creature: 5, 5.85 for a world boss, + MOD_DODGE_PERCENT, at least 0. */
+/** Unit::GetUnitDodgeChance (U l.3546–3561) of a creature: 5, 5.85 for a world boss, + MOD_DODGE_PERCENT, at least 0; a totem's 0 (l.3553–3554). */
 export function dodgeOf(world: World, victim: Unit): number {
   creatureVictim(victim);
+  if (victim.kind === "totem") return 0;
   const d = f(f(creatureOf(world, victim).worldBoss ? 5.85 : 5) + auraSum(victim, AURA.MOD_DODGE_PERCENT));
   return d > 0 ? d : 0;
 }
@@ -195,9 +223,10 @@ export function parryOf(world: World, victim: Unit): number {
   const p = f(f(c.worldBoss ? 13.4 : c.type === 7 ? 5 : 0) + auraSum(victim, AURA.MOD_PARRY_PERCENT));
   return p > 0 ? p : 0;
 }
-/** Unit::GetUnitBlockChance (U l.3606–3627) of a creature: 5 + MOD_BLOCK_PERCENT, at least 0 (totems are not built). */
+/** Unit::GetUnitBlockChance (U l.3606–3627) of a creature: 5 + MOD_BLOCK_PERCENT, at least 0; a totem's 0 (l.3624–3625). */
 export function blockOf(_world: World, victim: Unit): number {
   creatureVictim(victim);
+  if (victim.kind === "totem") return 0;
   const b = f(5 + auraSum(victim, AURA.MOD_BLOCK_PERCENT));
   return b > 0 ? b : 0;
 }
@@ -349,7 +378,7 @@ const IGNORE_HIT_DIRECTION = 288;
  * them); a pet's creature numbers (petVictimSheet, S8a2 Task 5).
  */
 function victimSheet(world: World, victim: Unit): Sheet {
-  return victim.kind === "pet" ? petVictimSheet(world, victim) : avoidanceSheet(victim);
+  return victim.kind === "pet" ? petVictimSheet(world, victim) : victim.kind === "totem" ? totemVictimSheet(world, victim) : avoidanceSheet(victim);
 }
 /**
  * Whether a creature's attack meets the victim's front (HasInArc(π)), or the victim ignores the hit direction (Unit::HasIgnoreHitDirectionAura:
@@ -367,6 +396,20 @@ const facesAttack = (victim: Unit, attacker: Unit): boolean => hasInArc(victim, 
  * owner's GetMeleeCritChanceReduction (ApplyResilience U l.14888–14912: a creature victim's owner player); Creature::GetShieldBlockValue
  * level / 2 + uint32(strength / 20) (Creature.h l.157–160, its sheet's strength).
  */
+/**
+ * A totem victim's numbers (21 Dec 2026), a creature's getters as for a pet: GetUnitDodgeChance 0 for a totem (U l.3553–3554), GetUnitParryChance
+ * its type's 0 (CREATURE_TYPE_TOTEM 11, not humanoid) + MOD_PARRY_PERCENT (l.3580–3588), GetUnitBlockChance 0 for a totem (l.3624–3625);
+ * GetUnitMissChance without GetMissPercentageFromDefence; GetDefenseSkillValue its level × 5 (the owner's level, Totem.cpp l.75); resilience
+ * its player owner's (ApplyResilience U l.14897–14901). Only these fields are read of it (creatureTable, creatureMissChance); its armour is
+ * creatureOf's (totemCreature).
+ */
+function totemVictimSheet(world: World, victim: Unit): Sheet {
+  const owner = ownerOf(world, victim);
+  if (owner?.kind !== "player") throw new Error(`${victim.name}: a totem victim without its player owner (its resilience, ApplyResilience U l.14897–14901)`);
+  const parry = parryOf(world, victim);
+  return { realDodge: 0, dodge: 0, realParry: parry, parry, block: 0, missFromDefense: 0, defense: victim.level * 5, resilience: avoidanceSheet(owner).resilience,
+    blockValue: 0 } as unknown as Sheet;
+}
 function petVictimSheet(world: World, victim: Unit): Sheet {
   const sheet = victim.sheet;
   if (!sheet) throw new Error(`${victim.name}: a pet without a sheet`);
@@ -433,7 +476,7 @@ function creatureMissChance(attacker: Unit, victim: Unit, sheet: Sheet, skillDif
  */
 export function creatureTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
   if (attacker.kind === "player") throw new Error(`${attacker.name}: creatureTable is a creature's swing at a player`);
-  if ((victim.kind !== "player" && victim.kind !== "pet") || !victim.sheet) throw new Error(`${victim.name}: a creature's swing at a unit that is not a player or a pet with a sheet is not built`);
+  if (!((victim.kind === "player" || victim.kind === "pet") && victim.sheet) && victim.kind !== "totem") throw new Error(`${victim.name}: a creature's swing at a unit that is not a player, a pet with a sheet or a totem is not built`);
   if (hand !== 0) throw new Error(`${attacker.name}: a creature's off-hand swing is not built`);
   const sheet = victimSheet(world, victim);
   const creature = creatureOf(world, attacker);
@@ -452,7 +495,8 @@ export function creatureTable(world: World, attacker: Unit, victim: Unit, hand: 
   crit = f(crit + auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE));
   if (crit < 0) crit = 0;
   let dodge = Math.trunc(f(f(sheet.realDodge) * 100));
-  let parry = sheet.mainHand || sheet.offHand ? Math.trunc(f(f(sheet.realParry) * 100)) : 0;
+  // A creature victim parries without a weapon (GetUnitParryChance l.3580–3588); a player needs one (CanParry, l.3568–3578).
+  let parry = victim.kind === "totem" || sheet.mainHand || sheet.offHand ? Math.trunc(f(f(sheet.realParry) * 100)) : 0;
   let block = Math.trunc(f(f(sheet.block) * 100));
   const expertise = expertiseOf(attacker, hand);
   const cannot = isCasting(victim) || isControlled(victim);
@@ -964,8 +1008,8 @@ function creatureHitTaken(world: World, attacker: Unit, victim: Unit, damage: nu
  */
 function creatureAtPlayer(world: World, attacker: Unit, victim: Unit): Sheet {
   if (attacker.kind === "player" || attacker.kind === "pet") throw new Error(`${attacker.name}: a creature's melee at a player needs a creature attacker`);
-  if ((victim.kind !== "player" && victim.kind !== "pet") || !victim.sheet) throw new Error(`${victim.name}: a creature's melee at a unit that is not a player or a pet with a sheet is not built`);
-  return victim.kind === "pet" ? petVictimSheet(world, victim) : avoidanceSheet(victim);
+  if (!((victim.kind === "player" || victim.kind === "pet") && victim.sheet) && victim.kind !== "totem") throw new Error(`${victim.name}: a creature's melee at a unit that is not a player, a pet with a sheet or a totem is not built`);
+  return victimSheet(world, victim);
 }
 
 /**

@@ -21,6 +21,10 @@ export interface SummonCreatureData {
   speedRun: number; aiName: string; scriptName: string;
   /** creature_template.detection_range: Creature::GetDetectionRange, GetAggroRange's base (Creature.cpp l.3475–3518; the ghouls' MoveInLineOfSight). */
   detectionRange: number;
+  /** creature_template.flags_extra (tools/character-data.ts, 21 Dec 2026). */
+  flagsExtra: number;
+  /** Creature::SelectLevel's armour at each level the template can roll, minLevel first (tools/character-data.ts SummonCreatureOut.armorByLevel). */
+  armorByLevel: number[];
   /** A guardian's rows for Guardian::InitStatsForLevel (tools/character-data.ts; character/guardianKinds.ts). */
   guardian?: SummonGuardianRows;
 }
@@ -158,7 +162,11 @@ export const SUMMON_PET_EFFECT = 56;
  * SummonProperties id and slot (0: none), its kind, and when it unsummons (TempSummon's m_timer of TEMPSUMMON_TIMED_DESPAWN; Infinity for
  * TEMPSUMMON_DEAD_DESPAWN, a duration of 0: TempSummon::InitStats l.212–213).
  */
-export interface SummonState { spell: number; entry: number; properties: number; slot: number; kind: SummonKind; until: number }
+export interface SummonState {
+  spell: number; entry: number; properties: number; slot: number; kind: SummonKind; until: number;
+  /** The template level Creature::SelectLevel rolled (melee.ts totemCreature: drawn at its first need). */
+  templateLevel?: number;
+}
 
 /** The kinds' layers' creature kind: a totem is a "totem" unit, a guardian a "pet" unit (pet.ts: a player's Guardian on the runner). */
 export const UNIT_KIND_OF: Readonly<Record<SummonKind, "totem" | "pet">> = { totem: "totem", guardian: "pet" };

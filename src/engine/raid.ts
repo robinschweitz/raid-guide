@@ -23,8 +23,14 @@ export const CLASS_ROLES: Readonly<Record<string, readonly Role[]>> = {
   druid: ["tank", "healer", "melee", "ranged"],
 };
 
-/** The most a raid holds (the 10-player modes; 25-player raids come later). */
+/** A raid's size: the 10- or the 25-player modes (World.difficulty's number). */
+export type RaidSize = 10 | 25;
+/** The raid's size for a difficulty ("10n", "10h", "25n", "25h"). */
+export const sizeOf = (difficulty: string): RaidSize => (difficulty.startsWith("25") ? 25 : 10);
+/** The most a raid of the 10-player modes holds. */
 export const RAID_MAX = 10;
+/** The most a raid of a size holds. */
+export const raidMax = (size: RaidSize): number => size;
 
 /**
  * The ten of before (the module's Composition), with the owner's first characters among them, and since 20 Dec 2026 always a shaman for Heroism
@@ -45,11 +51,60 @@ export const DEFAULT_RAID: readonly RaidMember[] = [
   { name: "Yegos", role: "ranged", cls: "druid" },
 ];
 
+/**
+ * The 25-player modes' raid (owner, 21 Dec 2026: "25iger fertig machen, also mit 25 bots"): the ten above and fifteen more, from Rising Gods'
+ * 25-player kills of the three bosses (data/uwu-cache, tools/uwu-rotations.ts kills(); read 21 Dec 2026):
+ * - 2 tanks, 6 healers, 17 damage dealers: of the 20 kills whose fixture holds 25 players, /top lists the players who dealt damage; the
+ *   unlisted players plus the listed healers, less the tanks /top does not list (two tanks a kill), are 4–8 healers, median 6.
+ * - the healers by /top's healers a kill: Holy Paladin 1.00, Restoration Shaman 0.69, Discipline 0.44, Restoration Druid 0.25, Holy Priest
+ *   0.08; six in that ratio is 2, 2, 1, 1 (the ten's Discipline Priest and Restoration Druid kept);
+ * - the damage dealers by /top a kill (36 kills): Fury 2.56, Fire 2.03, Balance 1.89, Shadow 1.78, Retribution 1.50, Unholy 0.97,
+ *   Marksmanship 0.92, Demonology 0.86, Combat 0.78, Affliction 0.67, Enhancement, Elemental and Feral 0.47 each, the rest below 0.25.
+ *   Seventeen by the largest remainders, with the ten's Elemental and Frost DK kept in place of a second Retribution and a tie of 0.47:
+ *   Fury 3, Fire 2, Balance 2, Shadow 2, Retribution 1, Unholy 1, Frost DK 1, Marksmanship 1, Demonology 1, Affliction 1, Combat 1,
+ *   Elemental 1.
+ * The fifteen's names are ours (no player's). The subgroups are five in the raid's order (scenario.ts); the order is ours [I].
+ */
+export const DEFAULT_RAID_25: readonly RaidMember[] = [
+  ...DEFAULT_RAID,
+  { name: "Brisella", role: "healer", cls: "paladin" },
+  { name: "Galdrin", role: "healer", cls: "paladin" },
+  { name: "Nimrael", role: "healer", cls: "shaman" },
+  { name: "Hesparo", role: "healer", cls: "shaman" },
+  { name: "Aldrevan", role: "melee", cls: "warrior" },
+  { name: "Corvenn", role: "melee", cls: "warrior" },
+  { name: "Morthen", role: "melee", cls: "warrior" },
+  { name: "Jorundel", role: "melee", cls: "paladin" },
+  { name: "Dunmara", role: "melee", cls: "deathknight", spec: "unholy" },
+  { name: "Ilvaine", role: "ranged", cls: "mage" },
+  { name: "Lunvarra", role: "ranged", cls: "druid" },
+  { name: "Edrith", role: "ranged", cls: "priest" },
+  { name: "Kesmira", role: "ranged", cls: "priest" },
+  { name: "Fenwyck", role: "ranged", cls: "warlock", spec: "demonology" },
+  { name: "Orsolde", role: "ranged", cls: "warlock" },
+];
+
+/** A size's default raid. */
+export const defaultRaid = (size: RaidSize): readonly RaidMember[] => (size === 25 ? DEFAULT_RAID_25 : DEFAULT_RAID);
+/** The playbook's field that holds a size's raid. */
+export const raidField = (size: RaidSize): "raid" | "raid25" => (size === 25 ? "raid25" : "raid");
+/**
+ * The playbook as a run of a size reads it: for 25 its raid25 and buffs25 in the places of raid and buffs (the 25-player raid's names and
+ * paladins differ, so its blessings, judgements and Focus Magic are its own). The engine reads `raid` and `buffs` only; a run's playbook is
+ * this view (scenario.ts). For 10 the playbook itself.
+ */
+export function sizedBook(book: Playbook, size: RaidSize): Playbook {
+  if (size === 10) return book;
+  const { raid25, buffs25, raid: _raid, buffs: _buffs, ...rest } = book;
+  return { ...rest, ...(raid25 ? { raid: raid25 } : {}), ...(buffs25 ? { buffs: buffs25 } : {}) };
+}
+/** A sized playbook's raid (sizedBook), unchecked: its own, or the size's default. */
+export const bookRaid = (book: Playbook, size: RaidSize = 10): readonly RaidMember[] => book.raid ?? defaultRaid(size);
 
 /** Why a raid cannot be fought, or null when it can; `tank: false` for a lab target (BossModule.lab), which needs none. */
-export function raidProblem(raid: readonly RaidMember[], needs: { tank: boolean } = { tank: true }): string | null {
+export function raidProblem(raid: readonly RaidMember[], needs: { tank: boolean } = { tank: true }, size: RaidSize = 10): string | null {
   if (raid.length === 0) return "the raid is empty";
-  if (raid.length > RAID_MAX) return `the raid holds ${raid.length}, at most ${RAID_MAX}`;
+  if (raid.length > raidMax(size)) return `the raid holds ${raid.length}, at most ${raidMax(size)}`;
   const names = new Set<string>();
   for (const m of raid) {
     if (!m.name.trim()) return "a member has no name";
@@ -64,10 +119,10 @@ export function raidProblem(raid: readonly RaidMember[], needs: { tank: boolean 
   return null;
 }
 
-/** The playbook's raid, checked; a raid that cannot be fought is an error, never another raid. */
-export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }): readonly RaidMember[] {
-  const raid = book.raid ?? DEFAULT_RAID;
-  const problem = raidProblem(raid, needs);
+/** A sized playbook's raid (sizedBook) of its size, checked; a raid that cannot be fought is an error, never another raid. */
+export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }, size: RaidSize = 10): readonly RaidMember[] {
+  const raid = bookRaid(book, size);
+  const problem = raidProblem(raid, needs, size);
   if (problem) throw new Error(`playbook "${book.boss}": ${problem}`);
   return raid;
 }

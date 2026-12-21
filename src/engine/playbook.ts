@@ -159,8 +159,12 @@ export interface Playbook {
   threatHold?: ThreatHold;
   /** The raid's buffs the playbook chooses (RaidBuffPlan); absent: the defaults. */
   buffs?: RaidBuffPlan;
-  /** The raid's setup for this boss (raid.ts); absent: the ten of before. */
+  /** The 25-player raid's buffs (raid.ts sizedBook); absent: the defaults. */
+  buffs25?: RaidBuffPlan;
+  /** The raid's setup for this boss in the 10-player modes (raid.ts); absent: the ten of before. */
   raid?: RaidMember[];
+  /** The raid's setup for this boss in the 25-player modes (raid.ts); absent: raid.ts DEFAULT_RAID_25. */
+  raid25?: RaidMember[];
   boss: string;
   middle: [number, number];
   /** Where the raid waits before the pull; the pull spot lies on the line from his spot to it. */

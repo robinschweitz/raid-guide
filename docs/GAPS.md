@@ -1489,7 +1489,8 @@ to the logs.
   Bear, Shadowform, Defensive and Berserker Stance; Tree of Life before). The warlock's four table spells are built (17 Dec 2026,
   tests/engine-warlock-charm-spells.test.ts): Banish 18647 and Curse of Doom 47867 are refused at a raid player (TARGET_IS_PLAYER;
   Curse of Doom's case first, SI l.1908–1916), Death Coil 47860 (HEALTH_LEECH 9 with its 300 % heal, DIMINISHING_HORROR), Shadowflame
-  61290 with its DoT 61291. Left: Curse of Doom's Doomguard 18662 (its last tick killing an XP target throws, spell_warl_curse_of_doom);
+  61290 with its DoT 61291. Left: Curse of Doom's Doomguard 18662 (21 Dec 2026: its last tick killing a boss casts 18662 as an event only,
+  the fight ends with his death; the Doomguard 11859, a SmartAI guardian, is not built; at any other XP target it throws, spell_warl_curse_of_doom);
   Banish's second cast at a banished creature never misses as immune (a creature holding a runner's school immunity is not built), so
   spell_warl_banish's removal is reached only by the script call; nothing checked in the browser or against an AzerothCore run.
   **Not built, in a table:** the Elemental Shaman's Thunderstorm 59159 (effect 98, knock back) and every shaman's Ghost Wolf 2645
@@ -1914,7 +1915,18 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 
 - **ICC bosses after Saurfang and Ruby Sanctum** — not modelled (modules: Marrowgar, Deathwhisper, Saurfang, dummy) —
   src/engine/bosses — AGENTS.md (product scope).
-- **Raids of more than ten** — not modelled (RAID_MAX 10, "25-player raids come later") — raid.ts l.26–27.
+- **The 25-player raid** (21 Dec 2026, owner: "25iger fertig machen also mit 25 bots") — built: raid.ts DEFAULT_RAID_25 (the ten, then
+  two Holy Paladins, two Restoration Shamans, four melee and seven ranged; Rising Gods' 25-player kills: 2 tanks, about 6 healers, 17
+  damage dealers, the classes by their frequency there), the playbook's own `raid25` and `buffs25` (raid.ts sizedBook), the four modes on
+  the start page and in the editor (GlobalStrings RAID_DIFFICULTY1–4). Open:
+  - **the playbooks have no slots of their own for 25**: each bot takes the first slot that matches (director.ts); the owner's Marrowgar
+    playbook has two tank slots, as Rising Gods' 25-player kills have two tanks (Bone Slice hit exactly two players a cast in 12 kills);
+  - **the raid frames show 25 rows in one column**, not five groups (training/Hud.ts) — simplified;
+  - **25H is lost by the bots on all three bosses** (see "The heroic fights" for the numbers and the open causes);
+  - **a totem's template level for its armour** is drawn from the totem's own stream at the first creature swing at it, not at the summon
+    from the server's one generator (melee.ts totemCreature) [I], so that the golden streams stay unchanged;
+  - **404s for some model files in a 25-player watch run** (browser console, 21 Dec 2026) — not investigated;
+  - the healer and buff choices for 25 (four paladins' blessings, two mages' Focus Magic) are the planner's, not checked against Rising Gods.
 - **Multiplayer; the raid leader's time controls; network latency** — not modelled (after the Marrowgar product) — AGENTS.md
   owner decisions; plan S2c2 "What stays open".
 - **A module's persistent area ticks (17 Dec 2026, Fable: Coldflame 69146, Death and Decay 71001)** — built: periodic damage as
@@ -2040,8 +2052,6 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
     storm tick, which looks like a fixed 15 s rather than AzerothCore's 15–20 s, l.247).
   - **The tank swings' attack table** (RG: a third of slices dodged, parried or missed) and Marrowgar's second storm
     interval (RG 91.8–96.7 s from tick to tick) — not checked in detail.
-  - **25N and 25H runs have ten players** (Raids of more than ten, above): with the true 25-man health and damage the
-    engine's raid wipes in them (golden runs only; the product offers 10N and 10H).
 - **Deathwhisper: Necrotic Strike's heal absorb, Vampiric Might's self-heal, Curse of Torpor's cooldown increase, the
   Frostbolt's and the Volley's slows** — not modelled [I] — bosses/deathwhisper/script.ts l.47–62.
 - **Saurfang's beasts' Resistant Skin (−95 % area damage)** — not modelled [I] (the bots deal none) — bosses/saurfang/
@@ -2186,7 +2196,7 @@ The next-button hint (docs/superpowers/specs/2026-12-07-combo-trainer-design.md,
   Righteousness). The scripted-human check compares 6 casts for the DK and 4 for the paladin, and asserts this cause for the fifth
   [Fable, 7 Dec 2026] — simplified — tests/engine-advice-follow.test.ts. For T2: the review grades agreement against the advice at the
   human's own cast moment; the output comparison against the bot stays per attempt.
-- **The 25-man healer cost is measured on an enlarged built world, not in a fight (RAID_MAX 10), and only in free moments** (a locked
+- **The 25-man healer cost is measured on an enlarged built world, not in a fight (measured before the 25-player raid), and only in free moments** (a locked
   moment runs two decisions, not measured). Figures: DK dummy 14/30 µs, Disc Priest Marrowgar 10 92/181 µs, 25-man healer case
   50/95 µs (median/p95; they vary by run) — not checked beyond — tools/advice-cost.ts, raid.ts l.27 — [Fable, 7 Dec 2026].
 - **A pet target glows its owner's raid row (the frames have no pet rows)** — simplified — training/Hud.ts #advise — Task 8.
@@ -2329,6 +2339,17 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   creatures with an AI other than Deathwhisper's cultists — not built (the crowd control stage below).
 - **Horn of Winter in the default raid has one source** (the runner Frost DK); the takeover test runs in a raid of two Blood DK tanks.
 - **The Warbringer client-side shapeshift skip** uses the server's affect test as a stand-in; the client's own (0x7283a0) is untraced.
+- **All modes, 21 Dec 2026** (the 25-player raid, the product's rotations, consumables, profile "rising-gods", bots only, seeds 1–10; the
+  measurements before this one ran with `--conditions=reference-rotations`, so with the frozen golden rotations, not the product's):
+  Marrowgar 10N 10, 10H 10, 25N 10, 25H 1; Lady Deathwhisper 10N 10, 10H 6 of 9, 25N 10, 25H 0 (two runs crashed on the polymorph beside
+  Deathbringer's Will's transform, fixed since: spells/polymorph.ts's active transform); Saurfang 10N 10, 10H 5, 25N 10, 25H 0 (boss health
+  left 39–73 %). Rising Gods' 25-player kills have no deaths. Found, left to the owner's playbooks (positions are his):
+  - **Marrowgar 25H**: 21 of the 25 stand within 5 yd of him when Bone Storm begins and stay stacked; he moves onto the stack. Bone Storm
+    deals 1.07 M in its first 10 s against 0.31 M in a Rising Gods kill (the ticks after that match: 320–360k each 5 s, and so do one
+    tick's size, its timing at 51–81 s and Coldflame's ticks, 8.4–8.8k median), and 13 die at 75–100 s.
+  - **Lady Deathwhisper 25H**: six adds a wave; untanked Cult Fanatics' Shadow Cleave (70670: an 8 yd cone of 104° without a target limit,
+    Spell.dbc, as built) hits 13 players at once for about 20k; her Mana Barrier never falls (boss 100 %) before the wipe at 75–222 s.
+  - **Saurfang 25H**: not traced.
 - **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10):
   kills Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 5; Saurfang 10N 10, 10H 4 of 10 (before the shaman and the consumables: 10, 8;
   10, 0; 10, 0; with them, before the owner's two changes below: 10, 10; 10, 2; 10, 1). The owner's changes (20 Dec 2026): Khaonan's

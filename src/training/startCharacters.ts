@@ -4,7 +4,7 @@
 
 import { assignedSlots } from "../engine/director.ts";
 import type { Playbook } from "../engine/playbook.ts";
-import { DEFAULT_RAID, labStandInPool, raidOf, standInOf, withStandIn, type RaidMember } from "../engine/raid.ts";
+import { DEFAULT_RAID, labStandInPool, raidOf, standInOf, withStandIn, sizedBook, type RaidMember, type RaidSize } from "../engine/raid.ts";
 import type { Role } from "../engine/types.ts";
 import { HUMAN_SPECS, SPECS, specKey, specKeyOf, specsOf } from "../engine/character/specs.ts";
 import { talentTabOf } from "../engine/character/sheet.ts";
@@ -79,8 +79,8 @@ export function labChoices(book: Playbook): { member: RaidMember; slot: string }
  * labChoices offers (the default raid's that the playbook's lacks), or the lab's raid when none has the role (raid.ts labStandInPool), in a
  * fight from the playbook's raid. `spec`: the spec's name; absent, the pair's default.
  */
-export function standInChoice(book: Playbook, lab: boolean, cls: string, role: Role, spec?: string) {
-  const raid = raidOf(book, { tank: !lab });
+export function standInChoice(book: Playbook, lab: boolean, cls: string, role: Role, spec?: string, size: RaidSize = 10) {
+  const raid = raidOf(sizedBook(book, size), { tank: !lab }, size);
   const pool = lab ? labStandInPool(raid, role) : raid;
   const s = standInOf(pool, cls, role, spec);
   if (!s) return undefined;
@@ -93,11 +93,11 @@ export function standInChoice(book: Playbook, lab: boolean, cls: string, role: R
  * The slot a spec plays in a playbook: its own member's (the raid's member of that class, role and spec; in the lab labChoices'), else a
  * stand-in's (standInChoice), with the member it replaces; undefined when neither has one.
  */
-export function startSlot(book: Playbook, lab: boolean, cls: string, role: Role, spec: string): { slot: string; replaced?: RaidMember } | undefined {
-  const slots = [...assignedSlots(raidOf(book, { tank: !lab }), book)];
+export function startSlot(book: Playbook, lab: boolean, cls: string, role: Role, spec: string, size: RaidSize = 10): { slot: string; replaced?: RaidMember } | undefined {
+  const slots = [...assignedSlots(raidOf(sizedBook(book, size), { tank: !lab }, size), book)];
   const mine = (m: RaidMember) => m.cls === cls && m.role === role && specNameOf(m) === spec;
   const own = slots.find(([member]) => mine(member))?.[1] ?? (lab ? labChoices(book).find((c) => mine(c.member))?.slot : undefined);
   if (own !== undefined) return { slot: own };
-  const stand = standInChoice(book, lab, cls, role, spec);
+  const stand = standInChoice(book, lab, cls, role, spec, size);
   return stand ? { slot: stand.slot, replaced: stand.replaced } : undefined;
 }

@@ -21,7 +21,7 @@ import { ATTR, AURA_EFFECTS, dataGeneration, DMG_CLASS, EFFECT, enchantProcOf, h
 import { applyModF, AURA, auraKey, auraModsOf, heldAmount, isAffected, OP, passiveKey, spellMod, spellModsOfOp, type CastContext } from "./mods.ts";
 import { isEnemyOf, mostHpMissingInRaid } from "./friendly.ts";
 import { rollChance } from "./rolls.ts";
-import { auraScripts, castHooks, inScript, outsideScripts, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
+import { auraScripts, castHooks, inScript, outsideScripts, positivity as positivityHook, provisionHooks, requireScript, type AuraScript, type HitOpts, type ProcCall } from "./hooks.ts";
 import { castTriggered, isLaunching, procTriggerDamage } from "./cast.ts";
 import { isImmuneToDamage } from "./immunity.ts";
 import { casterState } from "./state.ts";
@@ -1807,6 +1807,11 @@ function positiveEffect(spell: PositivitySpell, i: number, deep: boolean): boole
  * SpellInfo::IsPositive (SI l.1282–1285) for a checked spell (any other is an error): its spell_custom_attr row, else every effect positive
  * (SpellMgr.cpp l.3501–3508). The exported record is read where there is one, so a SpellInfo and its record give one answer.
  */
+positivityHook.isPositive = (id: number): boolean => {
+  const record = recordOf(id);
+  if (!record) throw new Error(`spell ${id}: no record for its positivity`);
+  return isPositiveSpell({ id, ...record });
+};
 export function isPositiveSpell(spell: PositivitySpell): boolean {
   if (!POSITIVITY_CHECKED.has(spell.id)) throw new Error(`spell ${spell.id}: its positivity (SpellInfo::_IsPositiveEffect SI l.3057–3262) is not checked; check it and add it to procs.ts POSITIVITY_CHECKED`);
   const known = positivity.get(spell.id);

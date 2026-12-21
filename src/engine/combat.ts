@@ -124,10 +124,11 @@ export function strike(world: World, attacker: Unit, victim: Unit, amount: numbe
  */
 export function strikeHit(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): StrikeHit {
   if (attacker.kind !== "player") {
-    // A creature's melee at a player, or at a player's pet (S8a2 Task 5: melee.ts creatureTable reads a pet as the creature it is).
-    if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
+    // A creature's melee at a player, or at a player's pet (S8a2 Task 5: melee.ts creatureTable reads a pet as the creature it is), or at a
+    // player's totem (21 Dec 2026: melee.ts totemVictimSheet and totemCreature).
+    if (victim.kind !== "player" && victim.kind !== "pet" && victim.kind !== "totem") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
     if (victim.kind === "pet" && !victim.sheet) throw new Error(`${victim.name}: a pet without a sheet`);
-    if (victim.sheet) {
+    if (victim.sheet || victim.kind === "totem") {
       if (spell !== 0) throw new Error(`${attacker.name}: a melee spell ${spell} through strikeHit (strike's)`);
       const swingHook = takenHooks.swing;
       if (!swingHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.swing is not set)`);

@@ -6,12 +6,14 @@
 
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Strings } from "./GlobalStrings.ts";
+import type { World } from "../engine/types.ts";
+import { sizeOf, type RaidSize } from "../engine/raid.ts";
 
 /**
  * `slot`, `cls` and `spec`: the human's character, by the playbook's slot, the engine's class key (scenario.ts controlledClass) and the
  * spec's name (specs.ts SpecDef.spec, scenario.ts controlledSpec).
  */
-export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; spec: string; difficulty: "10n" | "10h"; start: string; locale: ClientLocale; standIn?: string }
+export interface StartChoice { boss: string; mode: "play" | "watch"; slot: string; cls: string; spec: string; difficulty: World["difficulty"]; start: string; locale: ClientLocale; standIn?: string }
 
 export interface StartCharacter {
   slot: string;
@@ -53,7 +55,8 @@ export interface StartPageData {
   boss: string;
   /** The boss's own start points after the pull, with their localized names (Spell.dbc or our words). */
   starts: readonly { id: string; name: string }[];
-  characters: StartCharacter[];
+  /** The characters by raid size (raid.ts sizeOf): a stand-in replaces a member of that size's raid. */
+  characters: Readonly<Record<RaidSize, StartCharacter[]>>;
   background: string | undefined;
   iconUrl(icon: string): Promise<string | undefined>;
   initial: Partial<StartChoice>;
@@ -91,9 +94,10 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
   const own = OWN[data.locale];
   // GlobalStrings' text; a missing one is an error, never its key (decision 10).
   const g = (key: string) => { const text = data.strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
-  const first = data.characters.find((c) => c.playable && (data.initial.slot === undefined || c.slot === data.initial.slot) && (data.initial.cls === undefined || c.cls === data.initial.cls)
+  const initialSize = sizeOf(data.initial.difficulty ?? "10n");
+  const first = data.characters[initialSize].find((c) => c.playable && (data.initial.slot === undefined || c.slot === data.initial.slot) && (data.initial.cls === undefined || c.cls === data.initial.cls)
     && (data.initial.spec === undefined || c.spec === data.initial.spec));
-  const canPlay = data.characters.some(c => c.playable);
+  const canPlay = data.characters[initialSize].some(c => c.playable);
   // An address's spec no playable character has is an error, never another spec.
   if (!first && (canPlay || data.initial.spec !== undefined)) throw new Error(`no playable character for slot ${data.initial.slot}, class ${data.initial.cls} and spec ${data.initial.spec}`);
   const choice: StartChoice = {
@@ -139,7 +143,7 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       button(mode, own.watch!, choice.mode === "watch", () => { choice.mode = "watch"; });
       if (choice.mode === "play") {
         const characters = section(`${g("CHARACTER")} · ${g("ROLE")}`);
-        for (const c of data.characters) {
+        for (const c of data.characters[sizeOf(choice.difficulty)]) {
           const note = !c.playable ? `${c.role} (${own.soon})` : c.replaces ? `${c.role} · ${own.replaces} ${c.replaces.name} (${c.replaces.className})` : c.role;
           button(characters, `${c.specName} – ${c.className}`, choice.slot === c.slot && choice.cls === c.cls && choice.spec === c.spec, () => {
             choice.slot = c.slot; choice.cls = c.cls; choice.spec = c.spec;
@@ -148,8 +152,16 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
         }
       }
       const difficulty = section(g("RAID_DIFFICULTY"));
-      button(difficulty, g("RAID_DIFFICULTY1"), choice.difficulty === "10n", () => { choice.difficulty = "10n"; });
-      button(difficulty, g("RAID_DIFFICULTY3"), choice.difficulty === "10h", () => { choice.difficulty = "10h"; });
+      // The four modes (GlobalStrings RAID_DIFFICULTY1–4). Another size keeps the chosen class and spec, in that size's slot and stand-in.
+      const modes: [World["difficulty"], string][] = [["10n", "RAID_DIFFICULTY1"], ["25n", "RAID_DIFFICULTY2"], ["10h", "RAID_DIFFICULTY3"], ["25h", "RAID_DIFFICULTY4"]];
+      for (const [mode, key] of modes) button(difficulty, g(key), choice.difficulty === mode, () => {
+        choice.difficulty = mode;
+        const list = data.characters[sizeOf(mode)];
+        const c = list.find((x) => x.playable && x.cls === choice.cls && x.spec === choice.spec) ?? list.find((x) => x.playable);
+        if (!c) return;
+        choice.slot = c.slot; choice.cls = c.cls; choice.spec = c.spec;
+        if (c.replaces) choice.standIn = c.raidRole; else delete choice.standIn;
+      });
       const start = section(own.startPoint!);
       button(start, own.pull!, choice.start === "pull", () => { choice.start = "pull"; });
       for (const s of data.starts) button(start, s.name, choice.start === s.id, () => { choice.start = s.id; });

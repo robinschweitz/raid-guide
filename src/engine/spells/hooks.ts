@@ -419,6 +419,14 @@ const restackedListeners: AuraRestacked[] = [];
  * AuraEffect::ChangeAmount (SAE l.713–745: the effect's handler unapplied, then applied with the new amount). Listeners rather
  * than imports, so that combat.ts and swing.ts do not import each other; each module registers with `on` / `onRestack`.
  */
+/**
+ * SpellInfo::IsPositive by spell id (procs.ts isPositiveSpell sets it at its load), late-bound so that a module procs.ts reaches does not
+ * import it (polymorph.ts's active transform, 21 Dec 2026).
+ */
+export const positivity = {
+  isPositive(id: number): boolean { throw new Error(`spell ${id}: procs.ts is not loaded, its positivity is unknown`); },
+};
+
 export const auraHooks = {
   changed(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void { for (const l of changedListeners) l(world, unit, aura, applied, at); },
   restacked(world: World, unit: Unit, aura: Aura, before: Readonly<Record<number, number>>, at: number): void { for (const l of restackedListeners) l(world, unit, aura, before, at); },

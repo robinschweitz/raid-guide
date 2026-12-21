@@ -1,5 +1,5 @@
 // The tactics editor page (docs/TRAINING-DESIGN.md §4.2):
-//   /tactics.html?locale=deDE&boss=<id>[&start=<start>][&mode=10n|10h][&seed=7]
+//   /tactics.html?locale=deDE&boss=<id>[&start=<start>][&mode=10n|25n|10h|25h][&seed=7]
 // The locale is required (an unset or unknown one is an error, never a fallback). The playbook comes
 // from the dev server's store, which the training page and the bots read too.
 
@@ -89,7 +89,7 @@ async function boot(): Promise<void> {
     locale, labels: LABELS[locale], book, rotations,
     names: {
       boss: name(module.units["boss"]!.entry),
-      normal: global("RAID_DIFFICULTY1"), heroic: global("RAID_DIFFICULTY3"),
+      normal: global("RAID_DIFFICULTY1"), normal25: global("RAID_DIFFICULTY2"), heroic: global("RAID_DIFFICULTY3"), heroic25: global("RAID_DIFFICULTY4"),
       spells: new Map(spellIds.map((id) => [id, spell(id)])),
       spell, creature: name,
       raceName: (race: number, female: boolean) => {
