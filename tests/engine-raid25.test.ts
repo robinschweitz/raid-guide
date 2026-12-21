@@ -93,3 +93,19 @@ test("a cultist's swing at a Healing Stream Totem: a creature's table without do
   assert.ok(!totem.alive, `the 5-health totem dies to a landed swing (last ${outcome})`);
   assert.ok(world.events.slice(from).some((e) => e.e === "damage" && e.unit === totem.id && e.source === fanatic.id));
 });
+
+test("a fanatic's Necrotic Strike at a totem goes through the creature's melee spell (Spell's weapon damage), not its swing", async () => {
+  const { strike } = await import("../src/engine/combat.ts");
+  const { world, systems } = buildScenario({ profile: "rising-gods", playbook: book("deathwhisper"), seed: 1, start: "pull", difficulty: "25n" });
+  let totem, fanatic;
+  for (let i = 0; i < 1200 && !(totem && fanatic); i++) {
+    run(world, 100, systems);
+    totem = inWorld(world).find((u) => u.kind === "totem" && u.alive && u.name.startsWith("Healing Stream"));
+    fanatic = inWorld(world).find((u) => u.kind === "fanatic" && u.alive);
+  }
+  assert.ok(totem && fanatic, "a Healing Stream Totem and a Cult Fanatic within 120 s");
+  const from = world.events.length;
+  for (let i = 0; i < 20 && totem.alive; i++) strike(world, fanatic, totem, 4000, 70659);
+  assert.ok(!totem.alive, "the totem dies to a landed Necrotic Strike");
+  assert.ok(world.events.slice(from).some((e) => e.e === "damage" && e.unit === totem.id && e.spell === 70659), "the damage is the spell's");
+});

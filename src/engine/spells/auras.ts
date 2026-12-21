@@ -12,7 +12,7 @@ import { emit } from "../world.ts";
 import { unitRng, type Rng } from "../rng.ts";
 import { evaluateSuppressed, MOD_TOTAL_THREAT, removeAuraEntry, updateMyTempModifiers } from "../combat.ts";
 import { silenceApplied } from "../creature.ts";
-import { ATTR, AURA_EFFECTS, auraLinksOf, ccDamageCap, EFFECT, firstRankOf, hasAttr, isModuleCast, isModuleSpell, isProviderDebuff, moduleSpellInfo, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
+import { ATTR, AURA_EFFECTS, auraLinksOf, ccDamageCap, EFFECT, firstRankOf, hasAttr, isModuleCast, isModuleSpell, isProviderDebuff, moduleCastOf, moduleSpellInfo, procOf, recordHasAttr, recordOf, scriptNamesOf, spellInfo, type EffectData, type SpellInfo } from "./data.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { diminishedDuration } from "./diminishing.ts";
 import { applyModF, auraEffectsOf, auraKey, AURA, heldAmount, isAffected, MODELLED_CONTROL, OP, type AuraEffectView, type CastContext } from "./mods.ts";
@@ -427,7 +427,9 @@ function schoolImmunityApplied(world: World, holder: Unit, held: Aura, spell: Sp
  *   negative one for a self or hostile caster, any positive one for a friendly caster; the two differ only for a spell of mixed effects;
  * - a model aura with a record: a provider's raid buff, cast by a friend, positive; a provider debuff on a player is an error;
  * - a boss module's damage spell's aura: negative (every module damage spell targets the enemy, procs.ts procModuleHit);
- * - a module cast's aura (its attributes not exported) and a modelled crowd control (MODELLED_CONTROL: no record): not built, an error.
+ * - a module cast's aura: its exported school, attributes and positivity (data.ts ModuleCast; procs.ts isPositiveSpell, which wants it
+ *   checked: Curse of Torpor 71237 under a mage's Ice Block, 22 Dec 2026);
+ * - a modelled crowd control (MODELLED_CONTROL: no record): not built, an error.
  */
 function purgeNegative(world: World, holder: Unit, immunity: Aura, misc: number, at: number): void {
   for (const a of [...holder.auras]) {
@@ -447,8 +449,13 @@ function purgeNegative(world: World, holder: Unit, immunity: Aura, misc: number,
       school = info.school;
       kept = hasAttr(info, ATTR.PASSIVE) || hasAttr(info, NO_IMMUNITIES);
       negative = true;
+    } else if (isModuleCast(a.spell)) {
+      const cast = moduleCastOf(a.spell);
+      school = cast.school;
+      kept = (cast.attributes & ATTR.PASSIVE.bit) !== 0 || (cast.attributes & NO_IMMUNITIES.bit) !== 0;
+      negative = !isPositiveSpell({ id: a.spell, ...cast });
     } else {
-      const what = isModuleCast(a.spell) ? "a module cast's aura (its attributes are not exported)" : MODELLED_CONTROL[a.spell] !== undefined ? "a modelled crowd control (no record)" : "an aura without a record";
+      const what = MODELLED_CONTROL[a.spell] !== undefined ? "a modelled crowd control (no record)" : "an aura without a record";
       throw new Error(`${holder.name}: the purge of a school immunity (SAE l.4051–4065) over ${what} ${a.spell} is not built`);
     }
     if ((school & misc) === 0 || kept || !negative) continue;

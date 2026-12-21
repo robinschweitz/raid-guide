@@ -736,5 +736,42 @@
         "deDE": "Ein Knochenstachel, den du von deinem Platz aus nicht triffst: geh in Reichweite, töte ihn und geh dann zurück."
       }
     }
+  ],
+  "rules": [
+    {
+      "id": "storm-spread",
+      "size": 25,
+      "label": {
+        "enGB": "Spread out in Bone Storm",
+        "deDE": "Im Knochensturm verteilen"
+      },
+      "notes": {
+        "enGB": "From the cast of Bone Storm to its end, everyone but the tanks and the hunter spreads 15 yd around the middle of the room, so his spin and Coldflame meet few at once. In 25 the stack takes about three times the storm damage of a Rising Gods kill; spread, the bots win 25H 10 of 10 (seeds 1-10, 22 Dec 2026). Not in 10: there it cost a 10H kill.",
+        "deDE": "Vom Wirken des Knochensturms bis zu seinem Ende verteilen sich alle außer den Tanks und dem Jäger 15 m um die Mitte des Raums, damit sein Wirbel und die Kältefeuer wenige auf einmal treffen. In 25 nimmt der Haufen etwa das Dreifache des Sturmschadens eines Rising-Gods-Kills; verteilt gewinnen die Bots 25H 10 von 10 (Seeds 1–10, 22. Dez. 2026). Nicht in 10: dort kostete es einen 10H-Sieg."
+      },
+      "match": "any",
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "boneStorm"
+        },
+        {
+          "if": "bossCasting",
+          "spell": "boneStorm"
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "healers"
+      ],
+      "do": {
+        "move": {
+          "mode": "spread",
+          "center": "point",
+          "radius": 15
+        }
+      }
+    }
   ]
 }

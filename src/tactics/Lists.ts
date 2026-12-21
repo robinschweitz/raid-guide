@@ -3,7 +3,8 @@
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addDivineSacrificeRule, addHeroismRule, addPriestRule, splitStages, threatChoice } from "./editing.ts";
+import { addDivineSacrificeRule, addHeroismRule, addOwnRule, addPriestRule, splitStages, threatChoice } from "./editing.ts";
+import { LABELS } from "./labels.ts";
 import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
 import type { Phase } from "../engine/playbook.ts";
@@ -138,7 +139,7 @@ export class Lists {
       const members = frame?.units.filter((u) => u.slot === slot.id).map((u) => u.name) ?? [];
       // A group that holds no one (the raid setup has none of its role) is marked.
       const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, frame && !members.length ? e.l.slotEmpty : undefined);
-      li.classList.toggle("selected", slot.id === e.slot && !e.rule);
+      li.classList.toggle("selected", slot.id === e.slot && !e.rule && !e.own);
       li.addEventListener("click", () => e.selectSlot(slot.id));
       ul.append(li);
     }
@@ -148,6 +149,28 @@ export class Lists {
     const e = this.#editor, l = e.l;
     const ul = this.#rules;
     ul.innerHTML = "";
+    // The owner's own rules (ownRules.ts) first, as the director reads them first; then a button for a new one.
+    const size = sizeOf(e.difficulty), heroic = e.difficulty.endsWith("h");
+    for (const rule of e.book.rules ?? []) {
+      const what = "move" in rule.do ? l.own.actions.move : "target" in rule.do ? l.own.actions.target : rule.do.cast === 0 ? l.own.actions.cast : `${l.own.actions.cast}: ${e.names.spells.get(rule.do.cast) ?? rule.do.cast}`;
+      const badge = [rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : "", rule.size ? (rule.size === 25 ? l.own.size25 : l.own.size10) : ""].filter(Boolean).join(" · ");
+      const li = this.#row("#e0c070", undefined, `${e.ownLabel(rule.id)} · ${what} (${rule.slots.length ? rule.slots.map((s) => e.slotLabel(s)).join(", ") : l.own.noSlots})`, badge || undefined);
+      li.classList.toggle("selected", rule.id === e.own);
+      li.classList.toggle("off", (!!rule.difficulty && (rule.difficulty === "heroic") !== heroic) || (rule.size !== undefined && rule.size !== size));
+      li.addEventListener("click", () => e.selectOwn(rule.id));
+      ul.append(li);
+    }
+    {
+      const add = document.createElement("button");
+      add.className = "add"; add.textContent = l.own.add;
+      add.addEventListener("click", () => {
+        let id = "";
+        e.edit(() => { id = addOwnRule(e.book, { enGB: LABELS.enGB.own.newName, deDE: LABELS.deDE.own.newName }); });
+        e.selectOwn(id);
+      });
+      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
+      ul.append(li);
+    }
     for (const rule of e.book.mechanics ?? []) {
       // The rule's unit kind's icon (BossModule.show.icons).
       const def = bossOf(e.book.boss).mechanics[rule.kind];

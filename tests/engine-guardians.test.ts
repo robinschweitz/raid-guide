@@ -19,6 +19,7 @@ import { boundingRadiusOf } from "../src/engine/spells/jump.ts";
 import { threatValue } from "../src/engine/combat.ts";
 import { spellScripts } from "../src/engine/spells/hooks.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
+import { isTruePet, playerTable } from "../src/engine/spells/melee.ts";
 
 function priest(role: "ranged" | "healer") { return runner("priest", role); }
 function runner(cls: "priest" | "druid" | "shaman" | "mage" | "deathknight", role: string) {
@@ -414,4 +415,16 @@ test("Raise Dead at a corpse: a dead raid member within 30 yd (RaiseDeadCheck: d
   const spawn = world.events.find((e) => e.e === "spawn" && e.unit === g.id);
   assert.ok(spawn?.e === "spawn" && Math.hypot(spawn.pos.x - victim.pos.x, spawn.pos.y - victim.pos.y) <= 0.5 + 1e-3, "46585 at the corpse (SetDst(*GetHitUnit()), DK l.2185)");
   assert.ok(!world.events.some((e) => e.e === "spell" && e.unit === me.id && e.spell === 48289), "no reagent spell with a corpse (DK l.2166)");
+});
+
+test("a player's swing at a Mirror Image: a guardian is no Pet, so it glances, and parries as its humanoid template (U l.3130–3133, l.3563–3589)", () => {
+  // 22 Dec 2026: a mind-controlled player's swing at an image (Lady Deathwhisper's Dominate Mind) had no table.
+  const { world, me, cast } = mage();
+  cast(55342);
+  const img = summonsOf(world, me)[0]!;
+  assert.equal(isTruePet(world, img), false, "an image is not the mage's Pet");
+  img.facing = Math.atan2(me.pos.y - img.pos.y, me.pos.x - img.pos.x);
+  const table = playerTable(world, me, img, 0);
+  assert.notEqual(table.glancing, null, "it glances");
+  assert.equal(table.parry, 500, "CREATURE_TYPE_HUMANOID's 5 % (creature 31216 type 7), the mage without expertise");
 });

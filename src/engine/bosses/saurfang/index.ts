@@ -83,6 +83,7 @@ export const saurfang: BossModule = {
   },
   // His Blood Beasts' timer, for the hunters' trap and the playbook's triggers.
   timers: { beasts: EVENT_SUMMON_BLOOD_BEAST },
+  conditionLabels: { timers: { beasts: { enGB: "{spell:72172}", deDE: "{spell:72172}" } }, counters: {} },
   counters: {},
   spawn: (world, at, facing) => spawnSaurfang(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),

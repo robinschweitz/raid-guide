@@ -132,3 +132,10 @@ test("every boss spell that hits a player has its positivity checked (a vanished
   const { moduleSpells } = JSON.parse(readFileSync("src/generated/characters.json", "utf8")) as { moduleSpells: Record<string, unknown> };
   for (const id of Object.keys(moduleSpells)) assert.equal(isPositiveSpell(moduleSpellInfo(Number(id))), false, id);
 });
+
+test("a talent's passive at its holder answers its positivity by the port (Wild Quiver, Lightning Overload, Vengeance, Threat of Thassarian); another unchecked spell still throws", async () => {
+  const { recordOf } = await import("../src/engine/spells/data.ts");
+  for (const id of [53217, 30679, 20057, 66192]) assert.equal(isPositiveSpell({ id, ...recordOf(id)! }), true, String(id));
+  // Hemorrhage 16511: a talent, but an ability at an enemy (not a passive at its holder): still to be checked by hand.
+  assert.throws(() => isPositiveSpell({ id: 16511, ...recordOf(16511)! }), /is not checked/);
+});

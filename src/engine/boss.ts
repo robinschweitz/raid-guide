@@ -280,6 +280,8 @@ export interface BossModule {
   timers: Readonly<Record<string, number>>;
   /** Counts his script keeps, by name, for `counter` conditions. */
   counters: Readonly<Record<string, (world: World, boss: Unit) => number>>;
+  /** The editor's words for each timer and counter, by name ("{spell:N}" takes the game's name). */
+  conditionLabels: { timers: Readonly<Record<string, Words>>; counters: Readonly<Record<string, Words>> };
   /** His phase triggers; the engine's own are normal, countdown and pull. */
   triggers: readonly TriggerDef[];
   /** Burning ground now. */

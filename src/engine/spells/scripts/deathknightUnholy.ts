@@ -125,9 +125,12 @@ const SCOURGE_STRIKE_TRIGGERED = 70890, GLYPH_OF_SCOURGE_STRIKE = 58642, T8_MELE
  *   effects, l.3090–3096; a non-positive target); its shadow part 70890 (negative): SCHOOL_DAMAGE at 6;
  * - Bone Shield 49222 (positive): MOD_DAMAGE_PERCENT_TAKEN 87 −22 and MOD_DAMAGE_PERCENT_DONE 79 +2 (not below 0, l.3112–3120) at TARGET_UNIT_CASTER 1;
  * - Desolation's buff 66803 (positive): MOD_DAMAGE_PERCENT_DONE 79 +5 at 1;
- * - Dirge's 51206 and Butchery's 50163 (positive): ENERGIZE 30 of runic power at 1 (always positive, l.3080–3086).
+ * - Dirge's 51206 and Butchery's 50163 (positive): ENERGIZE 30 of runic power at 1 (always positive, l.3080–3086);
+ * - Blood-Caked Blade 49628 (rank 3, positive; read 22 Dec 2026): one APPLY_AURA of DUMMY 4 at TARGET_UNIT_CASTER 1 (no negative aura type,
+ *   a positive target), Attributes 0x1D0 (no AURA_IS_DEBUFF). Asked when its proc's trigger 50463 is checked under a silence (cast.ts
+ *   checkCast: a triggered cast is refused by a silence only if its triggering spell is positive), as in Lady Deathwhisper's 25-player waves.
  */
-for (const id of [55271, SCOURGE_STRIKE_TRIGGERED, 49222, 66803, 51206, BUTCHERY_RUNIC_POWER]) POSITIVITY_CHECKED.add(id);
+for (const id of [55271, SCOURGE_STRIKE_TRIGGERED, 49222, 66803, 51206, BUTCHERY_RUNIC_POWER, 49628]) POSITIVITY_CHECKED.add(id);
 
 /** The multiplier HandleDummy saved for AfterHit, by caster and target (the SpellScript's members `multiplier` and `guid`, DK l.2243–2251). */
 const scourgeMultiplier = new Map<string, number>();

@@ -86,5 +86,5 @@ export const raidBuffSpells = (): number[] => [...Object.values(BLESSING_SPELLS)
  */
 export function pageSpells(module: BossModule): number[] {
   return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells(), ...notBuiltSpells(), ...raidBuffSpells(),
-    ...providerDebuffSpells(), ...procSpells()])];
+    ...providerDebuffSpells(), ...procSpells(), ...Object.values(KITS).flat()])];
 }

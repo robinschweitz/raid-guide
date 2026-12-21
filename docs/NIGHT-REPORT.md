@@ -7146,3 +7146,67 @@ first need [I]; the Doomguard of Curse of Doom; 404s for model files in a 25-pla
 were checked earlier this day); Saurfang 25H not traced; no AzerothCore reference run of a creature's swing at a totem; the parry mutant
 was only checked to apply, not run against the suite.
 
+
+## Own rules in the tactics editor, and the heroic tactics (22 Dec 2026)
+
+**The owner's request:** "spiele gerne für alle bosse verschiedene taktiken und strategien durch und schaue welche dafür sorgen, dass sie
+konsistent in hc liegen", and: a rule the owner writes himself in the editor ("add rule"), with a spell or a mechanic and what to do, also
+on the boss's health and other things.
+
+**What was built: own rules** (playbook `rules`, engine/ownRules.ts). In the editor's list "Regeln", "+ Neue Regel" adds one; its form has
+the name, the groups, the difficulty and size, the conditions and "Dann".
+- **Conditions** (all, or any): the boss casts or has a spell (game names), his health or power below or above a percent, the next of his
+  abilities within n s, units of a kind alive (at least, at most), the player has an aura, his own health below, the health of the boss's
+  target below, seconds since the pull, the stage, a counter of the module (Marrowgar's charges).
+- **Actions:**
+  - stand somewhere: a fixed spot; relative to the boss; spread around the boss or a point; each on his own spot; stay;
+  - attack first: units by kind, the boss too, ahead of the playbook's kill order;
+  - cast a spell of the group's kits at:
+    - himself, the boss, the boss's target, the main tank, a group;
+    - the nearest of a kind;
+    - the nearest of a kind that attacks no tank.
+- The build refuses a rule naming what the boss module or the playbook lacks, and a size, difficulty or match it does not know.
+
+**Engine causes fixed on the way** (each found by a crash or a hang in the measurements):
+- A guardian's swing table takes its template's type, so a Mirror Image parries as a humanoid. A player's swing at a guardian is no glancing
+  blow.
+- A polymorphed Death Knight's power tick no longer loops at one ms.
+- A purge over a module cast's aura reads its school and positivity.
+- A reagent spent during a cast fails it at the end, as CheckCast's CheckItems does (S l.3990–4000, l.6245); a warlock's Soul Shard threw.
+- A creature's melee spell at a totem goes through the spell strike (Necrotic Strike at a Healing Stream Totem threw).
+- The positivity of a talent's passive at its holder is the port's answer, for Blood-Caked Blade, Wild Quiver, Lightning Overload,
+  Vengeance and Threat of Thassarian, which threw under Lady Deathwhisper's silences.
+
+**The tactics** (bots alone, seeds 1–10, product rotations, consumables; wins):
+
+| Variant | 10H | 25H | Adopted |
+|---|---|---|---|
+| Marrowgar: everyone but tanks and hunter spreads 15 yd around the middle in Bone Storm | 9 (10 without) | 10 (1 without) | yes, 25 only |
+| Deathwhisper: the ranged on her while the barrier holds | 7 (6) | 0 | no |
+| Deathwhisper: every damage dealer on her, the melee up her stairs | 0 | 0 | no |
+| Deathwhisper: ranged spread 15/20 yd while fanatics live; tanks taunt loose fanatics | – | 0 | no |
+| Saurfang: tank cooldowns at low health, Hand of Sacrifice, Pain Suppression and Lay on Hands on his target | 5 (5) | 0, 45 % left (52 %) | yes |
+| Saurfang: paladin and priest healers on the tanks | 5 | 0 | no |
+
+Normal modes with the adopted rules: Marrowgar 10N and 25N 10 of 10; Saurfang 10N and 25N 10 of 10 with the same fight times.
+
+**Why Deathwhisper and Saurfang heroic still wipe** (docs/GAPS.md "The heroic tactics"):
+- Our raid's damage on Lady Deathwhisper is a third to half of Rising Gods'. Her barrier falls at 42–124 s there, but not before the
+  wipe in our 25H.
+- Our healers react to damage; they do not heal the tank ahead. Saurfang's 25H main tank dies to 102k in 6 s; Rising Gods' tanks live
+  through 104–163k.
+
+Both come from the bots, not from the playbooks.
+
+**Checked:**
+- tsc; the full suite in three parts, none fails (tests/engine-own-rules.test.ts 8 tests; the reagent, the totem's Necrotic Strike and the
+  talent passives each with a test); golden: all 36 runs identical.
+- The boss's timer and counter words sit in his module (`conditionLabels`), as the gate test wants.
+- The editor in the browser: deDE, Deathwhisper 25H and 10H, a new rule, its conditions (the next add wave), the cast targets, the
+  placeholder before a group is chosen; Saurfang 25H's adopted rules; enGB, Marrowgar 25H's adopted rule.
+
+**Gaps:** docs/GAPS.md "The owner's own rules" and "The heroic tactics".
+
+**Not verified:**
+- No AzerothCore reference run of the rules' casts or of the fixes.
+- A heroic fight watched in the browser with the adopted rules.

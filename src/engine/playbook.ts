@@ -107,6 +107,66 @@ export interface Mechanic {
 }
 
 /**
+ * One condition of an own rule (ownRules.ts; docs/TRAINING-DESIGN.md §3.3). Spells, timers, units and counters are the boss module's names;
+ * percents are 0–100; `atLeast` and `below` bound a value (either may be absent).
+ */
+export type RuleCondition =
+  /** The boss casts this spell (a cast with a cast time, until it goes off). */
+  | { if: "bossCasting"; spell: string }
+  /** The boss holds this aura. */
+  | { if: "bossAura"; spell: string }
+  /** The boss's health in percent. */
+  | { if: "bossHp"; atLeast?: number; below?: number }
+  /** The boss's power (mana, Blood Power) in percent of its maximum. */
+  | { if: "bossPower"; atLeast?: number; below?: number }
+  /** The boss's timer fires within this many seconds. */
+  | { if: "timer"; timer: string; within: number }
+  /** At least this many units of this kind stand (default 1). */
+  | { if: "alive"; unit: string; atLeast?: number }
+  /** The bot itself holds this aura (a debuff the boss gives, a mark). */
+  | { if: "selfAura"; spell: string }
+  /** The bot's own health is below this percent. */
+  | { if: "selfHp"; below: number }
+  /** The health of the boss's target (the player he attacks: after a tank swap the other tank) is below this percent; never without one. */
+  | { if: "bossTargetHp"; below: number }
+  /** Seconds since the pull: from (inclusive) and to (exclusive). */
+  | { if: "fightTime"; from?: number; to?: number }
+  /** The playbook's stage is this one. */
+  | { if: "stage"; stage: string }
+  /** A count the boss module keeps (Marrowgar's charges). */
+  | { if: "counter"; counter: string; atLeast?: number; below?: number };
+
+/** What an own rule does while it holds. */
+export type RuleAction =
+  /** The rule's slots stand here instead of the stage's spot (fixed, boss, spread, each, stay). */
+  | { move: Placement }
+  /** The rule's slots attack units of these kinds first, in this order. */
+  | { target: string[] }
+  /**
+   * A bot of the rule's slots whose kit holds the spell casts it once each time the conditions begin to hold; at itself, the boss, the
+   * boss's target, the main tank or a slot's first living member (`slot:<id>`); or a unit of the boss module's kind: the nearest one
+   * (`unit:<kind>`), or the nearest one whose victim is no tank (`loose:<kind>`). At a unit of a kind the rule comes again for each new
+   * unit it picks. `first`: only the first who can; absent: each of them.
+   */
+  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each" };
+
+/** The owner's own rule (ownRules.ts): its conditions, its slots and what it does. */
+export interface OwnRule {
+  id: string;
+  label?: Words;
+  /** Shown to a player whom the rule concerns. */
+  notes?: Words;
+  difficulty?: "normal" | "heroic";
+  /** Only in the 10- or the 25-player modes; absent: both. */
+  size?: 10 | 25;
+  /** How the conditions combine: all of them (the default) or any. */
+  match?: "all" | "any";
+  when: RuleCondition[];
+  slots: string[];
+  do: RuleAction;
+}
+
+/**
  * The owner's kill order (decision 5, 21 Nov 2026): the slots that hit units of this kind before the
  * boss, the first entry with a living unit in reach first. Absent: the boss module's default order
  * (BossModule.targets, by role).
@@ -174,6 +234,8 @@ export interface Playbook {
   slots: Slot[];
   phases: Phase[];
   mechanics?: Mechanic[];
+  /** The owner's own rules (ownRules.ts), first to last: the first moving rule that holds wins. */
+  rules?: OwnRule[];
   /** The kill order before the boss; absent: the boss module's. */
   targets?: TargetOrder[];
 }
@@ -203,6 +265,10 @@ export function missingWords(book: Playbook): string[] {
   for (const rule of book.mechanics ?? []) {
     check(rule.label, `mechanics.${rule.id}.label`);
     check(rule.notes, `mechanics.${rule.id}.notes`);
+  }
+  for (const rule of book.rules ?? []) {
+    check(rule.label, `rules.${rule.id}.label`);
+    check(rule.notes, `rules.${rule.id}.notes`);
   }
   return missing;
 }

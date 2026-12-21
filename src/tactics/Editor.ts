@@ -77,6 +77,8 @@ export interface Editor {
   readonly slot: string;
   /** The mechanic rule shown instead of the slot's order, if one is picked. */
   readonly rule: string | null;
+  /** The owner's own rule (the playbook's `rules`, ownRules.ts) shown instead of the slot's order, if one is picked. */
+  readonly own: string | null;
   /** The kill order's entry shown instead of the slot's order, if one is picked (its index). */
   readonly target: number | null;
   /** The raid member shown instead of the slot's order, if one is picked (its index in the raid). */
@@ -104,6 +106,7 @@ export interface Editor {
   selectSlot(id: string): void;
   selectRule(id: string): void;
   selectTarget(index: number): void;
+  selectOwn(id: string): void;
   selectMember(index: number): void;
   selectThreat(): void;
   selectBuffs(part: BuffsPart): void;
@@ -151,6 +154,8 @@ export interface Editor {
   stageLabel(id: string): string;
   slotLabel(id: string): string;
   ruleLabel(id: string): string;
+  /** An own rule's name: the owner's, else its id. */
+  ownLabel(id: string): string;
   /** A phase trigger's name: the engine's own label, or the boss module's with game names filled in. */
   triggerLabel(when: string): string;
   /** Both languages, the page's own first. */

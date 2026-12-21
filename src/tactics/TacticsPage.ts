@@ -68,6 +68,7 @@ export class TacticsPage implements Editor {
   #stage: string;
   #slot: string;
   #rule: string | null = null;
+  #own: string | null = null;
   #target: number | null = null;
   #member: number | null = null;
   #threat = false;
@@ -259,6 +260,7 @@ export class TacticsPage implements Editor {
   get stage(): string { return this.#stage; }
   get slot(): string { return this.#slot; }
   get rule(): string | null { return this.#rule; }
+  get own(): string | null { return this.#own; }
   get target(): number | null { return this.#target; }
   get member(): number | null { return this.#member; }
   get threat(): boolean { return this.#threat; }
@@ -303,6 +305,7 @@ export class TacticsPage implements Editor {
     if (!phase) return;
     this.#stage = id;
     this.#rule = null;
+    this.#own = null;
     this.#target = null;
     this.#member = null;
     this.#threat = false;
@@ -320,12 +323,14 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
-  selectSlot(id: string): void { this.#slot = id; this.#rule = null; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectRule(id: string): void { this.#rule = id; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectTarget(index: number): void { this.#target = index; this.#rule = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectMember(index: number): void { this.#member = index; this.#rule = null; this.#target = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectThreat(): void { this.#threat = true; this.#rule = null; this.#target = null; this.#member = null; this.#buffs = null; this.#render(); }
-  selectBuffs(part: BuffsPart): void { this.#buffs = part; this.#threat = false; this.#rule = null; this.#target = null; this.#member = null; this.#render(); }
+  selectSlot(id: string): void { this.#own = null; this.#slot = id; this.#rule = null; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
+  selectRule(id: string): void { this.#own = null; this.#rule = id; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
+  selectTarget(index: number): void { this.#own = null; this.#target = index; this.#rule = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
+  selectMember(index: number): void { this.#own = null; this.#member = index; this.#rule = null; this.#target = null; this.#threat = false; this.#buffs = null; this.#render(); }
+  selectThreat(): void { this.#own = null; this.#threat = true; this.#rule = null; this.#target = null; this.#member = null; this.#buffs = null; this.#render(); }
+  selectBuffs(part: BuffsPart): void { this.#own = null; this.#buffs = part; this.#threat = false; this.#rule = null; this.#target = null; this.#member = null; this.#render(); }
+
+  selectOwn(id: string): void { this.#own = id; this.#rule = null; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
 
   seek(t: number): void {
     this.#t = t;
@@ -515,6 +520,7 @@ export class TacticsPage implements Editor {
     const spell = rule === undefined ? undefined : RULE_SPELLS[rule.kind];
     return this.#words(rule?.label) ?? (spell === undefined ? undefined : this.names.spells.get(spell)) ?? id;
   }
+  ownLabel(id: string): string { return this.#words(this.#book.rules?.find((r) => r.id === id)?.label) ?? id; }
   languages(): ClientLocale[] { return [this.locale, ...CLIENT_LOCALES.filter((other) => other !== this.locale)]; }
 
   // ---- inside ----

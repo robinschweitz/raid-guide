@@ -368,5 +368,137 @@
         "melee"
       ]
     }
+  ],
+  "rules": [
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "notes": {
+        "enGB": "The tanks die to five or six swings in 6 s in heroic (our 25H main tank: 102k in 6 s at 56 s; Rising Gods tanks live through 104-163k). With these rules 25H ends at 45 % boss health left instead of 52 %, 10H stays 5 of 10, the normal modes are unchanged (seeds 1-10, 22 Dec 2026).",
+        "deDE": "Im heroischen Modus sterben die Tanks an fünf oder sechs Schlägen in 6 s (unser 25H-Haupttank: 102k in 6 s nach 56 s; die Tanks von Rising Gods überleben 104–163k). Mit diesen Regeln endet 25H bei 45 % statt 52 % Bossleben, 10H bleibt bei 5 von 10, die normalen Modi sind unverändert (Seeds 1–10, 22. Dez. 2026)."
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    }
   ]
 }

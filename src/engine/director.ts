@@ -15,6 +15,7 @@ import { bossOf } from "./bosses/index.ts";
 import type { BossModule } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
 import { timeUntil, type Timer } from "./timers.ts";
+import { ruleHolds } from "./ownRules.ts";
 
 const TICK = 200;
 /** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
@@ -116,6 +117,52 @@ export function resolvePlacement(book: Playbook, stage: string, slot: string): {
   return null;
 }
 
+/**
+ * A placement's spot for one bot (PlanFor's modes): `spreadSlot` the slot whose members spread (a "same" placement's), `slot` the bot's own,
+ * `stayKey` what a stay is kept for (the stage, or an own rule). `steady`: a spread around a fixed point keeps its own frame (east, then the
+ * placement's angle) instead of turning with the boss's (an own rule's, 22 Dec 2026: in Bone Storm he turns to each new target, and a
+ * circle turning with him kept the spreaders running around it).
+ */
+export function placeSpot(world: World, run: RunState, book: Playbook, b: Unit, unit: Unit, place: Placement, spreadSlot: string, slot: string, stayKey: string, steady = false): { spot: Vec; leash: number; mode: string; why: Why } {
+  const module = bossOf(world.boss!);
+  const middle: Vec = { x: book.middle[0], y: book.middle[1] };
+  const facing = steady && place.mode === "spread" && place.center !== "boss" ? ((place.angle ?? 0) * Math.PI) / 180 : bossFrame(world, b);
+  let spot: Vec, leash: number, mode: string = place.mode, why: Why;
+  if (place.mode === "fixed" && place.at) {
+    spot = { x: place.at[0], y: place.at[1] }; leash = 3;
+    why = { kind: "fixed", x: place.at[0], y: place.at[1] };
+  } else if (place.mode === "boss") {
+    const distance = place.distance ?? 0, angle = ((place.angle ?? 0) * Math.PI) / 180;
+    spot = offset(b.pos, facing + angle, distance); leash = distance < 8 ? 2 : 3;
+    why = { kind: "boss", distance, angle: place.angle ?? 0 };
+  } else if (place.mode === "spread") {
+    const centre = place.center === "boss"
+      ? offset(b.pos, facing + ((place.angle ?? 0) * Math.PI) / 180, place.distance ?? 0)
+      : { x: place.at?.[0] ?? middle.x, y: place.at?.[1] ?? middle.y };
+    const spreaders = run.members[spreadSlot] ?? run.members[slot] ?? [unit.id];
+    const index = Math.max(0, spreaders.indexOf(unit.id));
+    spot = offset(centre, facing + (index * 2 * Math.PI) / Math.max(1, spreaders.length), place.radius ?? 0); leash = 2;
+    why = { kind: "spread", radius: place.radius ?? 0, place: index + 1, of: spreaders.length };
+  } else if (place.mode === "each") {
+    // Every member on its own spot (the owner placed them one by one), by its place among its slot's members.
+    const members = run.members[slot] ?? [unit.id];
+    const own = place.spots?.[Math.max(0, members.indexOf(unit.id))] ?? place.spots?.[place.spots.length - 1];
+    spot = own ? { x: own[0], y: own[1] } : middle; leash = 2;
+    why = { kind: "fixed", x: spot.x, y: spot.y };
+  } else if (place.mode === "pull") {
+    // Just outside his aggro range on the line from his spot to the entrance (the module's "pull" mode).
+    spot = offset(middle, angleTo(middle, entranceOf(book, module.room)), aggroRange(b, unit) + 0.5); leash = 1;
+    why = { kind: "pull" };
+  } else {
+    // stay: where it stood as the stage began.
+    const at = run.stayAt[unit.id];
+    if (!at || at.stage !== stayKey) run.stayAt[unit.id] = { stage: stayKey, pos: { ...unit.pos } };
+    spot = run.stayAt[unit.id]!.pos; leash = 4; mode = "stay";
+    why = { kind: "stay" };
+  }
+  return { spot, leash, mode, why };
+}
+
 /** PlanFor (MarrowgarTraining.cpp): one bot's order in the current stage. */
 export function planFor(world: World, run: RunState, book: Playbook, b: Unit, unit: Unit): Order | null {
   const stage = run.stage;
@@ -127,7 +174,6 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   const { place } = resolved;
   const module = bossOf(world.boss!);
   const middle: Vec = { x: book.middle[0], y: book.middle[1] };
-  const facing = bossFrame(world, b);
   let spot: Vec, leash: number, mode: string = place.mode, why: Why;
 
   // The tank's single walk back to his spot (holdBoss): beyond holdOff yards, once, at most 8 s, none
@@ -152,38 +198,7 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   if (held) {
     spot = held; leash = 1.5; mode = "hold";
     why = { kind: "hold", off: bossOff };
-  } else if (place.mode === "fixed" && place.at) {
-    spot = { x: place.at[0], y: place.at[1] }; leash = 3;
-    why = { kind: "fixed", x: place.at[0], y: place.at[1] };
-  } else if (place.mode === "boss") {
-    const distance = place.distance ?? 0, angle = ((place.angle ?? 0) * Math.PI) / 180;
-    spot = offset(b.pos, facing + angle, distance); leash = distance < 8 ? 2 : 3;
-    why = { kind: "boss", distance, angle: place.angle ?? 0 };
-  } else if (place.mode === "spread") {
-    const centre = place.center === "boss"
-      ? offset(b.pos, facing + ((place.angle ?? 0) * Math.PI) / 180, place.distance ?? 0)
-      : { x: place.at?.[0] ?? middle.x, y: place.at?.[1] ?? middle.y };
-    const spreaders = run.members[resolved.slot] ?? run.members[slot] ?? [unit.id];
-    const index = Math.max(0, spreaders.indexOf(unit.id));
-    spot = offset(centre, facing + (index * 2 * Math.PI) / Math.max(1, spreaders.length), place.radius ?? 0); leash = 2;
-    why = { kind: "spread", radius: place.radius ?? 0, place: index + 1, of: spreaders.length };
-  } else if (place.mode === "each") {
-    // Every member on its own spot (the owner placed them one by one), by its place among its slot's members.
-    const members = run.members[slot] ?? [unit.id];
-    const own = place.spots?.[Math.max(0, members.indexOf(unit.id))] ?? place.spots?.[place.spots.length - 1];
-    spot = own ? { x: own[0], y: own[1] } : middle; leash = 2;
-    why = { kind: "fixed", x: spot.x, y: spot.y };
-  } else if (place.mode === "pull") {
-    // Just outside his aggro range on the line from his spot to the entrance (the module's "pull" mode).
-    spot = offset(middle, angleTo(middle, entranceOf(book, module.room)), aggroRange(b, unit) + 0.5); leash = 1;
-    why = { kind: "pull" };
-  } else {
-    // stay: where it stood as the stage began.
-    const at = run.stayAt[unit.id];
-    if (!at || at.stage !== stage) run.stayAt[unit.id] = { stage, pos: { ...unit.pos } };
-    spot = run.stayAt[unit.id]!.pos; leash = 4; mode = "stay";
-    why = { kind: "stay" };
-  }
+  } else ({ spot, leash, mode, why } = placeSpot(world, run, book, b, unit, place, resolved.slot, slot, stage));
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
   // Burning ground by the spot (within a yard of where it hurts): the leash widens so stepping out of
   // it is not undone (the module's hazards).
@@ -249,6 +264,17 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
   const slot = run.slotOf[unit.id];
   const heroic = isHeroic(world);
   const module = bossOf(world.boss!);
+  // The owner's own moving rules first (ownRules.ts), first to last: the first that holds for this bot places it.
+  const b = boss(world);
+  if (slot && b) for (const rule of book.rules ?? []) {
+    if (!("move" in rule.do) || !rule.slots.includes(slot) || !ruleHolds(world, rule, unit, b)) continue;
+    const place = rule.do.move;
+    const placed = placeSpot(world, run, book, b, unit, place, slot, slot, `rule:${rule.id}`, true);
+    let leash = place.tolerance && place.tolerance > 0 ? place.tolerance : placed.leash;
+    for (const zone of module.zones(world))
+      if (dist(zone.pos, placed.spot) < zone.radius + 1) { leash = Math.max(leash, 10); placed.why.zone = zone.spell; break; }
+    return { slot, stage: order.stage, mode: placed.mode, spot: placed.spot, leash, rule: rule.id, why: placed.why };
+  }
   for (const rule of book.mechanics ?? []) {
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
     const def = module.mechanics[rule.kind];

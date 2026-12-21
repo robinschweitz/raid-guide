@@ -329,6 +329,13 @@ export interface RunState {
   puller: number | null;
   /** The tank who plays for threat on the boss: the puller, then whoever swapped onto him (taunt-at-stacks). */
   mainTank: number | null;
+  /** The own cast rules' asks (ownRules.ts): "<rule>:<unit id>" → the first ask's ms this activation, -1 once its cast launched. */
+  ownRules?: Record<string, number>;
+  /**
+   * An own cast rule at a unit of a kind (`unit:`, `loose:`), by rule and caster, while it holds: the units its casts went at, and the one
+   * asked for now (ownRules.ts).
+   */
+  ownRuleTargets?: Record<string, { done: number[]; pending?: number; from?: number }>;
   /**
    * The hunters' traps (a trap rule): where, by whom, armed until; once an enemy comes within its
    * trigger it becomes an area (`until`) that slows the enemies in it.

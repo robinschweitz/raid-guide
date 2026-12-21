@@ -26,6 +26,7 @@ import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
 import { divineSacrificeRules } from "./divineSacrifice.ts";
+import { ownCastRules, ruleHolds } from "./ownRules.ts";
 import { priestRules } from "./priestRules.ts";
 import { raidHeroism } from "./raidHeroism.ts";
 import { dropThreat } from "./threatDrops.ts";
@@ -500,8 +501,11 @@ export const bots: System = (world) => {
   // The same for every bot this step (bots only walk and hit; a unit they kill stays in its pool and
   // is skipped below, as before): the kill order's candidates, the pursuits, the burning ground.
   // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
-  const order = world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
-    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) }));
+  // The owner's own target rules (ownRules.ts) come first, each while it holds for the bot.
+  const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false,
+    applies: (bot: Unit) => r.slots.includes(run.slotOf[bot.id] ?? "") && ruleHolds(world, r, bot, b) })) : []));
+  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
+    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
@@ -510,6 +514,8 @@ export const bots: System = (world) => {
   if (fighting) divineSacrificeRules(world);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): a runner priest's cast at the rule's target.
   if (fighting) priestRules(world);
+  // The owner's own cast rules (ownRules.ts).
+  if (fighting) ownCastRules(world);
   // The raid's Heroism where the playbook has no rule for it (raidHeroism.ts).
   if (fighting) raidHeroism(world);
   if (fighting) traps(world, run, b);

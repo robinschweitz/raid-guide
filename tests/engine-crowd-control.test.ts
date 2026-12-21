@@ -103,9 +103,9 @@ test("Entangling Roots on a creature without CREATURE_FLAG_EXTRA_ALL_DIMINISH: a
  * Almaamanar's Polymorph on Stalorent under Dominate Mind (the trained use: a mind-controlled raider sheeped), in the charm world without the
  * bots system and Marrowgar's hazards, every other runner's decider held, Stalorent 30 yd from the boss.
  */
-function sheepWorld() {
+function sheepWorld(victimName = "Stalorent") {
   const { world, systems, unit, boss } = charmWorld();
-  const mage = unit("Almaamanar"), victim = unit("Stalorent");
+  const mage = unit("Almaamanar"), victim = unit(victimName);
   applyDominateMind(world, boss, victim);
   for (const u of world.present.map((id) => world.units[id]!)) if (u.kind === "player" && casterState(u)) setAim(u, { hold: u === victim ? "charmed" : "busy" });
   victim.pos = { x: boss.pos.x + 30, y: boss.pos.y };
@@ -154,6 +154,21 @@ test("a polymorphed player regains maxHealth / 3 at the 2 s block, the first 100
   assert.equal(victim.hp, 1000 + Math.trunc(Math.fround(victim.maxHp / 3)));
   run(2000);
   assert.equal(victim.hp, Math.min(victim.maxHp, 1000 + 2 * Math.trunc(Math.fround(victim.maxHp / 3))));
+}));
+
+test("a polymorphed Death Knight's health comes once a 2 s block, before his runic power's tick moves the clock (runner.ts polyRegenAt)", () => withCharms(() => {
+  // 22 Dec 2026: the runner offered his health again at the same ms without end (Lady Deathwhisper 10H, a mind-controlled Death Knight).
+  const { world, mage, victim, run } = sheepWorld("Valdris");
+  assert.equal(victim.cls, "deathknight");
+  // The healers' heals over time on the tank go first: only the blocks raise his health.
+  for (const held of [...victim.auras]) if (held.periodic && held.source !== victim.id) removeAuraEntry(world, victim, held, "cancel");
+  victim.hp = 1000;
+  castTriggered(world, mage, victim, POLYMORPH, world.time);
+  const third = Math.trunc(Math.fround(victim.maxHp / 3)), first = casterState(victim)!.powerTickAt;
+  while (world.time < first) run(world.step);
+  assert.equal(victim.hp, 1000 + third, "one block's health at the tick");
+  run(2000);
+  assert.equal(victim.hp, Math.min(victim.maxHp, 1000 + 2 * third), "and one at the next");
 }));
 
 test("damage past its cap breaks the polymorph (TRANSFORM and CONFUSE in CheckEffectProc SAE l.1223–1227; DealDamage's TAKE_DAMAGE U l.1037–1048)", () => withCharms(() => {

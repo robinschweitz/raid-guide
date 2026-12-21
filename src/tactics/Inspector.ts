@@ -4,6 +4,7 @@
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Slot, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
+import { raiseOwnRule, removeOwnRule } from "./editing.ts";
 import { blessingView, halfMissing, healPoolChoice, removeRule, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
   shareOfPercent, textsMissing, threatChoice, tidyBuffs } from "./editing.ts";
 import { BLESSING_SPELLS, DEFAULT_JUDGEMENT, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
@@ -24,6 +25,10 @@ import { sheetOf } from "../engine/character/sheet.ts";
 import { lookFor } from "../training/Looks.ts";
 import type { RaidMember } from "../engine/raid.ts";
 import { RotationTab } from "./RotationTab.ts";
+import { RULE_CONDITIONS, type RuleConditionKind } from "../engine/ownRules.ts";
+import type { RuleCondition } from "../engine/playbook.ts";
+import { assignedSlots } from "../engine/director.ts";
+import { KITS, specKey } from "../engine/character/specs.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 
 const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "each", "stay", "same", "same-phase", "pull"];
@@ -150,6 +155,7 @@ export class Inspector {
     if (e.threat) { this.#renderThreat(box); return; }
     if (e.member !== null) { this.#renderMember(box); return; }
     if (e.target !== null) { this.#renderTarget(box); return; }
+    if (e.own) { this.#renderOwn(box); return; }
     if (e.rule) { this.#renderRule(box); return; }
     const phase = e.phase();
     if (!phase) return;
@@ -281,6 +287,201 @@ export class Inspector {
       );
       this.#field(box, `${l.entrance} x · y`, pair);
     }
+  }
+
+  /**
+   * An own rule (ownRules.ts): its name, its groups, difficulty and size, its conditions (the boss module's spells, timers, units and
+   * counters by their game names), what it does (stand, attack first, cast), the note for the player, and to move or delete it.
+   */
+  #renderOwn(box: HTMLElement): void {
+    const e = this.#editor, l = e.l, o = l.own;
+    const rule = e.book.rules?.find((r) => r.id === e.own);
+    if (!rule) return;
+    const module = bossOf(e.book.boss);
+    const head = document.createElement("div"); head.className = "why";
+    head.innerHTML = "<b></b> · <span></span>";
+    head.querySelector("b")!.textContent = e.ownLabel(rule.id);
+    head.querySelector("span")!.textContent = o.heading;
+    box.append(head);
+    const hint = (text: string) => { const h = document.createElement("div"); h.className = "hint"; h.textContent = text; box.append(h); };
+    hint(o.hint);
+    this.#names(box, l.ruleName, rule);
+    const select = (options: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => this.#select(options, value, set);
+    const number = (value: number | undefined, set: (v: number | undefined) => void, step = 1) => this.#number(value, set, step);
+    const spellName = (name: string) => e.names.spells.get(module.spells[name]!) ?? name;
+    const spells = Object.keys(module.spells).map((n): [string, string] => [n, spellName(n)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const units = Object.entries(module.units).filter(([k, def]) => k !== "boss" && def.attackable).map(([k, def]): [string, string] => [k, e.names.creature(def.entry)]);
+    const labelOf = (what: "timers" | "counters", key: string): string => {
+      const words = module.conditionLabels[what][key];
+      if (words === undefined) throw new Error(`boss module "${module.id}": no ${what} label for "${key}" (its conditionLabels)`);
+      return fillNames(words[e.locale], e.names);
+    };
+
+    // Who, when.
+    const slots = document.createElement("div"); slots.className = "checks-list";
+    for (const slot of e.book.slots) {
+      const label = document.createElement("label");
+      const check = document.createElement("input"); check.type = "checkbox"; check.checked = rule.slots.includes(slot.id);
+      check.addEventListener("change", () => e.edit(() => { rule.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : rule.slots.includes(id))); }));
+      label.append(check, ` ${e.slotLabel(slot.id)}`);
+      slots.append(label);
+    }
+    this.#field(box, l.ruleSlots, slots);
+    this.#field(box, l.ruleDifficulty, select([["", l.bothDifficulties], ["normal", l.normalOnly], ["heroic", l.heroicOnly]], rule.difficulty ?? "",
+      (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
+    this.#field(box, o.size, select([["", o.bothSizes], ["10", o.size10], ["25", o.size25]], rule.size === undefined ? "" : String(rule.size),
+      (v) => { if (v) rule.size = Number(v) as 10 | 25; else delete rule.size; }));
+
+    // The conditions, one row each.
+    const title = document.createElement("h3"); title.textContent = o.conditions; box.append(title);
+    if (rule.when.length > 1) this.#field(box, o.match, select([["all", o.matchAll], ["any", o.matchAny]], rule.match ?? "all", (v) => { if (v === "any") rule.match = "any"; else delete rule.match; }));
+    if (!rule.when.length) hint(o.noConditions);
+    const fresh = (kind: RuleConditionKind): RuleCondition => {
+      switch (kind) {
+        case "bossCasting": case "bossAura": case "selfAura": return { if: kind, spell: spells[0]?.[0] ?? "" };
+        case "bossHp": case "bossPower": return { if: kind, below: 50 };
+        case "timer": return { if: "timer", timer: Object.keys(module.timers)[0] ?? "", within: 5 };
+        case "alive": return { if: "alive", unit: units[0]?.[0] ?? "" };
+        case "selfHp": return { if: "selfHp", below: 35 };
+        case "bossTargetHp": return { if: "bossTargetHp", below: 30 };
+        case "fightTime": return { if: "fightTime", from: 0 };
+        case "stage": return { if: "stage", stage: e.book.phases[0]?.id ?? "" };
+        case "counter": return { if: "counter", counter: Object.keys(module.counters)[0] ?? "", atLeast: 1 };
+      }
+    };
+    // The kinds this boss can name (a timer, unit or counter kind only where the module declares one).
+    const kinds = RULE_CONDITIONS.filter((k) => (k !== "timer" || Object.keys(module.timers).length) && (k !== "alive" || units.length) && (k !== "counter" || Object.keys(module.counters).length)
+      && (!["bossCasting", "bossAura", "selfAura"].includes(k) || spells.length));
+    rule.when.forEach((c, i) => {
+      const row = document.createElement("div"); row.className = "pair rule-condition";
+      row.append(select(kinds.map((k): [string, string] => [k, o.kinds[k]]), c.if, (v) => { rule.when[i] = fresh(v as RuleConditionKind); }));
+      const bound = (get: () => number | undefined, set: (v: number | undefined) => void, word: string) => {
+        const span = document.createElement("span"); span.textContent = ` ${word} `; row.append(span, number(get(), set));
+      };
+      switch (c.if) {
+        case "bossCasting": case "bossAura": case "selfAura":
+          row.append(select(spells, c.spell, (v) => { c.spell = v; })); break;
+        case "bossHp": case "bossPower": case "counter":
+          if (c.if === "counter") row.append(select(Object.keys(module.counters).map((k): [string, string] => [k, labelOf("counters", k)]), c.counter, (v) => { c.counter = v; }));
+          bound(() => c.atLeast, (v) => { if (v === undefined) delete c.atLeast; else c.atLeast = v; }, o.atLeast);
+          bound(() => c.below, (v) => { if (v === undefined) delete c.below; else c.below = v; }, o.below);
+          break;
+        case "timer":
+          row.append(select(Object.keys(module.timers).map((k): [string, string] => [k, labelOf("timers", k)]), c.timer, (v) => { c.timer = v; }));
+          bound(() => c.within, (v) => { c.within = Math.max(0, v ?? 5); }, o.seconds);
+          break;
+        case "alive":
+          row.append(select(units, c.unit, (v) => { c.unit = v; }));
+          bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
+          break;
+        case "selfHp": case "bossTargetHp": row.append(number(c.below, (v) => { c.below = Math.max(1, Math.min(100, v ?? 35)); })); break;
+        case "fightTime":
+          bound(() => c.from, (v) => { if (v === undefined) delete c.from; else c.from = Math.max(0, v); }, o.from);
+          bound(() => c.to, (v) => { if (v === undefined) delete c.to; else c.to = Math.max(0, v); }, o.to);
+          break;
+        case "stage": row.append(select(e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)]), c.stage, (v) => { c.stage = v; })); break;
+      }
+      const remove = document.createElement("button"); remove.textContent = o.remove;
+      remove.addEventListener("click", () => e.edit(() => { rule.when.splice(i, 1); if (rule.when.length < 2) delete rule.match; }));
+      row.append(remove);
+      this.#field(box, `${i + 1}.`, row);
+    });
+    const addCondition = document.createElement("button"); addCondition.className = "add"; addCondition.textContent = o.addCondition;
+    addCondition.addEventListener("click", () => e.edit(() => { rule.when.push(fresh(kinds[0]!)); }));
+    box.append(addCondition);
+
+    // What it does.
+    const then = document.createElement("h3"); then.textContent = o.action; box.append(then);
+    const act = rule.do;
+    const actionKind = "move" in act ? "move" : "target" in act ? "target" : "cast";
+    this.#field(box, o.action, select((["move", "target", "cast"] as const).map((k): [string, string] => [k, o.actions[k]]), actionKind, (v) => {
+      if (v === "move") rule.do = { move: { mode: "spread", center: "boss", distance: 0, angle: 0, radius: 10 } };
+      else if (v === "target") rule.do = { target: units[0] ? [units[0][0]] : [] };
+      else rule.do = { cast: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0, at: "self" };
+    }));
+    if ("move" in act) {
+      const place = act.move;
+      const modes = (["fixed", "boss", "spread", "each", "stay"] as const).map((m): [string, string] => [m, l.modes[m]]);
+      this.#field(box, l.mode, select(modes, place.mode, (v) => {
+        const next: Placement = { mode: v as Placement["mode"] };
+        if (v === "fixed") next.at = [e.book.middle[0], e.book.middle[1]];
+        if (v === "boss") { next.distance = 5; next.angle = 180; }
+        if (v === "spread") { next.center = "boss"; next.distance = 0; next.angle = 0; next.radius = 10; }
+        if (v === "each") next.spots = e.memberSpotsNow();
+        act.move = next;
+      }, ));
+      if (place.mode === "fixed") {
+        const pair = document.createElement("div"); pair.className = "pair";
+        pair.append(number(place.at?.[0], (v) => { place.at = [v ?? 0, place.at?.[1] ?? 0]; }, 0.1), number(place.at?.[1], (v) => { place.at = [place.at?.[0] ?? 0, v ?? 0]; }, 0.1));
+        this.#field(box, "x · y", pair);
+      }
+      if (place.mode === "spread") {
+        this.#field(box, l.center, select([["boss", l.centerBoss], ["point", l.centerPoint]], place.center ?? "point", (v) => {
+          place.center = v as "boss" | "point";
+          if (v === "point") place.at ??= [e.book.middle[0], e.book.middle[1]];
+        }));
+        if (place.center === "point") {
+          const pair = document.createElement("div"); pair.className = "pair";
+          pair.append(number(place.at?.[0] ?? e.book.middle[0], (v) => { place.at = [v ?? e.book.middle[0], place.at?.[1] ?? e.book.middle[1]]; }, 0.1),
+            number(place.at?.[1] ?? e.book.middle[1], (v) => { place.at = [place.at?.[0] ?? e.book.middle[0], v ?? e.book.middle[1]]; }, 0.1));
+          this.#field(box, "x · y", pair);
+        }
+        this.#field(box, l.radius, number(place.radius, (v) => { place.radius = Math.max(0, v ?? 0); }));
+      }
+      if (place.mode === "boss" || (place.mode === "spread" && place.center === "boss")) {
+        this.#field(box, l.distance, number(place.distance, (v) => { place.distance = v ?? 0; }, 0.1));
+        this.#field(box, l.angle, number(place.angle, (v) => { place.angle = v ?? 0; }));
+      }
+      if (place.mode !== "stay") this.#field(box, l.tolerance, number(place.tolerance, (v) => { if (!v) delete place.tolerance; else place.tolerance = v; }, 0.1));
+      hint(o.moveHint);
+    } else if ("target" in act) {
+      const list = document.createElement("div"); list.className = "checks-list";
+      const bossUnit = module.units["boss"];
+      for (const [kind, name] of [...(bossUnit ? [["boss", e.names.creature(bossUnit.entry)] as [string, string]] : []), ...units]) {
+        const label = document.createElement("label");
+        const check = document.createElement("input"); check.type = "checkbox"; check.checked = act.target.includes(kind);
+        check.addEventListener("change", () => e.edit(() => { act.target = check.checked ? [...act.target.filter((k) => k !== kind), kind] : act.target.filter((k) => k !== kind); }));
+        const place = act.target.indexOf(kind);
+        label.append(check, ` ${place >= 0 ? `${place + 1}. ` : ""}${name}`);
+        list.append(label);
+      }
+      this.#field(box, o.targetUnits, list);
+    } else {
+      const castable = this.#ownCastSpells(rule.slots);
+      // No spell yet (a new rule, or its groups' kits hold none): a placeholder that says what to do first.
+      const none: [number, string] = [0, castable.length ? o.pickSpell : o.pickGroupFirst];
+      const options = castable.some(([id]) => id === act.cast) ? castable
+        : [act.cast === 0 ? none : [act.cast, e.names.spells.get(act.cast) ?? String(act.cast)] as [number, string], ...castable];
+      this.#field(box, o.castSpell, select(options.map(([id, name]): [string, string] => [String(id), name]), String(act.cast), (v) => { act.cast = Number(v); }));
+      if (act.cast !== 0 && !castable.some(([id]) => id === act.cast)) hint(o.noCaster);
+      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
+        ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
+        ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];
+      this.#field(box, o.castAt, select(at, act.at, (v) => { act.at = v as typeof act.at; }));
+      this.#field(box, o.casters, select([["each", o.castersEach], ["first", o.castersFirst]], act.casters ?? "each", (v) => { if (v === "first") act.casters = "first"; else delete act.casters; }));
+      hint(o.castHint);
+    }
+
+    this.#words(box, l.notes, () => rule.notes, (w) => { if (w) rule.notes = w; else delete rule.notes; }, true);
+    const buttons = document.createElement("div"); buttons.className = "pair";
+    const up = document.createElement("button"); up.textContent = o.up;
+    up.disabled = e.book.rules?.[0]?.id === rule.id;
+    up.addEventListener("click", () => e.edit(() => raiseOwnRule(e.book, rule.id)));
+    const remove = document.createElement("button"); remove.textContent = o.removeRule;
+    remove.addEventListener("click", () => { e.edit(() => removeOwnRule(e.book, rule.id)); e.selectSlot(e.slot); });
+    buttons.append(up, remove);
+    box.append(buttons);
+    const why = document.createElement("div"); why.className = "whys"; box.append(why);
+    this.renderWhy();
+  }
+
+  /** The spells the raid members of these groups have in their kits (character/specs.ts KITS), by name. */
+  #ownCastSpells(slots: readonly string[]): [number, string][] {
+    const e = this.#editor;
+    const assigned = assignedSlots(e.raid(), e.book);
+    const ids = new Set<number>();
+    for (const [member, slot] of assigned) if (slots.includes(slot)) for (const id of KITS[specKey(member.cls, member.role, member.spec)] ?? []) ids.add(id);
+    return [...ids].filter((id) => e.names.spells.has(id)).map((id): [number, string] => [id, e.names.spells.get(id)!]).sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0]);
   }
 
   /** A mechanic rule: what it does, its slots, its difficulty, its name and the note for the player. */

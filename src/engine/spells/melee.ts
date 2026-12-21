@@ -66,12 +66,16 @@ export function creatureOf(world: World, unit: Unit): CreatureCombat {
  * A hunter pet's creature data (S8a2): no world boss; CREATURE_TYPE_BEAST 1 (a tamed beast: the wolf family's); flags_extra 0 (the tamed
  * wolf's template is mod-playerbots' random pick, PB PlayerbotFactory.cpp l.1496–1627: none of the tameable wolves carries combat flags
  * [read: an open point]); its armour is its sheet's (Guardian::UpdateArmor). Its bounding radius: scale.ts.
+ * A summoned guardian (its summon state, a Mirror Image or a ghoul; 22 Dec 2026) has its own template's type and flags_extra
+ * (Unit::GetCreatureType reads the template, Unit.cpp; GetUnitParryChance's humanoid 5 %, U l.3563–3589).
  */
 function petCreature(unit: Unit): CreatureCombat {
   const sheet = unit.sheet;
   if (!sheet) throw new Error(`${unit.name}: a pet without a sheet`);
+  const summon = summonStateOf(unit);
+  const template = summon?.kind === "guardian" ? summonCreatureOf(summon.entry) : undefined;
   return {
-    worldBoss: false, type: 1, flagsExtra: 0, armor: sheet.armor,
+    worldBoss: false, type: template?.type ?? 1, flagsExtra: template?.flagsExtra ?? 0, armor: sheet.armor,
     get boundingRadius(): number { return ownBoundingRadius(unit)!; },
   };
 }
@@ -256,6 +260,9 @@ export function critFromSkillDiff(world: World, attacker: Unit, victim: Unit): n
 export const playerCritPercentage = (unit: Unit): number =>
   f(f(f(unit.sheet!.meleeCrit) + heldSum(unit, AURA.MOD_WEAPON_CRIT_PERCENT)) + heldSum(unit, AURA.MOD_CRIT_PCT));
 
+/** Unit::IsPet of a unit: a player's Pet (Player::GetPet, Unit.pet: the hunter's and the warlock's), not a guardian. */
+export const isTruePet = (world: World, unit: Unit): boolean => unit.kind === "pet" && ownerOf(world, unit)?.pet === unit.id;
+
 export function meleeCritChance(world: World, attacker: Unit, victim: Unit, _hand: Hand): number {
   let crit = attacker.sheet ? playerCritPercentage(attacker)
     : f(f(5 + auraSum(attacker, AURA.MOD_WEAPON_CRIT_PERCENT)) + auraSum(attacker, AURA.MOD_CRIT_PCT));
@@ -263,6 +270,8 @@ export function meleeCritChance(world: World, attacker: Unit, victim: Unit, _han
   crit = f(crit + auraSum(victim, AURA.MOD_CRIT_CHANCE_FOR_CASTER, (e) => e.source === attacker.id));
   // ApplyResilience's crit part (U l.3676–3679): a player victim's GetMeleeCritChanceReduction, the sheet's resilience (charmed runners Task 6).
   if (victim.kind === "player") crit = f(crit - f(playerVictim(victim).resilience));
+  // A creature victim with a player owner (a pet, a guardian) takes its owner's (ApplyResilience U l.14894–14902).
+  else if (victim.kind === "pet") { const owner = ownerOf(world, victim); if (owner?.kind === "player") crit = f(crit - f(playerVictim(owner).resilience)); }
   crit = f(crit + critFromSkillDiff(world, attacker, victim));
   crit = f(crit + auraSum(victim, AURA.MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE));
   return crit < 0 ? 0 : crit;
@@ -285,13 +294,15 @@ export const expertiseOf = (attacker: Unit, hand: Hand): number =>
  *   of the victim's defence (the skill capped at the attacker's maximum), at most 40 % (l.3130–3150).
  * - **Crushing:** never for a player (IsControlledByPlayer, l.3153–3175).
  * Not built: evading creatures, SPELL_AURA_IGNORE_HIT_DIRECTION (no S2a1 unit holds it).
+ * A pet or a guardian victim (a charmed player's swing at a Mirror Image, Lady Deathwhisper's Dominate Mind, 22 Dec 2026) is a creature
+ * victim here: its dodge, parry and block are a creature's (dodgeOf, parryOf, blockOf, its template's type for a guardian, petCreature),
+ * its defence its level × 5; it glances unless it is a Pet (isTruePet).
  * A pet (S8a2 Task 4) rolls on the same table: its skills are its level × 5 (GetUnitMeleeSkill), its crit a creature's (its sheet, Task 3),
  * its expertise MOD_EXPERTISE × 25 (expertiseOf); it glances as a player does (IsPlayer() || IsPet(), l.3130–3133) and never crushes (a
  * pet of a player IsControlledByPlayer, l.3153–3157).
  */
 export function playerTable(world: World, attacker: Unit, victim: Unit, hand: Hand): MeleeTable {
   if ((attacker.kind !== "player" && attacker.kind !== "pet") || !attacker.sheet) throw new Error(`${attacker.name}: the player's attack table needs a player or a pet with a sheet`);
-  if (victim.kind === "pet") throw new Error(`${victim.name}: a swing at a pet (no glancing, U l.3130–3133) is not built`);
   if (victim.kind === "player") return pvpTable(world, attacker, victim, hand);
   creatureVictim(victim);
   const creature = creatureOf(world, victim);
@@ -319,7 +330,8 @@ export function playerTable(world: World, attacker: Unit, victim: Unit, hand: Ha
     if (creature.flagsExtra & NO_PARRY || casting) parry = 0;
     if (creature.flagsExtra & NO_BLOCK || casting) block = 0;
   }
-  const glancing = attacker.level <= levelForTarget(world, victim, attacker)
+  // No glancing at a Pet (l.3130–3133: !victim->IsPet(); a player's Pet is its Player::GetPet, Unit.pet); a guardian is no Pet, and glances.
+  const glancing = !isTruePet(world, victim) && attacker.level <= levelForTarget(world, victim, attacker)
     ? Math.min(4000, 600 + (defenseSkillOf(world, victim, attacker) - Math.min(skill, attackerMax)) * 120) : null;
   return { miss, dodge, parry, block, glancing, crushing: null, crit, skillBonus: 4 * (skill - victimMax) };
 }

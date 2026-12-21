@@ -142,6 +142,11 @@ export interface CasterState {
   powerTickAt: number;
   /** A mage's polymorph was applied to this player (polymorph.ts's aura hook): the runner reads IsPolymorphed only then (the engine-speed criterion). */
   polymorphed?: true;
+  /**
+   * The 2 s tick (powerTickAt) whose polymorphed health a rage or runic power user has had: its own tick moves the clock after it at the same
+   * ms, so the runner offers the health once a tick (22 Dec 2026: a Death Knight under Polymorph took it again without end).
+   */
+  polyRegenAt?: number;
   powerFraction: number;
   /** Whether the fight was on at the last step (AtExitCombat's grace reset, PU l.1571–1578). */
   inCombat: boolean;

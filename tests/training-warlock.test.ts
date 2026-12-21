@@ -136,6 +136,22 @@ test("Soul Shards, Healthstone and Soulstone through the bar: reagents, item lim
   assert.deepEqual(press(47878), ["SPELL_FAILED_REAGENTS"]);
 });
 
+test("a reagent gone during the cast fails the cast at its end (CheckCast's CheckItems, S l.3990–4000, l.6245), and takes nothing", () => {
+  const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
+  playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 7, difficulty: "10n", start: "pull", playbook, controlled: "ranged", controlledClass: "warlock" });
+  const me = world.units.find(u => u.ai.controlled)!;
+  const bar = barOf("warlock:ranged");
+  me.target = me.id;
+  // Create Soulstone 47884 (3 s, one Soul Shard): its start finds the shard, its end does not.
+  assert.deepEqual(applyInputs(world, me, bar, [{ kind: "action", n: bar.spells.indexOf(47884) + 1 }], []), []);
+  run(world, 500, systems);
+  assert.ok(casterState(me)!.casting, "the cast runs");
+  me.items = { 36892: 1 };
+  run(world, 4000, systems);
+  assert.deepEqual(me.items, { 36892: 1 }, "no soulstone, and no shard taken below none");
+});
+
 test("Fel Armor heals 2 % of maximum health a tick while hurt", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/dummy.json", "utf8"));
   playbook.raid = [{ name: "Stellena", cls: "warlock", role: "ranged" }];

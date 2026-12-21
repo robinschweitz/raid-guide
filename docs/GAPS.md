@@ -1857,6 +1857,17 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 
 ### HUD, client input and the editor
 
+- **The owner's own rules (22 Dec 2026, engine/ownRules.ts, the editor's "+ Neue Regel")** — built and tested
+  (tests/engine-own-rules.test.ts), checked in the browser (deDE, Deathwhisper and Saurfang 25H). Still open:
+  - A cast rule at a fixed target (self, boss, the boss's target, the main tank, a slot) fires once each time its conditions begin to hold;
+    a spell to keep up (a shield, a HoT) needs a condition that ends, e.g. a health threshold [I]. No condition "the target lacks the aura".
+  - A cast rule at a unit kind ("the nearest", "the nearest that attacks no tank") counts a unit as done only by the rule's caster's cast at
+    it; the rotation's own cast of the spell at it does not [I].
+  - A move rule's spread around a point keeps its own frame (`steady`), not the boss's facing [I]; the playbook's mechanic moves still turn
+    with him.
+  - Conditions on another player than the rule's member, on the raid's health, on a player's debuff count, and "not" are not built.
+  - The editor's spell list for a cast rule is the slots' members' kits (KITS); a rule whose slots change keeps a spell nobody has, with a
+    hint.
 - **The HUD's auras (18 Dec 2026)** — built, not checked in the browser (the preview serves the main checkout) and without a test:
   training/auraFrames.ts (visible auras by Aura::CanBeSentToClient SA l.1210–1213; SecondsToTimeAbbrev; DebuffTypeColor; the flash; own
   dispels; raid debuffs), Hud.ts (the player's BuffFrame and debuffs top right, right click to cancel; target and boss auras in TargetFrame's
@@ -2349,7 +2360,21 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     tick's size, its timing at 51–81 s and Coldflame's ticks, 8.4–8.8k median), and 13 die at 75–100 s.
   - **Lady Deathwhisper 25H**: six adds a wave; untanked Cult Fanatics' Shadow Cleave (70670: an 8 yd cone of 104° without a target limit,
     Spell.dbc, as built) hits 13 players at once for about 20k; her Mana Barrier never falls (boss 100 %) before the wipe at 75–222 s.
-  - **Saurfang 25H**: not traced.
+  - **Saurfang 25H**: traced 22 Dec 2026 (below).
+- **The heroic tactics (22 Dec 2026, the owner's "spiele … verschiedene taktiken … durch")**, seeds 1–10, product rotations. Adopted:
+  Marrowgar's `storm-spread` (25 players: 25H 1 → 10 of 10; in 10H it cost one kill, so not there) and Saurfang's six cooldown rules (25H
+  boss health left 52 → 45 %, 10H 5 of 10 as before, the normal modes unchanged to the second). Tried and not adopted: at Deathwhisper the
+  ranged on her during the barrier (10H 7 of 10 against 6, noise; 25H wipes sooner), every damage dealer on her with the melee up her stairs
+  (10H 0, 25H 0: the adds kill the raid by 70–100 s), the ranged spread 15 or 20 yd while fanatics live, the tanks taunting loose fanatics
+  (all 25H 0); at Saurfang the paladin and priest healers on the tanks (25H 0). What no playbook fixed:
+  - **Lady Deathwhisper: our damage on her is a third to half of Rising Gods'.** Her barrier falls at 42 s (25N), 57 s (10N), 49–124 s (25H)
+    in Rising Gods' kills; ours takes about 120 s in 25N (93k on her: 11.19 M mana) and never in 25H (33–97k on her, 13.99 M). Her spells
+    cost no mana (Spell.dbc), so only damage drains it. Our Fire Mage moves 11.8 of the first 45 s in 10N and does 4.8k on her. The cause
+    (movement, target changes, the bots' uptime) is not found.
+  - **Saurfang heroic: the healers react to damage, they do not heal ahead.** The 25H main tank (56k health) dies at 56 s to 102k in 6 s;
+    Rising Gods' tanks live through 104–163k in 6 s. In the 6 s before, a Holy Paladin heals a ranged player at 94 %; the six healers' effective
+    healing is about 14k a second in the first 50 s, with much overheal (the druid 12k overheal a second). mod-playerbots' heal chooser
+    (healTarget.ts, PartyMemberToHeal.cpp) heals the lowest by percent after the damage; players heal the tank ahead.
 - **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10):
   kills Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 5; Saurfang 10N 10, 10H 4 of 10 (before the shaman and the consumables: 10, 8;
   10, 0; 10, 0; with them, before the owner's two changes below: 10, 10; 10, 2; 10, 1). The owner's changes (20 Dec 2026): Khaonan's

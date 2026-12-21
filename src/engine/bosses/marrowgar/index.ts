@@ -120,6 +120,10 @@ export const marrowgar: BossModule = {
     coldflame: { entry: 36672, attackable: false, staysDead: false },
   },
   timers: { warnBoneStorm: EVENT_WARN_BONE_STORM },
+  conditionLabels: {
+    timers: { warnBoneStorm: { enGB: "{spell:69076}", deDE: "{spell:69076}" } },
+    counters: { charges: { enGB: "his charges in this {spell:69076}", deDE: "seine Anstürme in diesem {spell:69076}" } },
+  },
   counters: { charges: (_world, boss) => stormCharges(boss) },
   spawn: (world, at, facing) => spawnMarrowgar(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by, world.run?.start ?? "pull"),

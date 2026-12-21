@@ -17,6 +17,7 @@ const module: BossModule = {
   spells: { storm: 69076, graveyard: 69057 },
   units: {},
   timers: { warn: 5 },
+  conditionLabels: { timers: { warn: { enGB: "warn", deDE: "warn" } }, counters: {} },
   counters: { charges: (_world, boss) => (boss.ai["charges"] as number | undefined) ?? 0 },
   spawn: () => { throw new Error("not used"); },
   engage: () => {},

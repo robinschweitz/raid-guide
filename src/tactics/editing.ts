@@ -311,5 +311,27 @@ export function addPriestRule(book: Playbook, kind: "power-infusion" | "pain-sup
   (book.mechanics ??= []).push({ id, kind, slots: book.slots.map((s) => s.id), target });
   return id;
 }
+/**
+ * Adds an own rule (ownRules.ts) for no slot yet (it changes nothing until the owner picks its groups): no condition, a spread of 10 yd
+ * around the boss; named "Rule n" in both languages.
+ * Returns its id.
+ */
+export function addOwnRule(book: Playbook, names: Record<ClientLocale, string>): string {
+  let n = (book.rules?.length ?? 0) + 1, id = `rule-${n}`;
+  while (book.rules?.some((r) => r.id === id)) id = `rule-${++n}`;
+  const label = Object.fromEntries(CLIENT_LOCALES.map((locale) => [locale, names[locale].replace("{n}", String(n))])) as Words;
+  (book.rules ??= []).push({ id, label, when: [], slots: [], do: { move: { mode: "spread", center: "boss", distance: 0, angle: 0, radius: 10 } } });
+  return id;
+}
+/** Removes an own rule by id; the empty list goes. */
+export function removeOwnRule(book: Playbook, id: string): void {
+  book.rules = (book.rules ?? []).filter((r) => r.id !== id);
+  if (!book.rules.length) delete book.rules;
+}
+/** Moves an own rule one place earlier (the first moving rule that holds wins). */
+export function raiseOwnRule(book: Playbook, id: string): void {
+  const rules = book.rules ?? [], i = rules.findIndex((r) => r.id === id);
+  if (i > 0) [rules[i - 1], rules[i]] = [rules[i]!, rules[i - 1]!];
+}
 /** Removes a mechanic rule by id. */
 export function removeRule(book: Playbook, id: string): void { book.mechanics = (book.mechanics ?? []).filter((m) => m.id !== id); }

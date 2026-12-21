@@ -93,7 +93,7 @@ import { absorbDamage } from "./absorb.ts";
 import { creatureSpellStrike, creatureSwing, type Hand } from "./melee.ts";
 import { executableAt, handleAttack, handleAttackStop, handleCancelAura, handleCancelCast, handleCastRequest, processSpellQueue, type Begin } from "./spellQueue.ts";
 import type { AdvisedCast } from "../stream.ts";
-import { startPotionCooldown } from "./items.ts";
+import { checkItems, startPotionCooldown } from "./items.ts";
 import { potionsOf } from "../character/consumables.ts";
 // The S5 provision hooks (raidBuffs.ts registers provisionHooks, S7a2 Task 13): loaded wherever a runner can proc.
 import "../raidBuffs.ts";
@@ -386,8 +386,8 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  * - Aura::CalcMaxCharges' uint8 truncation (SA l.1014) is not modelled: no S1 aura reaches 256 charges.
  * - Player::m_spellModTakingSpell (P l.10102–10104) is not modelled for triggered casts: a triggered cast during an outer
  *   cast takes its spell mods in its own context (cast.ts head).
- * - procs.ts isPositiveSpell is a checked list (POSITIVITY_CHECKED), not a port of SpellInfo::_IsPositiveEffect
- *   (SI l.3057–3262); a spell not on it is an error, here at enable.
+ * - procs.ts isPositiveSpell answers by its port of SpellInfo::_IsPositiveEffect (SI l.3057–3262) for a checked spell only
+ *   (POSITIVITY_CHECKED, and a talent's passive at its holder); any other is an error, here at enable.
  * - A dead caster's damage (its DoTs, Living Bomb's explosion) still adds threat; AzerothCore skips the combat of an
  *   aura applied before the death unless the caster is already engaged (S l.3616–3621, U l.1011, l.1277).
  * - A channel whose aura went with more than 300 ms left is a finish() at the next step's start (S l.4620–4626, cast.ts
@@ -1083,6 +1083,8 @@ function passiveTickIds(ticks: CasterState["passiveTicks"]): readonly number[] {
 const AREA_SEQ = 10_000;
 /** More decisions than this for one unit at one millisecond means a decider that never waits. */
 const MAX_DECISIONS_AT_ONCE = 16;
+/** The most events the runner takes in one step before it names a runaway (a 25-player step holds a few hundred). */
+const MAX_EVENTS_AT_ONCE = 100000;
 
 /**
  * The combo trainer's advice at a client cast's exact ms (T2; scenario.ts injects advice.ts clientCastAdvice, so the runner imports no
@@ -1179,6 +1181,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       const more = held.until === Infinity || timer.total === undefined || (timer.tick ?? 0) < timer.total;
       if (timer.next <= held.until && more && offer(timer.next, TICK, unit.id, seq)) { what = W_TICK; on = unit; ref = held; p = timer; }
     };
+    let events = 0;
     for (;;) {
       found = false;
       for (const id of world.present) {
@@ -1250,7 +1253,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           if (offer(timer.next, TICK, unit.id, 2 * AREA_SEQ + key)) { what = W_PASSIVE_TICK; on = unit; p = timer; num = key; }
         }
         // A polymorphed player's health in the 2 s block (P l.1835–1840, before the rage and runic power; spells/polymorph.ts).
-        if (state.polymorphed && unit.kind === "player" && unit.alive && isPolymorphed(unit) && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_POLY_REGEN; on = unit; onState = state; }
+        if (state.polymorphed && unit.kind === "player" && unit.alive && isPolymorphed(unit) && state.polyRegenAt !== state.powerTickAt && offer(state.powerTickAt, POWER_TICK, unit.id, 0)) { what = W_POLY_REGEN; on = unit; onState = state; }
         // Runic power's 2 s tick (P l.1835–1848) at its exact ms.
         if (state.powerType === POWER.RUNIC_POWER && unit.alive && offer(state.powerTickAt, POWER_TICK, unit.id, 1)) { what = W_RUNIC_POWER; on = unit; onState = state; }
         // Rage's 2 s tick (P l.1835–1848: Regenerate(POWER_RAGE) at every 2 000 of m_regenTimerCount), as runic power's.
@@ -1278,6 +1281,9 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       }
       if (!found) break;
       const unit = on, state = onState, at = bAt;
+      // A handler that leaves its own event due again would run without end inside one step (22 Dec 2026: a hang in Lady Deathwhisper's
+      // 10H); no step holds this many events, so the runner names it instead.
+      if (++events > MAX_EVENTS_AT_ONCE) throw new Error(`the runner's event ${what} of ${unit.name} at ${at} ms comes again without end (step ${now} ms)`);
       switch (what) {
         case W_TICK: {
           const held = ref as Aura, timer = p as Periodic;
@@ -1310,12 +1316,13 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
             break;
           }
           // CheckCast at the cast's end (S l.3990–4000): the target, the range with its tolerance and the minimum range (CheckRange S l.7413–7421),
-          // the power (CheckPower by type). A destination spell (no unit target, castable.ts) checks its kept point's range, not strictly
-          // (CheckRange S l.7377–7379, l.7433–7435), and the power.
+          // the power (CheckPower by type), the items (CheckItems, S l.6245: a reagent spent during the cast, e.g. a Soul Shard by an instant
+          // spell, fails it with SPELL_FAILED_REAGENTS). A destination spell (no unit target, castable.ts) checks its kept point's range, not
+          // strictly (CheckRange S l.7377–7379, l.7433–7435), the power and the items.
           if (casting.ctx.dest) {
-            if (unit.alive && destInRange(unit, spell, casting.ctx.dest, casting.ctx, false) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
+            if (unit.alive && destInRange(unit, spell, casting.ctx.dest, casting.ctx, false) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx) && checkItems(unit, spell, null) === null)
               launch(world, unit, state, spell, unit, casting.ends, casting.cost, casting.ctx, casting.ctx.dest);
-          } else if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx))
+          } else if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx) && checkItems(unit, spell, target) === null)
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
           break;
@@ -1361,7 +1368,10 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         case W_RUNIC_POWER: regenRunicPower(world, unit, state, state.powerTickAt); state.powerTickAt += 2000; break;
         case W_RAGE: regenRunicPower(world, unit, state, state.powerTickAt, POWER.RAGE); state.powerTickAt += 2000; break;
         // The rage and runic power ticks move the 2 s clock on at the same ms; any other power's clock moves here.
-        case W_POLY_REGEN: regenPolymorphed(unit); if (state.powerType !== POWER.RAGE && state.powerType !== POWER.RUNIC_POWER) state.powerTickAt += 2000; break;
+        case W_POLY_REGEN:
+          regenPolymorphed(unit);
+          if (state.powerType !== POWER.RAGE && state.powerType !== POWER.RUNIC_POWER) state.powerTickAt += 2000; else state.polyRegenAt = state.powerTickAt;
+          break;
         case W_FOCUS: regenFocus(world, unit); state.powerTickAt += PET_FOCUS_REGEN_INTERVAL; break;
         case W_PET_MANA:
           if (state.powerType === POWER.ENERGY) regenPetEnergy(world, unit); else regenPetMana(world, unit, state, state.powerTickAt);

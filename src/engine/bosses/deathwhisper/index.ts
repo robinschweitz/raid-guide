@@ -123,6 +123,7 @@ export const deathwhisper: BossModule = {
     shade: { entry: 38222, display: 31553, attackable: false, staysDead: false, faction: 974 },
   },
   timers: { wave: EVENT_SUMMON_WAVE_P1 },
+  conditionLabels: { timers: { wave: { enGB: "the next add wave", deDE: "die nächste Add-Welle" } }, counters: {} },
   counters: {},
   spawn: (world, at, facing) => spawnDeathwhisper(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),

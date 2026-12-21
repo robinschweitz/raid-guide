@@ -106,9 +106,10 @@ export function rollMelee(world: World, attacker: Unit, victim: Unit): MeleeOutc
  * runner never strikes through the stand-in (procModelMelee throws).
  */
 export function strike(world: World, attacker: Unit, victim: Unit, amount: number, spell = 0, opts: HitOpts = {}): MeleeOutcome {
-  if (attacker.kind !== "player" && victim.sheet && spell !== 0) {
-    // A creature's melee spell at a player or a pet with a sheet (melee.ts creatureSpellStrike).
-    if (victim.kind !== "player" && victim.kind !== "pet") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
+  if (attacker.kind !== "player" && (victim.sheet || victim.kind === "totem") && spell !== 0) {
+    // A creature's melee spell at a player or a pet with a sheet, or at a player's totem (22 Dec 2026: a Reanimated Fanatic's Necrotic
+    // Strike at a Fire Elemental Totem; melee.ts creatureAtPlayer reads it as its swing does, totemVictimSheet).
+    if (victim.kind !== "player" && victim.kind !== "pet" && victim.kind !== "totem") throw new Error(`${attacker.name}'s melee at ${victim.name}: a creature's melee at a creature is not built`);
     const spellHook = takenHooks.meleeSpell;
     if (!spellHook) throw new Error(`${attacker.name}'s melee at ${victim.name} without runner.ts loaded (spells/hooks.ts takenHooks.meleeSpell is not set)`);
     return spellHook(world, attacker, victim, amount, spell, world.time);

@@ -25,6 +25,7 @@ import { checkRaidBuffs } from "./raidChoices.ts";
 import { checkHeroismRules } from "./heroism.ts";
 import { checkDivineSacrificeRules } from "./divineSacrifice.ts";
 import { checkPriestRules } from "./priestRules.ts";
+import { checkOwnRules } from "./ownRules.ts";
 import { moduleDamageSchools } from "./combat.ts";
 import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
@@ -130,6 +131,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   checkHeroismRules(book);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): the same checks, and a target that is a slot or mainTank.
   checkPriestRules(book);
+  // The owner's own rules (ownRules.ts): a name the boss module or the playbook lacks is the playbook's error.
+  checkOwnRules(book);
   world.boss = book.boss;
   const module = bossOf(book.boss);
   // The ICC zone buff's ranks (iccBuff.ts): before any pet is summoned (Pet::AddToWorld adds it, casters.ts enableCompanion).

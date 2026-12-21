@@ -119,6 +119,7 @@ export const dummy: BossModule = {
   spells: {},
   units: { boss: { entry: DUMMY.entry, display: DUMMY.display, attackable: true, staysDead: true, inert: true } },
   timers: {},
+  conditionLabels: { timers: {}, counters: {} },
   counters: {},
   triggers: [],
   zones: () => [],
