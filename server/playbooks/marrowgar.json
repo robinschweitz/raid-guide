@@ -104,6 +104,22 @@
       }
     },
     {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
       "id": "healers",
       "label": {
         "enGB": "Healers",
@@ -198,6 +214,10 @@
             -362,
             2210.6
           ]
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -278,6 +298,10 @@
             "enGB": "Into the middle early, so his charge does not go to you by accident.",
             "deDE": "Früh in die Mitte, damit sein Ansturm nicht aus Versehen dich trifft."
           }
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -348,6 +372,10 @@
             "enGB": "Into the middle early, so his charge does not go to you by accident.",
             "deDE": "Früh in die Mitte, damit sein Ansturm nicht aus Versehen dich trifft."
           }
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -399,6 +427,10 @@
         "hunters": {
           "mode": "same-phase",
           "phase": "storm"
+        },
+        "tank-healer": {
+          "mode": "same-phase",
+          "phase": "storm"
         }
       }
     },
@@ -448,6 +480,10 @@
           "phase": "storm-first-hc"
         },
         "hunters": {
+          "mode": "same-phase",
+          "phase": "storm-first-hc"
+        },
+        "tank-healer": {
           "mode": "same-phase",
           "phase": "storm-first-hc"
         }
@@ -522,6 +558,10 @@
             "enGB": "Into the stack now, so his charge does not go to you.",
             "deDE": "Jetzt in den Stack, damit sein Ansturm nicht dich trifft."
           }
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -594,6 +634,10 @@
             "enGB": "Into the stack now, so his charge does not go to you.",
             "deDE": "Jetzt in den Stack, damit sein Ansturm nicht dich trifft."
           }
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -643,6 +687,10 @@
           "phase": "normal"
         },
         "hunters": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "tank-healer": {
           "mode": "same-phase",
           "phase": "normal"
         }
@@ -716,6 +764,10 @@
             "enGB": "At his side outside his model: Coldflame aims at them and runs away from the stack and the tanks.",
             "deDE": "An seiner Seite außerhalb seines Modells: Die Eisflamme zielt auf sie und läuft vom Stack und den Tanks weg."
           }
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     }
@@ -763,6 +815,7 @@
       "slots": [
         "melee",
         "ranged",
+        "tank-healer",
         "healers"
       ],
       "do": {

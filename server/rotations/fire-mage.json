@@ -20,47 +20,109 @@
   },
   "entries": [
     {
-      "id": "hot-streak", "cast": "pyroblast", "when": [{ "buff": "hotStreak", "up": true }],
+      "id": "hot-streak",
+      "cast": "pyroblast",
+      "when": [
+        {
+          "buff": "hotStreak",
+          "up": true
+        }
+      ],
       "notes": {
         "enGB": "With {spell:48108} up, {spell:42891} is instant: cast it at once (the guide's first priority).",
         "deDE": "Mit {spell:48108} wirkt {spell:42891} sofort: sofort wirken (die erste Priorität des Leitfadens)."
       }
     },
     {
-      "id": "living-bomb", "cast": "livingBomb", "when": [{ "debuff": "livingBomb", "mine": true, "up": false }],
+      "id": "flamestrike-aoe",
+      "cast": "flamestrike",
+      "when": [
+        {
+          "enemiesNear": 3
+        },
+        {
+          "debuff": "flamestrike",
+          "mine": true,
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:42926} at my target while its burning is not mine there, as mod-playerbots' Fire AoE (GenericMageStrategy.cpp l.187–197: medium aoe, 23, below Pyroblast's 25 and above Living Bomb's 18.5; CastFlamestrikeAction a debuff action, MageActions.h l.383–388): mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:42926} auf mein Ziel, solange mein Brennen dort nicht liegt, wie die Feuer-AoE von mod-playerbots (GenericMageStrategy.cpp Z. 187–197: medium aoe, 23, unter Pyroschlag mit 25 und über Lebende Bombe mit 18,5; CastFlamestrikeAction eine Debuff-Aktion, MageActions.h Z. 383–388): AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
+      "id": "living-bomb",
+      "cast": "livingBomb",
+      "when": [
+        {
+          "debuff": "livingBomb",
+          "mine": true,
+          "up": false
+        }
+      ],
       "notes": {
         "enGB": "Keep {spell:55360} on the target but let it explode: cast it only when the target has none of yours (one on its way counts), never as a refresh.",
         "deDE": "{spell:55360} auf dem Ziel halten, aber explodieren lassen: nur wirken, wenn das Ziel keine von dir hat (eine unterwegs zählt), nie zum Auffrischen."
       }
     },
     {
-      "id": "evocation", "cast": "evocation", "when": [{ "manaBelow": 35 }],
+      "id": "evocation",
+      "cast": "evocation",
+      "when": [
+        {
+          "manaBelow": 35
+        }
+      ],
       "notes": {
         "enGB": "Not in the guide's rotation: below 35 % mana, {spell:12051} (60 % of your mana over its channel), so the bot does not run dry. Below 40 % none of it is lost at the top; 35 leaves room for the regeneration during the channel.",
         "deDE": "Nicht in der Rotation des Leitfadens: unter 35 % Mana {spell:12051} (60 % des Manas über die Kanalisierung), damit der Bot nicht leerläuft. Unter 40 % geht oben nichts verloren; 35 lässt Platz für die Regeneration während der Kanalisierung."
       }
     },
     {
-      "id": "improved-scorch", "cast": "scorch", "when": [{ "debuff": "improvedScorch", "mine": true, "remainsBelow": 5 }], "off": true,
+      "id": "improved-scorch",
+      "cast": "scorch",
+      "when": [
+        {
+          "debuff": "improvedScorch",
+          "mine": true,
+          "remainsBelow": 5
+        }
+      ],
+      "off": true,
       "notes": {
         "enGB": "Not in the guide's rotation, so off: {spell:42859} when {spell:22959} on the target is missing or ends within 5 s. Turn it on when no one else in the raid brings the 5 % spell crit debuff.",
         "deDE": "Nicht in der Rotation des Leitfadens, daher aus: {spell:42859}, wenn {spell:22959} auf dem Ziel fehlt oder in 5 s endet. Einschalten, wenn sonst niemand im Schlachtzug die 5 % Zauberkritisch-Schwächung bringt."
       }
     },
     {
-      "id": "mirror-image", "cast": "mirrorImage",
+      "id": "mirror-image",
+      "cast": "mirrorImage",
       "notes": {
         "enGB": "{spell:55342} on cooldown, the first at the pull: wowtbc.gg's opener pre-casts it (no bot casts before the pull), and mod-playerbots' Fire Mage casts it whenever its aura is gone in a boss fight (MageBoostStrategy, GenericMageStrategy.cpp l.156–157: below Combustion, above the filler; BoostTrigger, GenericTriggers.cpp l.315–325: a world boss among the attackers keeps the balance at or below 50, AttackerCountValues.cpp l.54–108). Its place: after {spell:55360} (mod-playerbots 18.5, {spell:55342} 17.5), before {spell:42833} (5.3).",
         "deDE": "{spell:55342} bei Abklingzeit, das erste beim Pull: die Eröffnung von wowtbc.gg wirkt es vorab (kein Bot wirkt vor dem Pull), und der Feuermagier von mod-playerbots wirkt es in einem Bosskampf, sobald seine Aura fehlt (MageBoostStrategy, GenericMageStrategy.cpp Z. 156–157; BoostTrigger, GenericTriggers.cpp Z. 315–325). Sein Platz: nach {spell:55360}, vor {spell:42833}."
       }
     },
     {
-      "id": "fireball", "cast": "fireball",
-      "notes": { "enGB": "Otherwise {spell:42833}, the guide's filler.", "deDE": "Sonst {spell:42833}, der Füller des Leitfadens." }
+      "id": "fireball",
+      "cast": "fireball",
+      "notes": {
+        "enGB": "Otherwise {spell:42833}, the guide's filler.",
+        "deDE": "Sonst {spell:42833}, der Füller des Leitfadens."
+      }
     },
     {
-      "id": "fire-blast-moving", "cast": "fireBlast", "when": [{ "moving": true }],
-      "notes": { "enGB": "While moving, when {spell:42833} cannot be cast: {spell:42873} (instant).", "deDE": "In Bewegung, wenn {spell:42833} nicht geht: {spell:42873} (sofort)." }
+      "id": "fire-blast-moving",
+      "cast": "fireBlast",
+      "when": [
+        {
+          "moving": true
+        }
+      ],
+      "notes": {
+        "enGB": "While moving, when {spell:42833} cannot be cast: {spell:42873} (instant).",
+        "deDE": "In Bewegung, wenn {spell:42833} nicht geht: {spell:42873} (sofort)."
+      }
     }
   ]
 }

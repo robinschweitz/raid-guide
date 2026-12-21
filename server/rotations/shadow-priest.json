@@ -23,6 +23,19 @@
   },
   "entries": [
     {
+      "id": "mind-sear-aoe",
+      "cast": "mindSear",
+      "when": [
+        {
+          "enemiesNear": 3
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:53023} at my target, as mod-playerbots' Shadow AoE (ShadowPriestStrategy.cpp l.97–104: medium aoe at ACTION_HIGH + 4, above {spell:48160}'s + 3 and {spell:48300}'s + 2): mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:53023} auf mein Ziel, wie die Schatten-AoE von mod-playerbots (ShadowPriestStrategy.cpp Z. 97–104: medium aoe bei ACTION_HIGH + 4, über {spell:48160} mit + 3 und {spell:48300} mit + 2): AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "shadow-word-pain",
       "cast": "shadowWordPain",
       "when": [

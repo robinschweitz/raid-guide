@@ -31,6 +31,24 @@
       }
     },
     {
+      "id": "seed-of-corruption-aoe",
+      "cast": "seedOfCorruption",
+      "when": [
+        {
+          "enemiesNear": 3
+        },
+        {
+          "debuff": "seedOfCorruption",
+          "mine": true,
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47836} on my target while mine is not there, as mod-playerbots' warlock AoE (GenericWarlockStrategy.cpp l.83–95: medium aoe, 21.5–22, above the DoTs' 16–19.5; CastSeedOfCorruptionAction, WarlockActions.h l.475–485). Its {spell:47820} comes only without Seed of Corruption (WarlockActions.cpp l.77–81), so never here: mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:47836} auf mein Ziel, solange meine dort nicht liegt, wie die Hexenmeister-AoE von mod-playerbots (GenericWarlockStrategy.cpp Z. 83–95: medium aoe, 21,5–22, über den DoTs mit 16–19,5; CastSeedOfCorruptionAction, WarlockActions.h Z. 475–485). Sein {spell:47820} kommt nur ohne Saat der Verderbnis (WarlockActions.cpp Z. 77–81), hier also nie: AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "shadow-mastery",
       "cast": "shadowBolt",
       "when": [

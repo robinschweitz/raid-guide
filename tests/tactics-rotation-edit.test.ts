@@ -17,8 +17,9 @@ const base = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.js
 const spells = specSpells("mage:ranged");
 
 test("the casts are the kit's named spells; the subjects every name, the auras the rotation reads first", () => {
-  // Mirror Image since 17 Dec 2026 (the guardians in the bot rotations: specs.ts ROTATION_SPELLS "mage:ranged").
-  assert.deepEqual(spells.kit, ["fireball", "pyroblast", "scorch", "fireBlast", "livingBomb", "evocation", "mirrorImage"]);
+  // Mirror Image since 17 Dec 2026 (the guardians in the bot rotations: specs.ts ROTATION_SPELLS "mage:ranged"), Flamestrike since 23 Dec
+  // 2026 (the area spells, mod-playerbots' Fire AoE).
+  assert.deepEqual(spells.kit, ["fireball", "pyroblast", "scorch", "fireBlast", "livingBomb", "evocation", "mirrorImage", "flamestrike"]);
   assert.equal(spells.aura[0], "hotStreak");
   assert.deepEqual([...spells.aura].sort(), Object.keys(ROTATION_SPELLS["mage:ranged"]!).sort());
 });

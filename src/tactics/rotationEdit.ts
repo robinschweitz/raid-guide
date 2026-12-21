@@ -8,7 +8,7 @@ import type { HealProfile } from "../engine/healTarget.ts";
 import { KITS, ROTATION_SPELLS } from "../engine/character/specs.ts";
 
 export type FormKind = "buff" | "debuff" | "hot" | "cooldown" | "mana" | "targetHp" | "health" | "runicPower" | "members" | "moving" | "lastCast" | "targetInMelee" | "cooldownRunning"
-  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff" | "totem" | "castSince" | "targetBoss";
+  | "energy" | "combo" | "rage" | "lifetime" | "anyDebuff" | "totem" | "castSince" | "targetBoss" | "enemies";
 export type Compare = "up" | "down" | "remainsBelow" | "stacksAtLeast" | "stacksBelow" | "ready" | "below" | "atLeast" | "yes" | "no" | "pointsAtLeast" | "pointsBelow" | "after" | "secondsAtLeast";
 /**
  * One condition in the form: its kind, its spell name (buff, debuff, hot, cooldown), its comparison and its number (null when empty);
@@ -52,6 +52,8 @@ export const FORM: Readonly<Record<FormKind, { subject: "aura" | "kit" | null; c
   castSince: { subject: "kit", compares: ["no", "yes"] },
   // 17 Dec 2026: my target is the boss (rotation.ts targetIsBoss, the hunter's Hunter's Mark): "yes" first.
   targetBoss: { subject: null, compares: ["yes", "no"] },
+  // 23 Dec 2026: at least n enemies within 8 yd of my target (rotation.ts enemiesNear, mod-playerbots' AoeTrigger).
+  enemies: { subject: null, compares: ["pointsAtLeast"] },
 };
 
 export const takesNumber = (compare: Compare): boolean =>
@@ -123,6 +125,7 @@ export function formOf(c: Cond): CondForm {
   if ("lifetimeAtLeast" in o) return { kind: "lifetime", subject: null, compare: "secondsAtLeast", value: o.lifetimeAtLeast as number | null };
   if ("castSince" in o) return { kind: "castSince", subject: o.castSince as string, compare: o.is ? "yes" : "no", value: null };
   if ("targetIsBoss" in o) return { kind: "targetBoss", subject: null, compare: o.targetIsBoss ? "yes" : "no", value: null };
+  if ("enemiesNear" in o) return { kind: "enemies", subject: null, compare: "pointsAtLeast", value: o.enemiesNear as number | null };
   throw new Error(`not a condition of the closed list: ${JSON.stringify(c)}`);
 }
 
@@ -151,6 +154,7 @@ export function condOf(f: CondForm): Cond {
     case "anyDebuff": return f.compare === "remainsBelow" ? { anyDebuff: s, remainsBelow: n } : f.compare === "stacksBelow" ? { anyDebuff: s, stacksBelow: n } : { anyDebuff: s, up: f.compare === "up" };
     case "castSince": return { castSince: s, is: f.compare === "yes" };
     case "targetBoss": return { targetIsBoss: f.compare === "yes" };
+    case "enemies": return { enemiesNear: n };
   }
 }
 
@@ -210,6 +214,7 @@ export function checkOf(c: Cond, names: Readonly<Record<string, number>>, cast?:
     case "anyDebuff": return f.compare === "remainsBelow" ? { kind: "anyDebuffRemainsBelow", spell, arg: n } : f.compare === "stacksBelow" ? { kind: "anyDebuffStacksBelow", spell, arg: n } : { kind: "anyDebuffUp", spell, arg: f.compare === "up" };
     case "castSince": return { kind: "castSince", spell, arg: f.compare === "yes", other: cast === undefined ? 0 : names[cast] ?? 0 };
     case "targetBoss": return { kind: "targetIsBoss", spell: 0, arg: f.compare === "yes" };
+    case "enemies": return { kind: "enemiesNear", spell: 0, arg: n };
   }
 }
 

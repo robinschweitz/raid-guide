@@ -96,7 +96,7 @@ test("the timeline shows a stage where it holds now, else up to 3 s into its nea
 
 test("the module's default kill order, by role, as the slots that take those roles", () => {
   const book = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
-  assert.deepEqual(defaultTargets(book, bossOf("marrowgar")), [{ unit: "spike", slots: ["bait1", "bait2", "melee", "ranged", "healers", "hunters"] }]);
+  assert.deepEqual(defaultTargets(book, bossOf("marrowgar")), [{ unit: "spike", slots: ["bait1", "bait2", "melee", "ranged", "tank-healer", "healers", "hunters"] }]);
 });
 
 // S3c1 Task 5: the heal pool's editor (playbook.ts Slot.healPool, healTarget.ts).
@@ -118,4 +118,55 @@ test("the pool keeps HEAL_POOL_MEMBERS' order", () => {
   const slot: Slot = { id: "healers", who: { role: "healer" }, healPool: ["group:3"] };
   setHealPoolMember(slot, "tanks", true);
   assert.deepEqual(slot.healPool, ["tanks", "group:3"]);
+});
+
+// 23 Dec 2026: the owner's own groups (editing.ts addSlot, raiseSlot, slotUsers, removeSlot).
+import { addSlot, raiseSlot, removeSlot, slotUsers } from "../src/tactics/editing.ts";
+import { assignedSlots } from "../src/engine/director.ts";
+import { missingWords } from "../src/engine/playbook.ts";
+
+const saurfang = (): Playbook => JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
+const NAMES = { enGB: "Group {n}", deDE: "Gruppe {n}" };
+
+test("a new group comes before the one it was cut from, stands where it stands in every stage, and takes its members first", () => {
+  const book = saurfang();
+  // Without the playbook's own tank healer group (23 Dec 2026), which would take the first paladin healer before the new group.
+  removeSlot(book, "tank-healer");
+  const id = addSlot(book, NAMES, "healers");
+  const at = book.slots.findIndex((s) => s.id === id);
+  assert.equal(book.slots[at + 1]!.id, "healers");
+  assert.deepEqual(book.slots[at]!.label, { enGB: "Group 1", deDE: "Gruppe 1" });
+  for (const phase of book.phases) {
+    const healers = phase.places["healers"];
+    assert.deepEqual(phase.places[id], healers?.mode === "same-phase" ? healers : { mode: "same", as: "healers" }, phase.id);
+  }
+  assert.deepEqual(missingWords(book), []);
+  // In every rule, kill order and own rule the healers are in, just before them.
+  for (const list of [...(book.mechanics ?? []), ...(book.targets ?? []), ...(book.rules ?? [])]) {
+    const at = list.slots.indexOf("healers");
+    assert.equal(at >= 0 ? list.slots[at - 1] : undefined, at >= 0 ? id : undefined);
+    assert.equal(list.slots.includes(id), at >= 0);
+  }
+  // A paladin healer, the first of them: the group takes him, the healers keep the rest.
+  book.slots[at]!.who = { role: "healer", class: "paladin", index: 1 };
+  const bots = [{ name: "A", cls: "priest", role: "healer" }, { name: "B", cls: "paladin", role: "healer" }, { name: "C", cls: "paladin", role: "healer" }] as const;
+  const slots = assignedSlots(bots, book);
+  assert.equal(slots.get(bots[1]), id);
+  assert.equal(slots.get(bots[0]), "healers");
+  assert.equal(slots.get(bots[2]), "healers");
+});
+
+test("a group named elsewhere cannot be deleted; a free one leaves no reference behind; earlier swaps it with the one before", () => {
+  const book = saurfang();
+  assert.deepEqual(slotUsers(book, "ranged"), ["countdown:healers"], "the healers stand as the ranged in the countdown");
+  assert.throws(() => removeSlot(book, "ranged"), /named by/);
+  const id = addSlot(book, NAMES, "ranged");
+  book.rules = [...(book.rules ?? []), { id: "x", when: [], slots: [id, "ranged"], do: { target: ["boss"] } } as never];
+  (book.mechanics ?? [])[0]?.slots.push(id);
+  const before = book.slots.findIndex((s) => s.id === id);
+  raiseSlot(book, id);
+  assert.equal(book.slots.findIndex((s) => s.id === id), before - 1);
+  removeSlot(book, id);
+  assert.ok(!book.slots.some((s) => s.id === id));
+  assert.ok(!JSON.stringify(book).includes(`"${id}"`), "no reference left");
 });

@@ -104,6 +104,20 @@ function mechanicMaskOf(spell: number): number {
 }
 
 /**
+ * CheckCasterAuras' foundNotStun (S l.7193–7206): a held SPELL_AURA_MOD_STUN aura whose spell's mechanic mask (GetAllEffectsMechanicMask) is
+ * not empty and holds none of `mask`'s mechanics (the mechanics are at most 30: int32 bits).
+ */
+export function stunBeyond(unit: Unit, mask: number): boolean {
+  return unit.auras.some((a) => {
+    const record = recordOf(a.spell);
+    if (!record) return false;
+    if (!appliedEffects(unit, a, record).some((e) => e.aura === MOD_STUN)) return false;
+    const held = mechanicMaskOf(a.spell);
+    return held !== 0 && (held & mask) === 0;
+  });
+}
+
+/**
  * Spell::CheckCast's refusal of a module's non-triggered cast (a creature's CastSpell(…, false), a bot's crowd control), null when it may go:
  * - the school lock (S l.5913): SPELL_FAILED_NOT_READY;
  * - CheckCasterAuras (S l.6269–6273, l.7138–7226): nothing with SPELL_ATTR6_NOT_AN_ATTACK (l.7144–7145); else stunned (controlFlagOf)
@@ -122,15 +136,7 @@ export function moduleCastRefusal(world: World, unit: Unit, spell: number): Modu
   let failed: ModuleCastFailure | null = null;
   const flag = controlFlagOf(unit);
   if (flag === "stun") {
-    const beyond = (): boolean => unit.auras.some((a) => {
-      const record = recordOf(a.spell);
-      if (!record) return false;
-      if (!appliedEffects(unit, a, record).some((e) => e.aura === MOD_STUN)) return false;
-      const mask = mechanicMaskOf(a.spell);
-      // foundNotStun (l.7201): a mechanic mask that holds none of stun, freeze and horror (the mechanics are at most 30: int32 bits).
-      return mask !== 0 && (mask & USABLE_IN_STUN) === 0;
-    });
-    if (!(ex(5) & ALLOW_WHILE_STUNNED) || beyond()) failed = "SPELL_FAILED_STUNNED";
+    if (!(ex(5) & ALLOW_WHILE_STUNNED) || stunBeyond(unit, USABLE_IN_STUN)) failed = "SPELL_FAILED_STUNNED";
   } else if (flag === "confuse" && !(ex(5) & ALLOW_WHILE_CONFUSED)) failed = "SPELL_FAILED_CONFUSED";
   else if (flag === "flee" && !(ex(5) & ALLOW_WHILE_FLEEING)) failed = "SPELL_FAILED_FLEEING";
   if (!failed) {

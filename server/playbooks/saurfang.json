@@ -65,6 +65,22 @@
       }
     },
     {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
       "id": "healers",
       "label": {
         "enGB": "Healers",
@@ -142,6 +158,10 @@
             -507.5,
             2188.6
           ]
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -175,6 +195,10 @@
         },
         "hunters": {
           "mode": "same-phase"
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -264,6 +288,10 @@
             "enGB": "Apart from the ranged; kill the Blood Beasts first.",
             "deDE": "Abseits der Fernkämpfer; töte zuerst die Blutbestien."
           }
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     }
@@ -450,6 +478,7 @@
         }
       ],
       "slots": [
+        "tank-healer",
         "healers"
       ],
       "do": {
@@ -471,6 +500,7 @@
         }
       ],
       "slots": [
+        "tank-healer",
         "healers"
       ],
       "do": {
@@ -492,6 +522,7 @@
         }
       ],
       "slots": [
+        "tank-healer",
         "healers"
       ],
       "do": {

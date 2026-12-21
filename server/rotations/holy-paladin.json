@@ -161,6 +161,16 @@
         "enGB": "{spell:48782} on whoever is below 85 %.",
         "deDE": "{spell:48782} auf wen unter 85 % ist."
       }
+    },
+    {
+      "id": "holy-light-tank-ahead",
+      "cast": "holyLight",
+      "target": "mainTank",
+      "profile": "tank",
+      "notes": {
+        "enGB": "As the tank healer (a heal pool of tanks), {spell:48782} on the tank the boss hits even at full health: cast ahead of his next swing, as Rising Gods' 25H paladins do (uwu-logs, six Saurfang 25H kills of December 2026: 55-158 {spell:48782} a kill on the tanks, 64-80 % of their healing on the tanks overheal; in the kill where both tanks are known, 158 of 194 casts on them).",
+        "deDE": "Als Tankheiler (ein Heilziel aus Tanks) {spell:48782} auf den Tank, den der Boss schlägt, auch bei voller Gesundheit: vor seinem nächsten Schlag gewirkt, wie die Paladine von Rising Gods in 25H (uwu-logs, sechs Saurfang-25H-Kills im Dezember 2026: 55–158 {spell:48782} pro Kill auf die Tanks, 64–80 % ihrer Heilung auf den Tanks Überheilung; im Kill, in dem beide Tanks bekannt sind, 158 von 194 Zaubern auf sie)."
+      }
     }
   ]
 }

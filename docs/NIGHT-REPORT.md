@@ -7210,3 +7210,70 @@ Both come from the bots, not from the playbooks.
 **Not verified:**
 - No AzerothCore reference run of the rules' casts or of the fixes.
 - A heroic fight watched in the browser with the adopted rules.
+
+## The tank healer, the area spells, own groups in the editor, and Lady Deathwhisper's pull (23 Dec 2026)
+
+The owner asked for three things: try the pull at Lady Deathwhisper (the damage dealers stay on her, the tanks pull the adds to her, the
+melee cleave them, the ranged use their area spells); a dedicated tank healer in 25, usually the paladin, set in the tactics editor; and
+healers that heal the tank ahead.
+
+**Built:**
+- **Own groups in the tactics editor** (editing.ts addSlot, raiseSlot, slotUsers, removeSlot; Inspector "Wer zur Gruppe gehört"; Lists
+  "+ Neue Gruppe"). A new group is cut from the selected one and comes before it, so it takes its members first. It stands where that one
+  stands and is in all its rules until changed. Its name, role, class, "only the n-th" and "only this player" are edited in the inspector,
+  as are its heal pool, earlier and delete. Delete is refused while another group stands "same as" it or a rule casts at it.
+- **The tank healer group** in Marrowgar's, Lady Deathwhisper's and Saurfang's playbooks: the first paladin healer, heal pool the tanks.
+  The owner's call (22 Dec 2026): a 25-player raid always has a dedicated tank healer, usually the paladin.
+- **Healing the tank ahead:** the Holy Paladin's rotation has a tank-profile entry. Holy Light at the tank the boss hits, at any health.
+  Rising Gods' 25H Saurfang kills show one Holy Paladin chain-casting Holy Light on the tanks (55–158 a kill, 64–80 % overheal).
+- **Area spells in the bot rotations:** the condition `enemiesNear` (mod-playerbots' AoeTrigger: at least n attackers within 8 yd of the
+  target, GenericTriggers.cpp l.194–201, TargetValue.cpp l.35–59), in the rotation editor as "Gegner um mein Ziel". Entries from
+  mod-playerbots' AoE strategies:
+  - Fire Mage: Flamestrike at 3.
+  - Affliction and Demonology Warlock: Seed of Corruption at 3. Rain of Fire only without Seed, so never.
+  - Shadow Priest: Mind Sear at 3, above Vampiric Touch.
+  - Marksmanship Hunter: Volley at 3, Multi-Shot at 2.
+- **Two crash causes fixed:**
+  - The Ebon Gargoyle in combat without a victim: Creature::SelectVictim without a threat list (its attacker, its owner's, his other
+    units'), else EnterEvadeMode to follow the owner (U l.11313–11392, PD l.78–90).
+  - A spell with SPELL_ATTR5_ALLOW_WHILE_STUNNED under a stun, as CheckCasterAuras reads the stuns' mechanics (S l.7170–7206): Thunderstorm
+    threw under Hammer of Justice. Includes the Barkskin, Hand of Freedom and Pain Suppression cases.
+
+**Measured** (bots alone, seeds 1–10, product rotations, consumables; wins; in brackets before):
+
+| Boss | 10N | 10H | 25N | 25H |
+|---|---|---|---|---|
+| Marrowgar | 10 | 10 | 10 | 10 |
+| Lady Deathwhisper | 10 | 8 (6) | 9 (10) | 0 |
+| Saurfang | 10 | 4 (5) | 10 | 0, 39 % left (45 %) |
+
+- The lost 25N Deathwhisper run is the known untanked fanatic: his Shadow Cleave hits eight in the ranged stack at 81 s.
+- The tank healer alone changes no win count in any mode (measured before the area spells).
+
+**The owner's pull at Lady Deathwhisper, tried, not adopted:**
+- With the ranged at the foot of her stairs, the pulled fanatics cleave the stack. It is worse everywhere: 10H 5, 25N 7, 25H wipes by
+  about 100 s.
+- With the ranged and healers 24.7 yd back while her barrier holds, the normal modes are faster:
+  - 10N 114 s against 140, 25N 155 s against 178, both 10 of 10.
+  - Her barrier falls at about 70 s in 25N; Rising Gods: 42 s, ours before: about 120 s.
+- But 10H wins 4 of 10, and 25H wipes by about 95 s. The melee stand among the adds in her Death and Decay and the adherents' Dark
+  Martyrdom (70903) and die at 25 s.
+- For the pull to work in heroic, the melee must leave both.
+
+**Checked:**
+- tsc.
+- The full suite in three parts. Three expectations changed with the work and were updated: the Fire Mage's named spells, Marrowgar's
+  default kill order with the tank healer, the group test without the playbook's own tank healer.
+- New tests: tests/engine-rotation-aoe.test.ts; the group tests; two gargoyle tests; two stun tests.
+- golden: all 36 runs identical.
+- In the browser, deDE, Saurfang 25H:
+  - "+ Neue Gruppe" from the healers takes both paladins; with class paladin and n 1 it takes one.
+  - Undo works.
+  - The playbook's "Tankheiler (Brisella)" heals the tanks.
+
+**Gaps:** docs/GAPS.md "The owner's own groups" and "The tank healer, the area spells and Lady Deathwhisper's pull".
+
+**Not verified:**
+- No AzerothCore reference run of the area spells or of the two fixes.
+- The rotation editor's new condition not opened in the browser.
+- No heroic fight watched in the browser.

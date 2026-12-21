@@ -333,5 +333,54 @@ export function raiseOwnRule(book: Playbook, id: string): void {
   const rules = book.rules ?? [], i = rules.findIndex((r) => r.id === id);
   if (i > 0) [rules[i - 1], rules[i]] = [rules[i]!, rules[i - 1]!];
 }
+/** The colours a new group takes in turn (the editor's own). */
+const SLOT_COLORS = ["#f58cba", "#ffd100", "#00c0ff", "#b0ff60", "#ff6060", "#c080ff"];
+/**
+ * Adds a group (a slot) cut from another: the same members (its `who`), placed first, so it takes them from that one (assignedSlots: the
+ * first matching slot wins); in every stage it stands where that one stands ("same as", or that one's own "same stage"), and it is in every
+ * mechanic rule, kill order and own rule that one is in, so it plays as that one until the owner changes it. Named "Group n".
+ * Returns its id.
+ */
+export function addSlot(book: Playbook, names: Record<ClientLocale, string>, like: string): string {
+  const from = book.slots.findIndex((s) => s.id === like);
+  if (from < 0) throw new Error(`addSlot: no slot "${like}"`);
+  let n = 1, id = `group-${n}`;
+  while (book.slots.some((s) => s.id === id)) id = `group-${++n}`;
+  const label = Object.fromEntries(CLIENT_LOCALES.map((locale) => [locale, names[locale].replace("{n}", String(n))])) as Words;
+  const slot: Slot = { id, label, color: SLOT_COLORS[(n - 1) % SLOT_COLORS.length]!, who: { ...book.slots[from]!.who } };
+  book.slots.splice(from, 0, slot);
+  for (const phase of book.phases) {
+    const place = phase.places[like];
+    phase.places[id] = place?.mode === "same-phase" ? { ...place } : { mode: "same", as: like };
+  }
+  for (const list of [...(book.mechanics ?? []), ...(book.targets ?? []), ...(book.rules ?? [])]) {
+    const at = list.slots.indexOf(like);
+    if (at >= 0) list.slots.splice(at, 0, id);
+  }
+  return id;
+}
+/** What in the playbook names a slot besides its own lists: a place "same as" it, a mechanic's target, an own rule's cast at it. */
+export function slotUsers(book: Playbook, id: string): string[] {
+  const out: string[] = [];
+  for (const phase of book.phases) for (const [slot, place] of Object.entries(phase.places)) if (slot !== id && place.as === id) out.push(`${phase.id}:${slot}`);
+  for (const m of book.mechanics ?? []) if (m.target === id) out.push(m.id);
+  for (const r of book.rules ?? []) if ("cast" in r.do && r.do.at === `slot:${id}`) out.push(r.id);
+  return out;
+}
+/** Removes a slot no one else names (slotUsers): from the slots, every stage's places and every rule's and kill order's slot list. */
+export function removeSlot(book: Playbook, id: string): void {
+  if (slotUsers(book, id).length) throw new Error(`removeSlot: "${id}" is named by ${slotUsers(book, id).join(", ")}`);
+  if (book.slots.length <= 1) throw new Error("removeSlot: the last slot");
+  book.slots = book.slots.filter((s) => s.id !== id);
+  for (const phase of book.phases) delete phase.places[id];
+  for (const m of book.mechanics ?? []) m.slots = m.slots.filter((s) => s !== id);
+  for (const t of book.targets ?? []) t.slots = t.slots.filter((s) => s !== id);
+  for (const r of book.rules ?? []) r.slots = r.slots.filter((s) => s !== id);
+}
+/** Moves a slot one place earlier: the first slot a bot matches is its own. */
+export function raiseSlot(book: Playbook, id: string): void {
+  const i = book.slots.findIndex((s) => s.id === id);
+  if (i > 0) [book.slots[i - 1], book.slots[i]] = [book.slots[i]!, book.slots[i - 1]!];
+}
 /** Removes a mechanic rule by id. */
 export function removeRule(book: Playbook, id: string): void { book.mechanics = (book.mechanics ?? []).filter((m) => m.id !== id); }

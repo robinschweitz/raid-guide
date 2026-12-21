@@ -24,7 +24,15 @@
     {
       "id": "life-tap-glyph",
       "cast": "lifeTap",
-      "when": [{ "buff": "lifeTapGlyph", "up": false }, { "healthAtLeast": 46 }],
+      "when": [
+        {
+          "buff": "lifeTapGlyph",
+          "up": false
+        },
+        {
+          "healthAtLeast": 46
+        }
+      ],
       "notes": {
         "enGB": "Keep the {spell:63320} buff up. Not at 45 % health or below (mod-playerbots' Life Tap, Playerbots.LowHealth 45).",
         "deDE": "Den Buff von {spell:63320} halten. Nicht bei 45 % Leben oder weniger (Aderlass von mod-playerbots, Playerbots.LowHealth 45)."
@@ -42,16 +50,43 @@
     {
       "id": "immolation-aura",
       "cast": "immolationAura",
-      "when": [{ "targetInMeleeRange": true }],
+      "when": [
+        {
+          "targetInMeleeRange": true
+        }
+      ],
       "notes": {
         "enGB": "{spell:50589} inside {spell:47241}, only in melee range: its fire hits within 8 yards of the warlock.",
         "deDE": "{spell:50589} während {spell:47241}, nur in Nahkampfreichweite: ihr Feuer trifft innerhalb von 8 Metern um den Hexenmeister."
       }
     },
     {
+      "id": "seed-of-corruption-aoe",
+      "cast": "seedOfCorruption",
+      "when": [
+        {
+          "enemiesNear": 3
+        },
+        {
+          "debuff": "seedOfCorruption",
+          "mine": true,
+          "up": false
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47836} on my target while mine is not there, as mod-playerbots' warlock AoE (GenericWarlockStrategy.cpp l.83–95: medium aoe, 21.5–22, above the DoTs' 16–19.5; CastSeedOfCorruptionAction, WarlockActions.h l.475–485). Its {spell:47820} comes only without Seed of Corruption (WarlockActions.cpp l.77–81), so never here: mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:47836} auf mein Ziel, solange meine dort nicht liegt, wie die Hexenmeister-AoE von mod-playerbots (GenericWarlockStrategy.cpp Z. 83–95: medium aoe, 21,5–22, über den DoTs mit 16–19,5; CastSeedOfCorruptionAction, WarlockActions.h Z. 475–485). Sein {spell:47820} kommt nur ohne Saat der Verderbnis (WarlockActions.cpp Z. 77–81), hier also nie: AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "shadow-mastery",
       "cast": "shadowBolt",
-      "when": [{ "debuff": "shadowMastery", "up": false }],
+      "when": [
+        {
+          "debuff": "shadowMastery",
+          "up": false
+        }
+      ],
       "notes": {
         "enGB": "{spell:47809} while the target lacks {spell:17800}.",
         "deDE": "{spell:47809}, solange dem Ziel {spell:17800} fehlt."
@@ -60,7 +95,15 @@
     {
       "id": "curse-of-doom",
       "cast": "curseOfDoom",
-      "when": [{ "debuff": "curseOfDoom", "up": false }, { "lifetimeAtLeast": 60 }],
+      "when": [
+        {
+          "debuff": "curseOfDoom",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 60
+        }
+      ],
       "notes": {
         "enGB": "{spell:47867} instead of {spell:47864} when the raid covers the spell damage debuff (the guide), on a target that lives its full minute.",
         "deDE": "{spell:47867} statt {spell:47864}, wenn der Schlachtzug die Zauberschadensschwächung stellt (der Leitfaden), auf ein Ziel, das die volle Minute lebt."
@@ -69,7 +112,19 @@
     {
       "id": "curse-of-agony",
       "cast": "curseOfAgony",
-      "when": [{ "debuff": "curseOfDoom", "up": false }, { "debuff": "curseOfAgony", "up": false }, { "lifetimeAtLeast": 24 }],
+      "when": [
+        {
+          "debuff": "curseOfDoom",
+          "up": false
+        },
+        {
+          "debuff": "curseOfAgony",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 24
+        }
+      ],
       "notes": {
         "enGB": "{spell:47864} only when the fight is too short for {spell:47867} and {spell:47864} gets its full 24 s (the guide).",
         "deDE": "{spell:47864} nur, wenn der Kampf für {spell:47867} zu kurz ist und {spell:47864} seine vollen 24 s bekommt (der Leitfaden)."
@@ -78,7 +133,15 @@
     {
       "id": "corruption",
       "cast": "corruption",
-      "when": [{ "debuff": "corruption", "up": false }, { "lifetimeAtLeast": 0.5 }],
+      "when": [
+        {
+          "debuff": "corruption",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
       "notes": {
         "enGB": "{spell:47813} before {spell:47811}: its ticks proc {spell:71165}.",
         "deDE": "{spell:47813} vor {spell:47811}: seine Ticks lösen {spell:71165} aus."
@@ -87,7 +150,15 @@
     {
       "id": "immolate",
       "cast": "immolate",
-      "when": [{ "debuff": "immolate", "up": false }, { "lifetimeAtLeast": 0.5 }],
+      "when": [
+        {
+          "debuff": "immolate",
+          "up": false
+        },
+        {
+          "lifetimeAtLeast": 0.5
+        }
+      ],
       "notes": {
         "enGB": "{spell:47811} on the target ({spell:47247} lengthens it).",
         "deDE": "{spell:47811} auf dem Ziel ({spell:47247} verlängert ihn)."
@@ -96,7 +167,12 @@
     {
       "id": "soul-fire",
       "cast": "soulFire",
-      "when": [{ "buff": "decimation", "up": true }],
+      "when": [
+        {
+          "buff": "decimation",
+          "up": true
+        }
+      ],
       "notes": {
         "enGB": "With {spell:63167} (the target below 35 %), {spell:47825}: it takes precedence over {spell:47838} during {spell:71165} (the guide).",
         "deDE": "Mit {spell:63167} (das Ziel unter 35 %) {spell:47825}: er geht {spell:47838} während {spell:71165} vor (der Leitfaden)."
@@ -105,7 +181,12 @@
     {
       "id": "incinerate",
       "cast": "incinerate",
-      "when": [{ "buff": "moltenCore", "up": true }],
+      "when": [
+        {
+          "buff": "moltenCore",
+          "up": true
+        }
+      ],
       "notes": {
         "enGB": "With {spell:71165}, {spell:47838}.",
         "deDE": "Mit {spell:71165} {spell:47838}."
@@ -122,7 +203,14 @@
     {
       "id": "life-tap-mana",
       "cast": "lifeTap",
-      "when": [{ "manaBelow": 85 }, { "healthAtLeast": 46 }],
+      "when": [
+        {
+          "manaBelow": 85
+        },
+        {
+          "healthAtLeast": 46
+        }
+      ],
       "notes": {
         "enGB": "When nothing above can be cast: {spell:57946} below 85 % mana and above 45 % health (mod-playerbots' LifeTapTrigger).",
         "deDE": "Wenn nichts darüber gewirkt werden kann: {spell:57946} unter 85 % Mana und über 45 % Leben (LifeTapTrigger von mod-playerbots)."

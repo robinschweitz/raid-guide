@@ -34,15 +34,14 @@
 // the given one, no speed aura (MoveCharge sets the velocity). A chase does not move a casting gargoyle (ChaseMovementGenerator::DoUpdate,
 // TargetedMovementGenerator.cpp l.226–236): the chase stops while it casts and goes on after, as mirrorImage.ts's. UNIT_FLAG_NON_ATTACKABLE
 // is not kept: after Sanctuary every threat list holds the gargoyle at 0 (stealth.ts sanctuary) and it attacks nothing more.
-// Not built (errors): UpdateVictimWithGaze's REACT_AGGRESSIVE Creature::SelectVictim (U l.11313–11392: its owner's attackers) when the
-// gargoyle is still in combat without a victim; a victim immune to Gargoyle Strike (MySelectNextTarget's switch reads it, the cast is then
+// Not built (errors): Creature::SelectVictim's permanent invisibility branch (U l.11362–11373); a victim immune to Gargoyle Strike (MySelectNextTarget's switch reads it, the cast is then
 // refused); a Night of the Dead held in the fight.
 
 import type { Unit, World } from "./types.ts";
 import { guardianScripts, type GuardianScript } from "./guardianScripts.ts";
 import { NPC_EBON_GARGOYLE } from "./character/guardianKinds.ts";
 import { inWorld } from "./world.ts";
-import { ownerOf } from "./pet.ts";
+import { controlledOf, ownerOf } from "./pet.ts";
 import { isAttackable } from "./units.ts";
 import { chase, follow, stopMoving, movePoint } from "./movement.ts";
 import { removeAuraEntry } from "./combat.ts";
@@ -53,11 +52,12 @@ import { canCast, type Intent } from "./spells/castable.ts";
 import { cancelCast, castTriggered } from "./spells/cast.ts";
 import { applyAura } from "./spells/auras.ts";
 import { isImmuneToSpell } from "./spells/immunity.ts";
-import { controlStateOf } from "./spells/mods.ts";
+import { auraEffectsOfType, controlStateOf } from "./spells/mods.ts";
 import { plainValue, recordOf, spellInfo } from "./spells/data.ts";
 import { petKindOf, petPassives, petSheet, scalingOf } from "./character/petSheet.ts";
 import { summonCreatureOf } from "./spells/summonData.ts";
 import { next, unitRng } from "./rng.ts";
+import { angleTo } from "./geometry.ts";
 
 const f = Math.fround;
 
@@ -67,6 +67,8 @@ export const SUMMON_GARGOYLE = 49206, SANCTUARY = 54661, GARGOYLE_STRIKE = 51963
 const NIGHT_OF_THE_DEAD_AVOIDANCE = 62137, ADD_FLAT_MODIFIER = 107, FAMILY_DEATHKNIGHT = 15, NIGHT_OF_THE_DEAD_ICON = 2718;
 /** PET_FOLLOW_DIST (PetDefines.h l.205). */
 const PET_FOLLOW_DIST = 2;
+/** SPELL_AURA_MOD_INVISIBILITY (SpellAuraDefines.h). */
+const MOD_INVISIBILITY = 18;
 /** The constructor's _despawnTimer (PD l.58), FlyAway's moment (PD l.185: while above 4000), the timers' periods (PD l.108–110, l.219–243). */
 const DESPAWN_TIMER = 36000, FLY_AWAY_AT = 4000, SELECTION_PERIOD = 1000, DECISION_PERIOD = 400, INITIAL_CAST = 2000;
 /** AttackStartCaster's and the decision's MoveChase distance (PD l.140, l.251); the first update's search (PD l.190–193). */
@@ -198,17 +200,66 @@ function mySelectNextTarget(world: World, unit: Unit, at: number): void {
 }
 
 /**
- * UpdateVictimWithGaze (CRA l.332–348): not engaged, false; REACT_PASSIVE with a victim, true; else REACT_AGGRESSIVE and Creature::SelectVictim,
- * whose no-threat-list branch (U l.11323–11340) is not built.
+ * Unit::getAttackerForHelper (U l.878–890): its victim, else, in combat, its first attacker (a unit whose victim it is) [I: by unit id, as
+ * ghouls.ts's].
  */
-function updateVictimWithGaze(world: World, unit: Unit): boolean {
+function attackerForHelper(world: World, u: Unit, inCombat: boolean): Unit | null {
+  const v = u.ai.gargoyle ? victimOf(world, u) : u.target === null ? null : world.units[u.target] ?? null;
+  if (v && v.alive && world.present.includes(v.id)) return v;
+  if (!inCombat) return null;
+  return inWorld(world).find((c) => c.alive && c.target === u.id && valid(world, c)) ?? null;
+}
+
+/**
+ * Creature::SelectVictim (U l.11313–11392) of the gargoyle, not REACT_PASSIVE and without a threat list (a player's guardian): its own helper
+ * target, then its owner's in combat, then each of his controlled units' in combat (the world's fight [I], as ghouls.ts's); a target it takes is
+ * faced (SetInFront) when valid (_IsTargetAcceptable and CanCreatureAttack as the engine's hostility [I]). Without one: none while a creature's
+ * threat list holds it (l.11353–11354); a permanent invisibility aura is not built (l.11362–11373: none of the gargoyle's); no formation; else
+ * EnterEvadeMode.
+ */
+function selectVictim(world: World, unit: Unit, at: number): Unit | null {
+  const owner = ownerOf(world, unit);
+  const fight = world.combatStart !== null;
+  let target = attackerForHelper(world, unit, engaged(world, unit));
+  if (!target && owner && fight) target = attackerForHelper(world, owner, true);
+  if (!target && owner && fight) for (const c of controlledOf(world, owner)) {
+    if (!c.alive || c.id === unit.id) continue;
+    target = attackerForHelper(world, c, true);
+    if (target) break;
+  }
+  if (target && valid(world, target)) { unit.facing = angleTo(unit.pos, target.pos); return target; }
+  if (inWorld(world).some((c) => c.alive && c.threat[unit.id] !== undefined)) return null;
+  if (auraEffectsOfType(unit, MOD_INVISIBILITY).length) throw new Error(`${unit.name}: Creature::SelectVictim with an invisibility aura (U l.11362–11373) is not built`);
+  enterEvadeMode(world, unit, at);
+  return null;
+}
+
+/**
+ * The gargoyle's EnterEvadeMode (PD l.78–90): _EnterEvadeMode (CRA l.383–437): no aura removed (RemoveEvadeAuras returns for a player's
+ * creature, U l.5511–5514), CombatStop(true), EngagementOver (no summoner creature, no instance hook at ICC); then MotionMaster::Clear(false)
+ * and MoveFollow(owner, PET_FOLLOW_DIST, its follow angle).
+ */
+function enterEvadeMode(world: World, unit: Unit, at: number): void {
+  combatStop(world, unit, at);
+  clearMotion(world, unit, at);
+  const owner = ownerOf(world, unit);
+  if (owner) moveActive(unit, at, (u) => follow(u, owner, PET_FOLLOW_DIST, (unit.ai.guardian as { followAngle: number }).followAngle));
+}
+
+/**
+ * UpdateVictimWithGaze (CRA l.332–348): not engaged, false; REACT_PASSIVE with a victim, true; else REACT_AGGRESSIVE, Creature::SelectVictim,
+ * AttackStart on the victim it gives; whether it has a victim.
+ */
+function updateVictimWithGaze(world: World, unit: Unit, at: number): boolean {
   if (!engaged(world, unit)) return false;
   const s = stateOf(unit);
   if (s.react === "passive") {
     if (victimOf(world, unit)) return true;
     s.react = "aggressive";
   }
-  throw new Error(`${unit.name}: Creature::SelectVictim of a guardian in combat without a victim (U l.11313–11392) is not built`);
+  const victim = selectVictim(world, unit, at);
+  if (victim) attackStart(world, unit, victim, at);
+  return victimOf(world, unit) !== null;
 }
 
 /** The chase's pause while the gargoyle casts (the file's head). */
@@ -271,7 +322,7 @@ function updateAI(world: World, unit: Unit, at: number): Intent | null {
   if (s.despawnTimer > FLY_AWAY_AT) {
     s.despawnTimer -= diff;
     s.decisionTimer -= diff;
-    if (!updateVictimWithGaze(world, unit)) {
+    if (!updateVictimWithGaze(world, unit, at)) {
       // Re-engage a valid victim it still has (PD l.208–217: EngageWithTarget).
       const victim = victimOf(world, unit);
       if (victim && valid(world, victim)) { if (world.combatStart !== null && !s.refs.includes(victim.id)) s.refs.push(victim.id); return null; }

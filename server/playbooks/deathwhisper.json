@@ -66,6 +66,22 @@
       }
     },
     {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
       "id": "healers",
       "label": {
         "enGB": "Healers",
@@ -136,6 +152,10 @@
         "hunters": {
           "mode": "same",
           "as": "ranged"
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -164,6 +184,9 @@
           "mode": "same-phase"
         },
         "hunters": {
+          "mode": "same-phase"
+        },
+        "tank-healer": {
           "mode": "same-phase"
         }
       }
@@ -233,6 +256,10 @@
           "as": "ranged",
           "react": "flee-shade",
           "reactDistance": 12
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -293,6 +320,10 @@
         "hunters": {
           "mode": "same",
           "as": "ranged"
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     },
@@ -326,6 +357,10 @@
           "phase": "adds"
         },
         "hunters": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "tank-healer": {
           "mode": "same-phase",
           "phase": "adds"
         }
@@ -392,6 +427,10 @@
         "hunters": {
           "mode": "same",
           "as": "ranged"
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "healers"
         }
       }
     }
@@ -470,6 +509,7 @@
       "firstClass": "druid",
       "slots": [
         "ranged",
+        "tank-healer",
         "healers"
       ],
       "difficulty": "heroic",

@@ -4,7 +4,7 @@
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Slot, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
-import { raiseOwnRule, removeOwnRule } from "./editing.ts";
+import { raiseOwnRule, raiseSlot, removeOwnRule, removeSlot, slotUsers } from "./editing.ts";
 import { blessingView, halfMissing, healPoolChoice, removeRule, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
   shareOfPercent, textsMissing, threatChoice, tidyBuffs } from "./editing.ts";
 import { BLESSING_SPELLS, DEFAULT_JUDGEMENT, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
@@ -149,6 +149,55 @@ export class Inspector {
     for (const locale of CLIENT_LOCALES) this.#missing(f, owner.label, locale);
   }
 
+  /**
+   * A group's members (the playbook's slot `who`, director.ts assignedSlots: the first slot a bot matches is its own): its name, role,
+   * class, the n-th of them or one player; the members it holds now; earlier, and delete when nothing else names it (editing.ts).
+   */
+  #renderWho(box: HTMLElement, slot: Slot): void {
+    const e = this.#editor, g = e.l.group;
+    const details = document.createElement("details"); details.className = "who"; details.open = true;
+    const summary = document.createElement("summary"); summary.textContent = g.heading;
+    details.append(summary);
+    box.append(details);
+    const inner = document.createElement("div"); details.append(inner);
+    const hint = document.createElement("div"); hint.className = "hint"; hint.textContent = g.hint; inner.append(hint);
+    this.#words(inner, g.name, () => slot.label, (w) => { if (w) slot.label = w; else delete slot.label; }, false);
+    const roles = Object.keys(e.l.roles);
+    this.#field(inner, g.role, this.#select(roles.map((r) => [r, e.l.roles[r] ?? r] as const), slot.who.role ?? "", (r) => {
+      slot.who.role = r;
+      if (slot.who.class && !CLASS_ROLES[slot.who.class]?.includes(r as never)) delete slot.who.class;
+      delete slot.who.name;
+      if (r !== "healer") delete slot.healPool;
+    }));
+    const classes = Object.keys(CLASS_ROLES).filter((cls) => !slot.who.role || CLASS_ROLES[cls]!.includes(slot.who.role as never));
+    this.#field(inner, g.cls, this.#select([["", g.anyClass], ...classes.map((cls): [string, string] => [cls, e.names.className(cls)])], slot.who.class ?? "",
+      (cls) => { if (cls) slot.who.class = cls; else delete slot.who.class; delete slot.who.name; }));
+    this.#field(inner, g.index, this.#number(slot.who.index, (v) => { if (v !== undefined && v >= 1) slot.who.index = Math.floor(v); else delete slot.who.index; }, 1));
+    const fits = e.raid().filter((m) => (!slot.who.role || m.role === slot.who.role) && (!slot.who.class || m.cls === slot.who.class));
+    this.#field(inner, g.member, this.#select([["", g.anyMember], ...fits.map((m): [string, string] => [m.name, m.name])], slot.who.name ?? "",
+      (name) => { if (name) slot.who.name = name; else delete slot.who.name; }));
+    const members = e.frame?.units.filter((u) => u.slot === slot.id).map((u) => u.name) ?? [];
+    const now = document.createElement("div"); now.className = "hint";
+    now.textContent = members.length ? g.members.replace("{names}", members.join(", ")) : g.nobody;
+    inner.append(now);
+    const buttons = document.createElement("div"); buttons.className = "pair";
+    const up = document.createElement("button"); up.textContent = g.earlier;
+    up.disabled = e.book.slots[0]?.id === slot.id;
+    up.addEventListener("click", () => e.edit(() => raiseSlot(e.book, slot.id)));
+    const remove = document.createElement("button"); remove.textContent = g.remove;
+    const used = slotUsers(e.book, slot.id).length > 0;
+    remove.disabled = used || e.book.slots.length <= 1;
+    if (used) remove.title = g.inUse;
+    remove.addEventListener("click", () => {
+      const next = e.book.slots.find((s) => s.id !== slot.id)!.id;
+      e.edit(() => removeSlot(e.book, slot.id));
+      e.selectSlot(next);
+    });
+    buttons.append(up, remove);
+    inner.append(buttons);
+    if (used) { const why = document.createElement("div"); why.className = "hint"; why.textContent = g.inUse; inner.append(why); }
+  }
+
   #renderOrder(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
     if (e.buffs) { this.#renderBuffs(box); return; }
@@ -167,6 +216,7 @@ export class Inspector {
     box.append(head);
     // A healer slot's pool holds in every stage (the playbook's healPool, S3c1).
     const slot = e.book.slots.find((s) => s.id === e.slot);
+    if (slot) this.#renderWho(box, slot);
     if (slot?.who.role === "healer") this.#renderHealPool(box, slot);
     const field = (label: string, input: HTMLElement) => this.#field(box, label, input);
     const number = (value: number | undefined, set: (v: number | undefined) => void, step = 0.1) => this.#number(value, set, step);

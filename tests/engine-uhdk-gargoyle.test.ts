@@ -30,7 +30,7 @@ function unholySheet(): Sheet {
 }
 
 /** The lab: the DK casts Summon Gargoyle as soon as he can, then nothing; `ms` of the fight. */
-function lab(ms: number): { world: World; dk: Unit; dummy: Unit; gargoyle: Unit; summonedAt: number } {
+function lab(ms: number): { world: World; dk: Unit; dummy: Unit; gargoyle: Unit; summonedAt: number; systems: Parameters<typeof run>[2] } {
   const kits = KITS as Record<string, readonly number[]>;
   const kit = kits[KEY]!;
   kits[KEY] = [SUMMON_GARGOYLE];
@@ -47,11 +47,12 @@ function lab(ms: number): { world: World; dk: Unit; dummy: Unit; gargoyle: Unit;
     dk.target = dummy.id;
     dk.power = dk.maxPower!;
     const cast = () => world.events.some((e) => e.e === "spell" && e.unit === dk.id && e.spell === SUMMON_GARGOYLE);
-    run(world, ms, [spellRunner((w, u, at) => (u.kind === "pet" ? petDecider(w, u, at) : u === dk && !cast() ? { spell: SUMMON_GARGOYLE, target: dummy.id } : null)), petAI, summons, expireAuras, movementWith(undefined)]);
+    const systems = [spellRunner((w, u, at) => (u.kind === "pet" ? petDecider(w, u, at) : u === dk && !cast() ? { spell: SUMMON_GARGOYLE, target: dummy.id } : null)), petAI, summons, expireAuras, movementWith(undefined)];
+    run(world, ms, systems);
     const gargoyle = world.units.find((u) => u.name === "Ebon Gargoyle" && u.owner === dk.id);
     assert.ok(gargoyle, "an Ebon Gargoyle of the DK");
     const summonedAt = world.events.find((e) => e.e === "spawn" && e.unit === gargoyle.id)!.t;
-    return { world, dk, dummy, gargoyle, summonedAt };
+    return { world, dk, dummy, gargoyle, summonedAt, systems };
   } finally {
     kits[KEY] = kit;
   }
@@ -109,4 +110,38 @@ test("the gargoyle flies away 32 s after its summon (Sanctuary, its aura removed
   // _despawnTimer 36000 counted down by the updates after the summon's: gone when it is at or below one step's diff.
   assert.equal(gone.t - summonedAt, 36_000 - world.step);
   assert.ok(!world.present.includes(gargoyle.id));
+});
+
+// 23 Dec 2026: UpdateVictimWithGaze's REACT_AGGRESSIVE branch (CRA l.332–348), Creature::SelectVictim without a threat list (U l.11313–11392):
+// in combat without a victim the gargoyle takes its own attacker (getAttackerForHelper), else its owner's, and attacks it (AttackStart: its
+// aura there); with none and no threat list holding it, EnterEvadeMode (PD l.78–90) sends it back to follow the owner.
+test("without a victim in combat the gargoyle takes its own attacker, else its owner's (Creature::SelectVictim)", () => {
+  for (const whose of ["own", "owner's"] as const) {
+    const { world, dk, dummy, gargoyle, systems } = lab(6_000);
+    const other = dummyModule.spawn(world, { x: 3, y: 4 }, Math.PI);
+    other.ai["engaged"] = true;
+    other.threat[gargoyle.id] = 1;
+    other.target = whose === "own" ? gargoyle.id : dk.id;
+    world.present = world.present.filter((id) => id !== dummy.id);
+    run(world, 1_500, systems);
+    assert.equal(gargoyle.target, other.id, `the gargoyle's victim (the ${whose} attacker)`);
+    assert.ok(other.auras.some((a) => a.spell === SUMMON_GARGOYLE && a.source === gargoyle.id), "its aura on its new victim");
+  }
+});
+
+test("with no attacker anywhere and no threat list holding it, the gargoyle evades to follow its owner (EnterEvadeMode, PD l.78–90)", () => {
+  const { world, dk, dummy, gargoyle, systems } = lab(6_000);
+  const other = dummyModule.spawn(world, { x: 3, y: 4 }, Math.PI);
+  other.ai["engaged"] = true;
+  other.threat[gargoyle.id] = 1;
+  world.present = world.present.filter((id) => id !== dummy.id);
+  run(world, 1_000, systems);
+  // The creature's threat list keeps it in combat without an evade (U l.11353–11354): no victim yet.
+  assert.equal(gargoyle.target, null, "no victim while a threat list holds it");
+  delete other.threat[gargoyle.id];
+  other.target = null;
+  run(world, 1_500, systems);
+  assert.equal(gargoyle.target, null, "still no victim");
+  assert.equal(gargoyle.move?.kind, "follow", `its movement: ${JSON.stringify(gargoyle.move)}`);
+  assert.equal((gargoyle.move as { target?: number } | undefined)?.target, dk.id, "it follows its owner");
 });

@@ -163,6 +163,32 @@
       }
     },
     {
+      "id": "volley-aoe",
+      "cast": "volley",
+      "when": [
+        {
+          "enemiesNear": 3
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:58434} at my target, as mod-playerbots' hunter AoE (GenericHunterStrategy.cpp l.94: medium aoe, 22, above Kill Shot's 18 and the stings' 16.5–17.5, below Silencing Shot's interrupt): mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:58434} auf mein Ziel, wie die Jäger-AoE von mod-playerbots (GenericHunterStrategy.cpp Z. 94: medium aoe, 22, über Tödlicher Schuss mit 18 und den Stichen mit 16,5–17,5, unter dem Unterbrechen des Unterdrückenden Schusses): AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
+      "id": "multi-shot-aoe",
+      "cast": "multiShot",
+      "when": [
+        {
+          "enemiesNear": 2
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49048} at my target, as mod-playerbots' hunter AoE (GenericHunterStrategy.cpp l.95: light aoe, 21): mod-playerbots' AoeTrigger: at least 2 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:49048} auf mein Ziel, wie die Jäger-AoE von mod-playerbots (GenericHunterStrategy.cpp Z. 95: light aoe, 21): AoeTrigger von mod-playerbots: mindestens 2 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "serpent-sting",
       "cast": "serpentSting",
       "when": [

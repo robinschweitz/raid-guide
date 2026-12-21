@@ -188,3 +188,30 @@ test("Arcane Blast from a charmed mage: its trigger kept from the launch and cas
   c.cast(ARCANE_BLAST, c.victim, 3000);
   assert.equal(c.me.auras.find((a) => a.spell === ARCANE_BLAST_DEBUFF)!.stacks, 2);
 }));
+
+// 23 Dec 2026: CheckCasterAuras' usableInStun (S l.7170–7206): a spell with SPELL_ATTR5_ALLOW_WHILE_STUNNED goes under a stun whose mechanic is
+// stun (Hammer of Justice 10308: MECHANIC_STUN); one without it fails SPELL_FAILED_STUNNED; Pain Suppression 33206 without its glyph's aura
+// 63248 is not usable in a stun (l.7174–7175).
+test("under Hammer of Justice Barkskin goes (SPELL_ATTR5_ALLOW_WHILE_STUNNED, a stun mechanic), Rejuvenation fails stunned (S l.7170–7206)", () => withCharms(() => {
+  const c = charmedCaster("Durgur", "Khaonan", 5, { quiet: true });
+  const druid = c.victim, state = casterState(druid)!;
+  c.cast(HAMMER_OF_JUSTICE, druid, 100);
+  assert.ok(holds(druid, HAMMER_OF_JUSTICE));
+  state.cooldowns = {}; state.gcd = {};
+  const rejuvenation: { result?: string } = {};
+  assert.equal(planCast(c.world, druid, { spell: 48441, target: druid.id }, c.world.time, rejuvenation), "aura");
+  assert.equal(rejuvenation.result, "SPELL_FAILED_STUNNED");
+  const barkskin: { result?: string } = {};
+  assert.equal(typeof planCast(c.world, druid, { spell: 22812, target: druid.id }, c.world.time, barkskin), "object", `Barkskin: ${barkskin.result}`);
+}));
+
+test("Pain Suppression under a stun without Glyph of Pain Suppression's aura fails stunned (S l.7174–7175)", () => withCharms(() => {
+  const c = charmedCaster("Durgur", "Stalorent", 5, { quiet: true });
+  const priest = c.victim, state = casterState(priest)!;
+  c.cast(HAMMER_OF_JUSTICE, priest, 100);
+  state.cooldowns = {}; state.gcd = {};
+  priest.auras = priest.auras.filter((a) => a.spell !== 63248);
+  const detail: { result?: string } = {};
+  assert.equal(planCast(c.world, priest, { spell: 33206, target: priest.id }, c.world.time, detail), "aura");
+  assert.equal(detail.result, "SPELL_FAILED_STUNNED");
+}));

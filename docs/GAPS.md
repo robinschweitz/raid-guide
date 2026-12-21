@@ -1638,9 +1638,9 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 - **Line of sight** — not modelled (no arena has walls) — cast.ts, castable.ts — RT S1b (S l.6131–6150, l.8417–8429).
 - **Spell facing (FacingCasterFlags) and minimum ranges** — not modelled — castable.ts — RT S2a1 (S l.7398–7400).
 - **Spell pushback (REDUCE_PUSHBACK held, read by nobody)** — not modelled — runner — RT S3a.
-- **Other pets and guardians** (DRW, Gargoyle) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
+- **Other pets and guardians** (DRW) — not modelled; the pet unit exists since S8a2 (pet.ts, petAI.ts,
   petSheet.ts), the guardian layer since 17 Dec 2026 (guardians.ts: the Shadowfiend, the treants, the Spirit Wolves, the Mirror Images,
-  the Risen Ghoul and the Army's ghouls) —
+  the Risen Ghoul and the Army's ghouls, the Ebon Gargoyle; its Creature::SelectVictim and evade since 23 Dec 2026) —
   each in its class's stage — spec S8.
 - **Rage and energy; runic power for other classes stays 0 (GetCreatePowers gives 1000)** — not modelled — cast.ts,
   runes.ts — RT S2a1, S7a1.
@@ -1868,6 +1868,14 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   - Conditions on another player than the rule's member, on the raid's health, on a player's debuff count, and "not" are not built.
   - The editor's spell list for a cast rule is the slots' members' kits (KITS); a rule whose slots change keeps a spell nobody has, with a
     hint.
+- **The owner's own groups (23 Dec 2026, editing.ts addSlot, raiseSlot, removeSlot; the editor's "+ Neue Gruppe")** — built and tested
+  (tests/tactics-editing.test.ts), checked in the browser (deDE, Saurfang 25H: a group cut from the healers takes both paladins, then the
+  first with class paladin and n 1; its heal pool). A new group copies its source's places and its rule, kill order and own rule memberships
+  [I]. Still open:
+  - A group named by another (a place "same as" it, a mechanic's target, an own rule's cast at it) cannot be deleted; the editor says why but
+    does not offer to move those references.
+  - Slots have no notes of their own; the tank healer group's reason sits in docs/NIGHT-REPORT.md (23 Dec 2026).
+  - A group's `who` by name only lists the members of the raid setup shown; a name nobody in the raid has stays in the file.
 - **The HUD's auras (18 Dec 2026)** — built, not checked in the browser (the preview serves the main checkout) and without a test:
   training/auraFrames.ts (visible auras by Aura::CanBeSentToClient SA l.1210–1213; SecondsToTimeAbbrev; DebuffTypeColor; the flash; own
   dispels; raid debuffs), Hud.ts (the player's BuffFrame and debuffs top right, right click to cancel; target and boss auras in TargetFrame's
@@ -2375,6 +2383,26 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     Rising Gods' tanks live through 104–163k in 6 s. In the 6 s before, a Holy Paladin heals a ranged player at 94 %; the six healers' effective
     healing is about 14k a second in the first 50 s, with much overheal (the druid 12k overheal a second). mod-playerbots' heal chooser
     (healTarget.ts, PartyMemberToHeal.cpp) heals the lowest by percent after the damage; players heal the tank ahead.
+- **The tank healer, the area spells and Lady Deathwhisper's pull to her (23 Dec 2026, the owner's "probier mal bei lady …")**, seeds 1–10,
+  product rotations. Adopted: the tank healer group in all three playbooks (the raid's first Holy Paladin, heal pool the tanks; his
+  rotation's tank profile casts Holy Light at the boss's target at any health, as Rising Gods' 25H paladins chain-cast it: 55–158 a kill on
+  the tanks, 64–80 % overheal), and the area spells in five ranged rotations (mod-playerbots' AoE strategies: Flamestrike, Seed of
+  Corruption, Mind Sear, Volley, Multi-Shot at its 3 or 2 enemies within 8 yd of the target). With both: Marrowgar 10 of 10 in every mode;
+  Lady Deathwhisper 10N 10, 10H 8 (6 before), 25N 9 (10 before: one wipe to an untanked fanatic's Shadow Cleave in the ranged stack at
+  81 s), 25H 0; Saurfang 10N 10, 10H 4 (5), 25N 10, 25H 0 with 39 % left (45 %). Tried, not adopted: the owner's pull at Lady Deathwhisper
+  (tanks taunt loose fanatics and hold them at her feet, the melee on the fanatics, the ranged on her). With the ranged stacked at her stairs
+  it is worse everywhere (the fanatics cleave the stack); with the ranged 24.7 yd back the normal modes are faster (10N 114 s against 140,
+  25N 155 against 178; her barrier falls at about 70 s in 25N, Rising Gods' 42 s) but 10H 4 of 10 and 25H wipes by about 95 s: the melee
+  stand in her Death and Decay and the adherents' Dark Martyrdom 70903 among the adds. Open:
+  - **The melee do not leave Death and Decay or a Dark Martyrdom** in the playbook's play: the owner's pull needs them to.
+  - **The tank healer pre-heals but the tank healing barely changes**: 34 against 19 Holy Lights on the tanks in 60 s of 25H Saurfang, the
+    six healers' effective healing on the tanks about 11.4k a second with or without him; the main tank still dies to 102k in 6 s.
+  - Only the Holy Paladin has a tank profile that heals ahead; the shamans' Earth Shield and Riptide, the priests' shields on the tank
+    are the raid profile's as before. The other healers' tank profiles were not built.
+  - The area spells: the balance druid (Hurricane is not in his kit), the elemental shaman (Fire Nova is not in his kit), the arcane, frost
+    and destruction rotations and every melee rotation have no area entry from mod-playerbots yet; Seed of Corruption "on attacker" (another
+    attacker without a seed) is not built, only at the target. The threat hold of an area spell is the existing one (threatHold.ts
+    aoeShare). enemiesNear counts in the plane [I], AzerothCore's GetDistance is 3D.
 - **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10):
   kills Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 5; Saurfang 10N 10, 10H 4 of 10 (before the shaman and the consumables: 10, 8;
   10, 0; 10, 0; with them, before the owner's two changes below: 10, 10; 10, 2; 10, 1). The owner's changes (20 Dec 2026): Khaonan's

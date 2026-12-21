@@ -928,6 +928,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     autoShot: 75, killShot: 61006, serpentSting: 49001, chimeraShot: 53209, aimedShot: 49050, steadyShot: 49052,
     killCommand: 34026, silencingShot: 34490, rapidFire: 3045, readiness: 23989, huntersMark: 53338, misdirection: 34477,
     aspectOfTheViper: 34074, aspectOfTheDragonhawk: 61847,
+    // 23 Dec 2026, the area spells (mod-playerbots' GenericHunterStrategy.cpp l.94–95).
+    volley: 58434, multiShot: 49048,
   },
   // The Survival Hunter's bot (17 Dec 2026, server/rotations/survival-hunter.json, Wowhead's Survival guide): its casts, Hunter's Mark and
   // Serpent Sting as the debuffs their own casts leave, Rapid Fire and the aspects as its own buffs.
@@ -944,6 +946,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warlock:ranged": {
     shadowBolt: 47809, corruption: 47813, curseOfAgony: 47864, unstableAffliction: 47843, lifeTap: 57946, haunt: 59164, drainSoul: 47855,
     lifeTapGlyph: 63321, shadowMastery: 17800, shadowTrance: 17941, felArmor: 47893,
+    // 23 Dec 2026, the area spell (mod-playerbots' GenericWarlockStrategy.cpp l.83–95).
+    seedOfCorruption: 47836,
   },
   // The Frost Mage's bot (17 Dec 2026, server/rotations/frost-mage.json, wowtbc.gg's priority and Wowhead's guide): its casts, and the auras its
   // conditions read: Fingers of Frost's visual buff 74396 with the charges (Aura::HandleAuraSpecificMods SAU l.1479–1490; scripts/mageFrost.ts)
@@ -956,6 +960,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     shadowBolt: 47809, immolate: 47811, corruption: 47813, curseOfDoom: 47867, curseOfAgony: 47864, incinerate: 47838, soulFire: 47825,
     lifeTap: 57946, demonicEmpowerment: 47193, metamorphosis: 47241, immolationAura: 50589,
     lifeTapGlyph: 63321, shadowMastery: 17800, moltenCore: 71165, decimation: 63167, felArmor: 47893,
+    seedOfCorruption: 47836,
   },
   // 17 Dec 2026, the Destruction Warlock's bot (server/rotations/destruction-warlock.json, Warcraft Tavern's Destruction rotation guide):
   // its casts, the curses' debuffs, Earth and Moon 60433 (the raid's 13 % spell damage taken, which Curse of the Elements does not stack with,
@@ -969,6 +974,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
     // 17 Dec 2026, the guardians in the bot rotations: Mirror Image (src/engine/mirrorImage.ts).
     mirrorImage: 55342,
+    // 23 Dec 2026, the area spell (mod-playerbots' GenericMageStrategy.cpp l.187–197).
+    flamestrike: 42926,
   },
   // 17 Dec 2026, the Arcane Mage's bot (server/rotations/arcane-mage.json): its casts, and the auras its conditions read: Arcane Blast's
   // stacking debuff on the mage 36032 (spell_mage_arcane_blast's trigger), Missile Barrage 44401 (the talent's buff), Clearcasting 12536
@@ -1014,6 +1021,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "priest:ranged": {
     vampiricTouch: 48160, devouringPlague: 48300, shadowWordPain: 48125, mindBlast: 48127, mindFlay: 48156, shadowWordDeath: 48158,
     shadowfiend: 34433,
+    // 23 Dec 2026, the area spell (mod-playerbots' ShadowPriestStrategy.cpp l.97–104).
+    mindSear: 53023,
   },
   // The Fury Warrior's bot (13 Dec 2026, server/rotations/fury-warrior.json, Wowhead's guide): its casts and Bloodsurge's Slam! 46916.
   "warrior:melee": {

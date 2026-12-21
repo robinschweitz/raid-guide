@@ -20,6 +20,16 @@ import { casterState } from "./state.ts";
 import { readingAuras } from "./mods.ts";
 import { totemSlotHeld } from "./summonData.ts";
 import { isImmuneToSpell } from "./immunity.ts";
+import { inWorld } from "../world.ts";
+import { isAttackable } from "../units.ts";
+
+/** AoeTrigger's range (PB GenericTriggers.h l.295–307: light, medium and high aoe at 8 yd). */
+const AOE_RANGE = 8;
+/** CasterView.enemiesNear's count. */
+function enemiesNear(world: World, on: Unit): number {
+  return inWorld(world).filter((u) => u.alive && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
+    && Math.hypot(u.pos.x - on.pos.x, u.pos.y - on.pos.y) - u.combatReach <= AOE_RANGE).length;
+}
 
 /**
  * Why a bot's rotation passes over a spell at its target: CheckCast's refusal (castable.ts CastRefusal), or "immune", mod-playerbots' own
@@ -50,6 +60,13 @@ export interface CasterView {
    * targetIsBoss: the Marksmanship Hunter's Hunter's Mark on the boss only. Absent: a test's view.
    */
   targetBoss?: boolean | null;
+  /**
+   * The enemies within 8 yd of the target, the target counted; null without a target; read when asked. mod-playerbots' HasEnoughAoeTargets
+   * (PB Ai/Base/Value/TargetValue.cpp l.35–59): the "attackers" (AttackersValue.cpp l.15–47: the group's attackers, those that threaten it,
+   * alive and attackable) whose GetDistance to the target's position (to their edge: minus their combat reach) is at most 8 yd. [I] Our
+   * attackers: the live attackable creatures present whose threat list holds someone. 23 Dec 2026, rotation.ts enemiesNear.
+   */
+  enemiesNear?: () => number | null;
   /** The target's lifetime in seconds by mod-playerbots' estimate (lifetime.ts estimatedLifetime), null without a target; read when asked. */
   lifetime?: () => number | null;
   /** The caster's own health in percent (Rune Tap's condition, healthBelow). */
@@ -216,6 +233,7 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
   const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null,
     targetBoss: on ? on.kind === "boss" : null, debuffs, pending, castable,
     lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
+    enemiesNear: () => (on ? enemiesNear(world, on) : null),
     targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []),
     totemUp: (spell) => totemSlotHeld(world, unit, spell) };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);

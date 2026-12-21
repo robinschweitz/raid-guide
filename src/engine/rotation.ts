@@ -35,7 +35,8 @@ export type Cond =
   | { energyAtLeast: number } | { energyBelow: number } | { comboAtLeast: number } | { comboBelow: number } | { rageAtLeast: number }
   | { totem: string; up: boolean }
   | { castSince: string; is: boolean }
-  | { targetIsBoss: boolean };
+  | { targetIsBoss: boolean }
+  | { enemiesNear: number };
 
 /**
  * Whom an entry casts at (S3c1): the aim (bots.ts's target, an enemy; absent in the file), the healer's pick (healTarget.ts healTarget),
@@ -77,7 +78,7 @@ export interface Rotation { spec: string; source: RotationSource | RotationSourc
 export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "buffAfter" | "debuffUp" | "debuffRemainsBelow" | "cooldownReady" | "manaBelow" | "manaAtLeast" | "targetHpBelow" | "healthBelow" | "healthAtLeast" | "runicPowerAtLeast" | "moving"
   | "hotUp" | "hotRemainsBelow" | "hotStacksBelow" | "membersBelow" | "lastCast" | "targetInMeleeRange" | "cooldownRunning"
   | "energyAtLeast" | "energyBelow" | "comboAtLeast" | "comboBelow" | "rageAtLeast" | "lifetimeAtLeast"
-  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow" | "totemUp" | "castSince" | "targetIsBoss";
+  | "anyDebuffUp" | "anyDebuffRemainsBelow" | "anyDebuffStacksBelow" | "totemUp" | "castSince" | "targetIsBoss" | "enemiesNear";
 /**
  * A condition resolved: its kind, its spell (0 for none), its argument (true for cooldownReady) and, for membersBelow, its count and (S7c1)
  * `group`: the count reads the entry target's subgroup (view.groupHp), not the pool.
@@ -181,6 +182,9 @@ const SHAPES: readonly (readonly [CondKind, Shape])[] = [
   ["castSince", { name: "castSince", arg: "is", type: "boolean" }],
   // 17 Dec 2026, the Marksmanship Hunter's Hunter's Mark on the boss only: whether the target is the fight's boss (view.targetBoss).
   ["targetIsBoss", { arg: "targetIsBoss", type: "boolean" }],
+  // 23 Dec 2026, the area spells: mod-playerbots' AoeTrigger (PB Ai/Base/Trigger/GenericTriggers.cpp l.194–201, its light, medium and high
+  // aoe 2, 3 and 4 within 8 yd, GenericTriggers.h l.295–307): at least n enemies within 8 yd of my target (view.enemiesNear).
+  ["enemiesNear", { arg: "enemiesNear", type: "points" }],
 ];
 const ROTATION_KEYS = ["spec", "source", "notes", "entries"], ENTRY_KEYS = ["id", "cast", "target", "profile", "noTanks", "when", "off", "prePull", "notes"];
 
@@ -244,7 +248,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
     const c = rawCond as Record<string, unknown>;
     const keys = Object.keys(c).filter((k) => k !== "mine" && k !== "group").sort().join(",");
     const found = SHAPES.find(([, shape]) => [shape.name, shape.arg, shape.count ? "count" : undefined].filter((k) => k !== undefined).sort().join(",") === keys);
-    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, healthAtLeast, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up, castSince with is, targetIsBoss)`, at);
+    if (!found) throw err("shape", `${path}: ${JSON.stringify(rawCond)} is not one of the conditions (buff up / remainsBelow / stacksAtLeast / after, debuff up / remainsBelow, hot up / remainsBelow / stacksBelow, cooldownReady, manaBelow, manaAtLeast, targetHpBelow, healthBelow, healthAtLeast, runicPowerAtLeast, moving, membersBelow with count, lastCast with is, targetInMeleeRange, cooldownRunning with is, energyAtLeast, energyBelow, comboAtLeast, comboBelow, rageAtLeast, lifetimeAtLeast, anyDebuff up / remainsBelow / stacksBelow, totem up, castSince with is, targetIsBoss, enemiesNear)`, at);
     const [kind, shape] = found;
     if ("mine" in c && (shape.name !== "debuff" || c.mine !== true)) throw err("shape", `${path}: "mine" can only be true, on a debuff (a debuff condition reads this caster's own debuffs)`, at);
     // S7c1 [Fable, 6 Dec 2026, Q12]: "group" counts the entry target's subgroup (Prayer of Healing's party), only on membersBelow.
@@ -520,6 +524,12 @@ export function evaluate(view: CasterView, c: Check): { holds: boolean; value: n
       const mine = view.castOrder[c.other!], since = view.castOrder[c.spell];
       const was = c.other === c.spell ? mine !== undefined : mine !== undefined && (since === undefined || mine > since);
       return { holds: was === c.arg, value: was };
+    }
+    // 23 Dec 2026: at least n enemies within 8 yd of the target (view.enemiesNear); without a target never.
+    case "enemiesNear": {
+      if (view.enemiesNear === undefined) throw new Error("decide: enemiesNear needs view.enemiesNear (casterView builds it)");
+      const near = view.enemiesNear();
+      return { holds: near !== null && near >= n, value: near };
     }
     // 17 Dec 2026: the target is the fight's boss (view.targetBoss); without a target neither.
     case "targetIsBoss": {

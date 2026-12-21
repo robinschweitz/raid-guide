@@ -66,6 +66,7 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
     case "castSince": if (c.other === c.spell) return fill(c.arg ? w.castOwnIs : w.castOwnIsNot, { spell: subjectText(l, c.spell, spell) });
       return fill(c.arg ? w.castSinceIs : w.castSinceIsNot, { spell: subjectText(l, c.spell, spell), other: c.other ? subjectText(l, c.other, spell) : "?" });
     case "targetIsBoss": return t(c.arg ? w.targetIsBoss : w.targetIsNotBoss);
+    case "enemiesNear": return t(w.enemiesNear);
   }
 }
 
@@ -73,9 +74,9 @@ export function condText(l: Labels, c: Check, spell: (id: number) => string): st
 export function valueText(l: Labels, c: Check, value: number | boolean | null): string {
   const w = l.rotation;
   if (typeof value === "boolean") return value ? w.yes : w.no;
-  if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" || c.kind === "lifetimeAtLeast" || c.kind === "targetIsBoss" ? w.noTarget : w.noEnd;
+  if (value === null) return c.kind === "targetHpBelow" || c.kind === "targetInMeleeRange" || c.kind === "lifetimeAtLeast" || c.kind === "targetIsBoss" || c.kind === "enemiesNear" ? w.noTarget : w.noEnd;
   if (c.kind === "buffStacksAtLeast" || c.kind === "hotStacksBelow" || c.kind === "anyDebuffStacksBelow" || c.kind === "membersBelow" || c.kind === "energyAtLeast" || c.kind === "energyBelow"
-    || c.kind === "comboAtLeast" || c.kind === "comboBelow" || c.kind === "rageAtLeast") return formatNumber(l, value, 0);
+    || c.kind === "comboAtLeast" || c.kind === "comboBelow" || c.kind === "rageAtLeast" || c.kind === "enemiesNear") return formatNumber(l, value, 0);
   if (c.kind === "manaBelow" || c.kind === "manaAtLeast" || c.kind === "targetHpBelow" || c.kind === "healthBelow" || c.kind === "healthAtLeast" || c.kind === "runicPowerAtLeast") return `${formatNumber(l, value, 1, true)} %`;
   return `${formatNumber(l, value, 1, true)} s`;
 }

@@ -3,7 +3,7 @@
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addDivineSacrificeRule, addHeroismRule, addOwnRule, addPriestRule, splitStages, threatChoice } from "./editing.ts";
+import { addDivineSacrificeRule, addHeroismRule, addOwnRule, addPriestRule, addSlot, splitStages, threatChoice } from "./editing.ts";
 import { LABELS } from "./labels.ts";
 import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
@@ -141,6 +141,19 @@ export class Lists {
       const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, frame && !members.length ? e.l.slotEmpty : undefined);
       li.classList.toggle("selected", slot.id === e.slot && !e.rule && !e.own);
       li.addEventListener("click", () => e.selectSlot(slot.id));
+      ul.append(li);
+    }
+    {
+      // A new group cut from the selected one (editing.ts addSlot).
+      const add = document.createElement("button");
+      add.className = "add"; add.textContent = e.l.group.add;
+      add.addEventListener("click", () => {
+        let id = "";
+        const like = e.book.slots.some((s) => s.id === e.slot) ? e.slot : e.book.slots.at(-1)!.id;
+        e.edit(() => { id = addSlot(e.book, { enGB: LABELS.enGB.group.newName, deDE: LABELS.deDE.group.newName }, like); });
+        e.selectSlot(id);
+      });
+      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
       ul.append(li);
     }
   }

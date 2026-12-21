@@ -33,7 +33,10 @@ import { holds } from "./scripts/common.ts";
 import { nothingToDispel } from "./dispel.ts";
 import { bossOf } from "../bosses/index.ts";
 import { chargeCheck } from "./charge.ts";
-import { isPacified, isSilenced } from "../creature.ts";
+import { isPacified, isSilenced, stunBeyond } from "../creature.ts";
+
+/** MECHANIC_FEAR 5, SLEEP 10, STUN 12, FREEZE 13, HORROR 24, SAPPED 30 (SharedDefines.h l.1318–1343). */
+const MECHANIC = { FEAR: 5, SLEEP: 10, STUN: 12, FREEZE: 13, HORROR: 24, SAPPED: 30 } as const;
 
 const f = Math.fround;
 
@@ -358,12 +361,17 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   // own immunity covers every silence held (silenceExempt). Under a silence a record without an exported PreventionType is an error.
   // Its state part before (S l.7182–7217; charmed runners Task 11): a stunned caster fails (SPELL_FAILED_STUNNED), a confused or fleeing one
   // unless the spell has SPELL_ATTR5_ALLOW_WHILE_CONFUSED / _FLEEING; SPELL_ATTR6_NOT_AN_ATTACK spells skip it all (l.7144–7145). A spell with
-  // SPELL_ATTR5_ALLOW_WHILE_STUNNED under a stun reads the stuns' mechanics (l.7184–7206): not built.
+  // A spell with SPELL_ATTR5_ALLOW_WHILE_STUNNED (not Pain Suppression 33206 without its glyph's aura 63248, l.7170–7175) goes under stuns
+  // whose mechanics are stun, freeze or horror (creature.ts stunBeyond; l.7184–7206), Barkskin 22812 also under sap and sleep, Hand of
+  // Freedom 1044 under sap and fear.
   if (!hasAttr(spell, { ex: 6, bit: 0x4 })) {
     const control = controlStateOf(caster);
     if (control === "stun") {
-      if (hasAttr(spell, { ex: 5, bit: 0x8 })) throw new Error(`spell ${spell.id}: SPELL_ATTR5_ALLOW_WHILE_STUNNED under a stun (S l.7184–7206, the stuns' mechanics) is not built`);
-      return said(detail, "aura", "SPELL_FAILED_STUNNED");
+      const usable = hasAttr(spell, { ex: 5, bit: 0x8 }) && !(spell.id === 33206 && !caster.auras.some((a) => a.spell === 63248));
+      let mask = (1 << MECHANIC.STUN) | (1 << MECHANIC.FREEZE) | (1 << MECHANIC.HORROR);
+      if (spell.id === 22812) mask |= (1 << MECHANIC.SAPPED) | (1 << MECHANIC.HORROR) | (1 << MECHANIC.SLEEP);
+      if (spell.id === 1044) mask |= (1 << MECHANIC.SAPPED) | (1 << MECHANIC.FEAR);
+      if (!usable || stunBeyond(caster, mask)) return said(detail, "aura", "SPELL_FAILED_STUNNED");
     }
     if (control === "confuse" && !hasAttr(spell, { ex: 5, bit: 0x40000 })) return said(detail, "aura", "SPELL_FAILED_CONFUSED");
     if (control === "flee" && !hasAttr(spell, { ex: 5, bit: 0x20000 })) return said(detail, "aura", "SPELL_FAILED_FLEEING");
