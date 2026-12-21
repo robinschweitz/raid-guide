@@ -17,8 +17,8 @@ import { byPriest, heldOf, priestLab } from "./priest-helpers.ts";
 const HYMN = 64901, PENANCE = 53007, PENANCE_HEAL_CHANNEL = 52988;
 
 test("the table: one row per plan move kind, as mod-playerbots", () => {
-  assert.deepEqual([...PLAN_MOVE_KINDS].sort(), ["avoid-aoe", "disengage", "flee", "walk"]);
-  const expected: Record<PlanMoveKind, "waits" | "cuts"> = { walk: "waits", flee: "waits", "avoid-aoe": "cuts", disengage: "waits" };
+  assert.deepEqual([...PLAN_MOVE_KINDS].sort(), ["avoid-aoe", "disengage", "flee", "set-behind", "walk"]);
+  const expected: Record<PlanMoveKind, "waits" | "cuts"> = { walk: "waits", flee: "waits", "avoid-aoe": "cuts", disengage: "waits", "set-behind": "waits" };
   for (const kind of PLAN_MOVE_KINDS) {
     assert.equal(CHANNEL_GUARD[kind].channel, expected[kind], kind);
     assert.match(CHANNEL_GUARD[kind].source, /\.cpp l\.\d+/, `${kind} cites its PB source`);

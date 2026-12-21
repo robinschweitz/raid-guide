@@ -4292,10 +4292,12 @@ function castTriggeredNow(world: World, caster: Unit, explicit: Unit | null, id:
   // A spell with a speed flies, triggered too (Spell::_cast S l.4148–4166: m_delayMoment for any cast; Death Coil's 47632, speed 24,
   // S2c1 Task 12), as launch's missile: its applied mods taken now, its threat, hits and FINISH at the landings (land). Several targets (an area,
   // Shadowmourne's Chaos Bane 71904, 18 Dec 2026) as launch's group: each lands after its own delay (AddUnitTarget S l.2468–2481), the threat
-  // at the first landing, the FINISH at the last (Spell::handle_delayed S l.4310–4385). A missile without a target is not built.
+  // at the first landing, the FINISH at the last (Spell::handle_delayed S l.4310–4385). A missile without a target (Chaos Bane with nobody within its
+  // 5 yd, 23 Dec 2026): handle_delayed's first call runs the immediate phase, with no target to process next_time stays 0, and the finish phase
+  // and finish follow (S l.4326–4372); here the immediate path below, at once rather than at the spell's next update [I], its mods removed
+  // after the finish phase's procs rather than at _cast (S l.4161–4163) [I].
   // A model caster's missile waits in its own list (state.ts missilesOf; S7a2 Task 2: Prayer of Mending's visual from a model holder).
-  if (spell.cast.speed > 0 && !isChanneled(spell)) {
-    if (hits.length === 0) throw new Error(`spell ${spell.id}: a triggered missile without a target (Spell::handle_delayed with no TargetInfo) is not built`);
+  if (spell.cast.speed > 0 && !isChanneled(spell) && hits.length > 0) {
     checkMissileAfterCast(spell);
     removeSpellMods(world, caster, ctx, at);
     const lands = hits.map((hit) => at + travelTime(caster, hit.unit, spell));

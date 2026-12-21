@@ -16,7 +16,8 @@
     "https://www.engadget.com/2010-06-03-wow-coms-guide-to-lady-deathwhisper.html"
   ],
   "allow": [
-    "avoid aoe"
+    "avoid aoe",
+    "set behind"
   ],
   "slots": [
     {
@@ -580,6 +581,315 @@
         "ranged",
         "hunters"
       ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "ranged-on-her",
+      "label": {
+        "enGB": "Ranged on her while her barrier holds",
+        "deDE": "Fernkampf auf sie, solange ihre Barriere hält"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      }
+    },
+    {
+      "id": "tanks-to-her",
+      "label": {
+        "enGB": "Main tank holds the adds at her feet",
+        "deDE": "Haupttank hält die Adds an ihren Füßen"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -627,
+            2205
+          ]
+        }
+      }
+    },
+    {
+      "id": "tanks-to-her-ot",
+      "label": {
+        "enGB": "Off tank holds the adds at her feet",
+        "deDE": "Offtank hält die Adds an ihren Füßen"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -627,
+            2217
+          ]
+        }
+      }
+    },
+    {
+      "id": "mt-taunt-fanatic",
+      "label": {
+        "enGB": "Main tank taunts a loose fanatic",
+        "deDE": "Haupttank spottet einen freien Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "fanatic"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "cast": 56222,
+        "at": "loose:fanatic"
+      }
+    },
+    {
+      "id": "mt-taunt-deformedFanatic",
+      "label": {
+        "enGB": "Main tank taunts a loose deformed fanatic",
+        "deDE": "Haupttank spottet einen freien deformierten Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "deformedFanatic"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "cast": 56222,
+        "at": "loose:deformedFanatic"
+      }
+    },
+    {
+      "id": "mt-taunt-reanimatedFanatic",
+      "label": {
+        "enGB": "Main tank taunts a loose reanimated fanatic",
+        "deDE": "Haupttank spottet einen freien wiederbelebten Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "reanimatedFanatic"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "cast": 56222,
+        "at": "loose:reanimatedFanatic"
+      }
+    },
+    {
+      "id": "ot-taunt-fanatic",
+      "label": {
+        "enGB": "Off tank taunts a loose fanatic",
+        "deDE": "Offtank spottet einen freien Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "fanatic"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:fanatic"
+      }
+    },
+    {
+      "id": "ot-taunt-deformedFanatic",
+      "label": {
+        "enGB": "Off tank taunts a loose deformed fanatic",
+        "deDE": "Offtank spottet einen freien deformierten Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "deformedFanatic"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:deformedFanatic"
+      }
+    },
+    {
+      "id": "ot-taunt-reanimatedFanatic",
+      "label": {
+        "enGB": "Off tank taunts a loose reanimated fanatic",
+        "deDE": "Offtank spottet einen freien wiederbelebten Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "reanimatedFanatic"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:reanimatedFanatic"
+      }
+    },
+    {
+      "id": "ranged-back",
+      "label": {
+        "enGB": "Ranged and healers stand back",
+        "deDE": "Fernkampf und Heiler stehen weiter hinten"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "ranged",
+        "hunters",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -610,
+            2211
+          ]
+        }
+      }
+    },
+    {
+      "id": "melee-fanatics",
+      "label": {
+        "enGB": "Melee on the fanatics",
+        "deDE": "Nahkampf auf die Fanatiker"
+      },
+      "notes": {
+        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
+        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
+      },
+      "size": 10,
+      "match": "any",
+      "when": [
+        {
+          "if": "alive",
+          "unit": "fanatic"
+        },
+        {
+          "if": "alive",
+          "unit": "deformedFanatic"
+        },
+        {
+          "if": "alive",
+          "unit": "reanimatedFanatic"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "target": [
+          "fanatic",
+          "deformedFanatic",
+          "reanimatedFanatic"
+        ]
+      }
     }
   ]
 }

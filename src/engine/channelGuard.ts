@@ -15,8 +15,8 @@ import { casterState } from "./spells/state.ts";
 import { emit } from "./world.ts";
 
 /** A bot's point move, by what issues it (bots.ts). */
-export type PlanMoveKind = "walk" | "avoid-aoe" | "flee" | "disengage";
-export const PLAN_MOVE_KINDS: readonly PlanMoveKind[] = ["walk", "avoid-aoe", "flee", "disengage"];
+export type PlanMoveKind = "walk" | "avoid-aoe" | "flee" | "disengage" | "set-behind";
+export const PLAN_MOVE_KINDS: readonly PlanMoveKind[] = ["walk", "avoid-aoe", "flee", "disengage", "set-behind"];
 
 /** The table: what a channel under way does to each kind, with its PB source. */
 export const CHANNEL_GUARD: Readonly<Record<PlanMoveKind, { channel: "waits" | "cuts"; source: string }>> = {
@@ -29,6 +29,9 @@ export const CHANNEL_GUARD: Readonly<Record<PlanMoveKind, { channel: "waits" | "
   "avoid-aoe": { channel: "cuts", source: "PB Ai/Base/Actions/MovementActions.cpp l.1827–1835 (AvoidAoeAction::isUseful, no channel check)" },
   // Disengage is a cast: PB casts nothing new while a channel runs [Fable, 7 Dec 2026: wait, as PB]. It bites once the hunter
   // channels Volley 58434 (S8a2 Task 13): a Disengage asked for during a Volley waits for its end.
+  // A melee damage dealer's step behind its target (the playbook's allowed "set behind"): SetBehindTargetAction is a
+  // CombatFormationMoveAction, whose isUseful refuses during a channel.
+  "set-behind": { channel: "waits", source: "PB Ai/Base/Actions/MovementActions.h l.242 (SetBehindTargetAction : CombatFormationMoveAction); MovementActions.cpp l.2263–2264" },
   disengage: { channel: "waits", source: "PB Bot/PlayerbotAI.cpp l.3448–3454 (PlayerbotAI::CanCastSpell)" },
 };
 

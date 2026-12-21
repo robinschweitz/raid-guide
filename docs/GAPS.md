@@ -1716,7 +1716,8 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   server/playbooks/deathwhisper.json — NR "Charmed runners" [Fable, 7 Dec 2026].
 - **avoid aoe does not weigh a cleave's cone, as PB** — not modelled: the step out of a ground area can land beside a cleaving
   add (witness Deathwhisper 10H seed 7 at 85.3 s: three deaths to a Reanimated Fanatic's Shadow Cleave 70670) — bots.ts avoid
-  aoe — PB AvoidAoeAction [Fable, 7 Dec 2026].
+  aoe — PB AvoidAoeAction [Fable, 7 Dec 2026]. Since 23 Dec 2026 the playbooks allow "set behind", which takes the melee out of the
+  cone once the add stands still.
 - **isInRaidWith is not charm-aware (dispel.ts)** — known wrong: a charmed priest's Dispel Magic treats raid players as
   friends (the positivity of his dispel by raid membership, not by the charmed faction). It matters once Stalorent can be
   charmed (Deathwhisper 25N and 10H can), so it should not wait long. The raid's area spells already filter with
@@ -2394,7 +2395,16 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   it is worse everywhere (the fanatics cleave the stack); with the ranged 24.7 yd back the normal modes are faster (10N 114 s against 140,
   25N 155 against 178; her barrier falls at about 70 s in 25N, Rising Gods' 42 s) but 10H 4 of 10 and 25H wipes by about 95 s: the melee
   stand in her Death and Decay and the adherents' Dark Martyrdom 70903 among the adds. Open:
-  - **The melee do not leave Death and Decay or a Dark Martyrdom** in the playbook's play: the owner's pull needs them to.
+  - **Since 23 Dec 2026 the melee leave Death and Decay and a Dark Martyrdom and step behind their target** (bots.ts exit, the burning
+    spot's hold, behindPoint: mod-playerbots' "behind" strategy, allowed by the playbooks' `allow`, editor "Eigene Bewegungen der
+    Bots"). The pull is in Lady Deathwhisper's playbook for 10 players only (its rules' size 10): 10H 9 of 10, 10N 114–142 s. In 25 it
+    stays out: 25H 0 of 10 either way, 25N 9 against 10. Open in 25H: the second wave (six adds at the side doors and the stairs) walks
+    to the healers and the ranged untanked: the tanks at her feet taunt one fanatic each every 8 s, no adherent, and have no area threat
+    in the playbook's play; the healers die from 60 s. In 25N seed 6 the melee died at 22 s to a fanatic's Shadow Cleave before they
+    stood behind it (set behind waits while the target moves).
+  - **Set behind [I]:** no collision check of the point (CheckCollisionAndGetValidCoords) and no recent-flee memory (CheckLastFlee); a
+    point in a burning zone is not taken (ours). A burning order spot is not walked to while it burns (ours); a bot out of burning
+    ground with no spot to reach steps away from the zone's middle, else the first free turn of 45° or 90° (ours).
   - **The tank healer pre-heals but the tank healing barely changes**: 34 against 19 Holy Lights on the tanks in 60 s of 25H Saurfang, the
     six healers' effective healing on the tanks about 11.4k a second with or without him; the main tank still dies to 102k in 6 s.
   - Only the Holy Paladin has a tank profile that heals ahead; the shamans' Earth Shield and Riptide, the priests' shields on the tank

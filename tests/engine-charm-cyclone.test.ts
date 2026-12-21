@@ -21,9 +21,10 @@ function charmed(firstClass: string | undefined) {
   const rule = playbook.mechanics!.find((m) => m.kind === "control-mind")!;
   if (firstClass) rule.firstClass = firstClass; else delete rule.firstClass;
   const { world, systems } = buildScenario({ profile: "rising-gods", playbook, seed: 1, start: "pull", difficulty: "10h", casters: true });
-  // The rule runs in the fight: until the pull, and 2 s on.
+  // The rule runs in the fight: until the pull, and 10 s on. Since the owner's pull for 10 players (23 Dec 2026) the ranged and healers
+  // first walk about 7 s from the entrance to their spot in front of her; her first Dominate Mind comes at 30 s (script.ts, l.311).
   while (world.combatStart === null && world.time < 60_000) run(world, 500, systems);
-  run(world, 2000, systems);
+  run(world, 10_000, systems);
   const her = inWorld(world).find((u) => u.kind === "boss")!;
   const victim = inWorld(world).find((u) => u.name === "Naraya")!;
   applyDominateMind(world, her, victim);

@@ -3,7 +3,7 @@
 
 import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addDivineSacrificeRule, addHeroismRule, addOwnRule, addPriestRule, addSlot, splitStages, threatChoice } from "./editing.ts";
+import { addDivineSacrificeRule, addHeroismRule, addOwnRule, addPriestRule, addSlot, OWN_MOVES, setOwnMove, splitStages, threatChoice } from "./editing.ts";
 import { LABELS } from "./labels.ts";
 import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
@@ -21,11 +21,12 @@ export class Lists {
   readonly #targets: HTMLElement;
   readonly #threat: HTMLElement;
   readonly #buffs: HTMLElement;
+  readonly #moves: HTMLElement;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul><h3 class="h-threat"></h3><ul class="threat"></ul><h3 class="h-buffs"></h3><ul class="buffs"></ul>`;
+    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul><h3 class="h-threat"></h3><ul class="threat"></ul><h3 class="h-moves"></h3><ul class="moves"></ul><h3 class="h-buffs"></h3><ul class="buffs"></ul>`;
     root.querySelector(".h-stages")!.textContent = l.stages;
     root.querySelector(".h-slots")!.textContent = l.slots;
     root.querySelector(".h-raid")!.textContent = l.raid;
@@ -33,6 +34,7 @@ export class Lists {
     root.querySelector(".h-targets")!.textContent = l.targets;
     root.querySelector(".h-threat")!.textContent = l.threat.heading;
     root.querySelector(".h-buffs")!.textContent = l.buffs.heading;
+    root.querySelector(".h-moves")!.textContent = l.moves.heading;
     this.#stages = root.querySelector(".stages")!;
     this.#slots = root.querySelector(".slots")!;
     this.#raid = root.querySelector(".raid")!;
@@ -40,6 +42,7 @@ export class Lists {
     this.#targets = root.querySelector(".targets")!;
     this.#threat = root.querySelector(".threat")!;
     this.#buffs = root.querySelector(".buffs")!;
+    this.#moves = root.querySelector(".moves")!;
   }
 
   render(): void {
@@ -49,6 +52,7 @@ export class Lists {
     this.#renderRules();
     this.#renderTargets();
     this.#renderThreat();
+    this.#renderMoves();
     this.#renderBuffs();
   }
 
@@ -262,6 +266,26 @@ export class Lists {
     li.classList.toggle("selected", e.threat);
     li.addEventListener("click", () => e.selectThreat());
     ul.append(li);
+  }
+
+  /** The bots' own moves the playbook allows (its `allow`): one row with a box each, ticked in place. */
+  #renderMoves(): void {
+    const e = this.#editor, l = e.l.moves;
+    const ul = this.#moves;
+    ul.innerHTML = "";
+    const allowed = e.book.allow ?? ["avoid aoe"];
+    for (const move of OWN_MOVES) {
+      // The box stands in the icon's cell of the row's grid.
+      const box = document.createElement("input"); box.type = "checkbox"; box.checked = allowed.includes(move);
+      box.setAttribute("aria-label", l.names[move]);
+      const li = this.#row("#a0c080", box, l.names[move], undefined);
+      li.title = l.hint.replace("{name}", move);
+      li.addEventListener("click", (ev) => {
+        if (ev.target !== box) box.checked = !box.checked;
+        e.edit(() => setOwnMove(e.book, move, box.checked));
+      });
+      ul.append(li);
+    }
   }
 
   /**

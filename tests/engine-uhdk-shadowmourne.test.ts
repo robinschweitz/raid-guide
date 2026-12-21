@@ -182,3 +182,15 @@ test("Blood-Caked Blade's proc runs the branch after its strike (DK l.619–636)
   auraScripts["spell_dk_blood_caked_blade"]!.effectProc![0]!(call);
   assert.equal(stacksOf(l.dk), 1);
 });
+
+test("Chaos Bane with nobody in its area (its target dead at the tenth fragment): the cast ends without a missile and without a hit (Spell::handle_delayed S l.4310–4385)", () => {
+  const l = lab();
+  const hook = script().effectProc![0]!;
+  for (let n = 1; n <= 9; n++) hook(callOf(l, null));
+  l.dummy.alive = false; l.dummy.hp = 0;
+  assert.doesNotThrow(() => hook(callOf(l, null)));
+  assert.ok(holdsAura(l.dk, BUFF), "the buff still comes");
+  run(l.world, 2000, l.systems);
+  assert.equal(chaosBaneHits(l.world, l.dummy).length, 0);
+  assert.ok(eventsOf(l.world.events, "spell").some((e) => e.spell === CHAOS_BANE), "Chaos Bane is cast");
+});

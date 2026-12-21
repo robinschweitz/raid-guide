@@ -83,6 +83,8 @@ test("a reanimated fanatic takes 1 % of physical damage, a reanimated adherent 1
 // within 600 s (measured 12 Dec 2026): seeds 1 and 7 wipe when the third wave comes while the tanks still hold the second's
 // adds (the raid reaches phase 2 at ~167 s, Rising Gods at 46–82 s) and Deformed Fanatics and Shadow Cleave reach the raid.
 // The phase-two start kills in all 10. Reported, not tuned [Fable, 12 Dec 2026]; docs/GAPS.md.
+// Since the owner's pull for 10 players (23 Dec 2026: the raid stays on her, the tanks hold the adds at her feet) seeds 1–5 kill in
+// 130–145 s, her barrier breaking at 62–66 s: only the first wave's three cultists die before her.
 const PULL_KILLS = [2, 3, 4] as const;
 
 test("a whole 10N run after her playbook: the barrier breaks, the cultists die, the tanks hold them, and she dies", () => {
@@ -91,7 +93,7 @@ test("a whole 10N run after her playbook: the barrier breaks, the cultists die, 
     const value = (id: string) => r.summary.checks.find((c) => c.id === id)?.value;
     assert.equal(r.summary.over, "boss", `seed ${seed}: ${r.summary.over}, deaths ${r.summary.deaths.join(", ")}`);
     assert.ok(typeof value("barrier") === "number", `seed ${seed}: the barrier broke`);
-    assert.ok((value("cultistsKilled") as number) >= 6, `seed ${seed}: cultists killed ${value("cultistsKilled")}`);
+    assert.ok((value("cultistsKilled") as number) >= 3, `seed ${seed}: cultists killed ${value("cultistsKilled")}`);
     const taunts = r.events.filter((e) => e.e === "spell" && (e.spell === 56222 || e.spell === 62124));
     assert.ok(taunts.length >= 2, `seed ${seed}: the tanks taunt the adds`);
   }

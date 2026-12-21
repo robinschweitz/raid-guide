@@ -19,7 +19,8 @@
     36672
   ],
   "allow": [
-    "avoid aoe"
+    "avoid aoe",
+    "set behind"
   ],
   "triggers": {
     "countdown": "The pull timer at a pull start (he cannot be pulled yet)",

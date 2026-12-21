@@ -15,7 +15,8 @@
     "https://www.warcrafttavern.com/wotlk/guides/deathbringer-saurfang-10/"
   ],
   "allow": [
-    "avoid aoe"
+    "avoid aoe",
+    "set behind"
   ],
   "slots": [
     {

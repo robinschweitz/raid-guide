@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { around, exit } from "../src/engine/bots.ts";
+import { around, behindPoint, exit } from "../src/engine/bots.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { simulate } from "../src/engine/recording.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
@@ -9,6 +9,7 @@ import type { Zone } from "../src/engine/boss.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { step } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
+import { bossOf } from "../src/engine/bosses/index.ts";
 
 const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
 /** A Coldflame patch as a zone: 3 yd, as Marrowgar's module has it. */
@@ -24,6 +25,34 @@ test("out of a line of patches sideways, never into the next patch of the line",
   const line = [0, 4, 8, 12, 16].map((x) => patch(x, 0));
   const to = exit({ x: 0.5, y: 0.5 }, line[0]!, { x: 30, y: 0 }, line);
   assert.ok(line.every((p) => dist(p.pos, to) > 3.5), JSON.stringify(to));
+});
+
+test("out of a Dark Martyrdom without a spot, never into the Death and Decay straight behind (25H, 23 Dec 2026)", () => {
+  const martyrdom: Zone = { id: 1, pos: { x: -603, y: 2213 }, facing: 0, radius: 15, spell: 70903 };
+  const dnd: Zone = { id: 2, pos: { x: -585, y: 2213 }, facing: 0, radius: 8, spell: 71001 };
+  const to = exit({ x: -598, y: 2213 }, martyrdom, null, [martyrdom, dnd]);
+  for (const z of [martyrdom, dnd]) assert.ok(dist(to, z.pos) > z.radius + 0.5, `${JSON.stringify(to)} burns in ${z.spell}`);
+  // Straight away when that is free.
+  const straight = exit({ x: -598, y: 2213 }, martyrdom, null, [martyrdom]);
+  assert.ok(Math.abs(straight.x - (-603 + 17)) < 1e-6 && Math.abs(straight.y - 2213) < 1e-6, JSON.stringify(straight));
+});
+
+test("a bot does not walk back to its spot while a zone burns on it (Lady Deathwhisper 25H, the pull, a Dark Martyrdom on the melee)", () => {
+  const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const { world, systems } = buildScenario({ profile: "rising-gods", playbook: book, seed: 1, start: "pull", difficulty: "25h", consumables: true });
+  const zones = () => bossOf("deathwhisper").zones(world);
+  let checked = 0;
+  while (world.time < 90_000 && checked < 40) {
+    step(world, systems);
+    if (world.combatStart === null) continue;
+    for (const bot of world.units.filter((u) => u.kind === "player" && u.alive && u.move.kind === "point" && u.move.id === 1)) {
+      // A walk (point 1) never ends inside a burning zone.
+      const burning = zones().filter((z) => dist(z.pos, bot.move.kind === "point" ? bot.move.to : bot.pos) <= z.radius + 0.5);
+      assert.deepEqual(burning.map((z) => z.spell), [], `${bot.name} walks into a burning zone at ${world.time} ms`);
+      if (zones().length) checked++;
+    }
+  }
+  assert.ok(checked > 0, "no walk while a zone burned");
 });
 
 test("the walk passes beside a patch on its line, or straight through a line with no gap", () => {
@@ -100,4 +129,36 @@ test("the playbook's kill order wins over the module's: only its slots hit the u
   const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit) && !SPLASH.has(e.spell)).map((e) => slotOf.get(e.source)));
   assert.ok(hitters.size > 0, "someone hits the spikes");
   assert.deepEqual([...hitters], ["ranged"]);
+});
+
+test("set behind (mod-playerbots' SetBehindTargetAction): from in front to the nearer of facing ± 108°, at the same distance; none when behind, attacked or out of reach", () => {
+  const { world } = buildScenario({ profile: "rising-gods", playbook, seed: 1, start: "pull", difficulty: "10n" });
+  const boss = world.units.find((u) => u.kind === "boss")!;
+  const bot = world.units.find((u) => u.kind === "player" && u.role === "melee")!;
+  const other = world.units.find((u) => u.kind === "player" && u.role === "tank")!;
+  boss.pos = { x: 0, y: 0 }; boss.facing = 0; boss.target = other.id; boss.move = { kind: "none" } as typeof boss.move;
+  if (boss.z !== undefined) bot.z = boss.z; else delete bot.z;
+  // In front, a little to the left: the point at +108°, the bot's distance minus its own reach from the middle.
+  bot.pos = { x: boss.combatReach + 1, y: 0.5 };
+  const to = behindPoint(bot, boss, [])!;
+  assert.ok(to, "a point");
+  const at = Math.atan2(to.y, to.x);
+  assert.ok(Math.abs(at - (Math.PI * 3) / 5) < 1e-6, `at ${at}`);
+  const exact = Math.hypot(bot.pos.x, bot.pos.y);
+  assert.ok(Math.abs(Math.hypot(to.x, to.y) - (Math.max(exact, 5 / 2) - bot.combatReach)) < 1e-6);
+  // Behind (more than 90° off his facing): stays.
+  bot.pos = { x: -(boss.combatReach + 1), y: 0.5 };
+  assert.equal(behindPoint(bot, boss, []), null);
+  // In front but the one he attacks, or out of melee range: stays.
+  bot.pos = { x: boss.combatReach + 1, y: 0 };
+  boss.target = bot.id;
+  assert.equal(behindPoint(bot, boss, []), null);
+  boss.target = other.id;
+  bot.pos = { x: boss.combatReach + 20, y: 0 };
+  assert.equal(behindPoint(bot, boss, []), null);
+  // A point that burns is not taken: the other side.
+  bot.pos = { x: boss.combatReach + 1, y: 0.5 };
+  const left = behindPoint(bot, boss, [])!;
+  const right = behindPoint(bot, boss, [{ id: 9, pos: left, facing: 0, radius: 2, spell: 69146 }])!;
+  assert.ok(Math.abs(Math.atan2(right.y, right.x) + (Math.PI * 3) / 5) < 1e-6);
 });

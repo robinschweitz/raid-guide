@@ -377,6 +377,20 @@ export function removeSlot(book: Playbook, id: string): void {
   for (const t of book.targets ?? []) t.slots = t.slots.filter((s) => s !== id);
   for (const r of book.rules ?? []) r.slots = r.slots.filter((s) => s !== id);
 }
+/**
+ * The moves the bots make by themselves that the playbook can allow (Playbook.allow; the training patch's IsMovingAllowed refuses every
+ * other mod-playerbots movement action during a run): out of burning ground (bots.ts exit) and a melee damage dealer's step behind its
+ * target (bots.ts behindPoint).
+ */
+export const OWN_MOVES = ["avoid aoe", "set behind"] as const;
+export type OwnMove = (typeof OWN_MOVES)[number];
+/** Allows or refuses one of the bots' own moves; the list keeps OWN_MOVES' order and any other name it holds. Absent is ["avoid aoe"]. */
+export function setOwnMove(book: Playbook, move: OwnMove, on: boolean): void {
+  const now = new Set(book.allow ?? ["avoid aoe"]);
+  if (on) now.add(move); else now.delete(move);
+  book.allow = [...OWN_MOVES.filter((m) => now.has(m)), ...[...now].filter((m) => !(OWN_MOVES as readonly string[]).includes(m))];
+}
+
 /** Moves a slot one place earlier: the first slot a bot matches is its own. */
 export function raiseSlot(book: Playbook, id: string): void {
   const i = book.slots.findIndex((s) => s.id === id);

@@ -269,7 +269,7 @@ export function follow(unit: Unit, target: Unit, dist: number, angle: number): v
 }
 
 /** Position::NormalizeOrientation: an angle in [0, 2π). */
-const normalize = (a: number): number => {
+export const normalize = (a: number): number => {
   const twoPi = 2 * Math.PI;
   const r = a % twoPi;
   return r < 0 ? r + twoPi : r;

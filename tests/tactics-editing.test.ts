@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { degrees, halfMissing, round1, secondMarks, splitStages, stageBands, textsMissing } from "../src/tactics/editing.ts";
+import { degrees, halfMissing, OWN_MOVES, round1, secondMarks, setOwnMove, splitStages, stageBands, textsMissing } from "../src/tactics/editing.ts";
 import type { Phase, Playbook, Slot } from "../src/engine/playbook.ts";
 import { healPoolChoice, setHealPoolMember } from "../src/tactics/editing.ts";
 import type { Frame } from "../src/engine/recording.ts";
@@ -169,4 +169,18 @@ test("a group named elsewhere cannot be deleted; a free one leaves no reference 
   removeSlot(book, id);
   assert.ok(!book.slots.some((s) => s.id === id));
   assert.ok(!JSON.stringify(book).includes(`"${id}"`), "no reference left");
+});
+
+test("the bots' own moves: a box each; the list keeps their order and a name it does not know; absent is avoid aoe alone", () => {
+  const book = saurfang();
+  delete book.allow;
+  setOwnMove(book, "set behind", true);
+  assert.deepEqual(book.allow, ["avoid aoe", "set behind"]);
+  book.allow = ["set behind", "custom"];
+  setOwnMove(book, "avoid aoe", true);
+  assert.deepEqual(book.allow, ["avoid aoe", "set behind", "custom"]);
+  setOwnMove(book, "avoid aoe", false);
+  setOwnMove(book, "set behind", false);
+  assert.deepEqual(book.allow, ["custom"]);
+  assert.deepEqual([...OWN_MOVES], ["avoid aoe", "set behind"]);
 });

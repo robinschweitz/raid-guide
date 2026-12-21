@@ -128,6 +128,11 @@ const enGB = {
   ruleLead: "Seconds before",
   ruleDistance: "When this close to its target (yd)",
   rulePower: "From the boss's power",
+  moves: {
+    heading: "The bots' own moves",
+    names: { "avoid aoe": "Out of area damage", "set behind": "Melee step behind their target" },
+    hint: "Without this, only the tactics move the bots (mod-playerbots: {name}).",
+  },
   group: {
     add: "+ New group",
     newName: "Group {n}",
@@ -511,6 +516,11 @@ const deDE: Labels = {
   ruleLead: "Sekunden vorher",
   ruleDistance: "Wenn sie so nah an ihrem Ziel ist (m)",
   rulePower: "Ab Macht des Bosses",
+  moves: {
+    heading: "Eigene Bewegungen der Bots",
+    names: { "avoid aoe": "Aus Flächenschaden gehen", "set behind": "Nahkampf geht hinter sein Ziel" },
+    hint: "Ohne diese Erlaubnis bewegt nur die Taktik die Bots (mod-playerbots: {name}).",
+  },
   group: {
     add: "+ Neue Gruppe",
     newName: "Gruppe {n}",

@@ -13,8 +13,9 @@ import type { Mechanic } from "./playbook.ts";
 import { addAura, addDamageThreat, dealDamage, hasAura, heal, isRunnerTaunt, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
 import { auraHooks } from "./spells/hooks.ts";
 import { CHARMED_STRIKE, MODELS, inReach } from "./models.ts";
+import { isMoving, withinMeleeRange } from "./spells/reach.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
-import { movePoint, stopMoving } from "./movement.ts";
+import { movePoint, normalize as normalizeAngle, stopMoving } from "./movement.ts";
 import { planMove, waitsForChannel } from "./channelGuard.ts";
 import { interruptCastEffect, interruptModuleCast, isSilenced, moduleCastRefusal, startCast } from "./creature.ts";
 import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
@@ -455,18 +456,52 @@ export function around(from: Vec, spot: Vec, zones: readonly Zone[]): Vec {
  * - a point inside another zone is never taken, so a line of zones is left sideways rather than walked along;
  * - with a spot to reach, the point nearest the spot is taken, so the walk there does not lead back in
  *   (the module keeps its recent flee directions for 5 s for the same reason, CheckLastFlee).
- * Without a spot, the bot steps away from the middle. If every point burns, it crosses towards the spot.
+ * Without a spot, the bot steps away from the middle; when that point burns (23 Dec 2026: out of a Dark Martyrdom into Lady
+ * Deathwhisper's Death and Decay), the first of the turns from it (45°, then 90°, each side) that does not [I]. If every point burns,
+ * it crosses towards the spot, or steps away.
  */
 export function exit(from: Vec, fire: Zone, spot: Vec | null, zones: readonly Zone[]): Vec {
   const out = inside(fire) + 1.5;
-  const away = angleTo(fire.pos, from) || fire.facing + Math.PI / 2;
-  if (!spot) return offset(fire.pos, away, out);
+  // The zone's side only for a bot on its very middle: an angle of 0 (due east) is a direction too (23 Dec 2026: `angleTo(…) ||` took
+  // it for none and sent a bot east of a Dark Martyrdom north instead).
+  const away = dist(fire.pos, from) > 1e-6 ? angleTo(fire.pos, from) : fire.facing + Math.PI / 2;
+  if (!spot) {
+    const burns = (p: Vec) => zones.some((z) => dist(z.pos, p) <= inside(z));
+    const straight = offset(fire.pos, away, out);
+    if (!burns(straight)) return straight;
+    return [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2].map((turn) => offset(fire.pos, away + turn, out)).find((p) => !burns(p)) ?? straight;
+  }
   const ahead = angleTo(fire.pos, spot);
   const points = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2].map((turn) => offset(fire.pos, ahead + turn, out));
   points.push(offset(fire.pos, away, out));
   const clear = points.filter((p) => !zones.some((z) => dist(z.pos, p) <= inside(z)));
   if (!clear.length) return points[0]!;
   return clear.reduce((best, p) => (dist(p, spot) < dist(best, spot) ? p : best));
+}
+
+/**
+ * Where a melee damage dealer steps to get behind its target, or null where it stays: mod-playerbots' "behind" strategy, which
+ * AiFactory gives every melee damage dealer (PB Bot/Factory/AiFactory.cpp l.408–409), its trigger "not behind target"
+ * (Ai/Base/Trigger/GenericTriggers.cpp l.507–514; IsBehindValue.cpp l.11–24: behind when the target's facing and its angle to the
+ * bot differ by more than 90°) and its SetBehindTargetAction::Execute (Ai/Base/Actions/MovementActions.cpp): none while the target
+ * attacks the bot, the bot is out of melee range or the target moves; else the nearer of the two points at the target's facing
+ * ± 3π/5, at max(the distance, the melee range / 2) − both combat reaches from the target's edge (WorldObject::GetNearPoint, Object.cpp
+ * l.2722–2761: + the target's combat reach). Not built [I]: the map's collision check (CheckCollisionAndGetValidCoords) and the
+ * recent flee directions (CheckLastFlee); a point in a burning zone is not taken (ours, as `exit`).
+ */
+export function behindPoint(bot: Unit, target: Unit, zones: readonly Zone[]): Vec | null {
+  if (target.target === bot.id || !withinMeleeRange(bot, target) || isMoving(target)) return null;
+  let delta = normalizeAngle(target.facing - angleTo(target.pos, bot.pos));
+  if (delta > Math.PI) delta -= 2 * Math.PI;
+  if (Math.abs(delta) > Math.PI / 2) return null;
+  const exact = dist3(bot.pos, bot.z, target.pos, target.z);
+  // GetNearPoint's distance (max(…) − both reaches), plus the target's reach GetNearPoint2D adds.
+  const away = Math.max(exact, meleeRange(bot, target) / 2) - bot.combatReach - target.combatReach + target.combatReach;
+  const points = [target.facing + (Math.PI * 3) / 5, target.facing - (Math.PI * 3) / 5]
+    .map((a) => offset(target.pos, a, away))
+    .filter((p) => !zones.some((z) => dist(z.pos, p) <= inside(z)));
+  if (!points.length) return null;
+  return points.reduce((best, p) => (dist(p, bot.pos) < dist(best, bot.pos) ? p : best));
 }
 
 /**
@@ -601,8 +636,12 @@ export const bots: System = (world) => {
     const fire = zones.find((z) => dist(z.pos, bot.pos) <= inside(z));
     // A reach rule's order (Order.reach): walking while the unit is out of reach from here, wherever the bot stands within it.
     const reachUnit = order?.reach === undefined ? undefined : world.units[order.reach];
-    const walking = !kiting && order && (reachUnit ? !inReach(bot, reachUnit) : dist(bot.pos, order.spot) > order.leash);
-    if (fire && (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe")) {
+    const avoiding = (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe");
+    // A spot that burns is not walked to while it burns, and an exit does not head for it, also on a reach rule's walk, which heads for
+    // the spot too (23 Dec 2026: the melee's spot under a Dark Martyrdom being cast; they stepped out and walked straight back in) [I].
+    const spotBurns = avoiding && !!order && zones.some((z) => dist(z.pos, order.spot) <= inside(z));
+    const walking = !kiting && order && !spotBurns && (reachUnit ? !inReach(bot, reachUnit) : dist(bot.pos, order.spot) > order.leash);
+    if (fire && avoiding) {
       if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
     } else if (walking) {
       const to = around(bot.pos, order.spot, zones);
@@ -723,6 +762,13 @@ export const bots: System = (world) => {
       if (chosen) break;
     }
     const target: Unit = chosen ?? b;
+    // The playbook's allowed "set behind" (mod-playerbots' "behind" strategy, behindPoint): a melee damage dealer with no other move
+    // this step steps behind its target (23 Dec 2026: out of the fanatics' Shadow Cleave, a 104° cone in front of them).
+    if (fighting && bot.role === "melee" && target.alive && !fire && !walking && !kiting && bot.move.kind !== "point"
+      && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind")) {
+      const to = behindPoint(bot, target, zones);
+      if (to) planMove(world, bot, "set-behind", to, RUN, 4);
+    }
     if (target.alive) faceTo(bot, target);
     // A caster of the spell runner casts at it through its rotation (casters.ts casterDecider), in place of its model. A melee spec
     // also swings at it: mod-playerbots' attack action (PB Ai/Base/Actions/AttackAction.cpp l.193–199: SetFacingTo, then

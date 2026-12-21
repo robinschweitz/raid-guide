@@ -7277,3 +7277,65 @@ healers that heal the tank ahead.
 - No AzerothCore reference run of the area spells or of the two fixes.
 - The rotation editor's new condition not opened in the browser.
 - No heroic fight watched in the browser.
+
+## The melee out of the burning ground and behind their target, and the owner's pull at Lady Deathwhisper for 10 players (23 Dec 2026)
+
+The owner said yes to the recommendation of the last stage: the melee leave Death and Decay and a Dark Martyrdom. Then the pull at Lady
+Deathwhisper was measured again.
+
+**Built:**
+- **Out of burning ground, not back in:**
+  - A bot does not walk to its order spot while a burning zone covers it; a reach rule's walk heads for the spot too.
+  - Out of a zone with no spot to reach, it steps away from the middle. When that point burns, it takes the first free turn of 45° or 90°.
+  - An angle of 0 (due east) now counts as a direction: `angleTo(…) || facing` took it for none.
+  - Before, the melee stepped out of a Dark Martyrdom into her Death and Decay and walked straight back in.
+- **Set behind:** mod-playerbots' "behind" strategy.
+  - AiFactory gives it to every melee damage dealer (PB Bot/Factory/AiFactory.cpp l.408–409); the training patch refuses it unless the
+    playbook allows it.
+  - Trigger: GenericTriggers.cpp l.507–514, IsBehindValue.cpp l.11–24. Move: SetBehindTargetAction::Execute.
+  - A melee bot that its target does not attack, within melee range of a target that stands, steps to the nearer of the target's
+    facing ± 108°.
+  - In the engine: bots.ts behindPoint; channelGuard "set-behind" waits for a channel, as a CombatFormationMoveAction.
+- **The tactics editor's "Eigene Bewegungen der Bots":** a box each for "Aus Flächenschaden gehen" (avoid aoe) and "Nahkampf geht hinter
+  sein Ziel" (set behind), the playbook's `allow`.
+- **The playbooks:**
+  - All three allow "set behind".
+  - Lady Deathwhisper has the owner's pull as eleven own rules for 10 players only (size 10): ranged on her while her barrier holds,
+    ranged and healers back, the tanks at her feet taunting loose fanatics, the melee on the fanatics.
+- **A crash cause fixed:** Shadowmourne's Chaos Bane 71904 with nobody in its area (its target dead). A missile spell without a target
+  ends as Spell::handle_delayed ends it (S l.4310–4385).
+
+**Measured** (bots alone, seeds 1–10, product rotations, consumables; wins; in brackets the last stage):
+
+| Boss | 10N | 10H | 25N | 25H |
+|---|---|---|---|---|
+| Marrowgar | 10 | 10 | 10 | 10 |
+| Lady Deathwhisper | 10, 107–138 s (127–164 s) | **9** (7) | 10 | 0 |
+| Saurfang | 10 | 6 (4) | 10 | 0, 45 % left (39 %) |
+
+- The Lady Deathwhisper rows are the adopted playbook. The others are the same engine with "set behind" allowed.
+- The pull in 25 too was not adopted: 25N 9 against 10, 25H 0 either way.
+- In 25H the second wave reaches the healers untanked. The tanks at her feet taunt one fanatic each every 8 s and no adherent, and the
+  healers die from 60 s.
+
+**Checked:**
+- tsc.
+- The full suite in three parts. Four tests on Lady Deathwhisper's playbook were updated for the 10-player pull: the cyclone tests charm
+  after 10 s rather than 2 s (the ranged walk about 7 s to their spot first; her first Dominate Mind comes at 30 s), and the 10N run
+  tests expect the shorter fight (130–145 s: three cultists killed, 39–53 casts of Valdris; seeds 1–5 all kill now).
+- New tests:
+  - The exit out of a Dark Martyrdom past a Death and Decay.
+  - Set behind's point and the cases where the bot stays.
+  - The own-moves helper.
+  - Chaos Bane without a target; this test fails with the old throw.
+- golden: the 34 Marrowgar runs that changed differ first in a player's move. I checked that the burning-spot hold is not the cause
+  (the same 34 change without it), so it is the new exit. The hashes are rewritten.
+- In the browser, deDE, Lady Deathwhisper 25H: the section and both boxes; a tick and undo.
+
+**Gaps:** docs/GAPS.md "The tank healer, the area spells and Lady Deathwhisper's pull" (updated) and "avoid aoe does not weigh a cleave's
+cone".
+
+**Not verified:**
+- No AzerothCore reference run of set behind or the exit.
+- No heroic fight watched in the browser.
+- The 25N seed-6 melee deaths at 22 s, before set behind could move them (the fanatic still moving), were not followed further.

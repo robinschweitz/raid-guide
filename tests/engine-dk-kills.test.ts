@@ -17,7 +17,8 @@ for (const boss of ["marrowgar", "deathwhisper", "saurfang"]) {
     assert.equal(r.summary.over, "boss", `${boss} alive at ${r.summary.bossHp.toFixed(0)} %`);
     const valdris = r.frames[0]!.units.find((u) => u.name === "Valdris")!;
     const casts = eventsOf(r.events, "decision").filter((d) => d.unit === valdris.id && d.spell !== undefined);
-    assert.ok(casts.length >= 50, `${casts.length} casts`);
+    // Lady Deathwhisper's 10N fight lasts 130–145 s since the owner's pull (23 Dec 2026): 39–53 casts of his in seeds 1–5.
+    assert.ok(casts.length >= (boss === "deathwhisper" ? 30 : 50), `${casts.length} casts`);
     assert.ok(eventsOf(r.events, "damage").some((e) => e.source === valdris.id && e.spell === 6603), "white swings");
     assert.ok(eventsOf(r.events, "damage").every((e) => e.source !== valdris.id || e.spell !== 0), "no model damage from Valdris");
   });
