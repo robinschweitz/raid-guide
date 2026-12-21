@@ -10,7 +10,8 @@ import { eventsOf } from "../src/engine/stream.ts";
 import { dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
 import type { Unit } from "../src/engine/types.ts";
-import { DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.ts";
+import type { Timer } from "../src/engine/timers.ts";
+import { DEATHWHISPER, EVENT_SUMMON_WAVE_P1, NO_WAVE, waveAgo, waveIn } from "../src/engine/bosses/deathwhisper/script.ts";
 import { REFERENCE_ROTATIONS } from "./reference-rotations.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
@@ -43,6 +44,34 @@ test("the pull: her barrier, her yell, a Shadow Bolt within 2 s and the first wa
   const wave = world.units.filter((u) => u.kind === "fanatic" || u.kind === "adherent");
   assert.deepEqual(wave.map((u) => u.kind), ["fanatic", "adherent", "fanatic"]);
   for (const u of wave) assert.ok(u.pos.y < 2175 && Math.abs(u.z! - 51) < 0.6, `${u.kind} at ${u.pos.y}, ${u.z}`);
+});
+
+test("the wave counters: seconds until and since a wave at each side's doors; 10-player alternates, 25-player both, none once phase 2 starts", () => {
+  const counter = (world: Parameters<typeof waveIn>[0], her: Unit) => ({
+    leftIn: waveIn(world, her, 0), rightIn: waveIn(world, her, 1), leftAgo: waveAgo(world, her, 0), rightAgo: waveAgo(world, her, 1),
+  });
+  const { world, systems, her } = pulled();
+  const before = counter(world, her);
+  assert.ok(before.leftIn > 0 && before.leftIn <= 5, `the first wave is due at the left doors within 5 s: ${before.leftIn}`);
+  assert.equal(before.rightIn, before.leftIn + 60, "the right doors' wave is the second, 60 s later in 10N");
+  assert.deepEqual([before.leftAgo, before.rightAgo], [NO_WAVE, NO_WAVE]);
+  while ((her.ai.waves as number) < 1) step(world, systems);
+  const after = counter(world, her);
+  assert.ok(after.leftAgo < 0.5, `the left doors' wave just came: ${after.leftAgo}`);
+  assert.equal(after.rightAgo, NO_WAVE);
+  assert.ok(Math.abs(after.rightIn - 60) < 0.5 && Math.abs(after.leftIn - 120) < 0.5, `${after.rightIn}, ${after.leftIn}`);
+  run(world, 10000, systems);
+  assert.ok(Math.abs(waveAgo(world, her, 0) - 10) < 0.5);
+
+  const big = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "25h" });
+  const her25 = big.world.units.find((u) => u.kind === "boss")!;
+  while (!her25.ai.engaged) step(big.world, big.systems);
+  const both = counter(big.world, her25);
+  assert.equal(both.leftIn, both.rightIn, "in 25-player every wave comes at both sides");
+  while ((her25.ai.waves as number) < 1) step(big.world, big.systems);
+  assert.ok(Math.abs(waveIn(big.world, her25, 1) - 45) < 0.5, "heroic: every 45 s");
+  her25.ai.timers = (her25.ai.timers as Timer[]).filter((t) => t.id !== EVENT_SUMMON_WAVE_P1);
+  assert.deepEqual(Object.values(counter(big.world, her25)), [NO_WAVE, NO_WAVE, NO_WAVE, NO_WAVE], "no wave timer (phase 2): no wave");
 });
 
 test("the barrier: what she takes comes back each second from her mana; a hit at least her mana breaks it", () => {
@@ -195,8 +224,8 @@ test("whole 10N runs (wave): she dies, Frostbolt is interrupted, the Shades seld
 // Heroic (plan D5).
 // The five reference rotations (17 Dec 2026): the module's checks keep the world they were written for when another spec's rotation is
 // registered (the rogue's made every default member a runner).
-function heroic(start: string, seed = 1) {
-  const s = buildScenario({ profile: "azerothcore", playbook: book, seed, start, difficulty: "10h", rotations: REFERENCE_ROTATIONS });
+function heroic(start: string, seed = 1, rotations: typeof REFERENCE_ROTATIONS | null = REFERENCE_ROTATIONS) {
+  const s = buildScenario({ profile: "azerothcore", playbook: book, seed, start, difficulty: "10h", ...(rotations ? { rotations } : {}) });
   const her = s.world.units.find((u) => u.kind === "boss")!;
   for (let i = 0; i < 400 && !her.ai.engaged; i++) step(s.world, s.systems);
   return { ...s, her };
@@ -220,8 +249,11 @@ test("10H figures: her health and a fanatic's from the heroic entries; in 10N an
   assert.ok(hit !== undefined && hit >= 9188 * 0.99 && hit <= 11812, `a 10H Shadow Bolt: ${hit}`);
 });
 
+// The product's rotations (every member a runner, as in the training): with the reference rotations five members are models, and since
+// the tanks' door rules (21 Dec 2026) the charmed mage's Living Bomb hits the model Elemental Shaman, whose sheet's Water Shield has proc
+// charges, which a sheet's passive aura does not build (procs.ts passiveChargesNotBuilt; docs/GAPS.md).
 test("10H Dominate Mind at 30 s: one player turns, and a bot of the control rule crowd-controls them", () => {
-  const { world, systems } = heroic("pull");
+  const { world, systems } = heroic("pull", 1, null);
   const t0 = world.time;
   run(world, 35500, systems);
   const charm = eventsOf(world.events, "aura").find((e) => e.spell === S.dominateMind && e.on);

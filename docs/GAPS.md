@@ -2402,6 +2402,24 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     to the healers and the ranged untanked: the tanks at her feet taunt one fanatic each every 8 s, no adherent, and have no area threat
     in the playbook's play; the healers die from 60 s. In 25N seed 6 the melee died at 22 s to a fanatic's Shadow Cleave before they
     stood behind it (set behind waits while the target moves).
+  - **Since 21 Dec 2026 the tanks pick up the waves at their doors** (the owner: "In der ersten Phase bringt es den tanks nichts am Boss
+    zu sein"). The pull's tanks-to-her rules are gone; Lady Deathwhisper's playbook has, for every mode: the main tank at the left doors
+    (AzerothCore's "Left Door" 1–3) and the off tank at the right from 5 s before a wave until 8 s after it, else each on its side 26 yd
+    from the ranged; both at her and on her below 20 % of her mana (her threat is reset as the barrier breaks, DamageTaken l.299–311, and
+    heroic she cannot be taunted); the taunts of loose fanatics now in 25 too. Four counters of the module (leftWaveIn, rightWaveIn,
+    leftWaveAgo, rightWaveAgo; script.ts waveIn, waveAgo) make the doors' timing an own rule's condition. The tanks' area spells are on:
+    the Blood DK's Death and Decay, Pestilence (only with both diseases on the target [I]) and Blood Boil at 3 enemies within 8 yd of his
+    target, the Protection Paladin's Avenger's Shield at 2 (mod-playerbots' medium and light aoe). Seeds 1–20: 10H 14 of 20 (the
+    previous playbook with the tanks' area spells 11, the doors without the end rule 9, with the main tank only 10), 10N and 25N 20 of
+    20; 25H 0 of 10 (wipes at 127–326 s; the previous playbook 186–278 s). Open:
+    - **25H is lost on damage, not on the tanks' places:** her mana falls about 0.26 % a second (to 10 % at 340 s), adds stand nearly all
+      the time (seven a wave every 45 s) and pile up until the raid dies. The bots' damage on her and the adds is the cause, as in the
+      22 Dec stage.
+    - **10H is lost in phase 2:** a 10H kill takes 300–500 s against her 10-minute berserk; whoever she hits first as the barrier breaks
+      can die at once (a melee damage dealer, 32.5k), and one death decides the seed. The 10H numbers move with any change by a few seeds.
+    - The tanks do not taunt adherents, and Death Grip is not in the Blood DK's kit (BloodDKStrategy's dark command node's alternative).
+    - The door spots, the hold spots 26 yd from the ranged, the 8 s after a wave and the 20 % of her mana are the playbook's [I], measured,
+      not from a guide.
   - **Set behind [I]:** no collision check of the point (CheckCollisionAndGetValidCoords) and no recent-flee memory (CheckLastFlee); a
     point in a burning zone is not taken (ours). A burning order spot is not walked to while it burns (ours); a bot out of burning
     ground with no spot to reach steps away from the zone's middle, else the first free turn of 45° or 90° (ours).
@@ -2413,6 +2431,22 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     and destruction rotations and every melee rotation have no area entry from mod-playerbots yet; Seed of Corruption "on attacker" (another
     attacker without a seed) is not built, only at the target. The threat hold of an area spell is the existing one (threatHold.ts
     aoeShare). enemiesNear counts in the plane [I], AzerothCore's GetDistance is 3D.
+- **Twenty tests fail since b9cb4c1 and be31a7b** (found 21 Dec 2026; the stage reports of b9cb4c1, be31a7b and 5ccdfa7 said the suite
+  passed). Each was run at both commits in a checkout of its own; 17 fail at b9cb4c1, 3 more at be31a7b, none more since. By cause:
+  - **Mirror Image in the fire mage's rotation (d7332c3 onwards) in a lab without summons.ts:** "spell 58833: a summon without summons.ts
+    (its hook)" in engine-casters (3) and engine-fire-mage-rotation (4); the same file's entry order test misses flamestrike-aoe and
+    mirror-image (1). engine-casters' first decision (Living Bomb at 0 ms) since be31a7b.
+  - **Pinned lists:** engine-review's proc and kept-up lists per spec.
+  - **A crash not built:** engine-charm-diminishing, "Army of the Dead Ghoul: a fear on a pet (SetControlled FLEEING, a creature's fleeing
+    move) is not built".
+  - **Behaviour moved, cause not read yet:** engine-baseline (Khaonan heals on Marrowgar), engine-bots (the kill order, 10H pull, since
+    be31a7b), engine-channel-guard (Stalorent's Hymn of Hope walk, since be31a7b), engine-charm-pvp-spells (isEnemyOf a raid pet),
+    engine-charm-spells (a charmed mage's Flamestrike), engine-crowd-control (a polymorphed Death Knight's regeneration block),
+    engine-cultist-control (Hex: "still hexed"), engine-dk-taunt-back (one Dark Command in 8 s), engine-human-priest (Rapture's mana from a
+    broken PW:S).
+- **A model player's Water Shield** — not built — a sheet's passive aura with proc charges throws (procs.ts passiveChargesNotBuilt);
+  reached when a charmed player's spell hits a model Elemental or Restoration Shaman (the reference rotations' models only; every
+  product bot is a runner and holds Water Shield as an aura). The 10H Dominate Mind test runs on the product's rotations for it.
 - **The heroic fights** (20 Dec 2026, the default raid with the shaman, flasks, food and potions, profile "rising-gods", bots only, seeds 1–10):
   kills Marrowgar 10N 10, 10H 10; Lady Deathwhisper 10N 10, 10H 5; Saurfang 10N 10, 10H 4 of 10 (before the shaman and the consumables: 10, 8;
   10, 0; 10, 0; with them, before the owner's two changes below: 10, 10; 10, 2; 10, 1). The owner's changes (20 Dec 2026): Khaonan's

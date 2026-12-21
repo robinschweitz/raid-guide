@@ -30,6 +30,8 @@ const S = DEATHWHISPER.spells;
  */
 function lab(kind: "fanatic" | "adherent") {
   const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8"));
+  // Without the owner's own rules: their moves (the tanks to the doors) would go on walking the units the lab places.
+  book.rules = [];
   book.raid = [{ name: "Valdris", cls: "deathknight", role: "tank" }, { name: "Gerecht", cls: "paladin", role: "melee" },
     { name: "Almaamanar", cls: "mage", role: "ranged" }, { name: "Morbus", cls: "warlock", role: "ranged" }, { name: "Donner", cls: "shaman", role: "healer" }];
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, difficulty: "10n", start: "pull", playbook: book });

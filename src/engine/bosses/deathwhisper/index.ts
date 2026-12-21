@@ -8,7 +8,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, spawnDeathwhisper } from "./script.ts";
+import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, spawnDeathwhisper, waveAgo, waveIn } from "./script.ts";
 
 const S = DEATHWHISPER.spells;
 const zones = (world: World): Zone[] => burning(world).map((z) => ({ ...z, facing: 0 }));
@@ -123,8 +123,22 @@ export const deathwhisper: BossModule = {
     shade: { entry: 38222, display: 31553, attackable: false, staysDead: false, faction: 974 },
   },
   timers: { wave: EVENT_SUMMON_WAVE_P1 },
-  conditionLabels: { timers: { wave: { enGB: "the next add wave", deDE: "die nächste Add-Welle" } }, counters: {} },
-  counters: {},
+  conditionLabels: {
+    timers: { wave: { enGB: "the next add wave", deDE: "die nächste Add-Welle" } },
+    counters: {
+      leftWaveIn: { enGB: "seconds until the next wave at the left doors", deDE: "Sekunden bis zur nächsten Welle an den linken Türen" },
+      rightWaveIn: { enGB: "seconds until the next wave at the right doors", deDE: "Sekunden bis zur nächsten Welle an den rechten Türen" },
+      leftWaveAgo: { enGB: "seconds since the last wave at the left doors", deDE: "Sekunden seit der letzten Welle an den linken Türen" },
+      rightWaveAgo: { enGB: "seconds since the last wave at the right doors", deDE: "Sekunden seit der letzten Welle an den rechten Türen" },
+    },
+  },
+  // The wave doors (script.ts waveIn, waveAgo): the left ones are AzerothCore's "Left Door" 1–3 (SummonPositions l.200–203).
+  counters: {
+    leftWaveIn: (world, boss) => waveIn(world, boss, 0),
+    rightWaveIn: (world, boss) => waveIn(world, boss, 1),
+    leftWaveAgo: (world, boss) => waveAgo(world, boss, 0),
+    rightWaveAgo: (world, boss) => waveAgo(world, boss, 1),
+  },
   spawn: (world, at, facing) => spawnDeathwhisper(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [deathwhisperAI, cultistsAI, shadesAI], effects: [deathwhisperGround] },

@@ -585,6 +585,324 @@
   ],
   "rules": [
     {
+      "id": "mt-her-at-end",
+      "label": {
+        "enGB": "Main tank to her before the barrier breaks",
+        "deDE": "Haupttank vor dem Bruch der Barriere zu ihr"
+      },
+      "notes": {
+        "enGB": "The barrier breaks when her mana is gone; then her threat is reset (AzerothCore DamageTaken l.299-311) and in heroic she cannot be taunted: whoever hits her first has her. So the tanks are at her and on her below 20 % mana. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Barriere bricht, wenn ihr Mana leer ist; dann wird ihre Bedrohung zurückgesetzt (AzerothCore DamageTaken Z. 299–311), und heroisch ist sie nicht spottbar: Wer sie zuerst trifft, hat sie. Deshalb stehen die Tanks unter 20 % Mana an ihr und greifen sie an. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2210
+          ]
+        }
+      }
+    },
+    {
+      "id": "mt-her-at-end-target",
+      "label": {
+        "enGB": "Main tank attacks her before the barrier breaks",
+        "deDE": "Haupttank greift sie vor dem Bruch der Barriere an"
+      },
+      "notes": {
+        "enGB": "The barrier breaks when her mana is gone; then her threat is reset (AzerothCore DamageTaken l.299-311) and in heroic she cannot be taunted: whoever hits her first has her. So the tanks are at her and on her below 20 % mana. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Barriere bricht, wenn ihr Mana leer ist; dann wird ihre Bedrohung zurückgesetzt (AzerothCore DamageTaken Z. 299–311), und heroisch ist sie nicht spottbar: Wer sie zuerst trifft, hat sie. Deshalb stehen die Tanks unter 20 % Mana an ihr und greifen sie an. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      }
+    },
+    {
+      "id": "mt-doors-before",
+      "label": {
+        "enGB": "Main tank at the left doors before a wave",
+        "deDE": "Haupttank vor einer Welle an den linken Türen"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveIn",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2163
+          ]
+        }
+      }
+    },
+    {
+      "id": "mt-doors-after",
+      "label": {
+        "enGB": "Main tank at the left doors after a wave",
+        "deDE": "Haupttank nach einer Welle an den linken Türen"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 8
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2163
+          ]
+        }
+      }
+    },
+    {
+      "id": "mt-hold-side",
+      "label": {
+        "enGB": "Main tank holds the adds on the left side",
+        "deDE": "Haupttank hält die Adds auf der linken Seite"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2185
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-her-at-end",
+      "label": {
+        "enGB": "Off tank to her before the barrier breaks",
+        "deDE": "Offtank vor dem Bruch der Barriere zu ihr"
+      },
+      "notes": {
+        "enGB": "The barrier breaks when her mana is gone; then her threat is reset (AzerothCore DamageTaken l.299-311) and in heroic she cannot be taunted: whoever hits her first has her. So the tanks are at her and on her below 20 % mana. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Barriere bricht, wenn ihr Mana leer ist; dann wird ihre Bedrohung zurückgesetzt (AzerothCore DamageTaken Z. 299–311), und heroisch ist sie nicht spottbar: Wer sie zuerst trifft, hat sie. Deshalb stehen die Tanks unter 20 % Mana an ihr und greifen sie an. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2213
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-her-at-end-target",
+      "label": {
+        "enGB": "Off tank attacks her before the barrier breaks",
+        "deDE": "Offtank greift sie vor dem Bruch der Barriere an"
+      },
+      "notes": {
+        "enGB": "The barrier breaks when her mana is gone; then her threat is reset (AzerothCore DamageTaken l.299-311) and in heroic she cannot be taunted: whoever hits her first has her. So the tanks are at her and on her below 20 % mana. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Barriere bricht, wenn ihr Mana leer ist; dann wird ihre Bedrohung zurückgesetzt (AzerothCore DamageTaken Z. 299–311), und heroisch ist sie nicht spottbar: Wer sie zuerst trifft, hat sie. Deshalb stehen die Tanks unter 20 % Mana an ihr und greifen sie an. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      }
+    },
+    {
+      "id": "ot-doors-before",
+      "label": {
+        "enGB": "Off tank at the right doors before a wave",
+        "deDE": "Offtank vor einer Welle an den rechten Türen"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveIn",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-doors-after",
+      "label": {
+        "enGB": "Off tank at the right doors after a wave",
+        "deDE": "Offtank nach einer Welle an den rechten Türen"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveAgo",
+          "below": 8
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-hold-side",
+      "label": {
+        "enGB": "Off tank holds the adds on the right side",
+        "deDE": "Offtank hält die Adds auf der rechten Seite"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2237
+          ]
+        }
+      }
+    },
+    {
       "id": "ranged-on-her",
       "label": {
         "enGB": "Ranged on her while her barrier holds",
@@ -612,66 +930,6 @@
       }
     },
     {
-      "id": "tanks-to-her",
-      "label": {
-        "enGB": "Main tank holds the adds at her feet",
-        "deDE": "Haupttank hält die Adds an ihren Füßen"
-      },
-      "notes": {
-        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
-        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
-      },
-      "size": 10,
-      "when": [
-        {
-          "if": "bossAura",
-          "spell": "manaBarrier"
-        }
-      ],
-      "slots": [
-        "mt"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -627,
-            2205
-          ]
-        }
-      }
-    },
-    {
-      "id": "tanks-to-her-ot",
-      "label": {
-        "enGB": "Off tank holds the adds at her feet",
-        "deDE": "Offtank hält die Adds an ihren Füßen"
-      },
-      "notes": {
-        "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
-        "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
-      },
-      "size": 10,
-      "when": [
-        {
-          "if": "bossAura",
-          "spell": "manaBarrier"
-        }
-      ],
-      "slots": [
-        "ot"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -627,
-            2217
-          ]
-        }
-      }
-    },
-    {
       "id": "mt-taunt-fanatic",
       "label": {
         "enGB": "Main tank taunts a loose fanatic",
@@ -681,7 +939,6 @@
         "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
         "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
       },
-      "size": 10,
       "when": [
         {
           "if": "alive",
@@ -706,7 +963,6 @@
         "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
         "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
       },
-      "size": 10,
       "when": [
         {
           "if": "alive",
@@ -731,7 +987,6 @@
         "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
         "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
       },
-      "size": 10,
       "when": [
         {
           "if": "alive",
@@ -756,7 +1011,6 @@
         "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
         "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
       },
-      "size": 10,
       "when": [
         {
           "if": "alive",
@@ -781,7 +1035,6 @@
         "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
         "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
       },
-      "size": 10,
       "when": [
         {
           "if": "alive",
@@ -806,7 +1059,6 @@
         "enGB": "The owner's pull (23 Dec 2026): the damage dealers stay on her, the tanks pull the adds to her, the melee kill them behind their backs. 10 players only: 10H 9 of 10 (7 without), 10N 114-142 s (127-149 s without); in 25 the melee die among the adds and the second wave reaches the healers (25H 0 of 10 either way, 25N 9 of 10 against 10), seeds 1-10.",
         "deDE": "Der Pull des Besitzers (23. Dez. 2026): Die Schadensklassen bleiben auf ihr, die Tanks ziehen die Adds zu ihr, der Nahkampf tötet sie von hinten. Nur mit 10 Spielern: 10H 9 von 10 (ohne 7), 10N 114–142 s (ohne 127–149 s); in 25 sterben die Nahkämpfer zwischen den Adds und die zweite Welle erreicht die Heiler (25H 0 von 10 so oder so, 25N 9 von 10 statt 10), Seeds 1–10."
       },
-      "size": 10,
       "when": [
         {
           "if": "alive",

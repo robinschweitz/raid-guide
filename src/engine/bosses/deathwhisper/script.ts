@@ -7,7 +7,7 @@
 import { addUnit, despawn, despawnSummons, emit, inWorld, type System } from "../../world.ts";
 import type { Role, Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
-import { schedule, cancel, due, type Timer } from "../../timers.ts";
+import { schedule, cancel, due, timeUntil, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
 import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, isUnattackable, removeAura, strike, victim } from "../../combat.ts";
@@ -367,6 +367,41 @@ function summonWave(world: World, boss: Unit): void {
     summon(world, boss, pick(world.rng, entries), DEATHWHISPER.doors[6]!);
   }
   ai.waves++;
+}
+
+/** No wave: what the wave counters read then (seconds). */
+export const NO_WAVE = 999;
+
+/**
+ * Whether phase 1's wave number `wave` (0 the first) comes at this side's doors (SummonWaveP1 l.570–592): side 0 the left doors
+ * (SummonPositions 1–3, "Left Door"), 1 the right (4–6). In 10-player the side alternates, the first at the left; in 25-player every
+ * wave comes at both.
+ */
+const waveAt = (world: World, wave: number, side: 0 | 1): boolean => is25(world) || (wave & 1) === side;
+
+/**
+ * The playbook's wave counters (BossModule.counters): seconds until phase 1's next wave at this side's doors, or since its last
+ * one there, from her wave timer (EVENT_SUMMON_WAVE_P1, which fires every 60 s, heroic 45 s: l.425–428) and her wave count.
+ * NO_WAVE when none is due or none came: before her engage (no timer) and once phase 2 cancelled the timer.
+ */
+export function waveIn(world: World, boss: Unit, side: 0 | 1): number {
+  const ai = her(boss);
+  if (ai.script !== "deathwhisper") return NO_WAVE;
+  const until = timeUntil(ai.timers, world.time, EVENT_SUMMON_WAVE_P1);
+  if (until === null) return NO_WAVE;
+  const period = isHeroic(world) ? 45000 : 60000;
+  return (Math.max(0, until) + (waveAt(world, ai.waves, side) ? 0 : period)) / 1000;
+}
+
+export function waveAgo(world: World, boss: Unit, side: 0 | 1): number {
+  const ai = her(boss);
+  if (ai.script !== "deathwhisper") return NO_WAVE;
+  const until = timeUntil(ai.timers, world.time, EVENT_SUMMON_WAVE_P1);
+  if (until === null) return NO_WAVE;
+  const period = isHeroic(world) ? 45000 : 60000;
+  for (let back = 1; back <= 2 && ai.waves - back >= 0; back++)
+    if (waveAt(world, ai.waves - back, side)) return Math.max(0, back * period - until) / 1000;
+  return NO_WAVE;
 }
 
 /**

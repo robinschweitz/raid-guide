@@ -72,17 +72,17 @@
       }
     },
     {
+      "id": "avengers-shield", "cast": "avengersShield", "when": [{ "enemiesNear": 2 }],
+      "notes": {
+        "enGB": "{spell:48827} at my target among several enemies, a 9 in the place of the judgement: mod-playerbots' TankPaladinStrategy light aoe at ACTION_HIGH + 5 (TankPaladinStrategy.cpp l.97–104) and its AoeTrigger: at least 2 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.292–296). Alone on one target it stays off, as the guide is hesitant there.",
+        "deDE": "{spell:48827} auf mein Ziel zwischen mehreren Gegnern, ein 9er an der Stelle des Richturteils: light aoe aus mod-playerbots' TankPaladinStrategy mit ACTION_HIGH + 5 (TankPaladinStrategy.cpp Z. 97–104) und sein AoeTrigger: mindestens 2 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 292–296). Allein auf einem Ziel bleibt er aus, weil der Leitfaden dort zögert."
+      }
+    },
+    {
       "id": "judgement", "cast": "judgement",
       "notes": {
         "enGB": "A 9: the judgement the tactics choose (Wisdom by default), the weakest 9, skipped first when the rotation breaks (the guide).",
         "deDE": "Ein 9er: das Richturteil, das die Taktik wählt (standardmäßig Weisheit), der schwächste 9er, der zuerst entfällt, wenn die Rotation bricht (der Leitfaden)."
-      }
-    },
-    {
-      "id": "avengers-shield", "cast": "avengersShield", "off": true,
-      "notes": {
-        "enGB": "Off: for several targets and the ranged pull (the guide is hesitant on a single target). Switched on, it replaces the judgement.",
-        "deDE": "Aus: für mehrere Ziele und den Fernkampf-Pull (der Leitfaden zögert bei einem Ziel). Eingeschaltet ersetzt er das Richturteil."
       }
     },
     {

@@ -37,6 +37,13 @@
       }
     },
     {
+      "id": "death-and-decay", "cast": "deathAndDecay", "when": [{ "enemiesNear": 3 }],
+      "notes": {
+        "enGB": "{spell:49938} at my target among several enemies: mod-playerbots' GenericDKStrategy medium aoe (GenericDKStrategy.cpp l.70–73) and its AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.298–302), at ACTION_HIGH + 9, above everything the Blood strategy does; the guides' area threat for adds (Wowhead: before the pull and against several targets).",
+        "deDE": "{spell:49938} auf mein Ziel zwischen mehreren Gegnern: medium aoe aus mod-playerbots' GenericDKStrategy (GenericDKStrategy.cpp Z. 70–73) und sein AoeTrigger: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 298–302), mit ACTION_HIGH + 9 über allem, was die Blut-Strategie tut; die Flächenbedrohung der Leitfäden für Adds (Wowhead: vor dem Pull und gegen mehrere Ziele)."
+      }
+    },
+    {
       "id": "rune-strike", "cast": "runeStrike",
       "notes": {
         "enGB": "{spell:56815} whenever a dodge or parry makes it usable: the guides' runic power spender, off the global cooldown, high threat. Once queued for the next swing it waits there.",
@@ -95,6 +102,21 @@
       }
     },
     {
+      "id": "pestilence-spread", "cast": "pestilence",
+      "when": [{ "enemiesNear": 3 }, { "debuff": "bloodPlague", "mine": true, "up": true }, { "debuff": "frostFever", "mine": true, "up": true }],
+      "notes": {
+        "enGB": "{spell:50842} spreads both my diseases from my target to the enemies around it: mod-playerbots' GenericDKStrategy medium aoe (GenericDKStrategy.cpp l.70–73) and its AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.298–302), at ACTION_NORMAL + 4, above Heart Strike (a default action). Only while both are on my target, so it has something to spread [I].",
+        "deDE": "{spell:50842} verteilt meine beiden Krankheiten von meinem Ziel auf die Gegner darum: medium aoe aus mod-playerbots' GenericDKStrategy (GenericDKStrategy.cpp Z. 70–73) und sein AoeTrigger: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 298–302), mit ACTION_NORMAL + 4 über Herzstoß (einer Standardaktion). Nur solange beide auf meinem Ziel liegen, damit er etwas zu verteilen hat [I]."
+      }
+    },
+    {
+      "id": "blood-boil", "cast": "bloodBoil", "when": [{ "enemiesNear": 3 }],
+      "notes": {
+        "enGB": "{spell:49941} among several enemies: mod-playerbots' GenericDKStrategy medium aoe (GenericDKStrategy.cpp l.70–73) and its AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.298–302), at ACTION_NORMAL + 3, above Heart Strike; the guides' blood rune spender against several targets (Wowhead: 3 or more).",
+        "deDE": "{spell:49941} zwischen mehreren Gegnern: medium aoe aus mod-playerbots' GenericDKStrategy (GenericDKStrategy.cpp Z. 70–73) und sein AoeTrigger: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 298–302), mit ACTION_NORMAL + 3 über Herzstoß; der Blutrunen-Verbraucher der Leitfäden gegen mehrere Ziele (Wowhead: 3 oder mehr)."
+      }
+    },
+    {
       "id": "heart-strike", "cast": "heartStrike",
       "notes": {
         "enGB": "Our choice: {spell:55262} with the blood and death runes, in place of the guides' {spell:49930} (the premade has {spell:55262}; both guides name {spell:49930}).",
@@ -113,20 +135,6 @@
       "notes": {
         "enGB": "{spell:45529} when nothing above can be cast: one blood rune back, as a death rune (the guides: early in the opening, then on cooldown).",
         "deDE": "{spell:45529}, wenn nichts darüber wirkbar ist: eine Blutrune zurück, als Todesrune (die Leitfäden: früh beim Eröffnen, dann nach Abklingzeit)."
-      }
-    },
-    {
-      "id": "death-and-decay", "cast": "deathAndDecay", "off": true,
-      "notes": {
-        "enGB": "Off: the guides cast it before the pull and first against several targets. Switch it on for adds.",
-        "deDE": "Aus: die Leitfäden wirken ihn vor dem Pull und zuerst gegen mehrere Ziele. Für Adds einschalten."
-      }
-    },
-    {
-      "id": "blood-boil", "cast": "bloodBoil", "off": true,
-      "notes": {
-        "enGB": "Off: the guides' blood rune spender against several targets (Wowhead: 3 or more). A rotation cannot count targets yet; switch it on for adds.",
-        "deDE": "Aus: der Blutrunen-Verbraucher der Leitfäden gegen mehrere Ziele (Wowhead: 3 oder mehr). Eine Rotation kann noch keine Ziele zählen; für Adds einschalten."
       }
     },
     {

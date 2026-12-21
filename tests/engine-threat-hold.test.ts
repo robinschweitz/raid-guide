@@ -149,8 +149,9 @@ test("the runner: an area spell over the AoE share is passed over, the rotation 
     const { world, dk, dummy, systems } = dkLab(casterDecider, { enable: true });
     const rotation = structuredClone(ROTATIONS["deathknight:tank"]!);
     const boil = rotation.entries.findIndex((e) => e.id === "blood-boil");
+    // Its condition (3 enemies near the target, mod-playerbots' medium aoe) is dropped: the dummy stands alone.
     const [entry] = rotation.entries.splice(boil, 1);
-    rotation.entries.unshift({ ...entry!, off: false });
+    rotation.entries.unshift({ ...entry!, off: false, when: [] });
     dk.ai.rotation = rotation;
     world.playbook = { ...book(threatHold), boss: "dummy" };
     const tank = addUnit(world, { kind: "player", name: "Tank", role: "tank", pos: { x: 3, y: 2 } });

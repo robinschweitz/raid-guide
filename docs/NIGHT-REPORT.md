@@ -7339,3 +7339,71 @@ cone".
 - No AzerothCore reference run of set behind or the exit.
 - No heroic fight watched in the browser.
 - The 25N seed-6 melee deaths at 22 s, before set behind could move them (the fanatic still moving), were not followed further.
+
+## The tanks pick up Lady Deathwhisper's waves at their doors, and the tanks' area spells (21 Dec 2026)
+
+The owner: in phase 1 the tanks are no use at the boss; they should pick up the adds at their spawn points to build as much threat on
+them as they can, with the tanks' area threat spells.
+
+**Built:**
+- **Four counters for own rules** (Lady Deathwhisper's module; script.ts waveIn, waveAgo): seconds until the next wave at the left or right
+  doors, and since the last one there.
+  - From her wave timer (EVENT_SUMMON_WAVE_P1: 60 s, heroic 45 s, l.425–428) and her wave count.
+  - In 10-player the side alternates, the first at the left; in 25-player every wave comes at both sides (SummonWaveP1 l.570–592).
+  - Left and right are AzerothCore's "Left Door" and "Right Door" (SummonPositions l.200–206).
+  - 999 when no wave is due (before the pull, in phase 2).
+  - The editor lists them under "Ein Zähler" with their labels in both languages.
+- **Lady Deathwhisper's playbook**, for every mode:
+  - The main tank stands at the left doors, the off tank at the right, from 5 s before a wave until 8 s after it.
+  - Otherwise each holds the adds on its side, 26 yd from the ranged.
+  - Below 20 % of her mana both go to her and attack her. As the barrier breaks her threat is reset (DamageTaken l.299–311), and in
+    heroic she cannot be taunted, so whoever hits her first has her.
+  - The tanks-to-her rules of the pull are gone. The taunts of loose fanatics now apply in 25 too. The ranged and melee rules of the pull
+    stay for 10 players.
+- **The tanks' area spells**, from mod-playerbots:
+  - Blood DK (GenericDKStrategy "medium aoe", l.70–73, 3 enemies within 8 yd of the target): Death and Decay first, Pestilence to spread
+    both diseases (only while both are on the target [I]) and Blood Boil above Heart Strike.
+  - Protection Paladin (TankPaladinStrategy "light aoe", l.97–104, 2 enemies): Avenger's Shield in the judgement's place.
+
+**Measured** (bots alone, product rotations, consumables; wins):
+
+| Lady Deathwhisper | 10N | 10H (seeds 1–20) | 25N | 25H (seeds 1–10) |
+|---|---|---|---|---|
+| Adopted | 20 of 20, 110–152 s | **14 of 20** | 20 of 20, 162–212 s | 0, wipes at 127–326 s |
+| The previous playbook, with the tanks' area spells | 10 of 10 | 11 of 20 | 10 of 10 | 0, 186–278 s |
+| The doors, without the end rule | 10 of 10 | 9 of 20 | 10 of 10 | 0 |
+| The doors with only the main tank at her at the end | | 10 of 20 | | |
+| The tanks at the doors for all of phase 1 | 10 of 10 | 0 of 10 | 10 of 10, 205–240 s | 0 |
+
+- 10H was 9 of 10 with the old tank rotations on seeds 1–10. Seed 2 with the old and new rotations shows why one change moves it: she
+  takes 300–500 s, and the first player she hits after her threat reset can die at once (a melee, 32.5k); with the end rule the tanks
+  are there.
+- 25H: her mana falls about 0.26 % a second (10 % left at 340 s); adds stand nearly all the time, seven every 45 s, and pile up. The
+  places of the tanks do not change it; the bots' damage does.
+
+**Checked:**
+- tsc.
+- The full suite in three parts: 20 tests fail, and the same 20 fail at be31a7b (17 of them at b9cb4c1 already), checked in a checkout
+  of each commit. The reports of those two stages and of the last one said the suite passed; it did not. The list and their causes
+  are docs/GAPS.md "Twenty tests fail since b9cb4c1 and be31a7b". This stage adds no failure; four tests it broke were adapted:
+  - The cultist lab (engine-cultist-control) runs without the owner's own rules: the tanks' door moves walked the units the lab places.
+  - The threat hold test moves Blood Boil first without its new condition (the dummy stands alone).
+  - The 10H Dominate Mind test runs on the product's rotations: with the reference rotations the charmed mage's Living Bomb now hits
+    the model Elemental Shaman, whose sheet's Water Shield has proc charges, which is not built (procs.ts passiveChargesNotBuilt). Only
+    the reference rotations have model players.
+- A new test for the wave counters (10N alternating, 25H both sides and 45 s, none once the timer is gone).
+- The rotation and tank tests (58).
+- golden: all 36 runs identical.
+- The adopted playbook gives the measured variant's runs (10H seeds 1 and 2, 463 and 348 s).
+- In the browser, deDE: the new rules in the list, the left doors' rule with "Ein Zähler · Sekunden bis zur nächsten Welle an den linken
+  Türen · unter 5" and the door spot.
+
+**Gaps:** docs/GAPS.md "The tank healer, the area spells and Lady Deathwhisper's pull", the new point "Since 21 Dec 2026 the tanks pick up
+the waves at their doors".
+
+**Not verified:**
+- No AzerothCore reference run of the tanks' area spells.
+- No fight watched in the browser.
+- The other bosses with the tanks' area spells (seeds 1–10) were measured but not followed further: Marrowgar 10 of 10 in every mode
+  (unchanged); Saurfang 10N 10, 10H 5 (6), 25N 10, 25H 0 with 45.7 % left (45 %). golden runs on the frozen reference rotations and
+  does not cover them.
