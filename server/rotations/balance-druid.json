@@ -69,6 +69,19 @@
       }
     },
     {
+      "id": "hurricane-aoe",
+      "cast": "hurricane",
+      "when": [
+        {
+          "enemiesNear": 3
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:48467} at my target, as mod-playerbots' Balance AoE (GenericDruidStrategy.cpp l.170: medium aoe, 23, below Starfall's 28.5; stopped when fewer than 3 enemies stand in it, l.168): mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:48467} auf mein Ziel, wie die Gleichgewicht-AoE von mod-playerbots (GenericDruidStrategy.cpp Z. 170: medium aoe, 23, unter Sternenregen mit 28,5; abgebrochen, sobald weniger als 3 Gegner darin stehen, Z. 168): AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "insect-swarm",
       "cast": "insectSwarm",
       "when": [

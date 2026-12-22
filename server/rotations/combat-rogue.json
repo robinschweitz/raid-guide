@@ -38,6 +38,22 @@
       }
     },
     {
+      "id": "fan-of-knives-aoe",
+      "cast": "fanOfKnives",
+      "when": [
+        {
+          "enemiesNear": 3
+        },
+        {
+          "targetInMeleeRange": true
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:51723}, as mod-playerbots' rogue AoE (GenericRogueStrategy.cpp l.279–286: medium aoe at ACTION_NORMAL + 5), in reach of my target: mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:51723}, wie die Schurken-AoE von mod-playerbots (GenericRogueStrategy.cpp Z. 279–286: medium aoe bei ACTION_NORMAL + 5), in Reichweite meines Ziels: AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "expose-armor",
       "cast": "exposeArmor",
       "when": [

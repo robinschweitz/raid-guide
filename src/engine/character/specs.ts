@@ -622,11 +622,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Flamestrike 42926, Combustion 11129 (spell_mage_combustion, _proc), Ice Block 45438, Counterspell 2139, Remove Curse 475, Frost Nova 42917,
   // Cone of Cold 42931, Arcane Explosion 42921, Fire Ward 43010 and Frost Ward 43012 (spell_mage_fire_frost_ward), Ice Lance
   // 42914, Frostbolt 42842, Arcane Missiles 42846 (spell_mage_arcane_missiles), Arcane Blast 42897; Mirror Image 55342 (17 Dec 2026, the guardians: src/engine/mirrorImage.ts; three images
-  // that cast Frostbolt and Fire Blast). Out (docs/GAPS.md): Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
+  // that cast Frostbolt and Fire Blast); Blizzard 42940 (22 Dec 2026, its tick 42938, the Frost Mage's). Out (docs/GAPS.md): Blink 1953 (LEAP), Slow Fall 130 (its reagent, a Light Feather 17056,
   // is not carried: RAID_CARRY), Spellsteal 30449, Invisibility 66, Mana Shield 43020 (MANA_SHIELD),
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
-  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342],
+  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342, 42940],
   // The Frost Mage (17 Dec 2026): the guides' bar, Wowhead's "Frost Mage DPS Rotation, Cooldowns, and Abilities" (Foolipe, updated
   // 2023/03/02, read 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-rotation-cooldowns-abilities-pve: Frostbolt,
   // Frostfire Bolt, Deep Freeze, Fire Blast; Blizzard, Flamestrike, Arcane Explosion; Icy Veins, Cold Snap, Mirror Image; Ice Block, Ice
@@ -729,12 +729,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
     58643, 58734, 58757, 8512, 61657, 51514, 51533],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
-  // SIC l.5279–5294), Hurricane 48467 (a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects, area.ts checkAreaBuilt). Force of
+  // SIC l.5279–5294). Hurricane 48467 (22 Dec 2026: a channel whose area holds MOD_DECREASE_SPEED and MOD_MELEE_HASTE, area.ts; its tick 48466). Force of
   // Nature 33831 (17 Dec 2026, the guardians: src/engine/guardians.ts; the guide's cooldown), aimed at the ground.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve):
   // + Abolish Poison 2893, Remove Curse 2782, Cyclone 33786, Entangling Roots 53308, the caster form's Rejuvenation 48441, Regrowth 48443 and
   // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 is not built (docs/GAPS.md).
-  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658, 33831],
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658, 33831, 48467],
   // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
   // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve):
@@ -975,7 +975,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     // 17 Dec 2026, the guardians in the bot rotations: Mirror Image (src/engine/mirrorImage.ts).
     mirrorImage: 55342,
     // 23 Dec 2026, the area spell (mod-playerbots' GenericMageStrategy.cpp l.187–197).
-    flamestrike: 42926,
+    // 22 Dec 2026: Blizzard while the Flamestrike burns (l.195).
+    flamestrike: 42926, blizzard: 42940,
   },
   // 17 Dec 2026, the Arcane Mage's bot (server/rotations/arcane-mage.json): its casts, and the auras its conditions read: Arcane Blast's
   // stacking debuff on the mage 36032 (spell_mage_arcane_blast's trigger), Missile Barrage 44401 (the talent's buff), Clearcasting 12536
@@ -1016,6 +1017,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     lunarEclipse: 48518, solarEclipse: 48517,
     // 17 Dec 2026, the guardians in the bot rotations: Force of Nature (src/engine/guardians.ts).
     forceOfNature: 33831,
+    // 22 Dec 2026, the area spell (mod-playerbots' GenericDruidStrategy.cpp l.170).
+    hurricane: 48467,
   },
   // The Shadow Priest's bot (13 Dec 2026, server/rotations/shadow-priest.json, Wowhead's guide): its casts and its DoTs.
   "priest:ranged": {
@@ -1028,6 +1031,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "warrior:melee": {
     bloodthirst: 23881, whirlwind: 1680, slam: 47475, heroicStrike: 47450, execute: 47471, deathWish: 12292, bloodrage: 2687,
     battleShout: 47436, bloodsurge: 46916, sunderArmor: 7386, sunderArmorDebuff: 58567,
+    // 22 Dec 2026, the area spell (mod-playerbots' GenericWarriorStrategy.cpp l.60–66).
+    cleave: 47520,
   },
   // 17 Dec 2026, the Arms Warrior's bot (server/rotations/arms-warrior.json, Wowhead's Arms rotation): its casts, Rend's DoT, Taste for
   // Blood's 60503 and Sudden Death's 52437 (the procs it spends), and the Sunder Armor stacks from anyone.
@@ -1047,6 +1052,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "rogue:melee": {
     sinisterStrike: 48638, eviscerate: 48668, sliceAndDice: 6774, rupture: 48672, exposeArmor: 8647, adrenalineRush: 13750,
     bladeFlurry: 13877, sunderArmorDebuff: 58567, killingSpree: 51690, tricksOfTheTrade: 57934,
+    // 22 Dec 2026, the area spell (mod-playerbots' GenericRogueStrategy.cpp l.281).
+    fanOfKnives: 51723,
   },
   // 17 Dec 2026, the Subtlety Rogue's bot (server/rotations/subtlety-rogue.json, Wowhead's guide): its casts, Shadow Dance as its buff and
   // cooldown, Sunder Armor's debuff 58567 (Expose Armor does not stack with it).
@@ -1081,6 +1088,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   // The Elemental Shaman's bot (13 Dec 2026, server/rotations/elemental-shaman.json, Wowhead's guide): its casts and Flame Shock's DoT.
   "shaman:ranged": {
     lightningBolt: 49238, flameShock: 49233, lavaBurst: 60043, frostShock: 49236, elementalMastery: 16166, waterShield: 57960,
+    // 22 Dec 2026, the area spell (mod-playerbots' GenericShamanStrategy.cpp l.161).
+    chainLightning: 49271,
     // 17 Dec 2026, its totems (src/engine/totems.ts).
     stoneskinTotem: 58753, totemOfWrath: 57722, manaSpringTotem: 58774, wrathOfAirTotem: 3738, searingTotem: 58704,
   },

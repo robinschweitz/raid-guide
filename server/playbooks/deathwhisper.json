@@ -585,6 +585,266 @@
   ],
   "rules": [
     {
+      "id": "melee-her-after-wave",
+      "label": {
+        "enGB": "Melee to her just after a wave",
+        "deDE": "Nahkampf direkt nach einer Welle zu ihr"
+      },
+      "notes": {
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "move": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 0
+        }
+      },
+      "size": 25
+    },
+    {
+      "id": "melee-her-after-wave-target",
+      "label": {
+        "enGB": "Melee on her just after a wave",
+        "deDE": "Nahkampf direkt nach einer Welle auf sie"
+      },
+      "notes": {
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      },
+      "size": 25
+    },
+    {
+      "id": "melee-her-before-wave",
+      "label": {
+        "enGB": "Melee to her before a wave",
+        "deDE": "Nahkampf vor einer Welle zu ihr"
+      },
+      "notes": {
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveIn",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "move": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 0
+        }
+      },
+      "size": 25
+    },
+    {
+      "id": "melee-her-before-wave-target",
+      "label": {
+        "enGB": "Melee on her before a wave",
+        "deDE": "Nahkampf vor einer Welle auf sie"
+      },
+      "notes": {
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveIn",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      },
+      "size": 25
+    },
+    {
+      "id": "ring-ranged",
+      "label": {
+        "enGB": "Ranged in a ring round the adds",
+        "deDE": "Fernkampf im Ring um die Adds"
+      },
+      "notes": {
+        "enGB": "For 25 players: the raid stands in a ring of 15 yd round the place where the tanks gather the adds, so that a Fanatic's Shadow Cleave (a cone of 8 yd) never hits a whole stack and everyone reaches the adds and her. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Raid steht in einem Ring von 15 m um den Platz, an dem die Tanks die Adds sammeln. So trifft das Schattenspalten eines Fanatikers (Kegel von 8 m) nie einen ganzen Stapel, und alle erreichen die Adds und sie. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "move": {
+          "mode": "spread",
+          "center": "point",
+          "at": [
+            -612,
+            2211
+          ],
+          "radius": 15,
+          "angle": 0
+        }
+      },
+      "size": 25
+    },
+    {
+      "id": "ring-healers",
+      "label": {
+        "enGB": "Healers in a ring round the adds",
+        "deDE": "Heiler im Ring um die Adds"
+      },
+      "notes": {
+        "enGB": "For 25 players: the raid stands in a ring of 15 yd round the place where the tanks gather the adds, so that a Fanatic's Shadow Cleave (a cone of 8 yd) never hits a whole stack and everyone reaches the adds and her. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Raid steht in einem Ring von 15 m um den Platz, an dem die Tanks die Adds sammeln. So trifft das Schattenspalten eines Fanatikers (Kegel von 8 m) nie einen ganzen Stapel, und alle erreichen die Adds und sie. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "move": {
+          "mode": "spread",
+          "center": "point",
+          "at": [
+            -612,
+            2211
+          ],
+          "radius": 15,
+          "angle": 22
+        }
+      },
+      "size": 25
+    },
+    {
+      "id": "ring-hunters",
+      "label": {
+        "enGB": "Hunters in a ring round the adds",
+        "deDE": "Jäger im Ring um die Adds"
+      },
+      "notes": {
+        "enGB": "For 25 players: the raid stands in a ring of 15 yd round the place where the tanks gather the adds, so that a Fanatic's Shadow Cleave (a cone of 8 yd) never hits a whole stack and everyone reaches the adds and her. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Raid steht in einem Ring von 15 m um den Platz, an dem die Tanks die Adds sammeln. So trifft das Schattenspalten eines Fanatikers (Kegel von 8 m) nie einen ganzen Stapel, und alle erreichen die Adds und sie. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "move": {
+          "mode": "spread",
+          "center": "point",
+          "at": [
+            -612,
+            2211
+          ],
+          "radius": 15,
+          "angle": 67
+        }
+      },
+      "size": 25
+    },
+    {
+      "id": "ring-tank-healer",
+      "label": {
+        "enGB": "Tank healer in a ring round the adds",
+        "deDE": "Tankheiler im Ring um die Adds"
+      },
+      "notes": {
+        "enGB": "For 25 players: the raid stands in a ring of 15 yd round the place where the tanks gather the adds, so that a Fanatic's Shadow Cleave (a cone of 8 yd) never hits a whole stack and everyone reaches the adds and her. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Der Raid steht in einem Ring von 15 m um den Platz, an dem die Tanks die Adds sammeln. So trifft das Schattenspalten eines Fanatikers (Kegel von 8 m) nie einen ganzen Stapel, und alle erreichen die Adds und sie. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "spread",
+          "center": "point",
+          "at": [
+            -612,
+            2211
+          ],
+          "radius": 15,
+          "angle": 112
+        }
+      },
+      "size": 25
+    },
+    {
       "id": "mt-her-at-end",
       "label": {
         "enGB": "Main tank to her before the barrier breaks",
@@ -681,6 +941,41 @@
       }
     },
     {
+      "id": "mt-doors-after-25",
+      "label": {
+        "enGB": "Main tank at the left doors after a wave (25)",
+        "deDE": "Haupttank nach einer Welle an den linken Türen (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks leave the doors 4 s after a wave (10 players: 8 s) and gather the adds in the middle. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler verlassen die Tanks die Türen 4 s nach einer Welle (10 Spieler: 8 s) und sammeln die Adds in der Mitte. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2163
+          ]
+        }
+      },
+      "size": 25
+    },
+    {
       "id": "mt-doors-after",
       "label": {
         "enGB": "Main tank at the left doors after a wave",
@@ -712,7 +1007,38 @@
             2163
           ]
         }
-      }
+      },
+      "size": 10
+    },
+    {
+      "id": "mt-gather",
+      "label": {
+        "enGB": "Main tank gathers the adds in the middle",
+        "deDE": "Haupttank sammelt die Adds in der Mitte"
+      },
+      "notes": {
+        "enGB": "For 25 players: both tanks bring their adds to one place in the middle, so that every area spell hits all of them. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Beide Tanks bringen ihre Adds an einen Platz in der Mitte, damit jeder Flächenzauber alle trifft. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -612,
+            2211
+          ]
+        }
+      },
+      "size": 25
     },
     {
       "id": "mt-hold-side",
@@ -840,6 +1166,41 @@
       }
     },
     {
+      "id": "ot-doors-after-25",
+      "label": {
+        "enGB": "Off tank at the right doors after a wave (25)",
+        "deDE": "Offtank nach einer Welle an den rechten Türen (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks leave the doors 4 s after a wave (10 players: 8 s) and gather the adds in the middle. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler verlassen die Tanks die Türen 4 s nach einer Welle (10 Spieler: 8 s) und sammeln die Adds in der Mitte. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveAgo",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
+      },
+      "size": 25
+    },
+    {
       "id": "ot-doors-after",
       "label": {
         "enGB": "Off tank at the right doors after a wave",
@@ -871,7 +1232,38 @@
             2261
           ]
         }
-      }
+      },
+      "size": 10
+    },
+    {
+      "id": "ot-gather",
+      "label": {
+        "enGB": "Off tank gathers the adds in the middle",
+        "deDE": "Offtank sammelt die Adds in der Mitte"
+      },
+      "notes": {
+        "enGB": "For 25 players: both tanks bring their adds to one place in the middle, so that every area spell hits all of them. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler: Beide Tanks bringen ihre Adds an einen Platz in der Mitte, damit jeder Flächenzauber alle trifft. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -612,
+            2211
+          ]
+        }
+      },
+      "size": 25
     },
     {
       "id": "ot-hold-side",

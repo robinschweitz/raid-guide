@@ -7447,3 +7447,35 @@ expectations the product had moved past, each traced to the change that moved it
 - No AzerothCore reference run of the pet's fear.
 - Not watched in the browser.
 - The win rates were not measured again: only a fight where a pet is feared can change, and that one crashed before.
+
+## Lady Deathwhisper 25H against Rising Gods, class by class (22 Dec 2026)
+
+The owner's "Ja, vergleichen": the bots' damage in 25 heroic beside Rising Gods' kills, and the largest gaps closed. 25H is still lost.
+
+**Found:** in the first 50 s the raid did 24k a second on her against Rising Gods' 200k, the same as they on the adds. Phase 1 was the gap: the
+raid ran after every wave, the adds stood in two camps, six specs had no area spell, and one druid tried to hold all three mind-controlled
+players. Now 75k on her in that time; still about half of Rising Gods' for every class.
+
+**Built:**
+- **Hurricane** (area.ts), and the area entries of six rotations: Hurricane, Blizzard, Chain Lightning, Fan of Knives, Cleave, Howling Blast.
+- **Each mind-controlled player has a helper of his own** (bots.ts controlsAnother).
+- **A waiting next-swing spell keeps its place** (rotation.ts): Cleave above Heroic Strike threw in two fights.
+- **The 25-player play in server/playbooks/deathwhisper.json**: gathered adds, the ring, the melee's turns on her.
+- **tools/uwu-lady.ts**, the comparison.
+
+**Measured:** docs/GAPS.md "Lady Deathwhisper 25H against Rising Gods" and "The win rates of 22 Dec 2026". 25N is 17 s faster in the
+median; in 25H her barrier breaks in 5 of 30 fights (0 before) and none is won.
+
+**A correction:** Marrowgar 25H was reported as 10 of 10. It is 16 of 20 on other seeds, before and after this stage.
+
+**Checked:**
+- The full suite in three parts: 3458 passed, 3 skipped, 3 failed; the three (engine-casters, engine-pal-tank-bot, tactics-rotation-edit) held the
+  old entry lists or a seed without a loose add, are adapted and pass (33 of 33). After it only tests, notes and docs changed.
+- golden: all 36 runs identical.
+- tsc.
+
+**Gaps:** docs/GAPS.md, the two entries above.
+
+**Not verified:**
+- No AzerothCore reference run of Hurricane or of the crowd control's choice.
+- The tactics editor shows the new rules in 25H (seen in the browser); a fight with them was not watched there.

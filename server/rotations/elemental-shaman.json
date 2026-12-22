@@ -129,6 +129,19 @@
       }
     },
     {
+      "id": "chain-lightning-aoe",
+      "cast": "chainLightning",
+      "when": [
+        {
+          "enemiesNear": 2
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:49271} above {spell:49238}, as mod-playerbots' Elemental AoE (GenericShamanStrategy.cpp l.161: chain lightning no cd, 5.6, above Lightning Bolt's 5.0). [I] Ours: only with a second enemy within 8 yd of my target; mod-playerbots casts it at a single one too.",
+        "deDE": "{spell:49271} vor {spell:49238}, wie die Elementar-AoE von mod-playerbots (GenericShamanStrategy.cpp Z. 161: chain lightning no cd, 5,6, über Blitzschlag mit 5,0). [I] Von uns: nur mit einem zweiten Gegner im Umkreis von 8 m um mein Ziel; mod-playerbots wirkt es auch auf einen einzelnen."
+      }
+    },
+    {
       "id": "lightning-bolt",
       "cast": "lightningBolt",
       "notes": {

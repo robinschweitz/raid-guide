@@ -1180,6 +1180,14 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([71237, 45438, 33786, 128
   // Absorption's 29442 (ENERGIZE 30 at 1). Negative: Deep Freeze 44572 (a single MOD_STUN at effect 0, l.3163–3165), its damage 71757 and
   // Blizzard's tick 42938 (SCHOOL_DAMAGE alone, l.3091–3105), Blizzard 42940 (PERSISTENT_AREA_AURA 27 at TARGET_DEST_DYNOBJ_ENEMY 28, a
   // non-positive target, l.3274–3290), Winter's Chill 12579 (MOD_ATTACKER_SPELL_CRIT_CHANCE 179 at TARGET_UNIT_TARGET_ENEMY 6).
+  // Hurricane 48467 (22 Dec 2026, Spell.dbc read that day: PERSISTENT_AREA_AURA 27 of MOD_DECREASE_SPEED and MOD_MELEE_HASTE at
+  // TARGET_DEST_DYNOBJ_ENEMY 28, a non-positive target) and its tick 48466 (SCHOOL_DAMAGE at 76 with 16): negative, as Blizzard; no
+  // AURA_IS_DEBUFF, no Mechanic IMMUNE_SHIELD, no spell_custom_attr row.
+  48467, 48466,
+  // Earthliving Weapon (Passive) 52008, the Restoration Shaman's imbue's equip aura (22 Dec 2026, Spell.dbc read that day: e0 PROC_TRIGGER_SPELL 42 at
+  // TARGET_UNIT_TARGET_ALLY 21, l.3157–3159: no answer, then the target; e1 MOD_HEALING_DONE 135 of +151 at TARGET_UNIT_CASTER 1, negative only
+  // below 0, l.3120–3128; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row): positive. Asked when it triggers under a silence on its holder (cast.ts checkCast).
+  52008,
   11958, 31687, 70908, 43039, 74396, 44544, 57761, 29442, 44572, 71757, 42938, 42940, 12579,
   // The Frost Mage's Charred Twilight Scale 54572 (17 Dec 2026, Spell.dbc read that day; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr
   // row): its aura 75465 (PROC_TRIGGER_SPELL 42 at TARGET_UNIT_CASTER 1, l.3157–3159: no answer, then the target) and Twilight Flames 75466

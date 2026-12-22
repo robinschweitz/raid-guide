@@ -26,9 +26,11 @@ import { isAttackable } from "../units.ts";
 /** AoeTrigger's range (PB GenericTriggers.h l.295–307: light, medium and high aoe at 8 yd). */
 const AOE_RANGE = 8;
 /** CasterView.enemiesNear's count. */
-function enemiesNear(world: World, on: Unit): number {
+const enemiesNear = (world: World, on: Unit): number => attackersWithin(world, on.pos, AOE_RANGE);
+/** HasEnoughAoeTargets' count (CasterView.enemiesNear): the raid's attackers whose edge is within `range` of a point. */
+export function attackersWithin(world: World, at: { x: number; y: number }, range: number): number {
   return inWorld(world).filter((u) => u.alive && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
-    && Math.hypot(u.pos.x - on.pos.x, u.pos.y - on.pos.y) - u.combatReach <= AOE_RANGE).length;
+    && Math.hypot(u.pos.x - at.x, u.pos.y - at.y) - u.combatReach <= range).length;
 }
 
 /**

@@ -52,6 +52,19 @@
       }
     },
     {
+      "id": "blizzard-aoe",
+      "cast": "blizzard",
+      "when": [
+        {
+          "enemiesNear": 3
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:42940} at my target while my {spell:42926} burns there, as mod-playerbots' Fire AoE (GenericMageStrategy.cpp l.195: flamestrike active and medium aoe, 24): mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:42940} auf mein Ziel, solange mein {spell:42926} dort brennt, wie die Feuer-AoE von mod-playerbots (GenericMageStrategy.cpp Z. 195: flamestrike active and medium aoe, 24): AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "living-bomb",
       "cast": "livingBomb",
       "when": [

@@ -1023,8 +1023,9 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   Faerie Fire, Innervate, Barkskin. Procs: Eclipse (spell_dru_eclipse: Wrath 60 %, Starfire 100 %, 30 s per side in the holder's
   script state), the Glyph of Starfire (Moonfire + 3 s up to + 9 s), Owlkin Frenzy (the class's base mana), Moonkin Form's passive proc
   (not from area spells), the T10 2P Omen of Doom 70721 and 4P Languish 71023 (castDelayedWithPeriodicAmount).
-- **Hurricane** — not in the kit: a persistent area with MOD_DECREASE_SPEED and MOD_MELEE_HASTE effects (area.ts checkAreaBuilt builds
-  PERIODIC_DAMAGE, PERIODIC_DUMMY and DUMMY areas of one effect).
+- **Hurricane 48467** — built 22 Dec 2026 (area.ts: a persistent area of held effects only, MOD_DECREASE_SPEED and MOD_MELEE_HASTE, beside
+  its damage tick 48466; bots.ts stopThinHurricane: mod-playerbots' "hurricane channel check"; tests/engine-hurricane.test.ts): on the
+  kit and the bar, ground-targeted, and in balance-druid.json at 3 enemies. No AzerothCore reference run.
 - **Typhoon** — not in the kit: its trigger at TARGET_DEST_TRAJ (SIC l.5279–5294, the trajectory's range).
 - **Force of Nature 33831** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts): on the kit and the bar, a
   ground-targeted press. In balance-druid.json since the same day, at the target's position (Bot rotations, "Guardians in the
@@ -1906,7 +1907,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   beyond max² × 16 → none, else UnableCast; radius 0x8019c0: effects 0 and 1, SPELLMOD_RADIUS, at most 20 yd). The bots keep their
   placement (golden identical). Checked headless for every KITS ground spell that builds: Death and Decay (blood, unholy), Flamestrike,
   Rain of Fire, Force of Nature, Volley, Blizzard, Shadowfury (each cast at the clicked point); seen in the browser 19 Dec 2026 (the Frost
-  Mage: the circle under the pointer, Blizzard placed by the click). Not in the kits: Hurricane, Flare, traps (thrown at the caster). Left:
+  Mage: the circle under the pointer, Blizzard placed by the click). Not in the kits: Flare, traps (thrown at the caster). Left:
   - **The decal's look** — simplified: our ring (green in range, red out of it) in place of Interface\SpellShadow\Spell-Shadow-Acceptable.blp
     / -Unacceptable.blp projected (0x780240, 0x77f2f0 not traced); its rotation (0x7fff60 → 0x4c3380) not built.
   - **The right button in targeting mode** — SpellStopTargeting by the owner's request; the client's right-click path is not traced.
@@ -2428,10 +2429,32 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     six healers' effective healing on the tanks about 11.4k a second with or without him; the main tank still dies to 102k in 6 s.
   - Only the Holy Paladin has a tank profile that heals ahead; the shamans' Earth Shield and Riptide, the priests' shields on the tank
     are the raid profile's as before. The other healers' tank profiles were not built.
-  - The area spells: the balance druid (Hurricane is not in his kit), the elemental shaman (Fire Nova is not in his kit), the arcane, frost
-    and destruction rotations and every melee rotation have no area entry from mod-playerbots yet; Seed of Corruption "on attacker" (another
+  - The area spells: since 22 Dec 2026 also the balance druid's Hurricane, the fire mage's Blizzard, the elemental shaman's Chain Lightning
+    (at 2 [I]), the combat rogue's Fan of Knives, the fury warrior's Cleave (at 2, rage 40 [I]) and the frost Death Knight's Howling Blast.
+    Without one: the elemental shaman's Fire Nova (not in his kit), the priest's Mind Sear, the arcane, frost and destruction rotations;
+    Seed of Corruption "on attacker" (another
     attacker without a seed) is not built, only at the target. The threat hold of an area spell is the existing one (threatHold.ts
     aoeShare). enemiesNear counts in the plane [I], AzerothCore's GetDistance is 3D.
+- **Lady Deathwhisper 25H against Rising Gods, class by class** (22 Dec 2026, tools/uwu-lady.ts: 5 kills with at least 15 players cached;
+  ours with the new rules, seeds 1–2). The raid's players on her and on the adds, thousand a second: 0–50 s ours 75 and 54 (before this stage
+  24 and 51), Rising Gods 200 and 48; 50–110 s ours 89 and 53, Rising Gods 143 and 45. In the first 50 s every class does about half of
+  Rising Gods' (the rogue 7.8 against 17.6k, the warriors 8.9 against 16.1k, the mages 6.2 against 16.0k); after that 0.55–1.1 of it.
+  - **Built:** the area spells above; one helper for each mind-controlled player (bots.ts controlsAnother: one druid went round all three in
+    25 heroic, and each new Cyclone freed the one before, SPELL_ATTR5_LIMIT_N; tests/engine-charm-control-three.test.ts); a waiting
+    next-swing spell is not replaced by a lower entry's (rotation.ts: Cleave and Heroic Strike took turns until the runner threw).
+  - **Playbook, 25 players only:** the tanks gather all adds at (-612, 2211), the raid stands in a ring of 15 yd round it, the melee are on
+    her until 4 s after a wave and from 20 s before the next. 25N 10 of 10 in 150–181 s (162–198 s before). 25H seeds 1–30, against the
+    commit before: her barrier breaks in 5 fights (0), the living at 120 s 18.6 (17.6), at 180 s 9.7 (9.5), at 240 s 3.4 (5.0): **no fight
+    is won and the raid lives no longer.** The place, the radius and the times are [I], measured.
+  - **Tried, not adopted:** the raid stacked beside the gathered adds (two Shadow Cleaves at once kill 12), the ranged on her for 8–10 s after
+    a wave (more deaths), the ring kept in phase 2, the melee or everyone on her in phase 2, Heroism at the pull (her barrier went at 49 and
+    50 s in the two kills that had it there; ours no better in 8 seeds).
+  - **Open:** adds no tank holds kill single damage dealers and healers from about 60 s, and pile up after 120 s; the Blood Death Knight has
+    his side only after about 20 s (no Death Grip in his kit). Why each class does half of Rising Gods' damage at the pull is not found; the
+    raid buff is right (15 % in heroic). Phase 2 is not traced beyond the deaths (adds, a Shade's blast on four at once, Frostbolt Volley).
+- **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 16 of 20 (seeds 11–30), before this stage 16 of the
+  same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 7, 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 0
+  with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the
   Dead's ghouls. Not built: a stun, root or confuse on a fleeing pet, and a fear on a stunned or confused one (each an error, as on a

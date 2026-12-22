@@ -185,6 +185,19 @@
       }
     },
     {
+      "id": "howling-blast-aoe",
+      "cast": "howlingBlast",
+      "when": [
+        {
+          "enemiesNear": 3
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:51411} above {spell:51425}, as mod-playerbots' Frost AoE (FrostDKStrategy.cpp l.157–167: medium aoe at ACTION_HIGH + 4): mod-playerbots' AoeTrigger: at least 3 enemies within 8 yd of my target (GenericTriggers.cpp l.194–201, GenericTriggers.h l.295–307).",
+        "deDE": "{spell:51411} vor {spell:51425}, wie die Frost-AoE von mod-playerbots (FrostDKStrategy.cpp Z. 157–167: medium aoe bei ACTION_HIGH + 4): AoeTrigger von mod-playerbots: mindestens 3 Gegner im Umkreis von 8 m um mein Ziel (GenericTriggers.cpp Z. 194–201, GenericTriggers.h Z. 295–307)."
+      }
+    },
+    {
       "id": "obliterate",
       "cast": "obliterate",
       "notes": {

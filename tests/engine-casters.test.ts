@@ -29,8 +29,9 @@ test("the first decision: Living Bomb at 0 ms, its trace above it, at the cast's
   run(world, 100, systems);
   const first = decisions(world, mage.id)[0]!;
   assert.deepEqual([first.at, first.entry, first.spell, first.target], [0, "living-bomb", 55360, dummy.id]);
-  // Flamestrike's entry (be31a7b) waits for 3 enemies near the target: the dummy stands alone (0).
-  assert.deepEqual(first.above, [{ entry: "hot-streak", cond: 0, value: false }, { entry: "flamestrike-aoe", cond: 0, value: 0 }]);
+  // Flamestrike's entry (be31a7b) and Blizzard's (22 Dec 2026) wait for 3 enemies near the target: the dummy stands alone (0).
+  assert.deepEqual(first.above, [{ entry: "hot-streak", cond: 0, value: false }, { entry: "flamestrike-aoe", cond: 0, value: 0 },
+    { entry: "blizzard-aoe", cond: 0, value: 0 }]);
   assert.equal(casterState(mage)!.log[0]!.launched, first.at);
 });
 

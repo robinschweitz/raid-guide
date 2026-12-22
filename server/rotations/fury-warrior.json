@@ -105,6 +105,22 @@
       }
     },
     {
+      "id": "cleave-aoe",
+      "cast": "cleave",
+      "when": [
+        {
+          "rageAtLeast": 40
+        },
+        {
+          "enemiesNear": 2
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47520} on the next swing instead of {spell:47450} with a second enemy near, as mod-playerbots' warrior AoE (GenericWarriorStrategy.cpp l.60–66: light aoe, cleave at ACTION_HIGH): at least 2 enemies within 8 yd of my target. [I] The rage as {spell:47450}'s.",
+        "deDE": "{spell:47520} auf den nächsten Schlag statt {spell:47450}, wenn ein zweiter Gegner nahe ist, wie die Krieger-AoE von mod-playerbots (GenericWarriorStrategy.cpp Z. 60–66: light aoe, cleave bei ACTION_HIGH): mindestens 2 Gegner im Umkreis von 8 m um mein Ziel. [I] Die Wut wie bei {spell:47450}."
+      }
+    },
+    {
       "id": "heroic-strike",
       "cast": "heroicStrike",
       "when": [

@@ -32,6 +32,7 @@ import { priestRules } from "./priestRules.ts";
 import { raidHeroism } from "./raidHeroism.ts";
 import { dropThreat } from "./threatDrops.ts";
 import { casterState } from "./spells/state.ts";
+import { attackersWithin } from "./spells/view.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spells/mods.ts";
 import { setAim } from "./casters.ts";
@@ -48,6 +49,19 @@ export { MODELS } from "./models.ts";
 /** The class's taunt: Taunt, Hand of Reckoning, Dark Command, Growl (30 yd, 8 s cooldown each). */
 export const TAUNT: Record<string, number> = { warrior: 355, paladin: 62124, deathknight: 56222, druid: 6795 };
 const TAUNT_RANGE = 30, TAUNT_COOLDOWN = 8000;
+
+/** Hurricane 48467 and the enemies it is kept up for (HurricaneChannelCheckTrigger's minEnemies). */
+const HURRICANE = 48467, HURRICANE_ENEMIES = 3;
+/**
+ * mod-playerbots' "hurricane channel check" (PB Ai/Class/Druid/DruidTriggers.cpp l.108–131, its "cancel channel" at 22,
+ * GenericDruidStrategy.cpp l.168): a druid channelling Hurricane stops when fewer than 3 of the attackers are in its area.
+ */
+function stopThinHurricane(world: World, bot: Unit): void {
+  const state = casterState(bot);
+  if (state?.casting?.spell !== HURRICANE || state.casting.channel !== "casting") return;
+  const area = state.areas.find((x) => x.spell === HURRICANE);
+  if (area && attackersWithin(world, area.pos, area.radius) < HURRICANE_ENEMIES) cancelCast(world, bot, world.time);
+}
 
 /** A runner unit whose kit (specs.ts KITS) has its class taunt: it taunts through the runner. */
 const runnerTaunts = (bot: Unit): boolean => casterState(bot) !== undefined && KITS[specKeyOf(bot)]?.includes(TAUNT[bot.cls ?? ""] ?? 355) === true;
@@ -203,6 +217,11 @@ const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELL
 const runnerControl = (bot: Unit, spell: number, target: Unit): boolean =>
   casterState(bot) !== undefined && casterState(target) !== undefined && (KITS[specKeyOf(bot)]?.includes(spell) ?? false);
 
+/** Whether `bot`'s crowd control is under way at, or holds, a player other than `unit` (crowdControl: one target a bot). */
+function controlsAnother(world: World, bot: Unit, unit: Unit, spell: number): boolean {
+  return inWorld(world).some((u) => u !== unit && u.kind === "player" && u.alive
+    && ((u.ai as { ccPending?: { by: number } }).ccPending?.by === bot.id || u.auras.some((a) => a.spell === spell && a.source === bot.id)));
+}
 /**
  * The playbook's crowd-control rules: for each charmed player not yet controlled, once its charm has
  * been on INTERRUPT_DELAY, the first bot of the rule's slots (by unit id) with its class crowd control
@@ -250,8 +269,10 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
         if (!cc) return false;
         // A runner whose kit holds its control casts the spell itself (runnerControl): the runner's own checks decide.
         if (runnerControl(b, cc.spell, unit)) {
-          // A bot already casting its control (at another charmed player) keeps it.
-          if (casterState(b)!.casting?.spell === cc.spell) return false;
+          // A bot already casting its control (at another charmed player) keeps it, and one whose control holds another charmed player keeps
+          // that one: its control at a second target takes it off the first (SPELL_ATTR5_LIMIT_N, Cyclone and Polymorph: one target). In 25
+          // heroic she takes three at once; one druid went round all three, and each new Cyclone freed the one before (22 Dec 2026).
+          if (casterState(b)!.casting?.spell === cc.spell || controlsAnother(world, b, unit, cc.spell)) return false;
           // Asked as at the end of its global cooldown, its own cast set aside (cancelled below): otherwise the GCD answers before the
           // shapeshift (castable.ts planCast), and a Tree of Life's druid, whose form refuses Cyclone, took the rule from the Balance druid.
           const state = casterState(b)!;
@@ -593,6 +614,7 @@ export const bots: System = (world) => {
       if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, { hold: "incapacitated" }); }
       continue;
     }
+    if (spells) stopThinHurricane(world, bot);
     // A trap rule's order reached: the Frost Trap at its feet, then Disengage back towards its spot.
     const trapOrder = run.orders[bot.id];
     if (fighting && trapOrder?.cycle !== undefined && dist(bot.pos, trapOrder.spot) <= 1.5) {

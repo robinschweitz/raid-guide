@@ -11,7 +11,7 @@
 import { CLIENT_LOCALES } from "../locale/ClientLocale.ts";
 import type { Words } from "./playbook.ts";
 import { KITS, ROTATION_SPELLS } from "./character/specs.ts";
-import { EFFECT, spellInfo } from "./spells/data.ts";
+import { EFFECT, isNextMeleeSpell, spellInfo } from "./spells/data.ts";
 import { checkCastable } from "./spells/cast.ts";
 import type { Intent } from "./spells/castable.ts";
 import type { CasterView, HeldView, ViewRefusal } from "./spells/view.ts";
@@ -368,6 +368,8 @@ export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, pr
   if (rotation.profiled && profile === undefined) throw new Error(`decide: the rotation "${rotation.spec}" has healing profiles and no profile was given`);
   const viewOf: ViewOf = typeof view === "function" ? view : () => view;
   const above: TraceItem[] = [];
+  // Whether an entry above asked for the next-swing spell that waits (v.nextMelee).
+  let nextSwingQueued = false;
   for (const entry of rotation.entries) {
     if (entry.profile !== null && entry.profile !== profile) continue;
     if (prePullLeft === undefined ? entry.prePull !== undefined : entry.prePull === undefined || entry.prePull < prePullLeft) continue;
@@ -378,8 +380,13 @@ export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, pr
     // A next-swing spell (Rune Strike) already waiting in CURRENT_MELEE_SPELL is passed over, as mod-playerbots does ("spell
     // cast useful": the same next-swing spell queued while melee attacking, PB Ai/Base/Value/SpellCastUsefulValue.cpp l.21–28).
     // AzerothCore itself lets a second one replace the first (Unit::SetCurrentCastedSpell); chosen again at the same ms, the
-    // decider would replace it until runner.ts's decision guard throws.
-    if (v.nextMelee?.spell === entry.spell && v.attacking !== null) { above.push({ entry: entry.id, queued: true }); continue; }
+    // decider would replace it until runner.ts's decision guard throws. A lower entry's next-swing spell does not replace it either
+    // (22 Dec 2026: Cleave above Heroic Strike took turns at one ms without end; mod-playerbots takes one action an update).
+    if (v.nextMelee && v.attacking !== null && (v.nextMelee.spell === entry.spell || (nextSwingQueued && isNextMeleeSpell(spellInfo(entry.spell))))) {
+      above.push({ entry: entry.id, queued: true });
+      nextSwingQueued = true;
+      continue;
+    }
     // An auto-repeat spell already held at the entry's target is passed over (13 Dec 2026, the bot hunter): mod-playerbots' Auto Shot is
     // useful only while CURRENT_AUTOREPEAT_SPELL is not aimed at the current target (CastAutoShotAction::isUseful, PB
     // Ai/Class/Hunter/HunterActions.cpp l.62–75). Cast again, Spell::prepare would restart it (startAutoRepeat).
