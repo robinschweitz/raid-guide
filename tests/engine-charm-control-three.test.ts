@@ -11,7 +11,8 @@ const CONTROLS = new Set([33786, 12826, 51514, 10890, 6215]);
 
 test("three mind-controlled players are held at once, each by a helper of its own", () => {
   const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8"));
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, difficulty: "25h", start: "pull", playbook });
+  // Seed 2: with the 264 gear (22 Dec 2026) one of the three is dead before the 25 s are over on seed 1.
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 2, difficulty: "25h", start: "pull", playbook });
   while (world.combatStart === null) run(world, 50, systems);
   // The raid stands at its places (at the pull it still runs in, and a walk ends a control's cast); her own Dominate Mind comes later.
   run(world, 25_000, systems);

@@ -7,6 +7,7 @@
 import type { WorldObject } from "../world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { createUnitObject } from "../training/unitObject.ts";
+import type { GearTier } from "../training/Gear.ts";
 import type { UnitAt } from "./frameUnits.ts";
 import type { UnitDef } from "../engine/boss.ts";
 
@@ -20,6 +21,8 @@ export class FrameObjects {
   readonly #made = new Map<number, string>();
   /** A player's role by name (the playbook's raid; its gear is its class and role's). */
   roleOf: (name: string) => string | undefined = () => undefined;
+  /** The gear of the chosen mode (Gear.ts gearTierOf); absent: the premades' own. */
+  gear: () => GearTier | undefined = () => undefined;
   readonly #shown = new Set<number>();
   /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
   ground: (x: number, y: number) => number = () => { throw new Error("FrameObjects.ground is set by WorldMap"); };
@@ -30,11 +33,12 @@ export class FrameObjects {
     for (const u of units) {
       if (!u.shown) continue;
       const role = u.kind === "player" ? this.roleOf(u.name) : undefined;
-      const made = `${u.kind}|${u.name}|${u.cls ?? ""}|${role ?? ""}`;
+      const gear = u.kind === "player" ? this.gear() : undefined;
+      const made = `${u.kind}|${u.name}|${u.cls ?? ""}|${role ?? ""}|${gear ?? ""}`;
       let object = this.#made.get(u.id) === made ? this.#objects.get(u.id) : undefined;
       if (!object) {
         this.#objects.delete(u.id);
-        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, role, x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
+        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
         if (!object) continue;
         this.#objects.set(u.id, object);
         this.#made.set(u.id, made);

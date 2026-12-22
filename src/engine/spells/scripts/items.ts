@@ -51,15 +51,16 @@ auraScripts["spell_item_blood_draining_enchant"] = {
   casts: SCRIPT_CASTS.spell_item_blood_draining_enchant,
 };
 
-/** SPELL_DEATH_CHOICE_NORMAL_AURA, _NORMAL_STRENGTH, _NORMAL_AGILITY (I l.58–60). The heroic trinket 67771's pair is not in a premade. */
-const DEATH_CHOICE_NORMAL = 67702, DEATH_CHOICE_STRENGTH = 67708, DEATH_CHOICE_AGILITY = 67703;
+/** SPELL_DEATH_CHOICE_NORMAL_AURA, _NORMAL_STRENGTH, _NORMAL_AGILITY (I l.58–60), and the heroic trinket's (l.61–63; the 264 gear, 22 Dec 2026). */
+const DEATH_CHOICE: Readonly<Record<number, { strength: number; agility: number }>> = { 67702: { strength: 67708, agility: 67703 }, 67771: { strength: 67773, agility: 67772 } };
 /**
- * spell_item_death_choice's choice (I l.4603–4608): strength when GetStat(STAT_STRENGTH) > GetStat(STAT_AGILITY), else agility; the heroic
- * aura's case (l.4609–4614) is not built.
+ * spell_item_death_choice's choice (I l.4603–4608): strength when GetStat(STAT_STRENGTH) > GetStat(STAT_AGILITY), else agility, of the
+ * worn trinket's version (the heroic aura's case l.4609–4614).
  */
 export function deathChoiceSpell(aura: number, strength: number, agility: number): number {
-  if (aura !== DEATH_CHOICE_NORMAL) throw new Error(`aura ${aura}: spell_item_death_choice's heroic case (I l.4609–4614) is not built`);
-  return strength > agility ? DEATH_CHOICE_STRENGTH : DEATH_CHOICE_AGILITY;
+  const choice = DEATH_CHOICE[aura];
+  if (!choice) throw new Error(`aura ${aura} is not spell_item_death_choice's (I l.4601–4617)`);
+  return strength > agility ? choice.strength : choice.agility;
 }
 // 67702 Death's Verdict (spell_item_death_choice, I l.4580–4625; spell_script_names base l.2245, deleted SP 2026_02_18_01 l.1821, final
 // l.1823; spell_proc 67702 base l.843, deleted SP 2026_02_18_01 l.503, final l.1018 and its UPDATE l.1660: SchoolMask 1, phase HIT,
@@ -138,6 +139,8 @@ auraScripts["spell_item_tiny_abomination_in_a_jar"] = {
 
 /** SPELL_TOC25_CASTER_TRINKET_NORMAL_STACK and _TRIGGER (I l.72–73): Reign of the Unliving's Mote of Flame and Pillar of Flame. */
 const TOC25_CASTER_STACK = 67713, TOC25_CASTER_TRIGGER = 67714;
+/** The heroic trinket's, Reign of the Unliving 47188's equip spell 67758 (the 264 gear, 22 Dec 2026): the same template over its own two spells. */
+const TOC25_CASTER_HEROIC_STACK = 67759, TOC25_CASTER_HEROIC_TRIGGER = 67760;
 // 67712 Item - Coliseum 25 Normal Caster Trinket, Reign of the Unliving 47182's equip spell (spell_item_toc25_caster_trinket_normal, the template
 // spell_item_trinket_stack<67713, 67714>, I l.4628–4673; the Arcane Mage, 17 Dec 2026). Its spell_proc row (67712): a spell crit (hit mask 2) of
 // DONE_SPELL_MAGIC_DMG_CLASS_NEG (0x10000) or DONE_SPELL_NONE_DMG_CLASS_NEG (0x1000) at HIT with a damage, cooldown 2 s.
@@ -145,24 +148,26 @@ const TOC25_CASTER_STACK = 67713, TOC25_CASTER_TRIGGER = 67714;
 //   (CastSpell(caster, StackSpell, aurEff) takes the aura effect pointer as the bool `triggered`, Unit.h l.1692: no triggering aura); with fewer stacks than effect 0's amount nothing more; else the stacks go
 //   (RemoveAurasDueToSpell, AURA_REMOVE_BY_DEFAULT) and, with an action target, the actor casts 67714 at it, triggered, likewise.
 // - AfterEffectRemove of effect 0 (REAL; l.4658–4661): the holder loses the stacks.
-auraScripts["spell_item_toc25_caster_trinket_normal"] = {
+const trinketStack = (stackSpell: number, trigger: number, casts: readonly number[]): (typeof auraScripts)[string] => ({
   effectProc: {
     0: (c) => {
       const actor = c.ev.actor;
-      castTriggered(c.world, actor, actor, TOC25_CASTER_STACK, c.ev.at);
-      const stack = actor.auras.find((a) => a.spell === TOC25_CASTER_STACK);
+      castTriggered(c.world, actor, actor, stackSpell, c.ev.at);
+      const stack = actor.auras.find((a) => a.spell === stackSpell);
       if (!stack || (stack.stacks ?? 1) < c.amount(0)) return "prevent";
-      for (const a of actor.auras.filter((x) => x.spell === TOC25_CASTER_STACK)) removeAuraEntry(c.world, actor, a, "default", c.ev.at);
-      if (c.ev.target) castTriggered(c.world, actor, c.ev.target, TOC25_CASTER_TRIGGER, c.ev.at);
+      for (const a of actor.auras.filter((x) => x.spell === stackSpell)) removeAuraEntry(c.world, actor, a, "default", c.ev.at);
+      if (c.ev.target) castTriggered(c.world, actor, c.ev.target, trigger, c.ev.at);
       return "prevent";
     },
   },
   afterRemove: { 0: (world, holder, _aura, _mode, at) => {
-    for (const a of holder.auras.filter((x) => x.spell === TOC25_CASTER_STACK)) removeAuraEntry(world, holder, a, "default", at);
+    for (const a of holder.auras.filter((x) => x.spell === stackSpell)) removeAuraEntry(world, holder, a, "default", at);
   } },
   prevents: [0],
-  casts: SCRIPT_CASTS.spell_item_toc25_caster_trinket_normal,
-};
+  casts,
+});
+auraScripts["spell_item_toc25_caster_trinket_normal"] = trinketStack(TOC25_CASTER_STACK, TOC25_CASTER_TRIGGER, SCRIPT_CASTS.spell_item_toc25_caster_trinket_normal!);
+auraScripts["spell_item_toc25_caster_trinket_heroic"] = trinketStack(TOC25_CASTER_HEROIC_STACK, TOC25_CASTER_HEROIC_TRIGGER, SCRIPT_CASTS.spell_item_toc25_caster_trinket_heroic!);
 
 // 60510 Soul Preserver (spell_item_soul_preserver, spell_item.cpp l.4677–4721): OnEffectProc of effect 0 (PROC_TRIGGER_SPELL), the default
 // prevented: the actor casts his class's at himself (druid 60512, paladin 60513, priest 60514, shaman 60515), triggered; another class none.

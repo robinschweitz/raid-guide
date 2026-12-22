@@ -6,7 +6,7 @@
 // src/generated/characters.json (tools/character-data.ts). Pure: the same character gives the same sheet.
 
 import data from "../../generated/characters.json" with { type: "json" };
-import { AMMO, GEAR, JEWELRY } from "../../training/Gear.ts";
+import { AMMO, visibleGear, wornGear, type GearTier } from "../../training/Gear.ts";
 import type { Role } from "../types.ts";
 import { ATTR, AURA_EFFECTS, auraLinksOf, recordHasAttr, recordOf } from "../spells/data.ts";
 import { AURA, spellMod, type SpellModView } from "../spells/mods.ts";
@@ -76,6 +76,8 @@ export interface CharacterInput {
   buffMasks?: Readonly<Record<number, number>>;
   /** With the guide's gems and enchants (default); the parity check's reference character has none. */
   enhancements?: boolean;
+  /** Better gear than the premade's own (Gear.ts GearTier: the 25-player heroic mode's); absent: its own. */
+  gear?: GearTier;
   /**
    * Spells the character does not hold although the premade would give them (default none): a reference character the server could
    * not give them (S3b: Paritydru lacks Tree of Life's passive 5420, Player::LearnSpell refusing the talent 65139, P l.3327–3333), the
@@ -362,10 +364,8 @@ const MAX_SKILL = 400;
 const pct = (value: number, percent: number) => (value * percent) / 100;
 
 /** The equipped items of a spec (specs.ts specKey) by slot (Gear.ts: the visible ones and the jewellery). */
-function itemsOf(key: string): [number, ItemData][] {
-  const gear = GEAR[key];
-  if (!gear) throw new Error(`no gear for ${key}`);
-  return Object.entries({ ...gear, ...(JEWELRY[key] ?? {}) }).map(([slot, entry]) => {
+function itemsOf(key: string, tier: GearTier | undefined): [number, ItemData][] {
+  return Object.entries(wornGear(key, tier)).map(([slot, entry]) => {
     const item = D.items[entry];
     if (!item) throw new Error(`no item ${entry} in characters.json (run node tools/character-data.ts)`);
     return [Number(slot), item];
@@ -439,7 +439,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   if (!spec) throw new Error(`no talents for ${key}`);
   const raceStats = D.races[race];
   if (!raceStats) throw new Error(`no race ${race}`);
-  const bySlot = itemsOf(key);
+  const bySlot = itemsOf(key, input.gear);
   const items = bySlot.map(([, item]) => item);
   // GetWeaponForAttack (P l.~3530): the main hand's weapon (item class 2) and the ranged slot's (INVTYPE_RANGED 15, _THROWN 25,
   // _RANGEDRIGHT 26), read from the visible gear and the jewellery alike (Gear.ts puts some ranged weapons in JEWELRY).
@@ -897,7 +897,7 @@ export function sheetOf(input: CharacterInput): Sheet {
   };
   const weaponOf = (slot: 16 | 17 | 18): Weapon | null => {
     // The ranged slot is read from the visible gear and the jewellery alike (Gear.ts puts the warrior's and rogue's there).
-    const entry = (slot === 18 ? { ...GEAR[key], ...JEWELRY[key] } : GEAR[key] as Readonly<Record<number, number>>)[slot];
+    const entry = (slot === 18 ? wornGear(key, input.gear) : visibleGear(key, input.gear))[slot];
     if (entry === undefined) return null;
     const item = D.items[entry];
     if (!item || item.cls !== 2) return null;

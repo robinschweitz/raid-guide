@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import data from "../src/generated/characters.json" with { type: "json" };
-import { GEAR, JEWELRY } from "../src/training/Gear.ts";
+import { GEAR, wornGear } from "../src/training/Gear.ts";
 
 // A premade the reference server could not equip is no premade: every premade's items (Gear.ts GEAR and JEWELRY, by slot)
 // against item_template's limits, as tools/character-data.ts exports them.
@@ -14,8 +14,8 @@ const ITEM_FLAG_UNIQUE_EQUIPPABLE = 0x80000;
 
 test("no premade wears a unique-equippable item, or more than its maxcount, twice", () => {
   const faults: string[] = [];
-  for (const [key, visible] of Object.entries(GEAR)) {
-    const slots = { ...visible, ...JEWELRY[key] };
+  for (const tier of [undefined, "264"] as const) for (const key of Object.keys(GEAR)) {
+    const slots = wornGear(key, tier);
     const counts = new Map<number, number>();
     for (const entry of Object.values(slots)) counts.set(entry, (counts.get(entry) ?? 0) + 1);
     for (const [entry, count] of counts) {

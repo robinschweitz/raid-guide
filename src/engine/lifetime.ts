@@ -4,7 +4,7 @@
 // trigger's own value beside it). The rotation condition `lifetimeAtLeast` reads it (rotation.ts). 13 Dec 2026: the bot rotations put
 // Moonfire and Insect Swarm on Marrowgar's Bone Spikes, which mod-playerbots' Balance druid does not (needLifeTime 8 s).
 import itemLevels from "../generated/item-levels.json" with { type: "json" };
-import { GEAR, JEWELRY } from "../training/Gear.ts";
+import { wornGear, type GearTier } from "../training/Gear.ts";
 import { dist3 } from "./geometry.ts";
 import type { Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
@@ -36,24 +36,22 @@ const SINGLE: Readonly<Record<number, number>> = {
 
 /**
  * PlayerbotAI::GetMixedGearScore(player, withBags true, withBank false, topN 12) (PB Bot/PlayerbotAI.cpp l.5156–5258) over the premade's
- * items (training/Gear.ts GEAR and JEWELRY; a player carries no other equipment), each scored by _fillGearScoreData (l.5260–5353): its
+ * items (training/Gear.ts wornGear; a player carries no other equipment), each scored by _fillGearScoreData (l.5260–5353): its
  * ItemLevel × the quality multiplier, truncated (uint32). CanUseItem (l.5267) passes for a premade's own items.
  */
 const scores = new Map<string, number>();
-export function mixedGearScore(cls: string, role: string, spec?: string): number {
-  const key = specKey(cls, role, spec);
-  const known = scores.get(key);
+export function mixedGearScore(cls: string, role: string, spec?: string, tier?: GearTier): number {
+  const key = specKey(cls, role, spec), memo = `${key}|${tier ?? ""}`;
+  const known = scores.get(memo);
   if (known !== undefined) return known;
-  const score = gearScoreOf(key);
-  scores.set(key, score);
+  const score = gearScoreOf(key, tier);
+  scores.set(memo, score);
   return score;
 }
-function gearScoreOf(key: string): number {
-  const gear = GEAR[key];
-  if (!gear) throw new Error(`lifetime: no gear for a ${key}`);
+function gearScoreOf(key: string, tier: GearTier | undefined): number {
   const score = new Array<number>(S.END).fill(0);
   let twoHand = 0;
-  for (const entry of Object.values({ ...gear, ...(JEWELRY[key] ?? {}) })) {
+  for (const entry of Object.values(wornGear(key, tier))) {
     const item = ITEMS[entry];
     if (!item) throw new Error(`lifetime: no item level for item ${entry} (run node tools/item-levels.ts)`);
     const level = Math.trunc(item.level * multiplier(item.quality));
@@ -94,7 +92,7 @@ export function estimatedGroupDps(world: World, bot: Unit): number {
   for (const m of members) {
     if (!m.cls || !m.role) throw new Error(`lifetime: ${m.name} has no class or role for the group dps estimate`);
     const roleMultiplier = m.role === "tank" ? 0.3 : m.role === "healer" ? 0.1 : 1.0;
-    const gs = mixedGearScore(m.cls, m.role, m.spec);
+    const gs = mixedGearScore(m.cls, m.role, m.spec, m.sheet?.input.gear);
     let modifier = gs / basicGs(m.level);
     if (gs >= 300) modifier *= 1 + (gs - 300) * 0.01;
     modifier = Math.min(Math.max(modifier, 0.75), 4);

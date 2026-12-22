@@ -16,6 +16,12 @@ test("the normal trinket casts 67708 when strength > agility, else 67703 (ITM l.
   assert.equal(deathChoiceSpell(VERDICT, 900, 1000), PARAGON_AGI);
 });
 
+test("the heroic trinket 67771 casts its own pair: 67773 when strength > agility, else 67772 (ITM l.4609–4614)", () => {
+  assert.equal(deathChoiceSpell(67771, 2000, 1000), 67773);
+  assert.equal(deathChoiceSpell(67771, 1000, 1000), 67772);
+  assert.throws(() => deathChoiceSpell(71402, 1, 0));
+});
+
 test("Kalexand's procs give Paragon of strength (67708: +450, MOD_STAT 0) for 15 s, at least 45 s apart (spell_proc 67702 final SP 2026_02_18_01 l.1018: cooldown 45 000)", () => {
   let procs = 0;
   for (let seed = 1; seed <= 5; seed++) {

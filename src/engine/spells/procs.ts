@@ -1698,6 +1698,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([71237, 71204, 45438, 337
   // DURATION and ACTIVATION_TIME, ADD_PCT_MODIFIER COST −100 at 1: a COST mod is negative only when positive, SI l.3213–3214), Reign of the
   // Unliving's Mote of Flame 67713 (DUMMY at 1): positive; its Pillar of Flame 67714 (SCHOOL_DAMAGE alone at TARGET_UNIT_TARGET_ENEMY 6): negative.
   57529, 57531, 44401, 67713, 67714,
+  // The heroic trinkets of the 264 gear (training/Gear.ts GearTier, 22 Dec 2026): each record is its normal version's but for the amounts (and
+  // the names), read side by side in the export: Energized 67750 (67696), Paragon 67772 and 67773 (67703, 67708), Icy Rage 71541 (71401),
+  // Invigorated 71577 (71575), Mote of Flame 67759 (67713): positive; Pillar of Flame 67760 (67714): negative. No spell_custom_attr row.
+  67750, 67772, 67773, 71541, 71577, 67759, 67760,
   // The Survival Hunter (17 Dec 2026; Spell.dbc and spell_custom_attr read 17 Dec 2026: no row for any; none has SPELL_ATTR0_AURA_IS_DEBUFF
   // or Mechanic MECHANIC_IMMUNE_SHIELD, SI l.3059–3069). Negative, every effect at TARGET_UNIT_TARGET_ENEMY 6 (_IsPositiveTarget SI
   // l.3274–3291): Explosive Shot 60053 (PERIODIC_DUMMY 226, not in the aura switch), its damage 53352 (SCHOOL_DAMAGE), Black Arrow 63672

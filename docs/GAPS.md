@@ -2465,16 +2465,28 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     the tank healer runs from a Shade too. Playbook, 25 players: the main tank only on her in phase 2, the off tank holds the adds at
     (-606, 2228), the melee stay on the adds below 12 % of her mana. The place and the 12 % are [I], measured.
     Tried, not adopted: the off tank at (-612, 2211); the melee on her all phase 2.
-  - **Open: the raid's gear at 25H** — the premades wear item level 251 (10H and 25N gear). At the same casts a minute Rising Gods' 25H raids hit
+  - **Open: the raid's gear at 25H** — the premades wore item level 251 (10H and 25N gear) when this was measured; 264 since (the entry below). At the same casts a minute Rising Gods' 25H raids hit
     harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
     included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage
     they take ÷ 1.2 (seeds 1, 2, 3, 5, 6, 9, 13, 15): her barrier breaks after 91–107 s with no add left in 5 of 8, 19 live 100 s later, her
     health is 7–59 % after 400 s; with × 1.7, 3 of 8 are won within 400 s. The factors are a test, no measured gear.
   - **Open, not gear:** casters land fewer casts there (Fireball 9.4 hits a minute against 17.3 at 15.1 against 18.6 casts); why is not found.
     In phase 2 she still kills a ranged player in most fights in the first 20 s: areas and damage over time under way as the barrier breaks.
-- **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 16 of 20 (seeds 11–30), before this stage 16 of the
+- **The 264 gear of the 25-player heroic mode** — built 22 Dec 2026 (the owner: "ja 264 ausrüstung") — training/Gear.ts GearTier, gearTierOf,
+  gear264.json; tests/engine-gear264.test.ts — each premade's own items in their highest version up to item level 264 (T10's Sanctified pieces, the
+  10-player heroic belts, boots, bracers, weapons and trinkets; Trial of the Crusader's heroic trinkets 258, the Ashen Verdict rings' second tier
+  259), for bots and the human, in 25H only. Items at 264 and above stay. It adds 4–8 % to most damage dealers' values. The heroic trinkets' spells are
+  their normal versions' scripts and rows with their own amounts.
+  - **[I], no guide's choice:** the weapons without a 264 version: Bonebreaker Scepter 51937 (the shield tanks), Lockjaw 51875 (the Holy
+    Paladin, the Restoration Shaman), Citadel Enforcer's Claymore 51936 (the Blood Death Knight, the Retribution Paladin).
+  - **Open in the other modes: the Holy Paladin's and the Restoration Shaman's mace** is Cudgel of Furious Justice 50050, an agility mace without
+    spell power (paladin 1858 spell power in place of about 2600). Lockjaw has a 251 version, 51004. Not changed: every mode's fights would move.
+  - **Measured, 25H, the commit before | now, same seeds:** Marrowgar (1–20) 16 | 20 of 20; Saurfang (1–10) 0 | 5 of 10, the healers' maces
+    not needed for it (5 of 10 with the old ones); Lady Deathwhisper (1–20) 0 | 0, her barrier breaks after 189 | 155 s in the median (18 of
+    24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
+- **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice), 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 0
+  tanks' target choice), 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

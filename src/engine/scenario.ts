@@ -31,6 +31,7 @@ import { sheetMemo } from "./character/sheet.ts";
 import { receivedInput } from "./character/received.ts";
 import { lookFor } from "../training/Looks.ts";
 import { petAI } from "./petAI.ts";
+import { gearTierOf } from "../training/Gear.ts";
 import { applyIccBuffToPlayers, iccBuffOf } from "./iccBuff.ts";
 import { applyConsumables, drinkPotions } from "./consumables.ts";
 // The temporary summons (summons.ts) and their totem layer (totems.ts registers it at import), 17 Dec 2026.
@@ -153,10 +154,12 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // frameOf does not write it, so the frames stay as they were.
   // The received buffs are an input of the sheet (character/received.ts, S5a2): every player starts from its own sheet; the raid's
   // composition gives the received sets once everyone stands where the start has them (raidBuffs.ts initRaidBuffs, S5a3).
+  const gear = gearTierOf(options.difficulty);
   const players: Unit[] = raidOf(book, { tank: module.lab !== true }, sizeOf(options.difficulty)).map((r, index) => {
     // The member's spec (raid.ts RaidMember.spec) goes to the unit and its sheet only when given: absent, the pair's default.
     const spec = r.spec !== undefined ? { spec: r.spec } : {};
-    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, ...spec, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631 }, []));
+    // The mode's gear (training/Gear.ts gearTierOf: item level 264 in 25-player heroic; absent, the premade's own).
+    const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, ...spec, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631, ...(gear ? { gear } : {}) }, []));
     const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, ...spec, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
     unit.group = Math.floor(index / 5) + 1;
     unit.received = [];

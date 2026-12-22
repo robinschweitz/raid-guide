@@ -22,6 +22,7 @@ import type { Role } from "../engine/types.ts";
 import { meterParts, meterRows, meterSpellRows, type MeterMode } from "./meter.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
 import { sheetOf } from "../engine/character/sheet.ts";
+import { gearTierOf } from "../training/Gear.ts";
 import { lookFor } from "../training/Looks.ts";
 import type { RaidMember } from "../engine/raid.ts";
 import { RotationTab } from "./RotationTab.ts";
@@ -729,8 +730,8 @@ export class Inspector {
   /** A raid member's character sheet (engine character/sheet.ts): the values the fight uses. */
   #renderSheet(box: HTMLElement, m: RaidMember): void {
     const e = this.#editor, l = e.l, g = (key: string) => e.names.gameString(key);
-    const look = lookFor(m.name, m.cls);
-    const s = sheetOf({ cls: m.cls, role: m.role, ...(m.spec !== undefined ? { spec: m.spec } : {}), race: look.race, icc: bossOf(e.book.boss).room.map === 631 });
+    const look = lookFor(m.name, m.cls), gear = gearTierOf(e.difficulty);
+    const s = sheetOf({ cls: m.cls, role: m.role, ...(m.spec !== undefined ? { spec: m.spec } : {}), race: look.race, icc: bossOf(e.book.boss).room.map === 631, ...(gear ? { gear } : {}) });
     const head = document.createElement("h3"); head.textContent = `${l.sheet} · ${e.names.raceName(look.race, look.female)} ${e.names.className(m.cls)}`;
     box.append(head);
     const n = (v: number, digits = 0) => formatNumber(l, v, digits, digits > 0);

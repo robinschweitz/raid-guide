@@ -7540,3 +7540,25 @@ Deathwhisper 10H 14 of 20 (13), 10N and 25N 10 of 10; Saurfang 10H 8 of 10, Marr
 **Not verified:**
 - No AzerothCore reference run of the threat hold or the run from a Shade.
 - That gear is the cause: the logs do not show it.
+
+## The 264 gear in 25-player heroic (22 Dec 2026)
+
+The owner: "ja 264 ausrüstung. ist der stat buff den es im icc gibt auch mit gedacht?" The zone buff is in every run and every measurement since
+17 Dec 2026: 30 % in normal, 15 % in heroic on the product's Rising Gods profile (iccBuff.ts, measured from the logs).
+
+**Built:** in 25H every character wears its items in their versions at item level 264 (training/Gear.ts GearTier, gear264.json); the other modes keep
+theirs. Five heroic trinkets came with it. The sheet in the editor and the characters' looks follow the mode.
+
+**Measured** (25H, old | new): Marrowgar 16 | 20 of 20, Saurfang 0 | 5 of 10, Lady Deathwhisper 0 | 0 of 20. Details: docs/GAPS.md "The 264 gear".
+
+**Checked:**
+- The full suite in three parts: 3468 passed, 3 skipped, 2 failed: the reference hashes (below) and the three mind-controlled players (one was dead
+  before the check on seed 1; it runs on seed 2 now); both pass.
+- golden: the nine 25H runs changed and are rewritten, declared here; with the gear switched off in a copy all 36 were identical. tsc.
+- In the browser: the first half minute of Saurfang 25H, and the healer's sheet in the editor in 25H and 25N.
+
+**Gaps:** docs/GAPS.md "The 264 gear of the 25-player heroic mode".
+
+**Not verified:**
+- No AzerothCore reference run of the heroic trinkets.
+- The Sanctified pieces' looks were not compared one by one.

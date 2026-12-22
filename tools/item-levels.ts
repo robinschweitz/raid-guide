@@ -5,11 +5,10 @@
 // src/generated/item-levels.json (git-ignored, as characters.json). mod-playerbots' gear score reads these (lifetime.ts).
 //   node tools/item-levels.ts
 import { readFileSync, writeFileSync } from "node:fs";
-import { GEAR, JEWELRY } from "../src/training/Gear.ts";
+import { allSheetEntries } from "../src/training/Gear.ts";
 
 const DUMP = ".pb-build/data/sql/base/db_world/item_template.sql";
-const wanted = new Set<number>();
-for (const table of [GEAR, JEWELRY]) for (const slots of Object.values(table)) for (const entry of Object.values(slots ?? {})) wanted.add(entry as number);
+const wanted = new Set<number>(allSheetEntries());
 
 const text = readFileSync(DUMP, "utf8");
 const out: Record<number, { level: number; quality: number; inventoryType: number }> = {};

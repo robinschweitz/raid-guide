@@ -1,7 +1,8 @@
 import enhancements from "./enhancements.json" with { type: "json" };
+import versions264 from "./gear264.json" with { type: "json" };
 import { specKey } from "../engine/character/specs.ts";
 
-// The characters' gear: each class's ICC tier set (T10, item level 251, AzerothCore's item_template)
+// The characters' gear (25-player heroic: at item level 264, GearTier below): each class's ICC tier set (T10, item level 251, AzerothCore's item_template)
 // with matching belt, boots, bracers and weapons of the same level and each spec's cloak (CLOAKS), as a raid in the owner's
 // video would wear it. Entries by visible slot (1 head, 3 shoulders, 5 chest, 6 waist, 7 legs, 8 feet,
 // 9 wrists, 10 hands, 15 back, 16 main hand, 17 off hand, 18 ranged); their looks come from the
@@ -183,14 +184,46 @@ export const GEAR: Readonly<Record<string, Readonly<Record<number, number>>>> = 
 };
 
 /** A spec's gear (specs.ts specKey; `spec` absent: the pair's default); a spec with none is an error (raid.ts checks the pairs before a run). */
-export function gearFor(cls: string, role: string, spec?: string): Readonly<Record<number, number>> {
-  const key = specKey(cls, role, spec);
-  const gear = GEAR[key];
-  if (!gear) throw new Error(`no gear for ${key}`);
-  return gear;
+export function gearFor(cls: string, role: string, spec?: string, tier?: GearTier): Readonly<Record<number, number>> {
+  return visibleGear(specKey(cls, role, spec), tier);
 }
 
-export const allGearEntries = (): number[] => [...new Set(Object.values(GEAR).flatMap((slots) => Object.values(slots)))];
+/**
+ * The better gear of the 25-player heroic mode (the owner, 22 Dec 2026: "ja 264 ausrüstung"): each premade's own items at item level 264,
+ * for the bots and the human alike. The other modes keep the tables as they are.
+ */
+export type GearTier = "264";
+export const gearTierOf = (difficulty: "10n" | "10h" | "25n" | "25h"): GearTier | undefined => (difficulty === "25h" ? "264" : undefined);
+
+/**
+ * gear264.json: a worn item below 264 → its own highest version up to 264 in AzerothCore's item_template (the same name, slot and item set;
+ * read 22 Dec 2026): the T10 sets' Sanctified pieces and the 10-player heroic belts, boots, bracers, weapons and trinkets (264), the Trial
+ * of the Crusader's heroic trinkets (258), the Ashen Verdict rings' second tier (259; the third is 268). Items at 264 and above stay, and so do
+ * the few below it with one version only: relics, Val'anyr, and the Holy Paladin's trinkets, which the guide names for what they do.
+ */
+const VERSIONS_264: Readonly<Record<string, number>> = versions264;
+/**
+ * The two weapons with one version only, 251, give way to a 264 weapon of the same type [I: my choice, no guide's]: the mace 50050 to Bonebreaker
+ * Scepter 51937 for a tank (defence, dodge, expertise) and to Lockjaw 51875 for a healer (741 spell power; the Cudgel has none), the sword
+ * 50048 to Citadel Enforcer's Claymore 51936 (strength, stamina, crit, hit).
+ */
+const TANK_MACE_264 = 51937, HEALER_MACE_264 = 51875, GREATSWORD_264 = 51936;
+const at264 = (key: string, entry: number): number =>
+  entry === MACE ? (key.split(":")[1] === "healer" ? HEALER_MACE_264 : TANK_MACE_264) : entry === GREATSWORD ? GREATSWORD_264 : VERSIONS_264[entry] ?? entry;
+const tiered = (key: string, slots: Readonly<Record<number, number>>, tier: GearTier | undefined): Readonly<Record<number, number>> =>
+  tier === undefined ? slots : Object.fromEntries(Object.entries(slots).map(([slot, entry]) => [slot, at264(key, entry)]));
+
+/** The visible items of a spec's key by slot, at the tier (absent: GEAR's own). */
+export function visibleGear(key: string, tier?: GearTier): Readonly<Record<number, number>> {
+  const gear = GEAR[key];
+  if (!gear) throw new Error(`no gear for ${key}`);
+  return tiered(key, gear, tier);
+}
+/** All its items by slot, the jewellery with them. */
+export const wornGear = (key: string, tier?: GearTier): Readonly<Record<number, number>> => ({ ...visibleGear(key, tier), ...tiered(key, JEWELRY[key] ?? {}, tier) });
+
+const TIERS: readonly (GearTier | undefined)[] = [undefined, "264"];
+export const allGearEntries = (): number[] => [...new Set(TIERS.flatMap((tier) => Object.keys(GEAR).flatMap((key) => Object.values(visibleGear(key, tier)))))];
 
 /**
  * The slots no one sees, for the character sheets (src/engine/character/sheet.ts): neck (2), rings (11,
@@ -305,7 +338,7 @@ export const JEWELRY: Readonly<Record<string, Readonly<Record<number, number>>>>
 export const AMMO: Readonly<Record<string, number>> = { "hunter:hunter": 52021, "hunter:hunter:survival": 52021, "hunter:hunter:beast-mastery": 52021 };
 
 /** Every item of the sheets: the visible ones and the jewellery. */
-export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(), ...Object.values(JEWELRY).flatMap((slots) => Object.values(slots))])];
+export const allSheetEntries = (): number[] => [...new Set([...allGearEntries(), ...TIERS.flatMap((tier) => Object.keys(GEAR).flatMap((key) => Object.values(wornGear(key, tier))))])];
 
 /**
  * Each spec's gems and enchants by slot (1 head, 3 shoulders, 5 chest, 7 legs, 8 feet, 9 wrists, 10

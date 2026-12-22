@@ -4,6 +4,7 @@
 // plan with undo and saving, the run (every change simulates the fight again in the engine,
 // src/engine/recording.ts), the selection and the timeline's moment. The parts render from it.
 
+import { gearTierOf } from "../training/Gear.ts";
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import { entranceOf, type Phase, type Placement, type Playbook, type TargetOrder, type Words } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
@@ -528,6 +529,7 @@ export class TacticsPage implements Editor {
   #worldReady(world: WorldMap): void {
     // The 3D characters' gear is their class and role's (the playbook's raid, read at each draw).
     world.units.roleOf = (name) => this.raid().find((m) => m.name === name)?.role;
+    world.units.gear = () => gearTierOf(this.#difficulty);
     const page = this.#map2d.canvas.closest("#tactics")!;
     const overlay = page.querySelector(".overlay3d") as HTMLCanvasElement;
     const map3d = new Map3D(overlay, world, {
