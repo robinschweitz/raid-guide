@@ -875,7 +875,42 @@
             2210
           ]
         }
-      }
+      },
+      "size": 10
+    },
+    {
+      "id": "mt-her-at-end-25",
+      "label": {
+        "enGB": "Main tank to her before the barrier breaks (25)",
+        "deDE": "Haupttank vor dem Bruch der Barriere zu ihr (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks go to her only below 5 % of her mana (10 players: 20 %): her mana lasts longer there, and the adds they leave run loose. Measured (22 Dec 2026, seeds 1-14, with the tanks' new target choice): her barrier breaks in 12 of 14 fights at 25H.",
+        "deDE": "Für 25 Spieler gehen die Tanks erst unter 5 % ihres Manas zu ihr (10 Spieler: 20 %): Ihr Mana reicht dort länger, und die Adds, die sie zurücklassen, laufen frei. Gemessen (22. Dez. 2026, Seeds 1–14, mit der neuen Zielwahl der Tanks): In 25H bricht ihre Barriere in 12 von 14 Kämpfen."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2210
+          ]
+        }
+      },
+      "size": 25
     },
     {
       "id": "mt-her-at-end-target",
@@ -904,7 +939,38 @@
         "target": [
           "boss"
         ]
-      }
+      },
+      "size": 10
+    },
+    {
+      "id": "mt-her-at-end-target-25",
+      "label": {
+        "enGB": "Main tank attacks her before the barrier breaks (25)",
+        "deDE": "Haupttank greift sie vor dem Bruch der Barriere an (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks go to her only below 5 % of her mana (10 players: 20 %): her mana lasts longer there, and the adds they leave run loose. Measured (22 Dec 2026, seeds 1-14, with the tanks' new target choice): her barrier breaks in 12 of 14 fights at 25H.",
+        "deDE": "Für 25 Spieler gehen die Tanks erst unter 5 % ihres Manas zu ihr (10 Spieler: 20 %): Ihr Mana reicht dort länger, und die Adds, die sie zurücklassen, laufen frei. Gemessen (22. Dez. 2026, Seeds 1–14, mit der neuen Zielwahl der Tanks): In 25H bricht ihre Barriere in 12 von 14 Kämpfen."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      },
+      "size": 25
     },
     {
       "id": "mt-doors-before",
@@ -1100,7 +1166,42 @@
             2213
           ]
         }
-      }
+      },
+      "size": 10
+    },
+    {
+      "id": "ot-her-at-end-25",
+      "label": {
+        "enGB": "Off tank to her before the barrier breaks (25)",
+        "deDE": "Offtank vor dem Bruch der Barriere zu ihr (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks go to her only below 5 % of her mana (10 players: 20 %): her mana lasts longer there, and the adds they leave run loose. Measured (22 Dec 2026, seeds 1-14, with the tanks' new target choice): her barrier breaks in 12 of 14 fights at 25H.",
+        "deDE": "Für 25 Spieler gehen die Tanks erst unter 5 % ihres Manas zu ihr (10 Spieler: 20 %): Ihr Mana reicht dort länger, und die Adds, die sie zurücklassen, laufen frei. Gemessen (22. Dez. 2026, Seeds 1–14, mit der neuen Zielwahl der Tanks): In 25H bricht ihre Barriere in 12 von 14 Kämpfen."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2213
+          ]
+        }
+      },
+      "size": 25
     },
     {
       "id": "ot-her-at-end-target",
@@ -1129,7 +1230,38 @@
         "target": [
           "boss"
         ]
-      }
+      },
+      "size": 10
+    },
+    {
+      "id": "ot-her-at-end-target-25",
+      "label": {
+        "enGB": "Off tank attacks her before the barrier breaks (25)",
+        "deDE": "Offtank greift sie vor dem Bruch der Barriere an (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks go to her only below 5 % of her mana (10 players: 20 %): her mana lasts longer there, and the adds they leave run loose. Measured (22 Dec 2026, seeds 1-14, with the tanks' new target choice): her barrier breaks in 12 of 14 fights at 25H.",
+        "deDE": "Für 25 Spieler gehen die Tanks erst unter 5 % ihres Manas zu ihr (10 Spieler: 20 %): Ihr Mana reicht dort länger, und die Adds, die sie zurücklassen, laufen frei. Gemessen (22. Dez. 2026, Seeds 1–14, mit der neuen Zielwahl der Tanks): In 25H bricht ihre Barriere in 12 von 14 Kämpfen."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      },
+      "size": 25
     },
     {
       "id": "ot-doors-before",
@@ -1533,6 +1665,62 @@
           "deformedFanatic",
           "reanimatedFanatic"
         ]
+      }
+    },
+    {
+      "id": "misdirection-at-break",
+      "label": {
+        "enGB": "Misdirection on the main tank as the barrier breaks",
+        "deDE": "Irreführung auf den Haupttank beim Bruch der Barriere"
+      },
+      "notes": {
+        "enGB": "Her threat is reset as the barrier breaks (AzerothCore DamageTaken l.299-311), and in heroic she cannot be taunted: the first hits decide whom she runs to. Rising Gods' raids use both spells at Lady Deathwhisper, during phase 1 (uwu-logs, 11 of 12 kills); here they are kept for the break. Measured (22 Dec 2026, 10H, seeds 1-20): 13 of 20 with them, 10 of 20 without.",
+        "deDE": "Ihre Bedrohung wird zurückgesetzt, wenn die Barriere bricht (AzerothCore DamageTaken Z. 299–311), und heroisch ist sie nicht spottbar: Die ersten Treffer entscheiden, zu wem sie läuft. Die Raids auf Rising Gods nutzen beide Zauber bei Lady Todeswisper, in Phase 1 (uwu-logs, 11 von 12 Kills); hier sind sie für den Bruch aufgehoben. Gemessen (22. Dez. 2026, 10H, Seeds 1–20): 13 von 20 mit ihnen, 10 von 20 ohne."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 3
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "cast": 34477,
+        "at": "mainTank"
+      }
+    },
+    {
+      "id": "tricks-at-break",
+      "label": {
+        "enGB": "Tricks of the Trade on the main tank as the barrier breaks",
+        "deDE": "Schurkenhandel auf den Haupttank beim Bruch der Barriere"
+      },
+      "notes": {
+        "enGB": "Her threat is reset as the barrier breaks (AzerothCore DamageTaken l.299-311), and in heroic she cannot be taunted: the first hits decide whom she runs to. Rising Gods' raids use both spells at Lady Deathwhisper, during phase 1 (uwu-logs, 11 of 12 kills); here they are kept for the break. Measured (22 Dec 2026, 10H, seeds 1-20): 13 of 20 with them, 10 of 20 without.",
+        "deDE": "Ihre Bedrohung wird zurückgesetzt, wenn die Barriere bricht (AzerothCore DamageTaken Z. 299–311), und heroisch ist sie nicht spottbar: Die ersten Treffer entscheiden, zu wem sie läuft. Die Raids auf Rising Gods nutzen beide Zauber bei Lady Todeswisper, in Phase 1 (uwu-logs, 11 von 12 Kills); hier sind sie für den Bruch aufgehoben. Gemessen (22. Dez. 2026, 10H, Seeds 1–20): 13 von 20 mit ihnen, 10 von 20 ohne."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "bossPower",
+          "below": 3
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "cast": 57934,
+        "at": "mainTank"
       }
     }
   ]

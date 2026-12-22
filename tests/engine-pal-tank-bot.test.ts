@@ -11,6 +11,7 @@ import { palLab } from "./paladin-helpers.ts";
 import { addUnit, inWorld, run } from "../src/engine/world.ts";
 import { tauntBack } from "../src/engine/bots.ts";
 import { casterState } from "../src/engine/spells/state.ts";
+import { canCast } from "../src/engine/spells/runner.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { loadRotation } from "../src/engine/rotation.ts";
 import { ROTATIONS } from "../src/engine/rotations.ts";
@@ -74,10 +75,18 @@ test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the run
 });
 
 test("Deathwhisper 10N: Durgur taunts an add of the kill order off a non-tank (Hand of Reckoning at an add)", () => {
-  // Seed 2: with the raid's area spells (22 Dec 2026) no loose add is left for him in the first 120 s of seed 1.
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 2, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  // Seed 3: the tanks hold the waves since tankTarget (22 Dec 2026), so most seeds leave him no loose add in reach.
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 3, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
-  run(world, 120_000, systems);
+  let left = 0;
+  for (let t = 0; t < 120_000; t += 250) {
+    run(world, 250, systems);
+    for (const u of inWorld(world)) {
+      if ((u.kind !== "fanatic" && u.kind !== "adherent") || !u.alive || u.target === null || world.units[u.target]?.role === "tank") continue;
+      if (canCast(world, durgur, { spell: HAND_OF_RECKONING, target: u.id }, world.time) === null) left += 250;
+    }
+  }
+  assert.ok(left <= 1000, `a loose add stood in his taunt's reach for ${left} ms while it was ready`);
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   const atAdds = eventsOf(world.events, "spell").filter((e) => e.unit === durgur.id && e.spell === HAND_OF_RECKONING && e.target !== boss.id);
   assert.ok(atAdds.length >= 1, `${atAdds.length} taunts at adds`);

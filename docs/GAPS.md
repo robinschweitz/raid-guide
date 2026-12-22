@@ -2419,7 +2419,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
       22 Dec stage.
     - **10H is lost in phase 2:** a 10H kill takes 300–500 s against her 10-minute berserk; whoever she hits first as the barrier breaks
       can die at once (a melee damage dealer, 32.5k), and one death decides the seed. The 10H numbers move with any change by a few seeds.
-    - The tanks do not taunt adherents, and Death Grip is not in the Blood DK's kit (BloodDKStrategy's dark command node's alternative).
+    - Death Grip is not in the Blood DK's kit (BloodDKStrategy's dark command node's alternative).
     - The door spots, the hold spots 26 yd from the ranged, the 8 s after a wave and the 20 % of her mana are the playbook's [I], measured,
       not from a guide.
   - **Set behind [I]:** no collision check of the point (CheckCollisionAndGetValidCoords) and no recent-flee memory (CheckLastFlee); a
@@ -2449,11 +2449,20 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
   - **Tried, not adopted:** the raid stacked beside the gathered adds (two Shadow Cleaves at once kill 12), the ranged on her for 8–10 s after
     a wave (more deaths), the ring kept in phase 2, the melee or everyone on her in phase 2, Heroism at the pull (her barrier went at 49 and
     50 s in the two kills that had it there; ours no better in 8 seeds).
-  - **Open:** adds no tank holds kill single damage dealers and healers from about 60 s, and pile up after 120 s; the Blood Death Knight has
-    his side only after about 20 s (no Death Grip in his kit). Why each class does half of Rising Gods' damage at the pull is not found; the
-    raid buff is right (15 % in heroic). Phase 2 is not traced beyond the deaths (adds, a Shade's blast on four at once, Frostbolt Volley).
+  - **The tanks hold the waves** (later the same day, bots.ts tankTarget; tests/engine-tank-target.test.ts): the adds were on no tank about half
+    of the first 110 s (0.46–0.55 of it, seeds 1, 2, 3, 5). A tank now turns first to an add no tank holds, also one 20 yd away, then to
+    his own with the lowest threat (mod-playerbots' FindTankTargetSmartStrategy; ours counts another tank's add as held [I]): 0.20–0.31.
+    With the playbook's switch to her at 5 % of her mana for 25 players (20 % for 10) and Misdirection and Tricks of the Trade on the main
+    tank below 3 %, her barrier breaks in 12 of 14 fights at 25H (5 of 30 before); the living at 180 s 16.8 (9.7). **No fight is won.** Tried
+    without gain: Misdirection and Tricks on the tanks at each wave, 30 yd in place of 20, no taunt at the other tank's add.
+  - **Death Grip** — not built — 49576 → 49560 → 57604 (spell_dk.cpp l.1468–1585): the last is a module creature's jump, which jump.ts lacks.
+    Rising Gods' raids use it once or twice in 5 of 12 kills.
+  - **Open, phase 2 at 25H** (three fights traced): fanatics alive at the break kill the melee with Shadow Cleave (six within 2 s in one
+    fight); a Shade's blast (20 yd in 25H) kills four or five at once; she kills one ranged as she starts to walk. Also open: why each class does half of Rising Gods' damage at the pull; the
+    raid buff is right (15 % in heroic).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 16 of 20 (seeds 11–30), before this stage 16 of the
-  same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 7, 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 0
+  same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 13 of 20 (13 of 20 before the
+  tanks' target choice), 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

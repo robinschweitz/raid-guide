@@ -7479,3 +7479,32 @@ median; in 25H her barrier breaks in 5 of 30 fights (0 before) and none is won.
 **Not verified:**
 - No AzerothCore reference run of Hurricane or of the crowd control's choice.
 - The tactics editor shows the new rules in 25H (seen in the browser); a fight with them was not watched there.
+
+## The tanks hold Lady Deathwhisper's waves (22 Dec 2026)
+
+The owner's "Ja, Tanks verbessern". 25H is still lost, now in phase 2.
+
+**Found:** in 25H the adds were on no tank about half of the first 110 s. A tank took the nearest add of the kill order in his melee reach,
+whoever held it; the add from the landing often had no tank at all.
+
+**Built:**
+- **bots.ts tankTarget** (mod-playerbots' FindTankTargetSmartStrategy): a loose add first, within 20 yd; then his own with the lowest threat. The
+  owner's target rules go before it, and the main tank who is on the boss stays on it.
+- **Playbook, Lady Deathwhisper:** for 25 players the tanks go to her at 5 % of her mana (10 players: 20 %, as before); Misdirection and Tricks
+  of the Trade on the main tank below 3 %, in every mode.
+
+**Measured:** 25H: the loose share falls from about 0.51 to 0.27; her barrier breaks in 12 of 14 fights (5 of 30 before); 0 won. 10H 13 of 20, as
+before; two versions on the way were worse (a tank left her for an add as her threat was reset). 10N 10 and 25N 10 of 10 (median 170 s;
+161 s before the change, 181 s two stages ago). Saurfang 10H 8 of 10, Marrowgar 25H 8 of 10 (seeds 11-20), both as before.
+
+**Checked:**
+- The full suite in three parts: 3462 passed, 3 skipped, 1 failed: engine-pal-tank-bot wanted a taunt at an add in a seed that leaves none
+  loose. It now checks that no loose add stands in his reach while the taunt is ready, and passes.
+- golden: all 36 runs identical.
+- tsc.
+
+**Gaps:** docs/GAPS.md "Lady Deathwhisper 25H against Rising Gods": Death Grip, phase 2 at 25H.
+
+**Not verified:**
+- No AzerothCore reference run of the tanks' target choice.
+- Not watched in the browser.

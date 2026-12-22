@@ -113,6 +113,29 @@ export function losesAggro(world: World, run: RunState, bot: Unit, target: Unit)
   return !(bot.id !== run.mainTank && victim.kind === "player" && victim.role === "tank");
 }
 
+/** How far a tank's target may stand that no tank holds: Icy Touch's 20 yd (Spell.dbc), the Blood Death Knight's opener at range. */
+const LOOSE_RANGE = 20;
+
+/**
+ * A tank's target among the adds of his kill order, as mod-playerbots' FindTankTargetSmartStrategy ranks them (PB Ai/Base/Value/
+ * TankTargetValue.cpp l.52–108): first one he has no aggro on, the nearest; then, of those in his melee reach, the one with his lowest threat
+ * (so his hits go round them). None: the kill order's own choice stands. Ours differs:
+ * - an add on another tank is held (HasAggroValue counts only himself for the main tank): the two do not take each other's adds [I];
+ * - a loose one in melee reach comes before a nearer rule, and one out of it only within LOOSE_RANGE: mod-playerbots walks to it, here
+ *   only the plan moves a bot, so he turns to it with his taunt and his spells of range;
+ * - one without a victim (a Bone Spike) is not his to hold: HasAggro is true for it (AttackerCountValues.cpp l.13–32).
+ * Exported for the tests.
+ */
+export function tankTarget(world: World, bot: Unit, adds: readonly Unit[]): Unit | undefined {
+  const mine = [...new Set(adds)].filter((u) => u.alive && u.target !== null);
+  const nearest = (list: Unit[]): Unit | undefined => list.sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+  const loose = mine.filter((u) => world.units[u.target!]?.role !== "tank");
+  const threat = (u: Unit): number => u.threat[bot.id] ?? 0;
+  return nearest(loose.filter((u) => inReach(bot, u)))
+    ?? nearest(loose.filter((u) => dist(u.pos, bot.pos) <= LOOSE_RANGE + u.combatReach + bot.combatReach))
+    ?? mine.filter((u) => u.target === bot.id && inReach(bot, u)).sort((x, y) => threat(x) - threat(y) || x.id - y.id)[0];
+}
+
 /** Righteous Defense 31789: TankPaladinStrategy's "hand of reckoning" node's alternative (S6c1). */
 const RIGHTEOUS_DEFENSE = 31789;
 
@@ -776,13 +799,27 @@ export const bots: System = (world) => {
     const held = bot.role === "tank" && typeof bot.ai.holding === "number" ? world.units[bot.ai.holding as number] : undefined;
     if (held && !(held.alive && held.target === bot.id)) delete bot.ai.holding;
     else if (held && inReach(bot, held)) chosen = held;
-    for (const { rule, units } of chosen ? [] : pools) {
-      if (!rule.applies(bot)) continue;
-      // The nearest in reach, or the farthest (crossed: one that turns on this bot runs the longest way).
-      const sign = rule.farthest ? -1 : 1;
-      chosen = units.filter((u) => inReach(bot, u)).sort((x, y) => sign * (dist(x.pos, bot.pos) - dist(y.pos, bot.pos)) || x.id - y.id)[0];
-      if (chosen) break;
+    // The nearest in reach, or the farthest (crossed: one that turns on this bot runs the longest way).
+    const firstOf = (list: typeof pools): Unit | undefined => {
+      for (const { rule, units } of list) {
+        if (!rule.applies(bot)) continue;
+        const sign = rule.farthest ? -1 : 1;
+        const unit = units.filter((u) => inReach(bot, u)).sort((x, y) => sign * (dist(x.pos, bot.pos) - dist(y.pos, bot.pos)) || x.id - y.id)[0];
+        if (unit) return unit;
+      }
+      return undefined;
+    };
+    // The owner's own target rules come first (the tanks on Lady Deathwhisper as her barrier breaks).
+    chosen ??= firstOf(pools.slice(0, ownTargets.length));
+    // Then a runner tank picks among his adds by who holds them (tankTarget); not the main tank who is on the boss in his melee reach:
+    // with a second tank mod-playerbots' main tank stays on his current target (FindTankTargetSmartStrategy::IsBetter, PB
+    // TankTargetValue.cpp l.77–86). Lady Deathwhisper's threat is reset as her barrier breaks: a tank who turned to an add then lost her.
+    const kills = pools.slice(ownTargets.length);
+    if (!chosen && bot.role === "tank" && spells) {
+      const stays = bot.id === run.mainTank && b.alive && bot.target === b.id && inReach(bot, b);
+      chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units));
     }
+    chosen ??= firstOf(kills);
     const target: Unit = chosen ?? b;
     // The playbook's allowed "set behind" (mod-playerbots' "behind" strategy, behindPoint): a melee damage dealer with no other move
     // this step steps behind its target (23 Dec 2026: out of the fanatics' Shadow Cleave, a 104° cone in front of them).
