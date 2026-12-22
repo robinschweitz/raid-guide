@@ -212,6 +212,25 @@ test("a boss no tank can taunt back, on a damage dealer: held past 90 % of the t
   assert.equal(overThreat(world, mage, boss, false), false, "no living tank to hand her to");
 });
 
+test("a boss no tank can taunt back whose threat was reset: nobody hits her, nor an area round an add, before a tank has threat (22 Dec 2026)", () => {
+  const { world, boss, mt, ot, mage, spike } = raid();
+  boss.tauntImmune = true;
+  boss.threat[mt.id] = boss.threat[ot.id] = 0;
+  boss.target = mage.id;
+  assert.equal(overThreat(world, mage, boss, false), true, "she runs to the first who hit her: he waits");
+  assert.equal(overThreat(world, mage, spike, true), true, "an area spell at an add would hit her too");
+  assert.equal(overThreat(world, mage, spike, false), false, "a spell at the add alone goes on");
+  assert.equal(overThreat(world, mt, spike, true), false, "a tank never waits");
+  boss.threat[mt.id] = 1000;
+  boss.target = mt.id;
+  boss.threat[mage.id] = 500;
+  assert.equal(overThreat(world, mage, spike, true), false, "the tank has her: the area spells go on");
+  boss.threat[mage.id] = 950;
+  assert.equal(overThreat(world, mage, spike, true), true, "until he is near the tank's threat");
+  boss.target = null;
+  assert.equal(overThreat(world, mage, spike, true), false, "behind her barrier she attacks nobody");
+});
+
 /** Saurfang 10n 20 s into the fight, on his tank, with `name` a threat share `share` of the tank's; its threat drops asked once. */
 function dropping(name: string, share: number, swap: Partial<{ cls: string; role: "melee" | "ranged" | "healer" }> = {}) {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;

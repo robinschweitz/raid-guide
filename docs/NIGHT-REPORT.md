@@ -7508,3 +7508,35 @@ before; two versions on the way were worse (a tank left her for an add as her th
 **Not verified:**
 - No AzerothCore reference run of the tanks' target choice.
 - Not watched in the browser.
+
+## Lady Deathwhisper's phase 2 at 25H (22 Dec 2026)
+
+The owner's "Ja, Phase 2 angehen". 25H is still lost; the raid lives longer after the break, and the likely main cause is now the raid's gear.
+
+**Found** (12 fights counted instead of the three traced before): in the first minute after the break her own swings kill the most (31 of 97),
+then Shadow Cleave (28) and the Shades (23). She ran from one ranged to the next: no tank had threat, and area spells at the adds hit her too.
+
+**Built:**
+- **threatHold.ts:** at a taunt-immune boss damage dealers wait until a tank has threat; area spells at adds count her as well.
+- **channelGuard.ts:** the run from a Vengeful Shade cuts a cast or channel, as mod-playerbots' own Shade action does.
+- **Playbook, Lady Deathwhisper:** the tank healer runs from a Shade. For 25 players: the main tank only on her in phase 2, the off tank holds
+  the adds 30 yd away, the melee stay on the adds below 12 % of her mana.
+- **Two crashes:** Glyph of Totem of Wrath 63280 on a silenced shaman (in the commit before too: 1 of 12 fights), Ice Block over Touch
+  of Insignificance 71204 (casts.ts MODULE_DEBUFFS; run node tools/character-data.ts again after a checkout).
+
+**Measured:** 25H, seeds 1-24: 7.6 deaths a fight in the first 60 s after the break (10.2 before), 10.2 living 100 s after it (6.3), 0 won. Lady
+Deathwhisper 10H 14 of 20 (13), 10N and 25N 10 of 10; Saurfang 10H 8 of 10, Marrowgar 25H 8 of 10 (seeds 11-20), as before.
+
+**The gear:** docs/GAPS.md "the raid's gear at 25H".
+
+**Checked:**
+- The full suite in three parts: 3464 passed, 3 skipped, 1 failed: the 10H phase 2 test ran into the unbuilt Water Shield of a model shaman
+  (reference rotations only); it runs on the product's rotations now and passes.
+- golden: all 36 runs identical. tsc.
+- In the browser: the new rules in the editor at 25H, and the first half minute of a 25H run from phase 2 on (the missing model files' 404s are the known ones).
+
+**Gaps:** docs/GAPS.md "Lady Deathwhisper 25H against Rising Gods".
+
+**Not verified:**
+- No AzerothCore reference run of the threat hold or the run from a Shade.
+- That gear is the cause: the logs do not show it.

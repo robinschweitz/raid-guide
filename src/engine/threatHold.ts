@@ -86,6 +86,16 @@ function shareOfTop(world: World, unit: Unit, target: Unit, extra: number): numb
 }
 
 /**
+ * shareOfTop at a boss no tank can taunt back who has a victim: while no living tank has threat on her, everyone waits (l.74-75 answers 100
+ * for a bot without threat while the target is in combat; 22 Dec 2026). Lady Deathwhisper's threat is reset as her barrier breaks, and
+ * the first hits decided whom she ran to.
+ */
+function shareOfWalking(world: World, unit: Unit, target: Unit, extra: number): number {
+  const top = topTankThreat(world, unit, target);
+  return top !== null && top <= 0 ? Infinity : shareOfTop(world, unit, target, extra);
+}
+
+/**
  * Whether `unit` holds back from `target` by the playbook's threat hold: its threat on the target (plus `extra`, a model's
  * coming hit) is over the share of the reference's. `aoe`: the chosen action hits an area (aoeShare; with topTank also over
  * every enemy in combat with the raid, ThreatStrategy.cpp l.25–30 and ThreatValues.cpp l.13–29, besides the target's share,
@@ -94,13 +104,21 @@ function shareOfTop(world: World, unit: Unit, target: Unit, extra: number): numb
 export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean, extra = 0): boolean {
   const hold = threatHoldOf(world.playbook);
   if ("off" in hold) return false;
+  // An area spell at an add also hits a boss no tank can taunt back who walks about (Lady Deathwhisper in heroic once her barrier is
+  // gone): it waits for the tanks' threat on her as well, as ThreatMultiplier weighs an area action by the bot's highest share over all
+  // its attackers (ThreatStrategy.cpp l.25-30, ThreatValues.cpp l.13-29) (22 Dec 2026). Other bosses: the target alone, as before [I].
+  if (aoe && hold.against === "victim" && unit.role !== "tank") {
+    for (const enemy of inWorld(world)) {
+      if (enemy !== target && enemy.tauntImmune && enemy.alive && enemy.target !== null && enemy.kind !== "player" && shareOfWalking(world, unit, enemy, 0) > hold.aoeShare) return true;
+    }
+  }
   if (hold.against === "victim") {
     const holder = target.target === null ? undefined : world.units[target.target];
     // A boss no tank can taunt back, on a damage dealer or healer (20 Dec 2026: heroic Lady Deathwhisper in her second phase): nobody who is no
     // tank goes on past the top living tank's share (ThreatValue::Calculate's own reference, the header), or the one she turned to would keep
     // her for good. In her first phase she has no victim (target null): no hold.
     if (target.tauntImmune && holder !== undefined && holder.role !== "tank" && unit.role !== "tank") {
-      const share = shareOfTop(world, unit, target, extra);
+      const share = shareOfWalking(world, unit, target, extra);
       return share > hold.share || (aoe && share > hold.aoeShare);
     }
     if (holder?.role !== "tank" || holder === unit) return false;

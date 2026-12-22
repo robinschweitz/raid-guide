@@ -1136,9 +1136,11 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  * - Lady Deathwhisper's Curse of Torpor 71237 (negative; the module casts' export, read 22 Dec 2026): one APPLY_AURA of MOD_COOLDOWN 196 at
  *   TARGET_UNIT_TARGET_ENEMY 6 (a non-positive target, l.3248–3249); Attributes 0, no spell_custom_attr row. Asked by a school immunity's
  *   purge on its holder (auras.ts purgeNegative: a mage's Ice Block).
+ * - Lady Deathwhisper's Touch of Insignificance 71204 (negative; the module casts' export, read 22 Dec 2026): one APPLY_AURA of MOD_THREAT 10
+ *   at 6 (the aura switch's default, then the non-positive target); Attributes 0; its spell_custom_attr row 0x1000 is SPELL_ATTR0_CU_NEGATIVE_EFF0.
  * Tasks that add spells check them and add them here.
  */
-export const POSITIVITY_CHECKED: Set<number> = new Set([71237, 45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
+export const POSITIVITY_CHECKED: Set<number> = new Set([71237, 71204, 45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   47809, 47813, 47864, // Shadow Bolt, Corruption and Curse of Agony: damage at TARGET_UNIT_TARGET_ENEMY.
   // The charm tables of every spec (17 Dec 2026, charm.ts CHARM_PREMADES): Scare Beast 14327 (MOD_FEAR, its speed effect at the enemy too),
   // Mongoose Bite 53339, Incinerate 47838 and Heroic Throw 57755 (SCHOOL_DAMAGE alone: never positive, SI l.3093–3106), Gouge 1776 (damage,
@@ -1156,6 +1158,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([71237, 45438, 33786, 128
   // MOD_DAMAGE_DONE 13, MOD_HEALING_DONE 135, MOD_STAT 29 and health 34, Indestructible's armour 22, Speed's and Wild Magic's ratings 189, every
   // value above 0 at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row: positive.
   43185, 43186, 53755, 53758, 53760, 53762, 53908, 53909, 57399, 59699,
+  // Glyph of Totem of Wrath 63280 (22 Dec 2026, read when a silenced Elemental shaman casts Totem of Wrath's share 63283, seed 13-24 at Lady
+  // Deathwhisper 25H): one DUMMY aura of 31 at TARGET_UNIT_CASTER; Attributes 0xC0 (no AURA_IS_DEBUFF), no Mechanic, no spell_custom_attr row
+  // in .pb-build's data/sql: positive.
+  63280,
   // The warlock's charm table (17 Dec 2026), each read in Spell.dbc, all negative: Banish 18647 (MOD_STUN 12 at effect 0 beside effects 1 and 2:
   // no answer, SI l.3163–3165; SCHOOL_IMMUNITY 39; aura 118 MOD_HEALING_PCT −100, negative below 0, l.3121–3128; all at TARGET_UNIT_TARGET_ENEMY
   // 6, a non-positive target, l.3248–3249, l.3274–3290); Attributes 0x40010000, Mechanic 18 (banish), not MECHANIC_IMMUNE_SHIELD. Curse of

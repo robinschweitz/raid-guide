@@ -18,7 +18,7 @@ import { allSheetEntries, AMMO, ENHANCEMENTS } from "../src/training/Gear.ts";
 import { CLASS_RACES } from "../src/training/Looks.ts";
 import { CHILL_OF_THE_THRONE, CLASS_IDS, CLASS_PASSIVES, DRUID_S3A_DATA, FORM_PASSIVES, HELLSCREAMS_WARSONG, INTERRUPT, KITS, LEADER_OF_THE_PACK, SURVIVAL_OF_THE_FITTEST, MASTER_SHAPESHIFTER, PET_KINDS, RACIALS, RAID_BUFFS, RAID_CARRY, REFERENCE_SPELLS, SCRIPT_TRIGGERS, SPECS, STANCE_SPELLS, STRENGTH_OF_WRYNN } from "../src/engine/character/specs.ts";
 import { AURA_CASTS, DUMMY_CASTS, PERIODIC_DUMMY_CASTS, EFFECT_CASTS, SCHOOL_DMG_CASTS, DISPEL_CASTS, SCRIPT_CASTS, SCRIPT_ITEMS, SCRIPT_READS, SELF_RES, REINCARNATION, SPIRIT_OF_REDEMPTION, SCRIPT_RANK_CHAINS, SHAPESHIFT_CASTS, HIT_CASTS, SPECIFIC_MOD_CASTS, EFFECT_DUMMY_CASTS } from "../src/engine/spells/scripts/casts.ts";
-import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
+import { CROWD_CONTROL_CASTS, MODULE_CASTS, MODULE_DAMAGE, MODULE_DEBUFFS, MODULE_INSTANTS } from "../src/engine/bosses/casts.ts";
 import { MODULE_ENTRIES, REFERENCE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { BLESSING_TARGET, BUFF_AURAS, CAST_BUFF_MIN_MS, CHOICE_DEFAULTS, DAMAGE_AURAS, DAMAGE_EFFECTS, DEBUFF_AURAS, DEFERRED, ENEMY_TARGET, HAND_PROVIDERS, JUDGEMENT_DEBUFFS, PARTY_TARGETS, HEROISM, EXHAUSTION, SATED, FOCUS_MAGIC,
   CONTROL_AURAS, PERIODIC_ENERGIZE, RAID_TARGETS, SINGLE_ALLY_TARGET, SUMMON, type Provision, type ProvisionChoice, type ProvisionNote } from "../src/engine/character/providers.ts";
@@ -1881,7 +1881,7 @@ for (const [key, s] of Object.entries(specs)) {
 // SpellInfoCorrections touches none of MODULE_INSTANTS' cultist spells nor the cultists' casts (read 17 Dec 2026).
 const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number;
   attributes: number; attributesEx: number[]; effects: { effect: number; aura: number; target: number; targetB: number }[] }> = {};
-for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS, ...CROWD_CONTROL_CASTS]) {
+for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS, ...MODULE_DEBUFFS, ...CROWD_CONTROL_CASTS]) {
   const row = spellDbc.row(id);
   if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
   moduleCasts[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),

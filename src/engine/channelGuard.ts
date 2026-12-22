@@ -1,7 +1,7 @@
 // The channel guard [Fable, 7 Dec 2026, docs/GAPS.md, Discipline Priest]: whether a bot's plan move waits for its own channel's end
 // or cuts it, by the move's kind, as mod-playerbots (PB, .pb-build/modules/mod-playerbots; line numbers of the patched checkout,
-// upstream ecc4a53 reads 4 lower in MovementActions.cpp) decides: its flee and formation moves refuse while
-// GetCurrentSpell(CURRENT_CHANNELED_SPELL) holds one, its avoid-aoe does not check. That container holds a channel from
+// upstream ecc4a53 reads 4 lower in MovementActions.cpp) decides: its formation moves refuse while
+// GetCurrentSpell(CURRENT_CHANNELED_SPELL) holds one, its avoid-aoe and its run from a Vengeful Shade do not wait. That container holds a channel from
 // Spell::prepare on, so our `preparing` state counts as well as `casting`. The cut itself is the runner's (spells/runner.ts: moving
 // cancels a channel whose ChannelInterruptFlags hold AURA_INTERRUPT_FLAG_MOVE, e.g. 64901's 0x7C2C), not this module's.
 // Bots only: the human's own movement is the client's. A pet's chase and follow (petAI.ts, AzerothCore's PetAI) are not plan moves:
@@ -23,8 +23,10 @@ export const CHANNEL_GUARD: Readonly<Record<PlanMoveKind, { channel: "waits" | "
   // The walk to the director's order spot: every placement, the tank's hold walk-back, the reach and trap rules' walks. PB's
   // formation and follow moves refuse during a channel; so does its walk into reach.
   walk: { channel: "waits", source: "PB Ai/Base/Actions/MovementActions.cpp l.2263–2264 (CombatFormationMoveAction::isUseful); FollowActions.cpp l.245–246; ReachTargetActions.cpp l.24–27" },
-  // The kite from a hunter (a placement's flee reaction).
-  flee: { channel: "waits", source: "PB Ai/Base/Actions/MovementActions.cpp l.1809–1810 (FleeAction::isUseful)" },
+  // The kite from a hunter (a placement's flee reaction): Lady Deathwhisper's Vengeful Shades alone use it. PB's own action for them stops the
+  // bot's cast and channel before it moves (botAI->Reset: PB Bot/PlayerbotAI.cpp l.996 CastStop); until 22 Dec 2026 it waited, as PB's general
+  // FleeAction does (MovementActions.cpp l.1809–1810), and a channelling bot stood until the blast killed four or five round it.
+  flee: { channel: "cuts", source: "PB Ai/Raid/ICC/Action/ICCActions.cpp l.755 (IccShadeLadyDeathwhisperAction::Execute: botAI->Reset, then MoveTo)" },
   // Out of burning ground (the playbook's allowed "avoid aoe"): no channel check, so the move runs and cuts the channel.
   "avoid-aoe": { channel: "cuts", source: "PB Ai/Base/Actions/MovementActions.cpp l.1827–1835 (AvoidAoeAction::isUseful, no channel check)" },
   // Disengage is a cast: PB casts nothing new while a channel runs [Fable, 7 Dec 2026: wait, as PB]. It bites once the hunter

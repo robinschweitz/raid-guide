@@ -2457,11 +2457,23 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     without gain: Misdirection and Tricks on the tanks at each wave, 30 yd in place of 20, no taunt at the other tank's add.
   - **Death Grip** — not built — 49576 → 49560 → 57604 (spell_dk.cpp l.1468–1585): the last is a module creature's jump, which jump.ts lacks.
     Rising Gods' raids use it once or twice in 5 of 12 kills.
-  - **Open, phase 2 at 25H** (three fights traced): fanatics alive at the break kill the melee with Shadow Cleave (six within 2 s in one
-    fight); a Shade's blast (20 yd in 25H) kills four or five at once; she kills one ranged as she starts to walk. Also open: why each class does half of Rising Gods' damage at the pull; the
-    raid buff is right (15 % in heroic).
+  - **Phase 2 at 25H** (later the same day; seeds 1–24, the commit before | now; tests/engine-threat-hold.test.ts, engine-channel-guard.test.ts):
+    deaths in the first 60 s after the break 10.2 | 7.6 a fight, the living 100 s after it 6.3 | 10.2; the barrier breaks in 17 of 23 | 18 of
+    24; her health left at the end of the runs (400 s at most) 85 | 81 %. **No fight is won.** Built: a damage dealer waits for the tanks' threat on a
+    taunt-immune boss, area spells at adds too (threatHold.ts; mod-playerbots' ThreatValue::Calculate l.74–75 and ThreatMultiplier's area share);
+    the run from a Vengeful Shade cuts a cast or channel (channelGuard.ts; mod-playerbots' IccShadeLadyDeathwhisperAction resets the bot first);
+    the tank healer runs from a Shade too. Playbook, 25 players: the main tank only on her in phase 2, the off tank holds the adds at
+    (-606, 2228), the melee stay on the adds below 12 % of her mana. The place and the 12 % are [I], measured.
+    Tried, not adopted: the off tank at (-612, 2211); the melee on her all phase 2.
+  - **Open: the raid's gear at 25H** — the premades wear item level 251 (10H and 25N gear). At the same casts a minute Rising Gods' 25H raids hit
+    harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
+    included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage
+    they take ÷ 1.2 (seeds 1, 2, 3, 5, 6, 9, 13, 15): her barrier breaks after 91–107 s with no add left in 5 of 8, 19 live 100 s later, her
+    health is 7–59 % after 400 s; with × 1.7, 3 of 8 are won within 400 s. The factors are a test, no measured gear.
+  - **Open, not gear:** casters land fewer casts there (Fireball 9.4 hits a minute against 17.3 at 15.1 against 18.6 casts); why is not found.
+    In phase 2 she still kills a ranged player in most fights in the first 20 s: areas and damage over time under way as the barrier breaks.
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 16 of 20 (seeds 11–30), before this stage 16 of the
-  same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 13 of 20 (13 of 20 before the
+  same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
   tanks' target choice), 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees

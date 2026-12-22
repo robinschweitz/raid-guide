@@ -260,7 +260,9 @@
         },
         "tank-healer": {
           "mode": "same",
-          "as": "healers"
+          "as": "healers",
+          "react": "flee-shade",
+          "reactDistance": 12
         }
       }
     },
@@ -585,14 +587,244 @@
   ],
   "rules": [
     {
+      "id": "mt-her-p2",
+      "label": {
+        "enGB": "Phase 2: the main tank only on her (25)",
+        "deDE": "Phase 2: der Haupttank nur auf ihr (25)"
+      },
+      "notes": {
+        "enGB": "The main tank stays on her and leaves the adds to the off tank: in heroic she cannot be taunted, so she must never lose him. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Haupttank bleibt auf ihr und überlässt die Adds dem Offtank: Heroisch ist sie nicht spottbar, sie darf ihn also nie verlieren. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      }
+    },
+    {
+      "id": "ot-away-fanatic",
+      "label": {
+        "enGB": "Phase 2: the off tank away from her while a Fanatic stands (25)",
+        "deDE": "Phase 2: der Offtank abseits, solange ein Fanatiker steht (25)"
+      },
+      "notes": {
+        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "alive",
+          "unit": "fanatic"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2228
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-away-deformedFanatic",
+      "label": {
+        "enGB": "Phase 2: the off tank away from her while a Deformed Fanatic stands (25)",
+        "deDE": "Phase 2: der Offtank abseits, solange ein deformierter Fanatiker steht (25)"
+      },
+      "notes": {
+        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "alive",
+          "unit": "deformedFanatic"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2228
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-away-reanimatedFanatic",
+      "label": {
+        "enGB": "Phase 2: the off tank away from her while a Reanimated Fanatic stands (25)",
+        "deDE": "Phase 2: der Offtank abseits, solange ein wiederbelebter Fanatiker steht (25)"
+      },
+      "notes": {
+        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "alive",
+          "unit": "reanimatedFanatic"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2228
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-away-adherent",
+      "label": {
+        "enGB": "Phase 2: the off tank away from her while an Adherent stands (25)",
+        "deDE": "Phase 2: der Offtank abseits, solange ein Anhänger steht (25)"
+      },
+      "notes": {
+        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "alive",
+          "unit": "adherent"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2228
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-away-empoweredAdherent",
+      "label": {
+        "enGB": "Phase 2: the off tank away from her while an Empowered Adherent stands (25)",
+        "deDE": "Phase 2: der Offtank abseits, solange ein ermächtigter Anhänger steht (25)"
+      },
+      "notes": {
+        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "alive",
+          "unit": "empoweredAdherent"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2228
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-away-reanimatedAdherent",
+      "label": {
+        "enGB": "Phase 2: the off tank away from her while a Reanimated Adherent stands (25)",
+        "deDE": "Phase 2: der Offtank abseits, solange ein wiederbelebter Anhänger steht (25)"
+      },
+      "notes": {
+        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
+        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "alive",
+          "unit": "reanimatedAdherent"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2228
+          ]
+        }
+      }
+    },
+    {
       "id": "melee-her-after-wave",
       "label": {
         "enGB": "Melee to her just after a wave",
         "deDE": "Nahkampf direkt nach einer Welle zu ihr"
       },
       "notes": {
-        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
-        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30). Below 12 % of her mana the melee kill the adds first: fewer stand as her barrier breaks (22 Dec 2026).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30). Unter 12 % ihres Manas tötet der Nahkampf zuerst die Adds: So stehen weniger, wenn ihre Barriere bricht (22. Dez. 2026)."
       },
       "when": [
         {
@@ -603,6 +835,10 @@
           "if": "counter",
           "counter": "leftWaveAgo",
           "below": 4
+        },
+        {
+          "if": "bossPower",
+          "atLeast": 12
         }
       ],
       "slots": [
@@ -624,8 +860,8 @@
         "deDE": "Nahkampf direkt nach einer Welle auf sie"
       },
       "notes": {
-        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
-        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30). Below 12 % of her mana the melee kill the adds first: fewer stand as her barrier breaks (22 Dec 2026).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30). Unter 12 % ihres Manas tötet der Nahkampf zuerst die Adds: So stehen weniger, wenn ihre Barriere bricht (22. Dez. 2026)."
       },
       "when": [
         {
@@ -636,6 +872,10 @@
           "if": "counter",
           "counter": "leftWaveAgo",
           "below": 4
+        },
+        {
+          "if": "bossPower",
+          "atLeast": 12
         }
       ],
       "slots": [
@@ -655,8 +895,8 @@
         "deDE": "Nahkampf vor einer Welle zu ihr"
       },
       "notes": {
-        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
-        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30). Below 12 % of her mana the melee kill the adds first: fewer stand as her barrier breaks (22 Dec 2026).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30). Unter 12 % ihres Manas tötet der Nahkampf zuerst die Adds: So stehen weniger, wenn ihre Barriere bricht (22. Dez. 2026)."
       },
       "when": [
         {
@@ -667,6 +907,10 @@
           "if": "counter",
           "counter": "leftWaveIn",
           "below": 20
+        },
+        {
+          "if": "bossPower",
+          "atLeast": 12
         }
       ],
       "slots": [
@@ -688,8 +932,8 @@
         "deDE": "Nahkampf vor einer Welle auf sie"
       },
       "notes": {
-        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
-        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+        "enGB": "For 25 players: the melee hit her while the tanks gather a new wave (until 4 s after it) and again from 20 s before the next one; in between they cut down the gathered adds. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30). Below 12 % of her mana the melee kill the adds first: fewer stand as her barrier breaks (22 Dec 2026).",
+        "deDE": "Für 25 Spieler: Der Nahkampf schlägt auf sie ein, während die Tanks eine neue Welle sammeln (bis 4 s danach), und wieder ab 20 s vor der nächsten; dazwischen tötet er die gesammelten Adds. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30). Unter 12 % ihres Manas tötet der Nahkampf zuerst die Adds: So stehen weniger, wenn ihre Barriere bricht (22. Dez. 2026)."
       },
       "when": [
         {
@@ -700,6 +944,10 @@
           "if": "counter",
           "counter": "leftWaveIn",
           "below": 20
+        },
+        {
+          "if": "bossPower",
+          "atLeast": 12
         }
       ],
       "slots": [
@@ -1170,40 +1418,6 @@
       "size": 10
     },
     {
-      "id": "ot-her-at-end-25",
-      "label": {
-        "enGB": "Off tank to her before the barrier breaks (25)",
-        "deDE": "Offtank vor dem Bruch der Barriere zu ihr (25)"
-      },
-      "notes": {
-        "enGB": "For 25 players the tanks go to her only below 5 % of her mana (10 players: 20 %): her mana lasts longer there, and the adds they leave run loose. Measured (22 Dec 2026, seeds 1-14, with the tanks' new target choice): her barrier breaks in 12 of 14 fights at 25H.",
-        "deDE": "Für 25 Spieler gehen die Tanks erst unter 5 % ihres Manas zu ihr (10 Spieler: 20 %): Ihr Mana reicht dort länger, und die Adds, die sie zurücklassen, laufen frei. Gemessen (22. Dez. 2026, Seeds 1–14, mit der neuen Zielwahl der Tanks): In 25H bricht ihre Barriere in 12 von 14 Kämpfen."
-      },
-      "when": [
-        {
-          "if": "bossAura",
-          "spell": "manaBarrier"
-        },
-        {
-          "if": "bossPower",
-          "below": 5
-        }
-      ],
-      "slots": [
-        "ot"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -628,
-            2213
-          ]
-        }
-      },
-      "size": 25
-    },
-    {
       "id": "ot-her-at-end-target",
       "label": {
         "enGB": "Off tank attacks her before the barrier breaks",
@@ -1232,36 +1446,6 @@
         ]
       },
       "size": 10
-    },
-    {
-      "id": "ot-her-at-end-target-25",
-      "label": {
-        "enGB": "Off tank attacks her before the barrier breaks (25)",
-        "deDE": "Offtank greift sie vor dem Bruch der Barriere an (25)"
-      },
-      "notes": {
-        "enGB": "For 25 players the tanks go to her only below 5 % of her mana (10 players: 20 %): her mana lasts longer there, and the adds they leave run loose. Measured (22 Dec 2026, seeds 1-14, with the tanks' new target choice): her barrier breaks in 12 of 14 fights at 25H.",
-        "deDE": "Für 25 Spieler gehen die Tanks erst unter 5 % ihres Manas zu ihr (10 Spieler: 20 %): Ihr Mana reicht dort länger, und die Adds, die sie zurücklassen, laufen frei. Gemessen (22. Dez. 2026, Seeds 1–14, mit der neuen Zielwahl der Tanks): In 25H bricht ihre Barriere in 12 von 14 Kämpfen."
-      },
-      "when": [
-        {
-          "if": "bossAura",
-          "spell": "manaBarrier"
-        },
-        {
-          "if": "bossPower",
-          "below": 5
-        }
-      ],
-      "slots": [
-        "ot"
-      ],
-      "do": {
-        "target": [
-          "boss"
-        ]
-      },
-      "size": 25
     },
     {
       "id": "ot-doors-before",

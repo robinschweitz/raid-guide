@@ -266,12 +266,14 @@ test("10H Dominate Mind at 30 s: one player turns, and a bot of the control rule
 });
 
 test("10H phase 2: taunt-immune; the tanks swap by threat as Touch lowers the holder's; a wave cultist at the landing at 45 s", () => {
-  const { world, systems, her } = heroic("phase-two");
+  // The product's rotations (22 Dec 2026): on the reference ones a charmed player now hits the model shaman, whose Water Shield is not built
+  // (docs/GAPS.md "A model player's Water Shield"), as in the Dominate Mind test above.
+  const { world, systems, her } = heroic("phase-two", 1, null);
   assert.equal(her.tauntImmune, true);
   const first = her.target;
   const t0 = world.time;
   let swapped = false, landing = false;
-  // 200 s: since S6c1 Task 9 Durgur's threat is his real casts' (the model's outran Valdris's at 5 s, before any Touch). Seed 1 swaps at
+  // 200 s: since S6c1 Task 9 Durgur's threat is his real casts' (the model's outran Valdris's at 5 s, before any Touch). On the reference rotations seed 1 swapped at
   // 136.9 s, when Valdris's five stacks of Touch have stopped his threat gain and Durgur, back from the adds, passes 110 % of it.
   for (let i = 0; i < 4000; i++) {
     step(world, systems);

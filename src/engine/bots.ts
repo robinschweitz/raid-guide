@@ -664,7 +664,7 @@ export const bots: System = (world) => {
           // A flight under way holds while its point still leads away from the hunter (re-picking every
           // step would flip between two equal points and leave the bot standing).
           const heading = bot.move.kind === "point" && bot.move.id === 3 ? bot.move.to : null;
-          // A flee waits for the bot's own channel (channelGuard.ts, PB FleeAction::isUseful l.1809–1810); it still does nothing else.
+          // A flee cuts the bot's own cast and channel (channelGuard.ts).
           if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot), RUN, 3);
           continue;
         }

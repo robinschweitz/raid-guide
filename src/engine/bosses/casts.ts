@@ -24,6 +24,13 @@ export const MODULE_CASTS: readonly number[] = [
 export const MODULE_INSTANTS: readonly number[] = [72905, 70659, 70670, 70674, 67767, 70768];
 
 /**
+ * The modules' instant debuffs a player may hold as he takes a school immunity (auras.ts purgeNegative: Ice Block), which reads their school,
+ * attributes and positivity: Lady Deathwhisper's Touch of Insignificance 71204 (22 Dec 2026: in heroic she turns to a mage, too). The
+ * same fields as MODULE_CASTS; the cast itself is not checked against a silence or lock, as before.
+ */
+export const MODULE_DEBUFFS: readonly number[] = [71204];
+
+/**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
  * full record in a store of its own (characters.json moduleSpells, data.ts moduleSpellInfo), so the runner's taken path
  * (spells/taken.ts) knows its school, damage class and effects. Not in `spells`: the runner's aura readers would see the

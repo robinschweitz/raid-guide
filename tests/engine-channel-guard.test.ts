@@ -18,7 +18,7 @@ const HYMN = 64901, PENANCE = 53007, PENANCE_HEAL_CHANNEL = 52988;
 
 test("the table: one row per plan move kind, as mod-playerbots", () => {
   assert.deepEqual([...PLAN_MOVE_KINDS].sort(), ["avoid-aoe", "disengage", "flee", "set-behind", "walk"]);
-  const expected: Record<PlanMoveKind, "waits" | "cuts"> = { walk: "waits", flee: "waits", "avoid-aoe": "cuts", disengage: "waits", "set-behind": "waits" };
+  const expected: Record<PlanMoveKind, "waits" | "cuts"> = { walk: "waits", flee: "cuts", "avoid-aoe": "cuts", disengage: "waits", "set-behind": "waits" };
   for (const kind of PLAN_MOVE_KINDS) {
     assert.equal(CHANNEL_GUARD[kind].channel, expected[kind], kind);
     assert.match(CHANNEL_GUARD[kind].source, /\.cpp l\.\d+/, `${kind} cites its PB source`);
@@ -34,7 +34,7 @@ function inHymn() {
   return l;
 }
 
-for (const kind of ["walk", "flee", "disengage"] as const) {
+for (const kind of ["walk", "disengage"] as const) {
   test(`${kind}: waits for the channel's end, one channelWait event, then goes`, () => {
     const l = inHymn();
     const from = l.world.events.length;
@@ -54,10 +54,10 @@ for (const kind of ["walk", "flee", "disengage"] as const) {
   });
 }
 
-test("avoid-aoe: moves at once and the movement cuts the channel (runner.ts, ChannelInterruptFlags 0x8)", () => {
+for (const kind of ["avoid-aoe", "flee"] as const) test(`${kind}: moves at once and the movement cuts the channel (runner.ts, ChannelInterruptFlags 0x8)`, () => {
   const l = inHymn();
   const from = l.world.events.length;
-  assert.equal(planMove(l.world, l.priest, "avoid-aoe", { x: l.priest.pos.x + 10, y: l.priest.pos.y }, 7, 2), true);
+  assert.equal(planMove(l.world, l.priest, kind, { x: l.priest.pos.x + 10, y: l.priest.pos.y }, 7, 2), true);
   run(l.world, 100, l.systems);
   assert.equal(channelling(l.priest), null, "cut");
   assert.equal(heldOf(l.priest, HYMN, l.priest), undefined, "its aura went with the cancel");

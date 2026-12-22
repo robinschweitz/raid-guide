@@ -12,7 +12,7 @@ import { applyDominateMind, DEATHWHISPER } from "../src/engine/bosses/deathwhisp
 import { cureTarget } from "../src/engine/healTarget.ts";
 import { dispellableList, dispelMaskOf } from "../src/engine/spells/dispel.ts";
 import { isPositiveSpell } from "../src/engine/spells/procs.ts";
-import { moduleCastOf, spellInfo } from "../src/engine/spells/data.ts";
+import { moduleCastOf, spellInfo, recordOf } from "../src/engine/spells/data.ts";
 import { CROWD_CONTROL_CASTS } from "../src/engine/bosses/casts.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
@@ -21,6 +21,10 @@ const POLYMORPH = 12826, DISPEL_MAGIC = 1, DISPEL_MAGIC_SPELL = 988;
 
 test("every bot crowd control is negative by its Spell.dbc fields (all at TARGET_UNIT_TARGET_ENEMY)", () => {
   for (const id of CROWD_CONTROL_CASTS) assert.equal(isPositiveSpell({ id, ...moduleCastOf(id) }), false, String(id));
+});
+
+test("Glyph of Totem of Wrath 63280 is positive: read as a silenced shaman's glyph casts 63283 (22 Dec 2026, an error before)", () => {
+  assert.equal(isPositiveSpell({ id: 63280, ...recordOf(63280)! }), true);
 });
 
 test("a Polymorph on a charmed player outlasts the charm, and the priest's cure pick holds it after", () => {

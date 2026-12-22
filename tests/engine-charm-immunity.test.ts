@@ -11,7 +11,7 @@ import { planCast } from "../src/engine/spells/castable.ts";
 import { requestCast } from "../src/engine/spells/runner.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { addThreat, heal, removeAuraEntry, reselectVictim, strike } from "../src/engine/combat.ts";
+import { addAura, addThreat, heal, removeAuraEntry, reselectVictim, strike } from "../src/engine/combat.ts";
 import type { Unit, World } from "./charm-helpers.ts";
 import { isImmuneToSpell } from "../src/engine/spells/immunity.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
@@ -44,10 +44,12 @@ test("Ice Block from a charmed mage: a Shadow Word: Pain on him purged, stunned,
   const priest = c.victim;
   castNow(c.world, c.run, priest, SHADOW_WORD_PAIN, c.me, 500);
   assert.ok(holds(c.me, SHADOW_WORD_PAIN), "the uncharmed priest's Shadow Word: Pain on the charmed mage");
+  addAura(c.world, c.me, 71204, 30_000, c.boss); // Lady Deathwhisper's Touch of Insignificance (22 Dec 2026)
   c.cast(ICE_BLOCK, c.me, 200);
   assert.ok(holds(c.me, ICE_BLOCK));
   assert.ok(holds(c.me, HYPOTHERMIA), "the precast and the script's Hypothermia");
   assert.ok(!holds(c.me, SHADOW_WORD_PAIN), "a negative shadow aura purged (PURGES_EFFECT, a positive spell)");
+  assert.ok(!holds(c.me, 71204), "Touch of Insignificance purged (spell_custom_attr 0x1000: negative)");
   assert.ok(holds(c.me, 71289), "Dominate Mind stays: SPELL_ATTR0_NO_IMMUNITIES (CanDispelAura SI l.1391–1392)");
   // The priest's Mind Blast: SPELL_MISS_IMMUNE before any roll.
   let from = castNow(c.world, c.run, priest, MIND_BLAST, c.me, 2500);
