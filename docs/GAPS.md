@@ -2484,10 +2484,23 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
       her health left no better: within chance), a share of 115 % for the ranged out of her melee range (0 won), a hold at 60 or 75 %.
     - **Three crashes** the longer fights reached: a confuse or a fear on a stunned player (cast.ts controlTail; SetControlled, Unit.cpp
       l.14068–14096), Shield Slam's dispel of Vampiric Might 70674, a Mirror Image taking an adherent's Curse of Torpor.
-    - **Open, the next limit: threat.** Her Touch of Insignificance (−20 % a stack) stays at five on the tank she hits, for up to six minutes:
-      his threat stands still, the other two gain only 1–2k a second (in reach 30–60 % of the time: Shades hunt them too), so every damage
-      dealer waits at its 90 % (70–100 % of the time from the fourth minute on; seeds 3, 7, 10) and her health falls 0.1 % a second in place
-      of 0.3 %. In the six 25H logs of tests/fixtures/uwu the Touch leaves a tank 2–4 times a fight.
+    - **The tank swap** (22 Dec 2026, the owner: "Ja, Tankwechsel"; tests/engine-threat-hold.test.ts, engine-own-rules.test.ts): the second tank
+      himself waited at 90 % of the first's threat (casters.ts asks threatHold.ts overThreat for tanks too), so her Touch of Insignificance
+      stayed at five on one tank for up to six minutes. The models had the exception since 62e5f7e (bots.ts); the
+      runner's tanks have it now: threatHold.ts swapsByThreat, for the slots of the playbook's taunt-at-stacks rule in this mode at
+      a boss no tank can taunt. In the six 25H logs of tests/fixtures/uwu the next tank takes her over after four to twelve applications,
+      40–130 s. **Measured, the commit before | now:** 25H 2 | 7 of 40 won (seeds 1–40, whole fights), her mean health left on seeds 21–40
+      54 | 47 %; 10H 15 | 19 of 20; 25N 10 of 10 and 10N 5 of 5 now (she can be taunted there: the rule does nothing).
+      - **Own cast rules** can aim at "the next tank" (of the tanks the boss does not attack, the one with the most threat) and
+        cast again each time the spell is ready.
+      - **Tried, not adopted:** Misdirection and Tricks on the next tank all phase 2 (seeds 1–20: 4 won, as without, her mean health left 44 against
+        36 %); the melee on her alone in phase 2 (seeds 11–20: 0 won, 65 % left against 40 %); hunted melee and tanks bending
+        their way back round the Shade in place of standing (seeds 1–20: 2 won, 36 % left as without).
+      - **Open, the next limit: damage in phase 2.** Most of the fights lost now end at her Berserk after 600 s. The melee are in reach of their target
+        about half of phase 2 (seeds 13, 16, 20): a Shade hunts them a quarter to a third of the time, a fifth goes to
+        the way between the adds, 30 yd off, and her. In the logs phase 2 lasts 140–225 s, here 350 and more.
+      - **Open: the wave counters say nothing in phase 2** (deathwhisper/script.ts waveIn, waveAgo know EVENT_SUMMON_WAVE_P1 alone): a rule on
+        "seconds since the last wave" never holds there.
     - **Open:** a mind-controlled, cycloned or slowed player cannot run from its Shade, and in the one camp the blast then hits up to 18.
   - **Open: the raid's gear at 25H** — the premades wore item level 251 (10H and 25N gear) when this was measured; 264 since (the entry below). At the same casts a minute Rising Gods' 25H raids hit
     harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
@@ -2510,7 +2523,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice), 25N 10, 25H 0; Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
+  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

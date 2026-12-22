@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { inWorld, run } from "../src/engine/world.ts";
-import { checkOwnRules, conditionHolds } from "../src/engine/ownRules.ts";
+import { castTarget, checkOwnRules, conditionHolds } from "../src/engine/ownRules.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import type { OwnRule, Playbook } from "../src/engine/playbook.ts";
-import type { World } from "../src/engine/types.ts";
+import type { Unit, World } from "../src/engine/types.ts";
 
 const book = (boss: string, rules: OwnRule[]): Playbook => ({ ...(JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook), rules });
 const fight = (b: Playbook, difficulty: World["difficulty"] = "10n") => buildScenario({ profile: "rising-gods", playbook: b, seed: 3, start: "pull", difficulty });
@@ -87,6 +87,31 @@ test("a cast rule casts once when its conditions begin to hold, by a caster whos
   assert.equal(done.length, 1, JSON.stringify(done));
   assert.equal(done[0]!.who, "Khaonan");
   assert.ok(done[0]!.at >= 10 && done[0]!.at < 13, `cast at ${done[0]!.at} s`);
+});
+
+test("a cast rule at the next tank goes at the tank with the most threat of those the boss does not attack (22 Dec 2026)", () => {
+  const { world } = fight(book("deathwhisper", []), "25h");
+  const boss = inWorld(world).find((u) => u.kind === "boss")!, hunter = inWorld(world).find((u) => u.role === "ranged")!;
+  const [a, b, c] = inWorld(world).filter((u) => u.kind === "player" && u.role === "tank") as [Unit, Unit, Unit];
+  boss.threat[a.id] = 900_000; boss.threat[b.id] = 100_000; boss.threat[c.id] = 500_000;
+  boss.target = a.id;
+  assert.equal(castTarget(world, "nextTank", hunter, boss), c);
+  boss.target = c.id;
+  assert.equal(castTarget(world, "nextTank", hunter, boss), a);
+  a.alive = false;
+  assert.equal(castTarget(world, "nextTank", hunter, boss), b, "the living ones alone");
+});
+
+test("a cast rule casts once while its conditions hold, with `again` each time the spell is ready (22 Dec 2026)", () => {
+  const huntersMark = 53338; // no cooldown: the global cooldown alone parts the casts
+  const casts = (again: boolean) => {
+    const { world, systems } = fight(book("saurfang", [{ id: "mark", when: [], slots: ["ranged", "hunters"], do: { cast: huntersMark, at: "boss", ...(again ? { again: true as const } : {}) } }]));
+    until(world, systems, 12);
+    return inWorld(world).flatMap((u) => (casterState(u)?.log ?? []).filter((l) => l.spell === huntersMark)).length;
+  };
+  const once = casts(false), often = casts(true);
+  assert.ok(once >= 1, "the rule casts");
+  assert.ok(often >= once + 3, `once ${once}, again ${often}`);
 });
 
 test("a target rule puts its units first in its slots' kill order", () => {

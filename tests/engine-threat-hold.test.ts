@@ -1,7 +1,7 @@
 // The playbook's threat hold (threatHold.ts): one rule for the models (bots.ts) and the runner's casters (casters.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addUnit, createWorld, run } from "../src/engine/world.ts";
+import { addUnit, createWorld, inWorld, run } from "../src/engine/world.ts";
 import type { Playbook, ThreatHold } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
 import { overThreat, presetOf, THREAT_PRESETS, threatHoldOf, threatHoldProblem } from "../src/engine/threatHold.ts";
@@ -252,6 +252,33 @@ test("a boss no tank can taunt back, on her tank: the hit under way must not tak
   assert.equal(overThreat(world, melee, boss, false), false);
   boss.threat[melee.id] = 14_001;
   assert.equal(overThreat(world, melee, boss, false), true);
+});
+
+test("heroic Lady Deathwhisper's swap tanks take her over by threat: the playbook's rule for this mode and slot frees them from the hold (22 Dec 2026)", () => {
+  const lady = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const at = (difficulty: World["difficulty"], playbook: Playbook) => {
+    const { world } = buildScenario({ profile: "rising-gods", playbook, seed: 1, start: "pull", difficulty });
+    const boss = inWorld(world).find((u) => u.kind === "boss")!;
+    const slot = (id: string) => inWorld(world).find((u) => u.kind === "player" && world.run!.slotOf[u.id] === id)!;
+    const mt = slot("mt"), ot = slot("ot");
+    boss.target = mt.id;
+    boss.threat[mt.id] = 1_000_000;
+    boss.threat[ot.id] = 1_000_000;
+    return { world, boss, ot, slot };
+  };
+  const heroic = at("25h", lady);
+  assert.equal(heroic.boss.tauntImmune, true);
+  assert.equal(overThreat(heroic.world, heroic.ot, heroic.boss, false), false, "the second tank goes past the first");
+  const third = heroic.slot("tt");
+  heroic.boss.threat[third.id] = 1_000_000;
+  assert.equal(overThreat(heroic.world, third, heroic.boss, false), true, "the adds' tank is not in the rule");
+  const without = at("25h", { ...lady, mechanics: lady.mechanics!.filter((m) => m.kind !== "swap-touch") });
+  assert.equal(overThreat(without.world, without.ot, without.boss, false), true, "without the rule he waits");
+  const normalOnly = at("25h", { ...lady, mechanics: lady.mechanics!.map((m) => (m.kind === "swap-touch" ? { ...m, difficulty: "normal" as const } : m)) });
+  assert.equal(overThreat(normalOnly.world, normalOnly.ot, normalOnly.boss, false), true, "a rule for the normal modes says nothing here");
+  const normal = at("25n", lady);
+  assert.notEqual(normal.boss.tauntImmune, true);
+  assert.equal(overThreat(normal.world, normal.ot, normal.boss, false), true, "one who can be taunted: the taunt swaps, not the threat");
 });
 
 /** Saurfang 10n 20 s into the fight, on his tank, with `name` a threat share `share` of the tank's; its threat drops asked once. */

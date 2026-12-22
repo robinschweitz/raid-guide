@@ -14,7 +14,8 @@
 // - a fleeing target (l.69–79) does not occur in the engine.
 
 import type { Playbook, ThreatHold } from "./playbook.ts";
-import type { Unit, World } from "./types.ts";
+import { isHeroic, type Unit, type World } from "./types.ts";
+import { bossOf } from "./bosses/index.ts";
 import { inWorld } from "./world.ts";
 import { threatValue } from "./combat.ts";
 import { isAttackable } from "./units.ts";
@@ -105,6 +106,19 @@ function shareOfWalking(world: World, unit: Unit, target: Unit, extra: number, b
 const BURST = { melee: 30_000, other: 45_000 } as const;
 
 /**
+ * Whether this tank takes `target` over by threat alone: a boss no tank can taunt, and the playbook's taunt-at-stacks rule for this mode names
+ * its slot (heroic Lady Deathwhisper: her Touch of Insignificance takes the threat of the one she hits; in Rising Gods' 25H logs the next
+ * tank takes her after 4-12 applications, 40-130 s). Until 22 Dec 2026 only the models knew it: the runner's second tank waited at 90 % of the first's threat
+ * for minutes, and every damage dealer with him.
+ */
+export function swapsByThreat(world: World, unit: Unit, target: Unit): boolean {
+  if (target.tauntImmune !== true || !world.boss) return false;
+  const kinds = bossOf(world.boss).mechanics, heroic = isHeroic(world), slot = world.run?.slotOf[unit.id] ?? "";
+  return (world.playbook?.mechanics ?? []).some((rule) => kinds[rule.kind]?.rule === "taunt-at-stacks" && rule.slots.includes(slot)
+    && (!rule.difficulty || (rule.difficulty === "heroic") === heroic));
+}
+
+/**
  * Whether `unit` holds back from `target` by the playbook's threat hold: its threat on the target (plus `extra`, a model's
  * coming hit) is over the share of the reference's. `aoe`: the chosen action hits an area (aoeShare; with topTank also over
  * every enemy in combat with the raid, ThreatStrategy.cpp l.25–30 and ThreatValues.cpp l.13–29, besides the target's share,
@@ -131,6 +145,7 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
       return share > hold.share || (aoe && share > hold.aoeShare);
     }
     if (holder?.role !== "tank" || holder === unit) return false;
+    if (unit.role === "tank" && swapsByThreat(world, unit, target)) return false;
     // On a tank, too, the hit under way must not take a boss from him whom no taunt brings back.
     if (target.tauntImmune && unit.role !== "tank" && shareOfWalking(world, unit, target, extra, burst) === Infinity) return true;
     const mine = threatValue(target, unit.id) + extra, theirs = threatValue(target, holder.id);

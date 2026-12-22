@@ -7592,3 +7592,33 @@ under way landed before any tank had threat. In heroic nobody can taunt her.
 **Not verified:**
 - No AzerothCore reference run of the threat hold, the melee's step out of the cleave, or the new crowd-control cases.
 - How many tanks Rising Gods' raids use: the logs were not read for it; the third tank rests on two guides.
+
+## The tank swap at Lady Deathwhisper in heroic (22 Dec 2026)
+
+The owner: "Ja, Tankwechsel". Her second tank takes her over by threat now; 25H wins 7 of 40 fights (2 before), 10H 19 of 20 (15).
+
+**Why it did not happen:** the second tank waited at 90 % of the first's threat, as a damage dealer does, so he could never pass him. She cannot
+be taunted in heroic; threat is the only swap. Her Touch of Insignificance stayed at five on one tank for up to six minutes and every damage dealer waited with him.
+
+**Built:**
+- **Threat hold:** the tanks the playbook's swap rule names are free of it at a boss no tank can taunt (threatHold.ts swapsByThreat); the models had
+  this already.
+- **Own rules in the editor:** a cast can aim at "the next tank" and can repeat each time its spell is ready. No playbook uses them yet.
+
+**Measured** (product rotations, Rising Gods profile, the commit before | now): Lady Deathwhisper 25H, seeds 1-40, whole fights: 2 | 7 won; 10H, seeds
+1-20: 15 | 19; 25N 10 of 10 and 10N 5 of 5 now. Saurfang and Marrowgar were not played again: the change acts only at a boss no
+tank can taunt with a swap rule, and golden is identical.
+
+**Tried, not adopted:** Misdirection and Tricks on the next tank, the melee on her alone in phase 2, a curved run back round the Shades
+(numbers in docs/GAPS.md).
+
+**Checked:**
+- The full suite in three parts: 3482 passed, 3 skipped, 0 failed. golden: all 36 runs identical. tsc. After it one line of the editor changed (the
+  hint "cast once" is hidden for a repeating rule); tsc and the editor's tests ran again.
+- In the browser: the two new choices in the rule editor at 25H, set on a rule and not saved.
+
+**Gaps:** docs/GAPS.md "The tank swap": most lost 25H fights now end at her Berserk; damage in phase 2 is the next limit.
+
+**Not verified:**
+- No AzerothCore reference run of the swap by threat.
+- No heroic fight was watched in the browser. An edit at 25H blocks the editor for close to a minute while it plays the fight anew (seen once, not measured).

@@ -146,11 +146,13 @@ export type RuleAction =
   | { target: string[] }
   /**
    * A bot of the rule's slots whose kit holds the spell casts it once each time the conditions begin to hold; at itself, the boss, the
-   * boss's target, the main tank or a slot's first living member (`slot:<id>`); or a unit of the boss module's kind: the nearest one
+   * boss's target, the main tank (whoever plays for threat now), the next tank (`nextTank`: of the living tanks the boss does not attack, the
+   * one with the most threat on it) or a slot's first living member (`slot:<id>`); or a unit of the boss module's kind: the nearest one
    * (`unit:<kind>`), or the nearest one whose victim is no tank (`loose:<kind>`). At a unit of a kind the rule comes again for each new
-   * unit it picks. `first`: only the first who can; absent: each of them.
+   * unit it picks. `first`: only the first who can; absent: each of them. `again`: as long as the conditions hold it casts each time the spell
+   * is ready (not at a unit of a kind, which comes again by itself).
    */
-  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each" };
+  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true };
 
 /** The owner's own rule (ownRules.ts): its conditions, its slots and what it does. */
 export interface OwnRule {

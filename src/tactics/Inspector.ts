@@ -507,12 +507,20 @@ export class Inspector {
         : [act.cast === 0 ? none : [act.cast, e.names.spells.get(act.cast) ?? String(act.cast)] as [number, string], ...castable];
       this.#field(box, o.castSpell, select(options.map(([id, name]): [string, string] => [String(id), name]), String(act.cast), (v) => { act.cast = Number(v); }));
       if (act.cast !== 0 && !castable.some(([id]) => id === act.cast)) hint(o.noCaster);
-      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
+      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
         ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
         ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];
       this.#field(box, o.castAt, select(at, act.at, (v) => { act.at = v as typeof act.at; }));
       this.#field(box, o.casters, select([["each", o.castersEach], ["first", o.castersFirst]], act.casters ?? "each", (v) => { if (v === "first") act.casters = "first"; else delete act.casters; }));
-      hint(o.castHint);
+      // At a unit of a kind the rule comes again by itself (ownCastRules).
+      if (!act.at.startsWith("unit:") && !act.at.startsWith("loose:")) {
+        const label = document.createElement("label");
+        const check = document.createElement("input"); check.type = "checkbox"; check.checked = act.again === true;
+        check.addEventListener("change", () => e.edit(() => { if (check.checked) act.again = true; else delete act.again; }));
+        label.append(check, ` ${o.castAgain}`);
+        box.append(label);
+      }
+      if (!act.again) hint(o.castHint);
     }
 
     this.#words(box, l.notes, () => rule.notes, (w) => { if (w) rule.notes = w; else delete rule.notes; }, true);

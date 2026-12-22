@@ -36,7 +36,7 @@ import { attackersWithin } from "./spells/view.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spells/mods.ts";
 import { setAim } from "./casters.ts";
-import { overThreat } from "./threatHold.ts";
+import { overThreat, swapsByThreat } from "./threatHold.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS, specKeyOf } from "./character/specs.ts";
 import { charmStep, formsTaken } from "./charmAi.ts";
@@ -916,8 +916,7 @@ export const bots: System = (world) => {
     // only the main tank (the playbook's first tank slot, the raid's main-tank mark) plays for threat;
     // the off tank does not take him off it (the module's MEMBER_FLAG_MAINTANK fix).
     if (!isAttackable(world, target)) continue;
-    const swapsByThreat = b.tauntImmune === true && rulesOf(world, module).some(({ rule, def }) => def.rule === "taunt-at-stacks" && rule.slots.includes(run.slotOf[bot.id] ?? ""));
-    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank && !swapsByThreat ? 1 : model.threat;
+    const threatFactor = target === b && bot.role === "tank" && bot.id !== run.mainTank && !swapsByThreat(world, bot, b) ? 1 : model.threat;
     addDamageThreat(world, target, bot, amount * threatFactor);
   }
 };

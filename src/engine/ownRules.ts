@@ -11,7 +11,7 @@ import type { BossModule } from "./boss.ts";
 import type { OwnRule, Playbook, RuleCondition } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
-import { hasAura } from "./combat.ts";
+import { hasAura, threatValue } from "./combat.ts";
 import { inWorld } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { sizeOf } from "./raid.ts";
@@ -61,7 +61,7 @@ export function checkOwnRules(book: Playbook): void {
     if ("cast" in act && (act.at.startsWith("unit:") || act.at.startsWith("loose:"))) {
       const kind = act.at.slice(act.at.indexOf(":") + 1);
       if (!module.units[kind]?.attackable) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
-    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank"].includes(act.at) && !act.at.startsWith("slot:")) throw new Error(`${where}: no cast target "${act.at}"`);
+    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank"].includes(act.at) && !act.at.startsWith("slot:")) throw new Error(`${where}: no cast target "${act.at}"`);
     if ("move" in act && !["fixed", "boss", "spread", "each", "stay"].includes(act.move.mode)) throw new Error(`${where}: a move of mode "${act.move.mode}" is not a rule's`);
   }
 }
@@ -114,13 +114,17 @@ export function ruleHolds(world: World, rule: OwnRule, unit: Unit, boss: Unit): 
 }
 
 /** The cast rule's target for this caster; at a unit of a kind, none of `done`. */
-function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: readonly number[] = []): Unit | undefined {
+export function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: readonly number[] = []): Unit | undefined {
   const run = world.run!;
   const alive = (u: Unit | undefined) => (u?.alive ? u : undefined);
   if (at === "self") return caster;
   if (at === "boss") return alive(boss);
   if (at === "bossTarget") return boss.target === null ? undefined : alive(world.units[boss.target]);
   if (at === "mainTank") return run.mainTank === null ? undefined : alive(world.units[run.mainTank]);
+  if (at === "nextTank") {
+    return inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "tank" && u.id !== boss.target && !u.ai.controlled)
+      .sort((a, b) => threatValue(boss, b.id) - threatValue(boss, a.id) || a.id - b.id)[0];
+  }
   if (at.startsWith("unit:") || at.startsWith("loose:")) {
     const kind = at.slice(at.indexOf(":") + 1), loose = at.startsWith("loose:");
     const tankVictim = (u: Unit) => u.target !== null && world.units[u.target]?.role === "tank";
@@ -139,7 +143,7 @@ function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: re
 /**
  * The cast rules at this step. A rule arms for a caster when its conditions begin to hold and fires once while they hold: the caster asks
  * for the cast at its next decision, before its rotation; a refused ask is asked again while none is pending, until its cast launched (its
- * runner log). With `casters: "first"` only the first living caster in raid order who can cast it now (or after its global cooldown) does.
+ * runner log); with `again` it arms anew after each cast while they hold. With `casters: "first"` only the first living caster in raid order who can cast it now (or after its global cooldown) does.
  * At a unit of a kind it fires once for each unit while the conditions hold: the nearest one it has not gone at yet.
  */
 export function ownCastRules(world: World): void {
@@ -184,7 +188,12 @@ export function ownCastRules(world: World): void {
       }
       const asked = state[key];
       // Spent this activation: its cast launched at or after the first ask.
-      if (asked === -1 || (asked !== undefined && casterState(caster)!.log.some((l) => l.spell === act.cast && l.launched >= asked))) { state[key] = -1; firstDone = true; continue; }
+      if (asked === -1 || (asked !== undefined && casterState(caster)!.log.some((l) => l.spell === act.cast && l.launched >= asked))) {
+        // `again`: armed at once for the next time the spell is ready (canCast refuses it on its cooldown).
+        if (act.again) delete state[key]; else state[key] = -1;
+        firstDone = true;
+        continue;
+      }
       if (act.casters === "first" && (firstDone || casters.some((o) => o !== caster && state[`${rule.id}:${o.id}`] !== undefined))) continue;
       const target = castTarget(world, act.at, caster, boss);
       if (!target) continue;
