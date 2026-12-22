@@ -12,6 +12,8 @@ import { rotationDecision } from "../src/engine/casters.ts";
 import { ROTATIONS } from "../src/engine/rotations.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit } from "../src/engine/types.ts";
+import { bossOf } from "../src/engine/bosses/index.ts";
+import { withinMeleeRange } from "../src/engine/spells/reach.ts";
 
 const CONTROLS = new Set([33786, 12826, 51514, 10890, 6215]);
 
@@ -83,4 +85,42 @@ test("a hunted rogue begins no Killing Spree", () => {
   const from = world.events.length;
   run(world, 8000, systems);
   assert.ok(!world.events.slice(from).some((e) => e.e === "spell" && e.unit === target.id && e.spell === 51690));
+});
+
+test("a hunted player with a wall at its back stays in the room, and one in the open runs in a circle, not out of the fight", () => {
+  const room = bossOf("deathwhisper").room;
+  for (const at of [{ x: -662, y: 2211 }, { x: -612, y: 2211 }]) {
+    const { world, systems, shade, target } = hunt((u) => u.role === "melee" && u.cls === "warrior");
+    target.pos = { ...at };
+    shade.pos = { x: at.x + 8, y: at.y };
+    const from = world.events.length;
+    // The Shade lives 30 s; new ones come every 12 s, so its own blast alone counts.
+    for (let t = 0; t < 25000 && target.alive; t += 100) {
+      run(world, 100, systems);
+      assert.notEqual(room.ground!(target.pos.x, target.pos.y, room.probe), undefined, `off the floor at ${target.pos.x.toFixed(0)}, ${target.pos.y.toFixed(0)}`);
+      assert.ok(dist(target.pos, at) < 60, `${dist(target.pos, at).toFixed(0)} yd from where the hunt began`);
+    }
+    assert.ok(!world.events.slice(from).some((e) => e.e === "spell" && e.unit === shade.id && e.spell === DEATHWHISPER.spells.vengefulBlast), "never caught");
+  }
+});
+
+test("a melee bot out of her reach beside a Death and Decay takes a clear place round her", () => {
+  const { world, systems, shade, target } = hunt((u) => u.role === "melee" && u.cls === "warrior");
+  world.present = world.present.filter((id) => id !== shade.id);
+  const boss = inWorld(world).find((u) => u.kind === "boss")!;
+  run(world, 200, systems);
+  const spot = world.run!.orders[target.id]!.spot;
+  // Its middle beyond the spot, so that the spot burns and the ground beside her does not.
+  const out = Math.atan2(spot.y - boss.pos.y, spot.x - boss.pos.x);
+  const zone = { id: 900, x: spot.x + 9 * Math.cos(out), y: spot.y + 9 * Math.sin(out), until: world.time + 20000, next: world.time + 30000 };
+  (boss.ai.dnd as unknown[]).push(zone);
+  // Beside the zone, 11 yd from her: within the wide leash, out of reach.
+  const side = out + Math.PI / 2;
+  target.pos = { x: boss.pos.x + 11 * Math.cos(side), y: boss.pos.y + 11 * Math.sin(side) };
+  target.target = boss.id;
+  assert.ok(!withinMeleeRange(target, boss));
+  run(world, 2500, systems);
+  assert.equal(world.run!.orders[target.id]!.why.zone, DEATHWHISPER.spells.deathAndDecay, "its place burns");
+  assert.ok(withinMeleeRange(target, boss), `${dist(target.pos, boss.pos).toFixed(1)} yd from her`);
+  assert.ok(!bossOf("deathwhisper").zones(world).some((z) => dist(z.pos, target.pos) <= z.radius), "on clear ground");
 });

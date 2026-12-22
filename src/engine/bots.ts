@@ -421,17 +421,29 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
  * Where a bot runs from a unit hunting it: 12 yd on, in one of eight directions that takes it at least
  * 9 yd farther from where the hunter is now (as far as a Shade comes while the bot runs 12) and lands on the room's floor (any in a flat room); of those, the one
  * nearest its own spot, so it kites round its place and stays in reach of its raid (a healer of its
- * tanks) instead of crossing the room. With none, straight away from the hunter.
+ * tanks) instead of crossing the room. With none (a wall at its back), the way along the floor that ends farthest from the hunter: until
+ * 22 Dec 2026 it ran straight on, through the wall and out of the room. Only off the floor altogether is it straight away from the hunter.
  */
-function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null): Vec {
+function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null, pursuit: number): Vec {
   const away = angleTo(from.pos, bot.pos);
   const ground = module.room.ground;
   const now = dist(bot.pos, from.pos);
   const points = Array.from({ length: 8 }, (_, i) => offset(bot.pos, away + (i * Math.PI) / 4, 12))
     .filter((p) => dist(p, from.pos) >= now + 9 && (!ground || ground(p.x, p.y, module.room.probe) !== undefined));
-  if (!points.length) return offset(bot.pos, away, 12);
+  if (!points.length) {
+    const along = [12, 6].flatMap((leg) => Array.from({ length: 16 }, (_, i) => offset(bot.pos, away + (i * Math.PI) / 8, leg)))
+      .filter((p) => !ground || ground(p.x, p.y, module.room.probe) !== undefined);
+    return along.reduce<Vec | null>((a, p) => (a && dist(a, from.pos) >= dist(p, from.pos) ? a : p), null) ?? offset(bot.pos, away, 12);
+  }
   if (!spot) return points[0]!;
-  return points.reduce((best, p) => (dist(p, spot) < dist(best, spot) ? p : best));
+  // The side it bends to stays the same for one hunt: chosen anew each leg, left and right took turns and it ran up to 150 yd straight out
+  // of the fight (22 Dec 2026, Lady Deathwhisper's Shades). Kept, the legs make a circle and bring it back by its spot [I].
+  const sideOf = (p: Vec) => Math.sign(Math.round(100 * Math.sin(angleTo(bot.pos, p) - away)));
+  const kept = bot.ai.fleeSide as { pursuit: number; side: number } | undefined;
+  const same = kept?.pursuit === pursuit ? points.filter((p) => sideOf(p) === kept.side) : [];
+  const best = (same.length ? same : points).reduce((a, p) => (dist(p, spot) < dist(a, spot) ? p : a));
+  if (sideOf(best) !== 0) bot.ai.fleeSide = { pursuit, side: sideOf(best) };
+  return best;
 }
 
 /** Disengage's cooldown (Spell.dbc 781: RecoveryTime 25000). */
@@ -716,7 +728,7 @@ export const bots: System = (world) => {
           // step would flip between two equal points and leave the bot standing).
           const heading = bot.move.kind === "point" && bot.move.id === 3 ? bot.move.to : null;
           // A flee cuts the bot's own cast and channel (channelGuard.ts).
-          if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot), RUN, 3);
+          if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot, pursuit.key), RUN, 3);
           continue;
         }
         kiting = true;

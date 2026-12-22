@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { Playbook } from "../src/engine/playbook.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { simulate } from "../src/engine/recording.ts";
-import { step, run } from "../src/engine/world.ts";
+import { inWorld, run, step } from "../src/engine/world.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
@@ -71,7 +71,31 @@ test("the wave counters: seconds until and since a wave at each side's doors; 10
   while ((her25.ai.waves as number) < 1) step(big.world, big.systems);
   assert.ok(Math.abs(waveIn(big.world, her25, 1) - 45) < 0.5, "heroic: every 45 s");
   her25.ai.timers = (her25.ai.timers as Timer[]).filter((t) => t.id !== EVENT_SUMMON_WAVE_P1);
-  assert.deepEqual(Object.values(counter(big.world, her25)), [NO_WAVE, NO_WAVE, NO_WAVE, NO_WAVE], "no wave timer (phase 2): no wave");
+  assert.deepEqual(Object.values(counter(big.world, her25)), [NO_WAVE, NO_WAVE, NO_WAVE, NO_WAVE], "no wave timer: no wave");
+});
+
+test("the wave counters in heroic's phase 2: 25-player's waves every 45 s at the sides' doors in turn; 10-player's one cultist has no doors (22 Dec 2026)", () => {
+  const fight = (difficulty: "10h" | "25h") => {
+    const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "phase-two", difficulty });
+    const her = world.units.find((u) => u.kind === "boss")!;
+    return { world, systems, her, read: () => ({ in: [0, 1].map((s) => waveIn(world, her, s as 0 | 1)), ago: [0, 1].map((s) => waveAgo(world, her, s as 0 | 1)) }) };
+  };
+  const { world, systems, her, read } = fight("25h");
+  while (her.ai.phase !== 2) step(world, systems);
+  const first = her.ai.waves as number, side = first & 1;
+  const before = read();
+  assert.ok(Math.abs(before.in[side]! - 45) < 1 && Math.abs(before.in[side ^ 1]! - 90) < 1, JSON.stringify(before));
+  assert.deepEqual(before.ago, [NO_WAVE, NO_WAVE], "phase 1's waves are not counted on");
+  while ((her.ai.waves as number) === first) step(world, systems);
+  const cultists = world.present.map((id) => world.units[id]!).filter((u) => (u.kind === "fanatic" || u.kind === "adherent") && u.alive);
+  assert.ok(cultists.length >= 3 && cultists.slice(-3).every((u) => (u.pos.y > 2211) === (side === 1)), "at that side's doors");
+  const after = read();
+  assert.ok(after.ago[side]! < 1 && after.ago[side ^ 1] === NO_WAVE, JSON.stringify(after));
+  run(world, 5000, systems);
+  assert.ok(Math.abs(read().ago[side]! - 5) < 1);
+  const ten = fight("10h");
+  while (ten.her.ai.phase !== 2) step(ten.world, ten.systems);
+  assert.deepEqual(ten.read(), { in: [NO_WAVE, NO_WAVE], ago: [NO_WAVE, NO_WAVE] });
 });
 
 test("the barrier: what she takes comes back each second from her mana; a hit at least her mana breaks it", () => {
@@ -303,4 +327,19 @@ test("10H Vengeful Blast hits everyone within 15 yd of its target", () => {
   step(world, systems);
   const hit = eventsOf(world.events, "damage").filter((e) => e.spell === S.vengefulBlast).map((e) => e.unit);
   assert.ok(hit.includes(target.id) && hit.includes(other.id), `the blast hit ${hit.join(", ")}`);
+});
+
+test("the owner's playbook at 25 heroic, phase 2: the melee stay on her for the 12 s a wave needs to come in from its doors (22 Dec 2026)", () => {
+  const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "phase-two", difficulty: "25h" });
+  const her = world.units.find((u) => u.kind === "boss")!;
+  while (her.ai.phase !== 2) step(world, systems);
+  const first = her.ai.waves as number;
+  while ((her.ai.waves as number) === first) step(world, systems);
+  const rules = () => inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "melee" && u.id !== her.target)
+    .map((u) => world.run!.orders[u.id]?.rule);
+  const wave = `melee-her-p2-${first & 1 ? "right" : "left"}-wave`;
+  run(world, 1500, systems);
+  assert.ok(rules().length > 3 && rules().every((r) => r === wave), rules().join());
+  run(world, 12000, systems);
+  assert.ok(rules().every((r) => r !== wave), "the wave has come in");
 });

@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { palLab } from "./paladin-helpers.ts";
 import { addUnit, inWorld, run } from "../src/engine/world.ts";
 import { tauntBack } from "../src/engine/bots.ts";
+import { addThreat } from "../src/engine/combat.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { canCast } from "../src/engine/spells/runner.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
@@ -18,6 +19,7 @@ import { ROTATIONS } from "../src/engine/rotations.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { sheetOf } from "../src/engine/character/sheet.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import type { Unit } from "../src/engine/types.ts";
 
 const PROT = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/prot-paladin.json", "utf8")));
 const HAND_OF_RECKONING = 62124, RIGHTEOUS_DEFENSE = 31789, DIVINE_PROTECTION = 498;
@@ -75,11 +77,22 @@ test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the run
 });
 
 test("Deathwhisper 10N: Durgur taunts an add of the kill order off a non-tank (Hand of Reckoning at an add)", () => {
-  // Seed 1 (of 1-6 and 8 the only one): the tanks hold the waves since tankTarget (22 Dec 2026), so most seeds leave him no loose add in reach.
+  // The tanks hold the waves since tankTarget (22 Dec 2026), and hardly a seed leaves him a loose add in reach: the test makes one, an add
+  // whose threat all goes to a mage, with him beside it (he waits at the other doors) and Valdris's Dark Command 56222 on cooldown.
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
-  let left = 0;
+  let left = 0, made: Unit | undefined;
   for (let t = 0; t < 120_000; t += 250) {
+    made ??= inWorld(world).find((u) => {
+      if ((u.kind !== "fanatic" && u.kind !== "adherent") || !u.alive || u.target === null || world.units[u.target]?.role !== "tank") return false;
+      durgur.pos = { x: u.pos.x + 8, y: u.pos.y };
+      durgur.z = u.z!;
+      casterState(inWorld(world).find((p) => p.name === "Valdris")!)!.cooldowns[56222] = world.time + 8000;
+      const mage = inWorld(world).find((p) => p.cls === "mage" && p.alive)!;
+      for (const id of Object.keys(u.threat)) u.threat[+id] = 0;
+      addThreat(u, mage, 5000, { ignoreModifiers: true, ignoreRedirects: true });
+      return true;
+    });
     run(world, 250, systems);
     for (const u of inWorld(world)) {
       if ((u.kind !== "fanatic" && u.kind !== "adherent") || !u.alive || u.target === null || world.units[u.target]?.role === "tank") continue;
@@ -87,6 +100,7 @@ test("Deathwhisper 10N: Durgur taunts an add of the kill order off a non-tank (H
     }
   }
   assert.ok(left <= 1000, `a loose add stood in his taunt's reach for ${left} ms while it was ready`);
+  assert.ok(made, "an add held by a tank in his reach");
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   const atAdds = eventsOf(world.events, "spell").filter((e) => e.unit === durgur.id && e.spell === HAND_OF_RECKONING && e.target !== boss.id);
   assert.ok(atAdds.length >= 1, `${atAdds.length} taunts at adds`);

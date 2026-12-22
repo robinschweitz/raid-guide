@@ -163,6 +163,29 @@ export function placeSpot(world: World, run: RunState, book: Playbook, b: Unit, 
   return { spot, leash, mode, why };
 }
 
+/**
+ * A spot by burning ground (within a yard of where it hurts): the leash widens so that stepping out of it is not undone (the module's
+ * hazards). A melee bot whose place round the boss burns and who has stepped out of reach of him takes the nearest clear place round him,
+ * at most a quarter turn off, which is within the wide leash, so it stays there once it is in reach (22 Dec 2026: Lady Deathwhisper's melee
+ * stood up to 10 yd from her beside a Death and Decay) [I].
+ */
+function besideBurning(world: World, module: BossModule, b: Unit, unit: Unit, place: Placement, spot: Vec, leash: number, why: Why): { spot: Vec; leash: number } {
+  const zones = module.zones(world);
+  const burns = (p: Vec) => zones.find((zone) => dist(zone.pos, p) < zone.radius + 1);
+  const zone = burns(spot);
+  if (!zone) return { spot, leash };
+  why.zone = zone.spell;
+  if (place.mode === "boss" && unit.role === "melee" && !inReach(unit, b)) {
+    const at = angleTo(b.pos, spot), distance = dist(b.pos, spot);
+    for (let i = 1; i <= 6; i++) {
+      const sides = [1, -1].map((side) => offset(b.pos, at + (side * i * Math.PI) / 12, distance)).filter((p) => !burns(p));
+      sides.sort((p, q) => dist(p, unit.pos) - dist(q, unit.pos));
+      if (sides[0]) return { spot: sides[0], leash };
+    }
+  }
+  return { spot, leash: Math.max(leash, 10) };
+}
+
 /** PlanFor (MarrowgarTraining.cpp): one bot's order in the current stage. */
 export function planFor(world: World, run: RunState, book: Playbook, b: Unit, unit: Unit): Order | null {
   const stage = run.stage;
@@ -202,8 +225,7 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
   // Burning ground by the spot (within a yard of where it hurts): the leash widens so stepping out of
   // it is not undone (the module's hazards).
-  for (const zone of module.zones(world))
-    if (dist(zone.pos, spot) < zone.radius + 1) { leash = Math.max(leash, 10); why.zone = zone.spell; break; }
+  ({ spot, leash } = besideBurning(world, module, b, unit, place, spot, leash, why));
   const order: Order = { slot, stage, mode, spot, leash, why };
   if (own?.react) { order.react = own.react; order.reactDistance = own.reactDistance ?? 12; }
   return order;
@@ -270,14 +292,12 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     if (!("move" in rule.do) || !rule.slots.includes(slot) || !ruleHolds(world, rule, unit, b)) continue;
     const place = rule.do.move;
     const placed = placeSpot(world, run, book, b, unit, place, slot, slot, `rule:${rule.id}`, true);
-    let leash = place.tolerance && place.tolerance > 0 ? place.tolerance : placed.leash;
-    for (const zone of module.zones(world))
-      if (dist(zone.pos, placed.spot) < zone.radius + 1) { leash = Math.max(leash, 10); placed.why.zone = zone.spell; break; }
+    const { spot, leash } = besideBurning(world, module, b, unit, place, placed.spot, place.tolerance && place.tolerance > 0 ? place.tolerance : placed.leash, placed.why);
     // The rule names a place, not a new reaction: the stage's (run from a Vengeful Shade) goes on, unless the rule's place has its own
     // (22 Dec 2026: Lady Deathwhisper's off tank, placed by a rule, stood still in front of every Shade).
     const react = place.react !== undefined ? { react: place.react, reactDistance: place.reactDistance ?? 12 }
       : order.react !== undefined ? { react: order.react, reactDistance: order.reactDistance ?? 12 } : {};
-    return { slot, stage: order.stage, mode: placed.mode, spot: placed.spot, leash, rule: rule.id, why: placed.why, ...react };
+    return { slot, stage: order.stage, mode: placed.mode, spot, leash, rule: rule.id, why: placed.why, ...react };
   }
   for (const rule of book.mechanics ?? []) {
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;

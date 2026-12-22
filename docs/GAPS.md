@@ -2496,11 +2496,26 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
       - **Tried, not adopted:** Misdirection and Tricks on the next tank all phase 2 (seeds 1–20: 4 won, as without, her mean health left 44 against
         36 %); the melee on her alone in phase 2 (seeds 11–20: 0 won, 65 % left against 40 %); hunted melee and tanks bending
         their way back round the Shade in place of standing (seeds 1–20: 2 won, 36 % left as without).
-      - **Open, the next limit: damage in phase 2.** Most of the fights lost now end at her Berserk after 600 s. The melee are in reach of their target
-        about half of phase 2 (seeds 13, 16, 20): a Shade hunts them a quarter to a third of the time, a fifth goes to
-        the way between the adds, 30 yd off, and her. In the logs phase 2 lasts 140–225 s, here 350 and more.
-      - **Open: the wave counters say nothing in phase 2** (deathwhisper/script.ts waveIn, waveAgo know EVENT_SUMMON_WAVE_P1 alone): a rule on
-        "seconds since the last wave" never holds there.
+    - **The melee's ways in phase 2 at 25H** (22 Dec 2026, the owner: "Ja, Laufwege verkürzen"; tests/engine-deathwhisper.test.ts,
+      engine-shade-flight.test.ts). The entry before this one said the adds stand 30 yd off: wrong. They spawn about 48 yd from her at the doors and are within
+      5–20 yd of her after 10–15 s. What cost the melee time (seeds 11, 13, 16, 20): walking to adds just spawned (7–10 % of phase 2) and
+      standing out of her reach beside a Death and Decay (3–4 %). Built:
+      - **Wave counters in phase 2** (deathwhisper/script.ts waveClock): 25H's EVENT_SUMMON_WAVE_P2 counts now; still none in 10H's phase 2, whose one cultist
+        has no doors. Playbook, 25 players: the melee stay on her for 12 s after a phase 2 wave (melee-her-p2-*; the 12 s are measured, [I]).
+      - **A clear place beside burning ground** (director.ts besideBurning): a melee bot out of reach whose place round the boss burns takes the
+        nearest clear one round him, at most a quarter turn off [I]. It acts at Marrowgar's Coldflame too: 10 of the 36 golden runs changed and were
+        written anew; with this branch alone switched off all 36 are identical.
+      - **The run from a Shade stays in the room** (bots.ts fleePoint): with a wall at its back a bot ran straight on, through the wall, up to 156 yd
+        away; now along the floor. It bends to one side for the whole hunt in place of left and right in turn [I].
+      - **Measured, before | the fixes | with the rule:** 25H 7 | 10 | 12 of 40 won (seeds 1–40, whole fights), her mean health left 41 | 41 | 43 %: the
+        wins of one variant over another are within chance. What the rule does is plain: the melee are in reach of her 46 % of phase 2 (35 % without),
+        walking to her 9 % (15 %) (8 fights). 10H 19 of 20, 25N, 10N and all four Marrowgar modes 10 of 10, Saurfang 10H 8 and 25H 5 of 10: as before.
+      - **Tried, not adopted:** adds only within 12, 20 or 28 yd of her for the melee, in both phases (seeds 1–10: 3, 2 and 2 won, 4 before; her barrier broke
+        up to 100 s later).
+      - **The add tank's place matters little** (asked for by the owner): 6, 16 (as it is) and 26 yd from her camp won 6, 7 and 5 of 20 (seeds 1–20).
+        It stays.
+      - **Open:** a Shade hunts the melee 29 % of phase 2. Whoever is slowed as one hunts him (seen: a healer at half speed in the camp,
+        13 dead by one blast) is caught.
     - **Open:** a mind-controlled, cycloned or slowed player cannot run from its Shade, and in the one camp the blast then hits up to 18.
   - **Open: the raid's gear at 25H** — the premades wore item level 251 (10H and 25N gear) when this was measured; 264 since (the entry below). At the same casts a minute Rising Gods' 25H raids hit
     harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
@@ -2523,7 +2538,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
+  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

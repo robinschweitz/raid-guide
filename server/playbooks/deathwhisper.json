@@ -693,6 +693,64 @@
       }
     },
     {
+      "id": "melee-her-p2-left-wave",
+      "label": {
+        "enGB": "Phase 2: the melee stay on her until the wave from the left doors has come to them (25)",
+        "deDE": "Phase 2: Der Nahkampf bleibt bei ihr, bis die Welle von den linken Türen da ist (25)"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 12
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "move": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 180
+        }
+      }
+    },
+    {
+      "id": "melee-her-p2-right-wave",
+      "label": {
+        "enGB": "Phase 2: the melee stay on her until the wave from the right doors has come to them (25)",
+        "deDE": "Phase 2: Der Nahkampf bleibt bei ihr, bis die Welle von den rechten Türen da ist (25)"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveAgo",
+          "below": 12
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "move": {
+          "mode": "boss",
+          "distance": 7,
+          "angle": 180
+        }
+      }
+    },
+    {
       "id": "p2-back",
       "label": {
         "enGB": "Phase 2: ranged and healers together at the back (25)",

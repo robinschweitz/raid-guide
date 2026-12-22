@@ -7622,3 +7622,31 @@ tank can taunt with a swap rule, and golden is identical.
 **Not verified:**
 - No AzerothCore reference run of the swap by threat.
 - No heroic fight was watched in the browser. An edit at 25H blocks the editor for close to a minute while it plays the fight anew (seen once, not measured).
+
+## The melee's ways in Lady Deathwhisper's phase 2 at 25H (22 Dec 2026)
+
+The owner: "Ja, Laufwege verkürzen". 25H wins 12 of 40 fights (7 before), which may still be chance; the melee stand on her 46 % of phase 2 in place of 35 %.
+
+**A correction:** the stage before said the adds stand 30 yd from her. They spawn about 48 yd off and come to her in 10–15 s; the add tank's place
+was not what made the melee walk.
+
+**Built:**
+- **Playbook, 25 players:** in phase 2 the melee stay on her for 12 s after each wave, until it has come in. The wave counters count phase 2's
+  waves at 25H for it.
+- **Beside burning ground** a melee bot takes a clear place in the boss's reach in place of waiting out of it.
+- **The run from a Shade** stays in the room and circles; it went through the walls, up to 156 yd away, before.
+
+**Measured** (product rotations, Rising Gods profile): docs/GAPS.md "The melee's ways in phase 2 at 25H". Every other mode and boss is as before.
+The add tank 6, 16 (as he stands) and 26 yd from her camp: 6, 7 and 5 of 20 won. His place stays.
+
+**Checked:**
+- The full suite in three parts: 3485 passed, 3 skipped, 1 failed: Durgur's taunt at a loose add in 10N found none on its seed again. Loose adds and
+  taunts over 8 fights are as in the commit before; the test makes the loose add itself now and passes on seeds 1-6. tsc.
+- In the browser: the two new rules are listed in the editor at 25H, and a whole 25H fight simulated there was looked at at one moment of phase 2.
+- golden: 10 of 36 runs changed, all by the clear place beside Coldflame (switched off alone, all 36 are identical); written anew.
+
+**Gaps:** a Shade hunts the melee 29 % of phase 2; slowed players are caught by it.
+
+**Not verified:**
+- No AzerothCore reference run of the clear place or the run from the Shade.
+- Why 10 or 12 wins of 40 and not more: the lost fights were not taken apart again after the change.

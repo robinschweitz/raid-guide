@@ -237,6 +237,8 @@ interface HerState {
   timers: Timer[];
   phase: 1 | 2;
   waves: number;
+  /** The waves of phase 1, once phase 2 began (the counters: waveClock). */
+  wavesBefore?: number;
   /** The barrier's next tick (its 1 s period). */
   barrierAt: number;
   /** Death and Decay on the ground: where, until when, its next tick. */
@@ -381,27 +383,36 @@ export const NO_WAVE = 999;
 const waveAt = (world: World, wave: number, side: 0 | 1): boolean => is25(world) || (wave & 1) === side;
 
 /**
- * The playbook's wave counters (BossModule.counters): seconds until phase 1's next wave at this side's doors, or since its last
- * one there, from her wave timer (EVENT_SUMMON_WAVE_P1, which fires every 60 s, heroic 45 s: l.425–428) and her wave count.
- * NO_WAVE when none is due or none came: before her engage (no timer) and once phase 2 cancelled the timer.
+ * Her wave timer: phase 1's (EVENT_SUMMON_WAVE_P1 every 60 s, heroic 45 s: l.425–428) or 25-player heroic's in phase 2 (EVENT_SUMMON_WAVE_P2 every
+ * 45 s, l.437–439: three at one side's doors, the sides in turn), whose counted waves of its own start at `first`.
+ */
+function waveClock(world: World, ai: ReturnType<typeof her>): { until: number; period: number; at: (wave: number, side: 0 | 1) => boolean; first: number } | null {
+  const one = timeUntil(ai.timers, world.time, EVENT_SUMMON_WAVE_P1);
+  if (one !== null) return { until: one, period: isHeroic(world) ? 45000 : 60000, at: (wave, side) => waveAt(world, wave, side), first: 0 };
+  const two = is25(world) ? timeUntil(ai.timers, world.time, EVENT_SUMMON_WAVE_P2) : null;
+  return two === null ? null : { until: two, period: 45000, at: (wave, side) => (wave & 1) === side, first: ai.wavesBefore ?? 0 };
+}
+
+/**
+ * The playbook's wave counters (BossModule.counters): seconds until the next wave at this side's doors, or since the last
+ * one there, from her wave timer (waveClock) and her wave count. NO_WAVE when none is due or none came: before her engage (no timer), in
+ * phase 2 of the normal modes, and in 10-player heroic's, whose one cultist comes at the landing (SummonWaveP2 l.594-605).
  */
 export function waveIn(world: World, boss: Unit, side: 0 | 1): number {
   const ai = her(boss);
   if (ai.script !== "deathwhisper") return NO_WAVE;
-  const until = timeUntil(ai.timers, world.time, EVENT_SUMMON_WAVE_P1);
-  if (until === null) return NO_WAVE;
-  const period = isHeroic(world) ? 45000 : 60000;
-  return (Math.max(0, until) + (waveAt(world, ai.waves, side) ? 0 : period)) / 1000;
+  const clock = waveClock(world, ai);
+  if (!clock) return NO_WAVE;
+  return (Math.max(0, clock.until) + (clock.at(ai.waves, side) ? 0 : clock.period)) / 1000;
 }
 
 export function waveAgo(world: World, boss: Unit, side: 0 | 1): number {
   const ai = her(boss);
   if (ai.script !== "deathwhisper") return NO_WAVE;
-  const until = timeUntil(ai.timers, world.time, EVENT_SUMMON_WAVE_P1);
-  if (until === null) return NO_WAVE;
-  const period = isHeroic(world) ? 45000 : 60000;
-  for (let back = 1; back <= 2 && ai.waves - back >= 0; back++)
-    if (waveAt(world, ai.waves - back, side)) return Math.max(0, back * period - until) / 1000;
+  const clock = waveClock(world, ai);
+  if (!clock) return NO_WAVE;
+  for (let back = 1; back <= 2 && ai.waves - back >= clock.first; back++)
+    if (clock.at(ai.waves - back, side)) return Math.max(0, back * clock.period - clock.until) / 1000;
   return NO_WAVE;
 }
 
@@ -480,6 +491,7 @@ function breakBarrier(world: World, boss: Unit): void {
   if (isHeroic(world)) {
     if (!boss.tauntImmune) throw new Error("heroic Lady Deathwhisper without her template's taunt immunity (spells/data.ts templateTauntImmune)");
     schedule(ai.timers, rng, t, EVENT_SUMMON_WAVE_P2, 45000);
+    ai.wavesBefore = ai.waves;
   }
 }
 
