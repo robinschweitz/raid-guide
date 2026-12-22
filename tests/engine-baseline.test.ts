@@ -32,7 +32,8 @@ test("the bot baseline on Marrowgar: Khaonan heals", () => {
   const a = botBaseline(requestFor(book("marrowgar"), "healers", "druid"));
   assert.equal(a.name, "Khaonan");
   assert.ok(a.output.healing > 0);
-  assert.deepEqual(a.keptUp.map((k) => [k.aura, k.holder]), [[48441, "mainTank"], [48451, "mainTank"], [48443, "mainTank"]]);
+  // Regrowth on the main tank (regrowth-main-tank) is the tank profile's and off since 684df9f; the raid profile's Regrowth goes to the hurt.
+  assert.deepEqual(a.keptUp.map((k) => [k.aura, k.holder]), [[48441, "mainTank"], [48451, "mainTank"]]);
 });
 
 test("the worker's answer: the baseline for the page's locale; an unset or unknown locale is an error, never a fallback", () => {

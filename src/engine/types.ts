@@ -126,7 +126,10 @@ export type Move =
   | { kind: "follow"; target: number; dist: number; angle: number; to?: Vec; from?: Vec }
   /** FleeingMovementGenerator<Player> (FMG l.30–216; charmed runners Task 8): fleeing from `from` (the fear's caster); `next` the ms its timer
    * passes (a new point then, once `to` is reached), `to` the point it runs to, `invalid` _invalidPathsCount (l.143–160). */
-  | { kind: "flee"; from: number; next: number; to?: Vec; invalid?: number }
+  | { kind: "flee"; from: number; next: number; to?: Vec; invalid?: number;
+    /** A pet's or guardian's active generator under the fear (MOTION_SLOT_ACTIVE under _CONTROLLED, movement.ts startFleeing), which goes on
+     * at the fear's end. */
+    resume?: Move }
   /** ConfusedMovementGenerator<Player> (CMG l.24–154; 17 Dec 2026, Polymorph and Blind on a charmed player): its MAX_CONF_WAYPOINTS + 1
    * waypoints (made at its first update, `points` absent before), i_nextMove, i_nextMoveTime's ms left (`wait`, passed at 0 or below), `to`
    * the waypoint it walks to (the spline not finalized). */

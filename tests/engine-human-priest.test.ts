@@ -186,15 +186,23 @@ test("PW:S at Teresa, again after the GCD: refused 'aura' with TARGET_AURASTATE 
   assert.deepEqual(failed(world, me, PW_SHIELD).map((e) => [e.reason, e.result]), [["aura", "SPELL_FAILED_TARGET_AURASTATE"]]);
 });
 
-test("PW:S on Valdris after the pull: when the boss breaks it, Rapture gives her mana (47755, SA l.1792–1804)", () => {
-  const { world, systems, me, named } = asHealer();
-  run(world, 25000, systems);
-  const valdris = named("Valdris");
-  me.pos = { x: valdris.pos.x + 8, y: valdris.pos.y };
+test("PW:S on the tank Saurfang hits: when he breaks it, Rapture gives her mana (47755, SA l.1792–1804)", () => {
+  const { world, systems, me, boss } = asHealer();
+  // After the playbook's first tank swap: his Rune of Blood on Valdris at 30 s, and Durgur taunts him off by the playbook's rule (seed 1).
+  // A shield on Valdris at 25 s outlasted his last hits on him.
+  run(world, 31000, systems);
+  const tank = world.units[boss.target!]!;
+  assert.equal(tank.role, "tank");
+  me.pos = { x: tank.pos.x + 8, y: tank.pos.y };
   me.power = Math.trunc(me.maxPower! / 2);
-  clientTargetUnit(world, me, valdris.id, world.time);
+  clientTargetUnit(world, me, tank.id, world.time);
   assert.equal(clientPress(world, me, { spell: PW_SHIELD }, world.time).sent, true);
-  run(world, 10000, systems);
+  // Until he breaks it, within its 30 s: 10,622 against Durgur's swings of 1,600–2,500 (Durgur's own absorbs take a part): broken at 42.4 s.
+  const held = () => tank.auras.some((a) => a.spell === PW_SHIELD && a.source === me.id);
+  run(world, 100, systems);
+  assert.ok(held(), "the shield on him");
+  for (let i = 0; i < 290 && held(); i++) run(world, 100, systems);
+  assert.ok(!tank.auras.some((a) => a.spell === PW_SHIELD && a.source === me.id), "the shield broke");
   assert.ok(eventsOf(world.events, "power").some((e) => e.unit === me.id && e.source === me.id && e.spell === RAPTURE_MANA && e.amount > 0));
 });
 

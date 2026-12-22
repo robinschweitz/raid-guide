@@ -33,8 +33,9 @@ test("isEnemyOf: no player is the enemy of a player without a charm; a charmed o
 
 test("isEnemyOf: a raid pet is an enemy of a charmed player only, his own too", () => withCharms(() => {
   const { world, unit, boss } = charmWorld();
-  const pet = inWorld(world).find((u) => u.kind === "pet");
-  if (!pet) return; // the golden raid's hunter is a model without a pet unit
+  // Not one of Valdris's own (his Army of the Dead's ghouls, before the pull): he is the uncharmed member the test asks about.
+  const pet = inWorld(world).find((u) => u.kind === "pet" && world.units[u.owner!]?.name !== "Valdris");
+  assert.ok(pet, "a raid pet");
   const owner = world.units[pet.owner!]!;
   assert.equal(isEnemyOf(world, unit("Valdris"), pet), false);
   applyDominateMind(world, boss, owner);

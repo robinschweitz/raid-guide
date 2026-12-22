@@ -2492,7 +2492,7 @@ function triggeredByAura(spell: SpellInfo, ctx: CastContext): boolean {
  *   stopAttack), SetFeared (MoveFleeing from the caster, movement.ts startFleeing) and CastStop (cancelCast) (l.14013–14022); a stunned or
  *   confused holder's fear (l.14014) is not built;
  * - removal: nothing while another fear aura is held (HasFearAura); else SetFeared(false): the fleeing move expires and StopMoving
- *   (U l.14233–14243).
+ *   (U l.14234–14247).
  */
 function fearHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const isFear = (a: Aura) => (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === AURA.MOD_FEAR);
@@ -2504,15 +2504,23 @@ function fearHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: nu
   // l.14041–14042; FleeingMovementGenerator waits under UNIT_STATE_NOT_MOVE), and NullCreatureAI neither swings nor casts. The rolls read the
   // state (mods.ts isControlled).
   if (unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
-  if (unit.kind !== "player") throw new Error(`${unit.name}: a fear on a ${unit.kind} (SetControlled FLEEING, a creature's fleeing move) is not built`);
+  // A pet or guardian (21 Dec 2026: a mind-controlled priest's Psychic Scream at the Army of the Dead's ghouls) as a player: SetControlled
+  // makes no difference by its AI. Its MoveFleeing goes into the controlled slot over its chase or follow, which goes on at the fear's end
+  // (MotionMaster's slots: movement.ts startFleeing); its swing stops (swing.ts holdsControl), its casts are refused (castable.ts).
+  if (unit.kind !== "player" && unit.kind !== "pet") throw new Error(`${unit.name}: a fear on a ${unit.kind} (SetControlled FLEEING, a creature's fleeing move) is not built`);
   if (applied) {
     if (unit.move.kind === "flee") return;
-    if (auraEffectsOf(unit).some((e) => e.aura === 12 || e.aura === 5)) throw new Error(`${unit.name}: a fear on a stunned or confused player (U l.14014) is not built`);
+    if (auraEffectsOf(unit).some((e) => e.aura === 12 || e.aura === 5)) throw new Error(`${unit.name}: a fear on a stunned or confused ${unit.kind} (U l.14014) is not built`);
     stopAttack(unit);
     if (aura.source === undefined) throw new Error(`${unit.name}: fear ${aura.spell} without a caster (MoveFleeing needs its enemy, MM l.903–904)`);
     startFleeing(world, unit, world.units[aura.source]!, at);
-    cancelCast(world, unit, at);
-  } else if (!unit.auras.some((a) => a !== aura && isFear(a)) && unit.move.kind === "flee") stopMoving(world, unit);
+    if (unit.kind === "player" || casterState(unit)?.casting) cancelCast(world, unit, at);
+  } else if (!unit.auras.some((a) => a !== aura && isFear(a)) && unit.move.kind === "flee") {
+    // SetFeared(false): MovementExpired, StopMoving (U l.14234–14247); a pet's generator under the fear goes on.
+    const under = unit.move.resume;
+    stopMoving(world, unit);
+    if (under) unit.move = under.kind === "chase" ? { ...under, moving: false } : under;
+  }
 }
 auraHooks.on(fearHeld);
 

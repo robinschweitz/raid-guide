@@ -29,7 +29,8 @@ test("the first decision: Living Bomb at 0 ms, its trace above it, at the cast's
   run(world, 100, systems);
   const first = decisions(world, mage.id)[0]!;
   assert.deepEqual([first.at, first.entry, first.spell, first.target], [0, "living-bomb", 55360, dummy.id]);
-  assert.deepEqual(first.above, [{ entry: "hot-streak", cond: 0, value: false }]);
+  // Flamestrike's entry (be31a7b) waits for 3 enemies near the target: the dummy stands alone (0).
+  assert.deepEqual(first.above, [{ entry: "hot-streak", cond: 0, value: false }, { entry: "flamestrike-aoe", cond: 0, value: 0 }]);
   assert.equal(casterState(mage)!.log[0]!.launched, first.at);
 });
 
@@ -37,19 +38,20 @@ test("every cast has its decision, and only casts do while nothing blocks", () =
   const { world, mage, systems } = rotationLab();
   run(world, 30_000, systems);
   const cast = decisions(world, mage.id).filter((d) => d.spell !== undefined);
-  // The log holds launched casts; a cast still under way at the window's end has its decision but no launch yet.
+  // The log holds landed casts (cast.ts land: a missile is logged as it lands); a cast still under way at the window's end has its decision
+  // but no launch yet, a missile still in flight its launch but no landing.
   const state = casterState(mage)!;
-  assert.equal(cast.length, state.log.length + (state.casting ? 1 : 0));
+  assert.equal(cast.length, state.log.length + state.missiles.length + (state.casting ? 1 : 0));
   assert.ok(decisions(world, mage.id).every((d) => d.spell !== undefined), "a free caster at a dummy never waits");
 });
 
-test("waiting is noted once: moving, out of Fire Blast's range, after the instant Living Bomb", () => {
+test("waiting is noted once: moving, out of Fire Blast's range, after the instant Living Bomb and Mirror Image", () => {
   const { world, mage, systems } = rotationLab();
   mage.move = { kind: "point", to: { x: -50, y: 0 }, speed: 7, id: 1 };
   run(world, 3000, systems);
   const all = decisions(world, mage.id);
-  assert.deepEqual(all.map((d) => d.entry), ["living-bomb", null]);
-  assert.deepEqual(all[1]!.above.slice(-2), [{ entry: "fireball", refused: "moving" }, { entry: "fire-blast-moving", refused: "range" }]);
+  assert.deepEqual(all.map((d) => d.entry), ["living-bomb", "mirror-image", null]);
+  assert.deepEqual(all[2]!.above.slice(-2), [{ entry: "fireball", refused: "moving" }, { entry: "fire-blast-moving", refused: "range" }]);
 });
 
 test("threat above 90 % of the holding tank's: the caster holds (bots.ts's share; mod-playerbots' is 80 %)", () => {

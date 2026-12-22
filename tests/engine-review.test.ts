@@ -119,7 +119,8 @@ test("the proc and kept-up lists from the rotations' data, per spec (pinned)", (
   const kept = (spec: string) => keptUpList(ROTATIONS[spec]!).map((k) => [k.aura, k.holder]);
   assert.deepEqual(kept("deathknight:tank"), [[55095, "aim"], [55078, "aim"]]);
   assert.deepEqual(kept("paladin:tank"), [[48952, "self"], [53601, "self"]], "Holy Shield's auras land on the caster (open question 1)");
-  assert.deepEqual(kept("druid:healer"), [[48441, "mainTank"], [48451, "mainTank"], [48443, "mainTank"]]);
+  // Regrowth on the main tank (regrowth-main-tank) is the tank profile's and off since 684df9f; the raid profile's Regrowth goes to the hurt.
+  assert.deepEqual(kept("druid:healer"), [[48441, "mainTank"], [48451, "mainTank"]]);
   assert.deepEqual(kept("priest:healer"), [[48066, "mainTank"], [48168, "self"]]);
   assert.ok(!keptUpList(ROTATIONS["priest:healer"]!).some((k) => k.aura === 48113), "Prayer of Mending jumps: its data applies no aura of its own");
 });

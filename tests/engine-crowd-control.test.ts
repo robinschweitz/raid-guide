@@ -164,11 +164,13 @@ test("a polymorphed Death Knight's health comes once a 2 s block, before his run
   for (const held of [...victim.auras]) if (held.periodic && held.source !== victim.id) removeAuraEntry(world, victim, held, "cancel");
   victim.hp = 1000;
   castTriggered(world, mage, victim, POLYMORPH, world.time);
-  const third = Math.trunc(Math.fround(victim.maxHp / 3)), first = casterState(victim)!.powerTickAt;
+  // A block is a third of his maximum health at the tick (his trinket's Invigorated 71575 stacks raise it meanwhile).
+  const third = () => Math.trunc(Math.fround(victim.maxHp / 3)), first = casterState(victim)!.powerTickAt;
   while (world.time < first) run(world.step);
-  assert.equal(victim.hp, 1000 + third, "one block's health at the tick");
+  const one = third();
+  assert.equal(victim.hp, 1000 + one, "one block's health at the tick");
   run(2000);
-  assert.equal(victim.hp, Math.min(victim.maxHp, 1000 + 2 * third), "and one at the next");
+  assert.equal(victim.hp, Math.min(victim.maxHp, 1000 + one + third()), "and one at the next");
 }));
 
 test("damage past its cap breaks the polymorph (TRANSFORM and CONFUSE in CheckEffectProc SAE l.1223–1227; DealDamage's TAKE_DAMAGE U l.1037–1048)", () => withCharms(() => {

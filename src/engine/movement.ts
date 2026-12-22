@@ -64,8 +64,12 @@ export function moveJump(world: World, unit: Unit, to: Vec, speedXY: number): vo
   unit.facing = angleTo(unit.pos, to);
   emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
 }
-/** The jump a creature's MoveChase or MoveFollow goes under (moveJump), or null. */
-const controlledJump = (unit: Unit): Extract<Unit["move"], { kind: "point" }> | null => (unit.move.kind === "point" && unit.move.resume !== undefined ? unit.move : null);
+/**
+ * The controlled move a creature's MoveChase or MoveFollow goes under (MOTION_SLOT_CONTROLLED over MOTION_SLOT_ACTIVE), or null: its jump
+ * (moveJump), or a pet's or guardian's fear (startFleeing).
+ */
+const controlledJump = (unit: Unit): Extract<Unit["move"], { kind: "point" | "flee" }> | null =>
+  (unit.move.kind === "point" && unit.move.resume !== undefined) || (unit.move.kind === "flee" && unit.kind === "pet") ? unit.move : null;
 
 /** A stop event at the unit's place (its height only when it has one). */
 const stopEvent = (unit: Unit) => ({ e: "stop" as const, unit: unit.id, pos: { ...unit.pos }, ...(unit.z !== undefined ? { z: unit.z } : {}) });
@@ -116,8 +120,11 @@ export function fleePointFor(pos: Vec, _facing: number, casterPos: Vec | null, c
  * DoInitialize, DoUpdate and SetTargetLocation are the player's template, FMG l.30–223; spells/creatureControl.ts).
  */
 export function startFleeing(world: World, unit: Unit, from: Unit, at: number): void {
+  // A pet's or guardian's active generator (its chase or follow) stays under the fear, as under a jump (moveJump), and goes on at its end
+  // (cast.ts fearHeld); a MoveChase or MoveFollow meanwhile replaces that one (chase, follow).
+  const under = unit.kind !== "pet" ? undefined : unit.move.kind === "point" && unit.move.resume !== undefined ? unit.move.resume : unit.move;
   stopMoving(world, unit);
-  unit.move = { kind: "flee", from: from.id, next: at };
+  unit.move = { kind: "flee", from: from.id, next: at, ...(under && under.kind !== "none" && under.kind !== "flee" ? { resume: under } : {}) };
 }
 
 /** MAX_CONF_WAYPOINTS (CMG.h l.24), the wander distance (CMG l.28) and the walk speed (DefaultMoveSpeed[MOVE_WALK], U l.83). */
@@ -253,7 +260,7 @@ function fleeTarget(world: World, unit: Unit, move: Extract<Unit["move"], { kind
  */
 export function chase(unit: Unit, target: Unit, angle?: { rel: number; tol: number }, range?: number): void {
   if (angle && range !== undefined) throw new Error(`${unit.name}: a chase with both an angle and a range is not built (no caller asks for one)`);
-  const jump = controlledJump(unit), current = jump ? jump.resume! : unit.move;
+  const jump = controlledJump(unit), current = jump ? jump.resume ?? { kind: "none" } : unit.move;
   if (current.kind === "chase" && current.target === target.id && current.angle?.rel === angle?.rel && current.angle?.tol === angle?.tol
     && current.range === range) return;
   const move: Unit["move"] = { kind: "chase", target: target.id, moving: false, ...(angle ? { angle: { ...angle } } : {}), ...(range !== undefined ? { range } : {}) };
@@ -262,7 +269,7 @@ export function chase(unit: Unit, target: Unit, angle?: { rel: number; tol: numb
 
 /** MoveFollow (MotionMaster::MoveFollow): following `target` at `dist` past the follower's combat reach, at the target's facing + `angle`. */
 export function follow(unit: Unit, target: Unit, dist: number, angle: number): void {
-  const jump = controlledJump(unit), current = jump ? jump.resume! : unit.move;
+  const jump = controlledJump(unit), current = jump ? jump.resume ?? { kind: "none" } : unit.move;
   if (current.kind === "follow" && current.target === target.id && current.dist === dist && current.angle === angle) return;
   const move: Unit["move"] = { kind: "follow", target: target.id, dist, angle };
   if (jump) jump.resume = move; else unit.move = move;

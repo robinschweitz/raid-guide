@@ -17,7 +17,8 @@ const FILE = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.js
 test("the file loads at import, follows its guide, and the entries are in the planned order", () => {
   const r = ROTATIONS["mage:ranged"]!;
   assert.deepEqual(r.entries.map((e) => [e.id, e.off]), [
-    ["hot-streak", false], ["living-bomb", false], ["evocation", false], ["improved-scorch", true], ["fireball", false], ["fire-blast-moving", false],
+    ["hot-streak", false], ["flamestrike-aoe", false], ["living-bomb", false], ["evocation", false], ["improved-scorch", true], ["mirror-image", false],
+    ["fireball", false], ["fire-blast-moving", false],
   ]);
   assert.equal(FILE.source.site, "Wowhead");
   assert.equal(FILE.source.url, "https://www.wowhead.com/wotlk/guide/classes/mage/fire/dps-rotation-cooldowns-abilities-pve");

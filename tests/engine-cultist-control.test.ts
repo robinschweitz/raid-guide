@@ -40,7 +40,9 @@ function lab(kind: "fanatic" | "adherent") {
   const tank = player("Valdris");
   const cultist = inWorld(world).find((u) => u.kind === kind)!;
   assert.ok(cultist, `a ${kind} in the first wave`);
-  world.present = world.present.filter((id) => { const u = world.units[id]!; return u === cultist || !["fanatic", "adherent"].includes(u.kind); });
+  // The other cultists leave the world's list; so do the pets and guardians (the Army of the Dead's ghouls, cast before the pull, would
+  // attack the cultist and break a Hex).
+  world.present = world.present.filter((id) => { const u = world.units[id]!; return u === cultist || !["fanatic", "adherent", "pet"].includes(u.kind); });
   for (const u of inWorld(world)) if (casterState(u)) setAim(u, { hold: "busy" });
   tank.maxHp = tank.hp = 100_000_000;
   addThreat(cultist, tank, 1_000_000);

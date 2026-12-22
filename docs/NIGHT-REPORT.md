@@ -7407,3 +7407,43 @@ the waves at their doors".
 - The other bosses with the tanks' area spells (seeds 1–10) were measured but not followed further: Marrowgar 10 of 10 in every mode
   (unchanged); Saurfang 10N 10, 10H 5 (6), 25N 10, 25H 0 with 45.7 % left (45 %). golden runs on the frozen reference rotations and
   does not cover them.
+
+## The twenty failing tests (22 Dec 2026)
+
+The twenty tests that failed since b9cb4c1 and be31a7b, each at its cause. One was a missing piece of the engine; the others were
+expectations the product had moved past, each traced to the change that moved it.
+
+**Built:**
+- **A fear on a pet or guardian** (cast.ts fearHeld, movement.ts startFleeing), an error before. SetControlled FLEEING (Unit.cpp
+  l.14013–14022) and SetFeared (l.14227–14247): the swing and the cast stop, it runs from the caster, and its chase or follow stays under
+  the fear (MOTION_SLOT_ACTIVE under _CONTROLLED) and goes on at the end. The product could reach the crash: Lady Deathwhisper's
+  mind-controlled priest screams while the Blood Death Knight's Army of the Dead still stands. New: tests/engine-pet-fear.test.ts.
+
+**Tests, by cause:**
+- **Mirror Image in the fire mage's rotation (d7332c3) and Flamestrike (be31a7b)**: engine-fire-mage-rotation and engine-casters (8). The lab
+  registers the summon hook and the guardians as scenario.ts does; the entry order and the first decisions are the new ones.
+- **Regrowth on the main tank off (684df9f)**: engine-review, engine-baseline.
+- **Army of the Dead before the pull**: its ghouls broke the Hex in the cultist lab (engine-cultist-control), are hit by a charmed mage's
+  Flamestrike (engine-charm-spells) and were the pet engine-charm-pvp-spells picked, their owner the member it called uncharmed. The
+  advice covers the fight only, so engine-advice-follow compares from the pull on.
+- **Threat drops (20 Dec 2026, threatDrops.ts) and Mirror Image's MOD_TOTAL_THREAT**: the damage dealer engine-dk-taunt-back puts above the
+  tank dropped the threat before a taunt was due; it now takes a class without a drop.
+- **Multi-Shot (be31a7b)**: its chain hits a spike beside Marrowgar (engine-bots), a splash and no choice of target.
+- **The Discipline Priest's next channel**: engine-channel-guard found a Penance at the spot, 3 s after the walk; it now checks that the walk
+  begins after the Hymn's last tick.
+- **A stamina trinket (Invigorated 71575)** raises the Death Knight's health during engine-crowd-control's block.
+- **The tank swap on Rune of Blood**: Saurfang left Valdris before the shield broke (engine-human-priest); the shield goes on the tank he hits.
+
+**Checked:**
+- The full suite in three parts: 3453 passed, 3 skipped, 1 failed: engine-advice-follow, the twentieth, not yet fixed when the run began;
+  its file passes since (3 of 3). The files edited during the run (engine-advice-follow, engine-charm-pvp-spells, engine-human-priest,
+  engine-pet-fear) were run again on their own and pass; in src only the comments of cast.ts changed after it.
+- golden: all 36 runs identical.
+- tsc.
+
+**Gaps:** docs/GAPS.md "A fear on a pet or guardian". The advice still gives no hint for a cast before the pull (known, "Before the pull").
+
+**Not verified:**
+- No AzerothCore reference run of the pet's fear.
+- Not watched in the browser.
+- The win rates were not measured again: only a fight where a pet is feared can change, and that one crashed before.

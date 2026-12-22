@@ -6,6 +6,10 @@ import { addUnit, createWorld } from "../src/engine/world.ts";
 import { sheetOf, type Sheet } from "../src/engine/character/sheet.ts";
 import { enableCaster, spellRunner, type Decider } from "../src/engine/spells/runner.ts";
 import { expireAuras } from "../src/engine/combat.ts";
+// The summon hook and the guardian layer (summons.ts and guardians.ts register them at import), as scenario.ts has them: the fire mage's
+// rotation casts Mirror Image (d7332c3). The images' AI is not among the lab's systems: they stand.
+import "../src/engine/summons.ts";
+import "../src/engine/guardians.ts";
 
 /**
  * The premade's proc auras by name. Every one is built (S1b): a test leaves one off the sheet's aura list only to

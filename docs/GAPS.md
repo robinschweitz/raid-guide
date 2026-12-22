@@ -420,7 +420,8 @@ Flay and Mind Sear tick, cast.ts doTriggersOnSpellHit; before that date it never
 Missing:
 - **The full bar (17 Dec 2026)** adds Psychic Scream (a fear landing on a module creature is an error naming it, auras.ts; the bosses are
   immune), Fear Ward, Dispel Magic, Abolish Disease and Inner Fire (Wowhead's Shadow Priest abilities guide; mod-playerbots'
-  ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) stays held without its flee, as before.
+  ShadowPriestStrategy). A fear on a pet (a charmed priest's scream at a hunter's wolf) makes it flee since
+  22 Dec 2026.
 - **Shadowfiend 34433** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts), on the Shadow and Discipline
   kits and bars; in shadow-priest.json since the same day (Bot rotations, "Guardians in the rotations"), in disc-priest.json at 45 %
   mana since the same day (Discipline Priest). See "The full-kits merge", Guardians.
@@ -1522,7 +1523,7 @@ to the logs.
   raid buffs 3 %; the profile is flat. **The limit** is 1 s for the 12 units that cast through the runner (owner, 19 Dec 2026); a run takes
   about 590–770 ms of CPU at the least (12 runs three times on a quiet machine, 19 Dec 2026). A larger raid is a new decision.
 - **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
-  fear at a pet, charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
+  charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 
 ## Damage dealers against Rising Gods (17 Dec 2026; measured again 20 Dec 2026)
 
@@ -2431,19 +2432,12 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     and destruction rotations and every melee rotation have no area entry from mod-playerbots yet; Seed of Corruption "on attacker" (another
     attacker without a seed) is not built, only at the target. The threat hold of an area spell is the existing one (threatHold.ts
     aoeShare). enemiesNear counts in the plane [I], AzerothCore's GetDistance is 3D.
-- **Twenty tests fail since b9cb4c1 and be31a7b** (found 21 Dec 2026; the stage reports of b9cb4c1, be31a7b and 5ccdfa7 said the suite
-  passed). Each was run at both commits in a checkout of its own; 17 fail at b9cb4c1, 3 more at be31a7b, none more since. By cause:
-  - **Mirror Image in the fire mage's rotation (d7332c3 onwards) in a lab without summons.ts:** "spell 58833: a summon without summons.ts
-    (its hook)" in engine-casters (3) and engine-fire-mage-rotation (4); the same file's entry order test misses flamestrike-aoe and
-    mirror-image (1). engine-casters' first decision (Living Bomb at 0 ms) since be31a7b.
-  - **Pinned lists:** engine-review's proc and kept-up lists per spec.
-  - **A crash not built:** engine-charm-diminishing, "Army of the Dead Ghoul: a fear on a pet (SetControlled FLEEING, a creature's fleeing
-    move) is not built".
-  - **Behaviour moved, cause not read yet:** engine-baseline (Khaonan heals on Marrowgar), engine-bots (the kill order, 10H pull, since
-    be31a7b), engine-channel-guard (Stalorent's Hymn of Hope walk, since be31a7b), engine-charm-pvp-spells (isEnemyOf a raid pet),
-    engine-charm-spells (a charmed mage's Flamestrike), engine-crowd-control (a polymorphed Death Knight's regeneration block),
-    engine-cultist-control (Hex: "still hexed"), engine-dk-taunt-back (one Dark Command in 8 s), engine-human-priest (Rapture's mana from a
-    broken PW:S).
+- **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
+  and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the
+  Dead's ghouls. Not built: a stun, root or confuse on a fleeing pet, and a fear on a stunned or confused one (each an error, as on a
+  player). No AzerothCore reference run.
+- **Bot runs behind the old tests** (22 Dec 2026): tests that run a whole raid on the product's rotations move with every change of a
+  rotation or playbook (twenty had moved since b9cb4c1 and be31a7b; NIGHT-REPORT "The twenty failing tests").
 - **A model player's Water Shield** — not built — a sheet's passive aura with proc charges throws (procs.ts passiveChargesNotBuilt);
   reached when a charmed player's spell hits a model Elemental or Restoration Shaman (the reference rotations' models only; every
   product bot is a runner and holds Water Shield as an aura). The 10H Dominate Mind test runs on the product's rotations for it.

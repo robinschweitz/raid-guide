@@ -12,6 +12,7 @@ import { ROTATIONS } from "../src/engine/rotations.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { losesAggro } from "../src/engine/bots.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
+import type { Unit } from "../src/engine/types.ts";
 
 const DARK_COMMAND = 56222;
 const blood = loadRotation(JSON.parse(readFileSync("tests/golden/server/rotations/blood-dk.json", "utf8")));
@@ -46,12 +47,18 @@ test("losesAggro is !HasAggroValue: no victim, the bot, or (not the main tank) a
 });
 
 test("Marrowgar 10n: a damage dealer above Valdris's threat; Valdris casts Dark Command through the runner and takes him back", () => {
-  const { world, systems, valdris, dps, boss } = scenario("marrowgar");
+  const { world, systems, valdris, boss } = scenario("marrowgar");
   run(world, 20000, systems);
   // His Dark Command ready, and Marrowgar on him (an earlier taunt-back of the run may still cool down: since S2c2's off-GCD
   // decisions seed 1 has one at 16.75 s).
   while ((casterState(valdris)!.cooldowns[DARK_COMMAND] ?? 0) > world.time || boss.target !== valdris.id) run(world, 50, systems);
   assert.equal(boss.target, valdris.id);
+  // A damage dealer that keeps his threat: the fire mage's Mirror Image (55342, since d7332c3 in his rotation) holds MOD_TOTAL_THREAT
+  // −90,000,000 while it lasts (combat.ts threatValue), and since 20 Dec 2026 the hunter, rogue, warlock, priest, druid and paladin drop
+  // theirs over the hold (threatDrops.ts: the hunter's Feign Death 5384 here), each before Valdris would taunt.
+  const keeps = (u: Unit) => !["mage", "hunter", "rogue", "warlock", "priest", "druid", "paladin"].includes(u.cls ?? "");
+  const dps = inWorld(world).find((u) => u.kind === "player" && u.role !== "tank" && u.role !== "healer" && keeps(u))!;
+  assert.ok(dps, "a warrior, death knight or shaman dealing damage");
   boss.threat[dps.id] = (boss.threat[valdris.id] ?? 0) * 2;
   const from = world.events.length;
   run(world, 3000, systems);

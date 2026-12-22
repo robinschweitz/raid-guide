@@ -113,7 +113,9 @@ test("Flamestrike from a charmed mage at a raid player: the point prepare took (
   assert.ok(hits.some((e) => e.unit === c.victim.id && e.amount > 0), "the victim at the point hit");
   for (const h of hits) {
     const u = c.world.units[h.unit]!;
-    assert.ok(u.kind === "player" && u !== c.me, "only raid players, never the charmed caster or the boss");
+    // A raid pet is the charmed player's enemy too (isEnemyOf; the Army of the Dead's ghouls stand among the raid since the Blood DK calls it).
+    assert.ok((u.kind === "player" || (u.kind === "pet" && c.world.units[u.owner!]?.kind === "player")) && u !== c.me,
+      "only raid players and their pets, never the charmed caster or the boss");
     assert.ok(Math.hypot(u.pos.x - at.x, u.pos.y - at.y) <= 5 + 1e-4, `${u.name} within the radius`);
   }
   const area = casterState(c.me)!.areas.find((a) => a.spell === FLAMESTRIKE);

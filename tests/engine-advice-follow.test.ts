@@ -28,8 +28,10 @@ const SEED = 7, LENGTH = 40000;
 
 const rotationSpellEvents = (world: World, unit: number, spells: readonly number[]) =>
   eventsOf(world.events, "spell").filter((e) => e.unit === unit && spells.includes(e.spell));
+/** The first `n` from the pull on: the advice covers the fight only, not the entries before the pull (Entry.prePull: the bot's Army of the
+ * Dead 6 s before it; docs/GAPS.md "The human gets no hint for an entry before the pull"). */
 const rotationCasts = (world: World, unit: number, spells: readonly number[], n: number): number[] =>
-  rotationSpellEvents(world, unit, spells).slice(0, n).map((e) => e.spell);
+  rotationSpellEvents(world, unit, spells).filter((e) => e.t >= world.run!.countdownEnd).slice(0, n).map((e) => e.spell);
 
 /** The bot in the spec's slot on the dummy, alone in its run (no human). */
 function botRun(spec: string, until = LENGTH) {

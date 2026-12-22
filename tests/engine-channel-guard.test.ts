@@ -83,6 +83,9 @@ test("no channel: every kind moves, no event", () => {
   assert.equal(eventsOf(l.world.events, "channelWait").length, 0);
 });
 
+/** Hymn of Hope's periodic trigger (64901 → 64904 each tick). */
+const HYMN_TICK = 64904;
+
 test("bots.ts: Stalorent off her spot during Hymn of Hope walks back only after the channel (Marrowgar 10N, seed 2)", () => {
   const book = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8"));
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 2, start: "pull", difficulty: "10n", playbook: book });
@@ -106,9 +109,15 @@ test("bots.ts: Stalorent off her spot during Hymn of Hope walks back only after 
   assert.equal(channelling(priest), HYMN, "the walk waited");
   assert.notEqual(priest.move.kind, "point");
   assert.ok(eventsOf(world.events.slice(from), "channelWait").some((e) => e.unit === priest.id && e.move === "walk" && e.spell === HYMN));
+  const mid = world.events.length;
   run(world, 8000, systems);
-  assert.equal(channelling(priest), null);
-  assert.ok(dist(priest.pos, world.run!.orders[priest.id]!.spot) <= world.run!.orders[priest.id]!.leash + 0.5 || priest.move.kind === "point", "she walks once it ends");
+  // The Hymn is over; her next channel may have begun since (a Penance 52988 at her spot: seed 2 since be31a7b, 3 s after she arrived).
+  assert.notEqual(channelling(priest), HYMN);
+  const after = world.events.slice(mid);
+  const lastTick = Math.max(...after.filter((e) => e.e === "spell" && e.unit === priest.id && e.spell === HYMN_TICK).map((e) => e.t));
+  const walk = after.find((e) => e.e === "move" && e.unit === priest.id);
+  assert.ok(walk && walk.t >= lastTick, `she walks once it ends: the walk at ${walk?.t}, the last tick at ${lastTick}`);
+  assert.ok(dist(priest.pos, world.run!.orders[priest.id]!.spot) <= world.run!.orders[priest.id]!.leash + 0.5 || priest.move.kind === "point", "back at her spot");
 });
 
 test("waitedKites: counts waited flees by name; a death after one reports the seconds since the last", () => {
