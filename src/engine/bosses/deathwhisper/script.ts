@@ -10,6 +10,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { schedule, cancel, due, timeUntil, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
+import type { Front } from "../../boss.ts";
 import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, isUnattackable, removeAura, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { creatureAttackPower, endCast, isPacified, isSilenced, melee, moduleCastRefusal, rollWeapon, schoolLocked, startCast, updateVictim } from "../../creature.ts";
@@ -616,6 +617,15 @@ export const shadesAI: System = (world) => {
   }
 };
 
+/** The ms until her next Vengeful Shades (EVENT_SUMMON_SHADE, every 12 s in phase 2; phase 1: none), 0 in the second before players react to new ones. */
+export function shadesIn(world: World): number {
+  for (const unit of inWorld(world)) {
+    if (unit.kind === "shade" && world.time < (unit.ai as unknown as ShadeState).rootedUntil - 1000) return 0;
+  }
+  const boss = inWorld(world).find((u) => u.kind === "boss" && u.alive);
+  return (boss && timeUntil(her(boss).timers, world.time, EVENT_SUMMON_SHADE)) ?? Infinity;
+}
+
 /** The Shades hunting their targets (past their root), for the bots' "flee" reaction. */
 export function shadePursuits(world: World): { key: number; source: number; target: number }[] {
   return inWorld(world)
@@ -963,6 +973,19 @@ export function damageTaken(world: World, source: Unit, unit: Unit, amount: numb
     if (ai.shroud <= 0) removeAura(world, unit, S.shroud);
   }
   return amount;
+}
+
+/** Shadow Cleave 70670's cone: 104° (half of it here), 8 yd between the bodies (EVENT_SHADOW_CLEAVE above). */
+const CLEAVE_HALF = (52 * Math.PI) / 180, CLEAVE_RANGE = 8;
+/** The fronts of the fanatics who fight someone: each may cleave the next moment (every 9.5–11 s). A player's combat reach is 1.5. */
+export function cleaving(world: World): Front[] {
+  const out: Front[] = [];
+  for (const unit of inWorld(world)) {
+    if (!unit.alive || !(FANATICS as readonly string[]).includes(unit.kind) || unit.target === null || isControlled(unit)) continue;
+    const victim = world.units[unit.target]!;
+    out.push({ id: unit.id, victim: victim.id, pos: unit.pos, facing: angleTo(unit.pos, victim.pos), half: CLEAVE_HALF, range: CLEAVE_RANGE + unit.combatReach + 1.5 });
+  }
+  return out;
 }
 
 /** Her Death and Decay on the ground, and a cultist's Dark Martyrdom while it is cast (15 yd), as zones. */

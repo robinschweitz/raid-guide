@@ -30,6 +30,7 @@ import { casterState } from "./spells/state.ts";
 import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
+import { bossOf } from "./bosses/index.ts";
 import { cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
 import { SPECS, specKeyOf } from "./character/specs.ts";
 import { petOf, summonPet } from "./pet.ts";
@@ -137,6 +138,10 @@ export function prePullLeftOf(world: World, at: number): number | undefined {
   return Math.max(0, run.countdownEnd - at);
 }
 
+/** Killing Spree 51690 and its 2 s, with the reaction time after it [I: 0.5 s]. */
+const KILLING_SPREE = 51690, SPREE_TIME = 2500;
+const huntersIn = (world: World): number => (world.boss ? bossOf(world.boss).huntersIn?.(world) ?? Infinity : Infinity);
+
 /** rotationDecision past its holds: the decision over the views; `prePullLeft` asks the entries before the pull (rotation.ts decide). */
 function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed: Unit | undefined, at: number, mode: DecisionMode, prePullLeft: number | undefined): DecisionResult {
   const duringGcd = mode.duringGcd;
@@ -185,6 +190,9 @@ function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed:
     view = casterView(world, unit, target, at, held ? spells.filter((s) => !held.has(s)) : spells, { lazy: true, shared, botImmunity: true, ...ahead });
     if (held) for (const spell of spells) if (held.has(spell)) view.castable[spell] = (casterState(unit)!.cooldowns[spell] ?? 0) > at ? "cooldown" : "gcd";
     if (kind === "aim" && aimed && areas.length && overThreat(world, unit, aimed, true)) view.threatHeld = areas;
+    // Killing Spree too while hunters come within it (22 Dec 2026): each of its teleports took the rogue back beside the Vengeful Shade it ran
+    // from, whose blast then hit the whole raid; no player can cancel it (a negative spell: HandleCancelAuraOpcode, SpellHandler.cpp l.603).
+    if (rotation.spells.includes(KILLING_SPREE) && huntersIn(world) < SPREE_TIME) view.threatHeld = [...(view.threatHeld ?? []), KILLING_SPREE];
     if (poolHp) view.poolHp = poolHp;
     views.set(key, view);
     return withGroup(view);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { around, behindPoint, exit } from "../src/engine/bots.ts";
+import { around, behindPoint, exit, frontPoint } from "../src/engine/bots.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { simulate } from "../src/engine/recording.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
@@ -130,6 +130,24 @@ test("the playbook's kill order wins over the module's: only its slots hit the u
   const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit) && !SPLASH.has(e.spell)).map((e) => slotOf.get(e.source)));
   assert.ok(hitters.size > 0, "someone hits the spikes");
   assert.deepEqual([...hitters], ["ranged"]);
+});
+
+test("a melee damage dealer leaves another enemy's front (Shadow Cleave) for the nearest clear place at its target; the enemy's own victim stays (22 Dec 2026)", () => {
+  const { world } = buildScenario({ profile: "rising-gods", playbook, seed: 1, start: "pull", difficulty: "10n" });
+  const target = world.units.find((u) => u.kind === "boss")!;
+  const bot = world.units.find((u) => u.kind === "player" && u.role === "melee")!;
+  target.pos = { x: 0, y: 0 }; target.facing = 0; target.move = { kind: "none" } as typeof target.move;
+  if (target.z !== undefined) bot.z = target.z; else delete bot.z;
+  bot.pos = { x: -(target.combatReach + 1), y: 0 };
+  // Another enemy 6 yd behind the bot faces it past the target: a 104° cone, 11 yd.
+  const front = { id: 99, victim: -1, pos: { x: bot.pos.x - 6, y: 0 }, facing: 0, half: (52 * Math.PI) / 180, range: 11 };
+  const to = frontPoint(bot, target, [front], [])!;
+  assert.ok(to, "it goes");
+  const off = Math.abs(Math.atan2(to.y - front.pos.y, to.x - front.pos.x));
+  assert.ok(off > front.half || Math.hypot(to.x - front.pos.x, to.y - front.pos.y) > front.range, "out of the front");
+  assert.ok(Math.hypot(to.x, to.y) <= Math.max(5, bot.combatReach + target.combatReach + 4 / 3), "in reach of its target");
+  assert.equal(frontPoint(bot, target, [{ ...front, victim: bot.id }], []), null, "whom it faces takes the hit anywhere");
+  assert.equal(frontPoint(bot, target, [{ ...front, facing: Math.PI }], []), null, "not in the front");
 });
 
 test("set behind (mod-playerbots' SetBehindTargetAction): from in front to the nearer of facing ± 108°, at the same distance; none when behind, attacked or out of reach", () => {

@@ -45,6 +45,18 @@
       }
     },
     {
+      "id": "tt",
+      "label": {
+        "enGB": "Add tank (third tank)",
+        "deDE": "Add-Tank (dritter Tank)"
+      },
+      "color": "#7a8c4a",
+      "who": {
+        "role": "tank",
+        "index": 3
+      }
+    },
+    {
       "id": "melee",
       "label": {
         "enGB": "Melee",
@@ -157,6 +169,13 @@
         "tank-healer": {
           "mode": "same",
           "as": "healers"
+        },
+        "tt": {
+          "mode": "fixed",
+          "at": [
+            -560,
+            2207
+          ]
         }
       }
     },
@@ -188,6 +207,9 @@
           "mode": "same-phase"
         },
         "tank-healer": {
+          "mode": "same-phase"
+        },
+        "tt": {
           "mode": "same-phase"
         }
       }
@@ -263,6 +285,19 @@
           "as": "healers",
           "react": "flee-shade",
           "reactDistance": 12
+        },
+        "tt": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2213
+          ],
+          "notes": {
+            "enGB": "Beside the main tank, ready to taunt at the stacks.",
+            "deDE": "Neben dem Haupttank, bereit zum Spotten bei den Stapeln."
+          },
+          "react": "flee-shade",
+          "reactDistance": 12
         }
       }
     },
@@ -327,6 +362,17 @@
         "tank-healer": {
           "mode": "same",
           "as": "healers"
+        },
+        "tt": {
+          "mode": "fixed",
+          "at": [
+            -618,
+            2223
+          ],
+          "notes": {
+            "enGB": "At the edge of the stack on your side, about 12 yd from it: take the adds as they come and hold them there, facing away from the raid (a fanatic's Shadow Cleave hits in front of it).",
+            "deDE": "Am Rand des Stacks auf deiner Seite, etwa 12 m davon: Nimm die Adds, wenn sie kommen, und halte sie dort vom Schlachtzug weggedreht (Schattenspalten eines Fanatikers trifft vor ihm)."
+          }
         }
       }
     },
@@ -364,6 +410,10 @@
           "phase": "adds"
         },
         "tank-healer": {
+          "mode": "same-phase",
+          "phase": "adds"
+        },
+        "tt": {
           "mode": "same-phase",
           "phase": "adds"
         }
@@ -434,6 +484,17 @@
         "tank-healer": {
           "mode": "same",
           "as": "healers"
+        },
+        "tt": {
+          "mode": "fixed",
+          "at": [
+            -618,
+            2223
+          ],
+          "notes": {
+            "enGB": "At the edge of the stack on your side, about 12 yd from it: take the adds as they come and hold them there, facing away from the raid (a fanatic's Shadow Cleave hits in front of it).",
+            "deDE": "Am Rand des Stacks auf deiner Seite, etwa 12 m davon: Nimm die Adds, wenn sie kommen, und halte sie dort vom Schlachtzug weggedreht (Schattenspalten eines Fanatikers trifft vor ihm)."
+          }
         }
       }
     }
@@ -476,6 +537,7 @@
       "slots": [
         "mt",
         "ot",
+        "tt",
         "melee",
         "ranged",
         "hunters"
@@ -532,7 +594,8 @@
       "slots": [
         "ranged",
         "mt",
-        "ot"
+        "ot",
+        "tt"
       ]
     },
     {
@@ -541,7 +604,8 @@
         "melee",
         "hunters",
         "mt",
-        "ot"
+        "ot",
+        "tt"
       ]
     },
     {
@@ -549,6 +613,7 @@
       "slots": [
         "mt",
         "ot",
+        "tt",
         "melee",
         "ranged",
         "hunters"
@@ -559,6 +624,7 @@
       "slots": [
         "mt",
         "ot",
+        "tt",
         "melee",
         "ranged",
         "hunters"
@@ -569,6 +635,7 @@
       "slots": [
         "mt",
         "ot",
+        "tt",
         "melee",
         "ranged",
         "hunters"
@@ -579,6 +646,7 @@
       "slots": [
         "mt",
         "ot",
+        "tt",
         "melee",
         "ranged",
         "hunters"
@@ -587,14 +655,52 @@
   ],
   "rules": [
     {
-      "id": "mt-her-p2",
+      "id": "run-to-tank",
       "label": {
-        "enGB": "Phase 2: the main tank only on her (25)",
-        "deDE": "Phase 2: der Haupttank nur auf ihr (25)"
+        "enGB": "Phase 2: whom she attacks runs to the tanks (25)",
+        "deDE": "Phase 2: Wen sie angreift, der läuft zu den Tanks (25)"
       },
       "notes": {
-        "enGB": "The main tank stays on her and leaves the adds to the off tank: in heroic she cannot be taunted, so she must never lose him. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Haupttank bleibt auf ihr und überlässt die Adds dem Offtank: Heroisch ist sie nicht spottbar, sie darf ihn also nie verlieren. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "She hits anyone but a tank to death in two swings; at the tanks she is back in their reach at once. Measured with all these rules (22 Dec 2026, 25H, seeds 1-20): one win in 20, the first at all; before: none.",
+        "deDE": "Wer kein Tank ist, stirbt an zwei ihrer Schläge; bei den Tanks ist sie sofort wieder in deren Reichweite. Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "bossTarget",
+          "who": "self"
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2210
+          ]
+        }
+      }
+    },
+    {
+      "id": "p2-back",
+      "label": {
+        "enGB": "Phase 2: ranged and healers together at the back (25)",
+        "deDE": "Phase 2: Fernkampf und Heiler gemeinsam hinten (25)"
+      },
+      "notes": {
+        "enGB": "20 yd from her and from the add tank: her area damage and the cleaves miss them, all healers reach everyone. Two camps 38 yd apart were worse (no win in 10). Measured with all these rules (22 Dec 2026, 25H, seeds 1-20): one win in 20, the first at all; before: none.",
+        "deDE": "20 m von ihr und vom Add-Tank: Spalten trifft sie nicht, alle Heiler erreichen jeden. Zwei Lager mit 38 m Abstand waren schlechter (kein Sieg in 10). Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
       },
       "size": 25,
       "when": [
@@ -604,7 +710,75 @@
         }
       ],
       "slots": [
-        "mt"
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -608,
+            2205
+          ],
+          "tolerance": 4
+        }
+      }
+    },
+    {
+      "id": "mt-chase",
+      "label": {
+        "enGB": "Phase 2: her two tanks go after her when she attacks someone else (25)",
+        "deDE": "Phase 2: Ihre zwei Tanks laufen ihr nach, wenn sie jemand anderen angreift (25)"
+      },
+      "notes": {
+        "enGB": "In heroic nobody can taunt her: her tanks have to stay in reach to win her back by threat. Before, the main tank stood on his place up to 28 yd away. Measured with all these rules (22 Dec 2026, 25H, seeds 1-20): one win in 20, the first at all; before: none.",
+        "deDE": "Heroisch kann sie niemand spotten: Ihre Tanks müssen in Reichweite bleiben, um sie über Bedrohung zurückzuholen. Vorher stand der Haupttank bis zu 28 m entfernt auf seinem Platz. Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "bossTarget",
+          "who": "noTank"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "boss",
+          "distance": 5,
+          "angle": 0
+        }
+      }
+    },
+    {
+      "id": "mt-her-p2",
+      "label": {
+        "enGB": "Phase 2: main tank and off tank only on her (25)",
+        "deDE": "Phase 2: Haupttank und Offtank nur auf ihr (25)"
+      },
+      "notes": {
+        "enGB": "Both build threat on her: her Touch of Insignificance takes the threat of the one she hits, and in heroic no taunt helps. The adds are the third tank's. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Beide bauen Bedrohung bei ihr auf: Ihre Berührung der Unbedeutsamkeit nimmt dem Angegriffenen die Bedrohung, und heroisch hilft kein Spott. Die Adds gehören dem dritten Tank. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
       ],
       "do": {
         "target": [
@@ -615,12 +789,12 @@
     {
       "id": "ot-away-fanatic",
       "label": {
-        "enGB": "Phase 2: the off tank away from her while a Fanatic stands (25)",
-        "deDE": "Phase 2: der Offtank abseits, solange ein Fanatiker steht (25)"
+        "enGB": "Phase 2: the add tank away from her while a Fanatic stands (25)",
+        "deDE": "Phase 2: der Add-Tank abseits, solange ein Fanatiker steht (25)"
       },
       "notes": {
-        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "The add tank holds the adds 17 yd from her: the Fanatics' Shadow Cleave and the area spells on them miss her tanks and the raid. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Der Add-Tank hält die Adds 17 m von ihr entfernt: Das Schattenspalten der Fanatiker und die Flächenzauber auf sie treffen weder ihre Tanks noch den Raid. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
       "when": [
@@ -634,14 +808,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -606,
-            2228
+            -618,
+            2224
           ]
         }
       }
@@ -649,12 +823,12 @@
     {
       "id": "ot-away-deformedFanatic",
       "label": {
-        "enGB": "Phase 2: the off tank away from her while a Deformed Fanatic stands (25)",
-        "deDE": "Phase 2: der Offtank abseits, solange ein deformierter Fanatiker steht (25)"
+        "enGB": "Phase 2: the add tank away from her while a Deformed Fanatic stands (25)",
+        "deDE": "Phase 2: der Add-Tank abseits, solange ein deformierter Fanatiker steht (25)"
       },
       "notes": {
-        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "The add tank holds the adds 17 yd from her: the Fanatics' Shadow Cleave and the area spells on them miss her tanks and the raid. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Der Add-Tank hält die Adds 17 m von ihr entfernt: Das Schattenspalten der Fanatiker und die Flächenzauber auf sie treffen weder ihre Tanks noch den Raid. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
       "when": [
@@ -668,14 +842,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -606,
-            2228
+            -618,
+            2224
           ]
         }
       }
@@ -683,12 +857,12 @@
     {
       "id": "ot-away-reanimatedFanatic",
       "label": {
-        "enGB": "Phase 2: the off tank away from her while a Reanimated Fanatic stands (25)",
-        "deDE": "Phase 2: der Offtank abseits, solange ein wiederbelebter Fanatiker steht (25)"
+        "enGB": "Phase 2: the add tank away from her while a Reanimated Fanatic stands (25)",
+        "deDE": "Phase 2: der Add-Tank abseits, solange ein wiederbelebter Fanatiker steht (25)"
       },
       "notes": {
-        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "The add tank holds the adds 17 yd from her: the Fanatics' Shadow Cleave and the area spells on them miss her tanks and the raid. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Der Add-Tank hält die Adds 17 m von ihr entfernt: Das Schattenspalten der Fanatiker und die Flächenzauber auf sie treffen weder ihre Tanks noch den Raid. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
       "when": [
@@ -702,14 +876,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -606,
-            2228
+            -618,
+            2224
           ]
         }
       }
@@ -717,12 +891,12 @@
     {
       "id": "ot-away-adherent",
       "label": {
-        "enGB": "Phase 2: the off tank away from her while an Adherent stands (25)",
-        "deDE": "Phase 2: der Offtank abseits, solange ein Anhänger steht (25)"
+        "enGB": "Phase 2: the add tank away from her while an Adherent stands (25)",
+        "deDE": "Phase 2: der Add-Tank abseits, solange ein Anhänger steht (25)"
       },
       "notes": {
-        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "The add tank holds the adds 17 yd from her: the Fanatics' Shadow Cleave and the area spells on them miss her tanks and the raid. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Der Add-Tank hält die Adds 17 m von ihr entfernt: Das Schattenspalten der Fanatiker und die Flächenzauber auf sie treffen weder ihre Tanks noch den Raid. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
       "when": [
@@ -736,14 +910,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -606,
-            2228
+            -618,
+            2224
           ]
         }
       }
@@ -751,12 +925,12 @@
     {
       "id": "ot-away-empoweredAdherent",
       "label": {
-        "enGB": "Phase 2: the off tank away from her while an Empowered Adherent stands (25)",
-        "deDE": "Phase 2: der Offtank abseits, solange ein ermächtigter Anhänger steht (25)"
+        "enGB": "Phase 2: the add tank away from her while an Empowered Adherent stands (25)",
+        "deDE": "Phase 2: der Add-Tank abseits, solange ein ermächtigter Anhänger steht (25)"
       },
       "notes": {
-        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "The add tank holds the adds 17 yd from her: the Fanatics' Shadow Cleave and the area spells on them miss her tanks and the raid. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Der Add-Tank hält die Adds 17 m von ihr entfernt: Das Schattenspalten der Fanatiker und die Flächenzauber auf sie treffen weder ihre Tanks noch den Raid. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
       "when": [
@@ -770,14 +944,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -606,
-            2228
+            -618,
+            2224
           ]
         }
       }
@@ -785,12 +959,12 @@
     {
       "id": "ot-away-reanimatedAdherent",
       "label": {
-        "enGB": "Phase 2: the off tank away from her while a Reanimated Adherent stands (25)",
-        "deDE": "Phase 2: der Offtank abseits, solange ein wiederbelebter Anhänger steht (25)"
+        "enGB": "Phase 2: the add tank away from her while a Reanimated Adherent stands (25)",
+        "deDE": "Phase 2: der Add-Tank abseits, solange ein wiederbelebter Anhänger steht (25)"
       },
       "notes": {
-        "enGB": "The off tank holds the adds 30 yd from her: the raid's area spells on them then miss her (they drew her onto the ranged), and the Fanatics' Shadow Cleave misses the melee at her. Measured (22 Dec 2026, 25H, seeds 1-24, these rules and the bots' fixes of that day together): 7.6 deaths a fight in the first 60 s after the break, 10.2 before.",
-        "deDE": "Der Offtank hält die Adds 30 m von ihr entfernt: So treffen die Flächenzauber auf die Adds nicht auch sie (das zog sie auf den Fernkampf), und Schattenspalten der Fanatiker trifft nicht den Nahkampf bei ihr. Gemessen (22. Dez. 2026, 25H, Seeds 1–24, diese Regeln und die Bot-Korrekturen dieses Tages zusammen): 7,6 Tode je Kampf in den ersten 60 s nach dem Bruch, vorher 10,2."
+        "enGB": "The add tank holds the adds 17 yd from her: the Fanatics' Shadow Cleave and the area spells on them miss her tanks and the raid. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Der Add-Tank hält die Adds 17 m von ihr entfernt: Das Schattenspalten der Fanatiker und die Flächenzauber auf sie treffen weder ihre Tanks noch den Raid. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
       "when": [
@@ -804,14 +978,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -606,
-            2228
+            -618,
+            2224
           ]
         }
       }
@@ -1325,6 +1499,182 @@
       "size": 10
     },
     {
+      "id": "ot-doors-after-25",
+      "label": {
+        "enGB": "Off tank at the right doors after a wave (25)",
+        "deDE": "Offtank nach einer Welle an den rechten Türen (25)"
+      },
+      "notes": {
+        "enGB": "For 25 players the tanks leave the doors 4 s after a wave (10 players: 8 s) and gather the adds in the middle. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
+        "deDE": "Für 25 Spieler verlassen die Tanks die Türen 4 s nach einer Welle (10 Spieler: 8 s) und sammeln die Adds in der Mitte. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveAgo",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
+      },
+      "size": 25
+    },
+    {
+      "id": "ot-doors-before",
+      "label": {
+        "enGB": "Off tank at the right doors before a wave",
+        "deDE": "Offtank vor einer Welle an den rechten Türen"
+      },
+      "notes": {
+        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
+        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
+      },
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveIn",
+          "below": 5
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt-stairs-after",
+      "label": {
+        "enGB": "Add tank at the stairs after a wave (25)",
+        "deDE": "Add-Tank an der Treppe nach einer Welle (25)"
+      },
+      "notes": {
+        "enGB": "In heroic a wave of 25 has a cultist from the stairs too: the third tank meets it there, the others stand at the side doors. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Heroisch kommt mit jeder 25er-Welle auch ein Kultist über die Treppe: Der dritte Tank holt ihn dort ab, die anderen stehen an den Seitentüren. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -590,
+            2211
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt-stairs-before",
+      "label": {
+        "enGB": "Add tank at the stairs before a wave (25)",
+        "deDE": "Add-Tank an der Treppe vor einer Welle (25)"
+      },
+      "notes": {
+        "enGB": "In heroic a wave of 25 has a cultist from the stairs too: the third tank meets it there, the others stand at the side doors. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Heroisch kommt mit jeder 25er-Welle auch ein Kultist über die Treppe: Der dritte Tank holt ihn dort ab, die anderen stehen an den Seitentüren. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveIn",
+          "below": 4
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -590,
+            2211
+          ]
+        }
+      }
+    },
+    {
+      "id": "drag-gather",
+      "label": {
+        "enGB": "The tanks take the adds through the middle after a wave (25)",
+        "deDE": "Die Tanks ziehen die Adds nach einer Welle durch die Mitte (25)"
+      },
+      "notes": {
+        "enGB": "For the first 11 s after a wave the tanks stop 12 yd before the gathering place: the adds of all doors run together behind them and turn their backs to the melee. Measured with all these rules (22 Dec 2026, 25H, seeds 1-20): one win in 20, the first at all; before: none.",
+        "deDE": "In den ersten 11 s nach einer Welle halten die Tanks 12 m vor dem Sammelplatz: Die Adds aller Türen laufen hinter ihnen zusammen und drehen dem Nahkampf den Rücken zu. Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "bossAura",
+          "spell": "manaBarrier"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 11
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -606,
+            2211
+          ]
+        }
+      }
+    },
+    {
       "id": "mt-gather",
       "label": {
         "enGB": "Main tank gathers the adds in the middle",
@@ -1347,7 +1697,7 @@
         "move": {
           "mode": "fixed",
           "at": [
-            -612,
+            -618,
             2211
           ]
         }
@@ -1448,75 +1798,6 @@
       "size": 10
     },
     {
-      "id": "ot-doors-before",
-      "label": {
-        "enGB": "Off tank at the right doors before a wave",
-        "deDE": "Offtank vor einer Welle an den rechten Türen"
-      },
-      "notes": {
-        "enGB": "The owner's tactic (21 Dec 2026): in phase 1 the tanks are no use at her; each picks up the waves at its side's doors (AzerothCore SummonPositions l.200-206) from 5 s before a wave until 8 s after it, to have as much threat on the adds as it can, then holds them at its side, 26 yd from the ranged. Measured (seeds 1-20, 21 Dec 2026): 10H 14 of 20 (the tanks at her feet before: 11, at the doors without this: 9), 10N and 25N 20 of 20; 25H still 0.",
-        "deDE": "Die Taktik des Besitzers (21. Dez. 2026): In Phase 1 nützen die Tanks an ihr nichts; jeder holt die Wellen an den Türen seiner Seite ab (AzerothCore SummonPositions Z. 200–206), von 5 s vor einer Welle bis 8 s danach, um so viel Bedrohung auf den Adds zu haben wie möglich, und hält sie dann auf seiner Seite, 26 m vom Fernkampf. Gemessen (Seeds 1–20, 21. Dez. 2026): 10H 14 von 20 (die Tanks vorher an ihren Füßen: 11, an den Türen ohne dies: 9), 10N und 25N 20 von 20; 25H weiter 0."
-      },
-      "when": [
-        {
-          "if": "bossAura",
-          "spell": "manaBarrier"
-        },
-        {
-          "if": "counter",
-          "counter": "rightWaveIn",
-          "below": 5
-        }
-      ],
-      "slots": [
-        "ot"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -599,
-            2261
-          ]
-        }
-      }
-    },
-    {
-      "id": "ot-doors-after-25",
-      "label": {
-        "enGB": "Off tank at the right doors after a wave (25)",
-        "deDE": "Offtank nach einer Welle an den rechten Türen (25)"
-      },
-      "notes": {
-        "enGB": "For 25 players the tanks leave the doors 4 s after a wave (10 players: 8 s) and gather the adds in the middle. Measured (22 Dec 2026): 25N 10 of 10 in 150-181 s (before: 162-198 s); 25H still loses every fight and the raid lives no longer, but her barrier breaks in 5 of 30 (before: 0 of 30).",
-        "deDE": "Für 25 Spieler verlassen die Tanks die Türen 4 s nach einer Welle (10 Spieler: 8 s) und sammeln die Adds in der Mitte. Gemessen (22. Dez. 2026): 25N 10 von 10 in 150–181 s (vorher 162–198 s); 25H verliert weiter jeden Kampf und der Raid lebt nicht länger, aber ihre Barriere bricht in 5 von 30 (vorher 0 von 30)."
-      },
-      "when": [
-        {
-          "if": "bossAura",
-          "spell": "manaBarrier"
-        },
-        {
-          "if": "counter",
-          "counter": "rightWaveAgo",
-          "below": 4
-        }
-      ],
-      "slots": [
-        "ot"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -599,
-            2261
-          ]
-        }
-      },
-      "size": 25
-    },
-    {
       "id": "ot-doors-after",
       "label": {
         "enGB": "Off tank at the right doors after a wave",
@@ -1568,13 +1849,14 @@
         }
       ],
       "slots": [
-        "ot"
+        "ot",
+        "tt"
       ],
       "do": {
         "move": {
           "mode": "fixed",
           "at": [
-            -612,
+            -618,
             2211
           ]
         }
@@ -1906,6 +2188,207 @@
         "cast": 57934,
         "at": "mainTank"
       }
+    },
+    {
+      "id": "tt-taunt-fanatic",
+      "label": {
+        "enGB": "Add tank taunts a loose Fanatic",
+        "deDE": "Add-Tank spottet einen losen Fanatiker"
+      },
+      "notes": {
+        "enGB": "Taunt on one that attacks no tank. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Spott auf einen, der keinen Tank angreift. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "fanatic"
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "cast": 355,
+        "at": "loose:fanatic"
+      }
+    },
+    {
+      "id": "tt-taunt-deformedFanatic",
+      "label": {
+        "enGB": "Add tank taunts a loose Deformed Fanatic",
+        "deDE": "Add-Tank spottet einen losen deformierten Fanatiker"
+      },
+      "notes": {
+        "enGB": "Taunt on one that attacks no tank. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Spott auf einen, der keinen Tank angreift. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "deformedFanatic"
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "cast": 355,
+        "at": "loose:deformedFanatic"
+      }
+    },
+    {
+      "id": "tt-taunt-reanimatedFanatic",
+      "label": {
+        "enGB": "Add tank taunts a loose Reanimated Fanatic",
+        "deDE": "Add-Tank spottet einen losen wiederbelebten Fanatiker"
+      },
+      "notes": {
+        "enGB": "Taunt on one that attacks no tank. Three tanks in heroic: Icy Veins' and Warcraft Tavern's guides (two play for threat on her, whom nobody can taunt; the third holds the adds).",
+        "deDE": "Spott auf einen, der keinen Tank angreift. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "reanimatedFanatic"
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "cast": 355,
+        "at": "loose:reanimatedFanatic"
+      }
+    }
+  ],
+  "raid25": [
+    {
+      "name": "Valdris",
+      "role": "tank",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Durgur",
+      "role": "tank",
+      "cls": "paladin"
+    },
+    {
+      "name": "Stalorent",
+      "role": "healer",
+      "cls": "priest"
+    },
+    {
+      "name": "Khaonan",
+      "role": "healer",
+      "cls": "druid"
+    },
+    {
+      "name": "Almaamanar",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Ocnan",
+      "role": "hunter",
+      "cls": "hunter"
+    },
+    {
+      "name": "Teresa",
+      "role": "melee",
+      "cls": "rogue"
+    },
+    {
+      "name": "Naraya",
+      "role": "ranged",
+      "cls": "shaman"
+    },
+    {
+      "name": "Kalexand",
+      "role": "melee",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Yegos",
+      "role": "ranged",
+      "cls": "druid"
+    },
+    {
+      "name": "Brisella",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Galdrin",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Nimrael",
+      "role": "healer",
+      "cls": "shaman"
+    },
+    {
+      "name": "Hesparo",
+      "role": "healer",
+      "cls": "shaman"
+    },
+    {
+      "name": "Aldrevan",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Corvenn",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Morthen",
+      "role": "tank",
+      "cls": "warrior"
+    },
+    {
+      "name": "Jorundel",
+      "role": "melee",
+      "cls": "paladin"
+    },
+    {
+      "name": "Dunmara",
+      "role": "melee",
+      "cls": "deathknight",
+      "spec": "unholy"
+    },
+    {
+      "name": "Ilvaine",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Lunvarra",
+      "role": "ranged",
+      "cls": "druid"
+    },
+    {
+      "name": "Edrith",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Kesmira",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Fenwyck",
+      "role": "ranged",
+      "cls": "warlock",
+      "spec": "demonology"
+    },
+    {
+      "name": "Orsolde",
+      "role": "ranged",
+      "cls": "warlock"
     }
   ]
 }

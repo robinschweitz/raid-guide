@@ -26,6 +26,9 @@ const MOD_DISPEL_RESIST = 235, UNHOLY_BLIGHT = 50536;
 /** SPELL_ATTR7_DISPEL_REMOVES_CHARGES (SD l.639), SPELL_ATTR0_NO_IMMUNITIES (SD l.399), SPELL_ATTR1_INITIATE_COMBAT (SD l.416). */
 const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex: 0, bit: 0x20000000 }, INITIATE_COMBAT = { ex: 1, bit: 0x00000200 };
 
+/** The modules' magic auras (Dispel 1) their creatures hold: a Cult Fanatic's Vampiric Might, the only one of the module casts' export. */
+const MODULE_MAGIC_AURAS: readonly number[] = [70674];
+
 /** SpellInfo::GetDispelMask(type) (SI l.1980–1987). */
 export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);
 
@@ -43,11 +46,12 @@ export function dispelOf(aura: Aura): number {
 /**
  * SpellInfo::IsPositive of a held aura's spell, where it is built: a runner aura's (procs.ts isPositiveSpell on its SpellInfo); a bot's crowd
  * control (bots.ts CROWD_CONTROL, a module aura) by its Spell.dbc fields (the module casts' export, bosses/casts.ts CROWD_CONTROL_CASTS):
- * it lands on a charmed player and outlasts the charm (Fable, 7 Dec 2026), so a friend's cure asks it. Any other module aura: null.
+ * it lands on a charmed player and outlasts the charm (Fable, 7 Dec 2026), so a friend's cure asks it; a module's magic aura on its creature
+ * the same way (MODULE_MAGIC_AURAS; 22 Dec 2026), which an enemy's dispel asks. Any other module aura: null.
  */
 export function positiveAura(aura: Aura): boolean | null {
   if (aura.since !== undefined) return isPositiveSpell(spellInfo(aura.spell));
-  if (CROWD_CONTROL_CASTS.includes(aura.spell)) return isPositiveSpell({ id: aura.spell, ...moduleCastOf(aura.spell) });
+  if (CROWD_CONTROL_CASTS.includes(aura.spell) || MODULE_MAGIC_AURAS.includes(aura.spell)) return isPositiveSpell({ id: aura.spell, ...moduleCastOf(aura.spell) });
   return null;
 }
 
@@ -57,7 +61,7 @@ export function positiveAura(aura: Aura): boolean | null {
  * - the target's reaction to the caster: friendly for a raid player at a raid player (friendly.ts isInRaidWith), else hostile (l.5688–5689;
  *   no neutral unit here);
  * - a magic aura only when its positivity differs (l.5720–5726): a friend removes no positive magic, an enemy no negative magic; a boss
- *   module's magic aura other than a bot's crowd control is an error (its positivity is not built, positiveAura);
+ *   module's magic aura other than a bot's crowd control or MODULE_MAGIC_AURAS is an error (its positivity is not built, positiveAura);
  * - a banish only for a dispel with SPELL_ATTR0_NO_IMMUNITIES (l.5729–5732);
  * - no disease under Unholy Blight 50536 (l.5685–5686).
  */

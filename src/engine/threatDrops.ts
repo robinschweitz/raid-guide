@@ -31,7 +31,7 @@ export function dropThreat(world: World, bot: Unit, target: Unit): void {
   const state = casterState(bot);
   if (!state || bot.role === "tank" || target.kind === "player") return;
   const attacked = target.target === bot.id;
-  if (!attacked && !overThreat(world, bot, target, false)) return;
+  if (!attacked && !overThreat(world, bot, target, false, 0, false)) return;
   const kit = KITS[specKeyOf(bot)]!;
   for (const d of DROPS[bot.cls ?? ""] ?? []) {
     if ((d.attacked && !attacked) || !kit.includes(d.spell)) continue;

@@ -30,7 +30,7 @@ import { isControlledCreature } from "./creatureControl.ts";
 import { hasFrozenState } from "./frozen.ts";
 import { AURA_STATE_FAERIE_FIRE, FORM_SHADOW_DANCE, FORM_STEALTH, MOD_SHAPESHIFT, removeStealth, sanctuary } from "./stealth.ts";
 import { casterFrontPoint, checkTrap, DEST_CASTER_FRONT, setTrapTargetCheck, trapStateAt, updateTrap } from "./traps.ts";
-import { moduleCastOf, ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
+import { isModuleCast, moduleCastOf, ATTR, AURA_EFFECTS, AURA_STATE, castLinksOf, creatureCombatOf, hitLinksOf, DIFFICULTY, DMG_CLASS, EFFECT, firstRankOf, hasAttr, isAbsentSpell, POWER, PREVENTION, recordHasAttr, recordIds, recordOf, plainValue, scriptNamesOf, spellInfo, trapObjectOf, WEAPON_EFFECTS, type EffectData, type SpellInfo, isModuleSpell, moduleSpellInfo } from "./data.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraKey, holdsAuraType, isAffected, isControlled, OP, type CastContext } from "./mods.ts";
 import { SPELL_SPECIFIC, spellSpecificOf } from "./spellSpecific.ts";
 import { checkCritBuilt, critChance, missChance, periodicCritChance, rollChance, rollMiss, rollSpellResist } from "./rolls.ts";
@@ -208,7 +208,8 @@ function initializeImages(world: World, caster: Unit, rng: Rng): void {
     if (casterState(u)?.casting?.target === caster.id) throw new Error(`${u.name}: a runner caster's cast at ${caster.name} retargeted to a Mirror Image (SE l.5054–5085) is not built`);
     const cast = u.cast;
     if (!cast || cast.target !== caster.id) continue;
-    const record = recordOf(cast.spell) ?? (isModuleSpell(cast.spell) ? moduleSpellInfo(cast.spell) : undefined);
+    // A module cast without a record of its own (a Cult Adherent's Curse of Torpor 71237): its export's fields, as interruptCastsAt reads them.
+    const record = recordOf(cast.spell) ?? (isModuleSpell(cast.spell) ? moduleSpellInfo(cast.spell) : isModuleCast(cast.spell) ? moduleCastOf(cast.spell) : undefined);
     if (!record) throw new Error(`${u.name}: its cast ${cast.spell} at ${caster.name}, without a record, retargeted to a Mirror Image (SE l.5060–5084) is not built`);
     if (((record.attributesEx[0] ?? 0) & CHANNELED_ATTRS) !== 0) continue;
     if (bossKeepsAim(world, u, record.attributesEx)) continue;
@@ -2490,7 +2491,7 @@ function triggeredByAura(spell: SpellInfo, ctx: CastContext): boolean {
  * HandleModFear (SAE) → Unit::SetControlled(apply, UNIT_STATE_FLEEING, caster, true) on a player (U l.13984–14100; charmed runners Task 8):
  * - apply, not yet fleeing (l.13988–13989): ClearUnitState(MELEE_ATTACKING) with SendMeleeAttackStop (the swing stops: swing.ts
  *   stopAttack), SetFeared (MoveFleeing from the caster, movement.ts startFleeing) and CastStop (cancelCast) (l.14013–14022); a stunned or
- *   confused holder's fear (l.14014) is not built;
+ *   confused player's fear only sets the state (l.14014): it flees once that control ends (controlTail; 22 Dec 2026), a pet's is not built;
  * - removal: nothing while another fear aura is held (HasFearAura); else SetFeared(false): the fleeing move expires and StopMoving
  *   (U l.14234–14247).
  */
@@ -2510,7 +2511,10 @@ function fearHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: nu
   if (unit.kind !== "player" && unit.kind !== "pet") throw new Error(`${unit.name}: a fear on a ${unit.kind} (SetControlled FLEEING, a creature's fleeing move) is not built`);
   if (applied) {
     if (unit.move.kind === "flee") return;
-    if (auraEffectsOf(unit).some((e) => e.aura === 12 || e.aura === 5)) throw new Error(`${unit.name}: a fear on a stunned or confused ${unit.kind} (U l.14014) is not built`);
+    if (unit.auras.some((a) => a !== aura && (holdsType(a, AURA.MOD_STUN) || holdsType(a, AURA.MOD_CONFUSE)))) {
+      if (unit.kind === "player") return;
+      throw new Error(`${unit.name}: a fear on a stunned or confused ${unit.kind} (U l.14014) is not built`);
+    }
     stopAttack(unit);
     if (aura.source === undefined) throw new Error(`${unit.name}: fear ${aura.spell} without a caster (MoveFleeing needs its enemy, MM l.903–904)`);
     startFleeing(world, unit, world.units[aura.source]!, at);
@@ -2528,9 +2532,9 @@ auraHooks.on(fearHeld);
  * HandleModConfuse (SAE l.3635–3645) → Unit::SetControlled(apply, UNIT_STATE_CONFUSED) on a player (U l.14001–14009, l.14054–14058; 17 Dec 2026,
  * Polymorph 12826 and Blind 2094 on a charmed player):
  * - apply, not yet confused (l.13988–13989: another confuse aura's state holds): ClearUnitState(MELEE_ATTACKING) with SendMeleeAttackStop
- *   (swing.ts stopAttack), SetConfused (MoveConfused: movement.ts startConfused) and CastStop (cancelCast); a stunned holder's confuse (the
- *   state set, the move started at the stun's end, l.14072–14080) and a fleeing one's (the confused move over the fleeing one in the controlled
- *   slot) are not built;
+ *   (swing.ts stopAttack), SetConfused (MoveConfused: movement.ts startConfused) and CastStop (cancelCast); a stunned holder's confuse only
+ *   sets the state (l.14002) and its move starts at the stun's end (controlTail; 22 Dec 2026); a fleeing one's (the confused move over the
+ *   fleeing one in the controlled slot) is not built;
  * - removal: nothing while another confuse aura is held (HasConfuseAura); else SetConfused(false): the confused move expires and StopMoving
  *   (U l.14269–14277). SetTarget() (l.14266, l.14279–14280) is not modelled [I], as the stun's.
  * An inert module creature (the dummy) has nothing to move or stop.
@@ -2545,14 +2549,35 @@ function confuseHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at:
   const others = unit.auras.filter((a) => a !== aura);
   if (applied) {
     if (others.some(isConfuse)) return;
-    if (others.some((a) => holdsType(a, AURA.MOD_STUN))) throw new Error(`${unit.name}: a confuse on a stunned player (U l.14002, l.14072–14080) is not built`);
+    if (others.some((a) => holdsType(a, AURA.MOD_STUN))) return;
     if (unit.move.kind === "flee") throw new Error(`${unit.name}: a confuse on a fleeing player (MoveConfused over FleeingMovementGenerator) is not built`);
     stopAttack(unit);
     startConfused(world, unit);
     cancelCast(world, unit, at);
-  } else if (!others.some(isConfuse) && unit.move.kind === "confused") stopMoving(world, unit);
+  } else if (!others.some(isConfuse)) {
+    if (unit.move.kind === "confused") stopMoving(world, unit);
+    controlTail(world, unit, aura, at);
+  }
 }
 auraHooks.on(confuseHeld);
+
+/**
+ * SetControlled's removal tail on a player (U l.14068–14096; spells/creatureControl.ts reapply for a creature; 22 Dec 2026): as `ended`, a
+ * stun, root or confuse, goes and no stun is left, the confuse still held moves it (SetConfused(true)), else the first fear still held
+ * (SetFeared(true) from that aura's caster, l.14082–14086). SetConfused and SetFeared alone: no attack stop and no CastStop.
+ */
+function controlTail(world: World, unit: Unit, ended: Aura, at: number): void {
+  if (unit.kind !== "player" || !unit.alive) return;
+  const held = (type: number) => unit.auras.find((a) => a !== ended && holdsType(a, type));
+  if (held(AURA.MOD_STUN)) return;
+  if (held(AURA.MOD_CONFUSE)) startConfused(world, unit);
+  else {
+    const fear = held(AURA.MOD_FEAR);
+    if (!fear) return;
+    if (fear.source === undefined) throw new Error(`${unit.name}: fear ${fear.spell} without a caster (MoveFleeing needs its enemy, MM l.903–904)`);
+    startFleeing(world, unit, world.units[fear.source]!, at);
+  }
+}
 
 /** Whether an aura's record holds an aura effect of `type`. */
 const holdsType = (a: Aura, type: number): boolean => (recordOf(a.spell)?.effects ?? []).some((e) => AURA_EFFECTS.has(e.effect) && e.aura === type);
@@ -2565,12 +2590,17 @@ const holdsType = (a: Aura, type: number): boolean => (recordOf(a.spell)?.effect
  * - a root, SetControlled(ROOT) (l.13996–13998): SetRooted(true) unless stunned: StopMoving.
  * While either holds, the unit does not move (movement.ts moveAll), swings nothing (swing.ts attackerStateUpdate, U l.2776–2779: a stun) and
  * casts nothing (castable.ts, CheckCasterAuras S l.7182–7211: a stun). At the end nothing is restored but the target field (l.14122–14123).
- * Not built: a stun or root on a fleeing player (its flee generator under the root), and on a creature but Saurfang's Blood Beasts, the pets
+ * Not built: a stun or root on a fleeing pet (its flee generator under the root), and on a creature but Saurfang's Blood Beasts, the pets
  * and guardians (17 Dec 2026) and the controlled creatures (auras.ts applyAura).
  */
 function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, at: number): void {
   const stun = holdsType(aura, AURA.MOD_STUN), root = holdsType(aura, AURA.MOD_ROOT);
-  if (!applied || (!stun && !root)) return;
+  if (!stun && !root) return;
+  if (!applied) {
+    // The last stun or root of its kind: the confuse or fear held under it moves the player again (controlTail).
+    if (!unit.auras.some((a) => a !== aura && ((stun && holdsType(a, AURA.MOD_STUN)) || (root && holdsType(a, AURA.MOD_ROOT))))) controlTail(world, unit, aura, at);
+    return;
+  }
   // An inert module creature (UnitDef.inert, the dummy) has nothing to stop: its control state is read by the rolls only (mods.ts isControlled).
   if (unit.kind !== "player" && unit.kind !== "pet" && unitDef(world, unit)?.inert) return;
   // A creature whose AI asks its control state: spells/creatureControl.ts (SetStunned, SetRooted, CastStop of its cast).
@@ -2581,7 +2611,8 @@ function stunOrRootHeld(world: World, unit: Unit, aura: Aura, applied: boolean, 
   // A pet or guardian (17 Dec 2026, auras.ts applyAura): rooted and stopped as a player, its cast (a Mirror Image's Frostbolt) stopped;
   // a guardian whose script asks its control state (guardianScripts.ts asksControl: the ghouls) too.
   if (unit.kind !== "player" && unit.kind !== "beast" && unit.kind !== "pet" && !guardianScriptOf(unit)?.asksControl) throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a ${unit.kind} is not built`);
-  if (unit.move.kind === "flee") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a fleeing player (U l.13986–13998 under FleeingMovementGenerator) is not built`);
+  // A fleeing player stops (its fear goes on at the end, controlTail); a pet's fleeing move under the root is not built.
+  if (unit.move.kind === "flee" && unit.kind !== "player") throw new Error(`${unit.name}: a ${stun ? "stun" : "root"} on a fleeing ${unit.kind} (U l.13986–13998 under FleeingMovementGenerator) is not built`);
   const others = unit.auras.filter((a) => a !== aura);
   if (stun) {
     if (others.some((a) => holdsType(a, AURA.MOD_STUN))) return;

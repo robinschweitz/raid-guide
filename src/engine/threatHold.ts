@@ -18,6 +18,7 @@ import type { Unit, World } from "./types.ts";
 import { inWorld } from "./world.ts";
 import { threatValue } from "./combat.ts";
 import { isAttackable } from "./units.ts";
+import { withinMeleeRange } from "./spells/reach.ts";
 
 /** The presets the tactics editor offers, by their names (labels.ts threat.presets words them). */
 export type ThreatPreset = "mod-playerbots" | "none" | "classic";
@@ -90,18 +91,26 @@ function shareOfTop(world: World, unit: Unit, target: Unit, extra: number): numb
  * for a bot without threat while the target is in combat; 22 Dec 2026). Lady Deathwhisper's threat is reset as her barrier breaks, and
  * the first hits decided whom she ran to.
  */
-function shareOfWalking(world: World, unit: Unit, target: Unit, extra: number): number {
+function shareOfWalking(world: World, unit: Unit, target: Unit, extra: number, burst: boolean): number {
   const top = topTankThreat(world, unit, target);
-  return top !== null && top <= 0 ? Infinity : shareOfTop(world, unit, target, extra);
+  if (top !== null && top <= 0) return Infinity;
+  // Nor the hit under way: the hold is asked before a cast, whose damage comes after it, with what it leaves burning. While it could take her
+  // from the tank (ThreatMgr's 110 % in her melee range, else 130 %) the bot waits: a Fireball begun at the tank's first 2000 threat landed
+  // for 20000 (22 Dec 2026).
+  const melee = unit.role === "melee" || withinMeleeRange(target, unit);
+  if (burst && top !== null && threatValue(target, unit.id) + extra + (unit.role === "melee" ? BURST.melee : BURST.other) > (melee ? 1.1 : 1.3) * top) return Infinity;
+  return shareOfTop(world, unit, target, extra);
 }
+/** The threat of the hit under way [I]: from Lady Deathwhisper's 25 heroic (measured 22 Dec 2026, item level 264): a crit with its Ignite, a melee's GCD. */
+const BURST = { melee: 30_000, other: 45_000 } as const;
 
 /**
  * Whether `unit` holds back from `target` by the playbook's threat hold: its threat on the target (plus `extra`, a model's
  * coming hit) is over the share of the reference's. `aoe`: the chosen action hits an area (aoeShare; with topTank also over
  * every enemy in combat with the raid, ThreatStrategy.cpp l.25–30 and ThreatValues.cpp l.13–29, besides the target's share,
- * l.32–34). "victim" compares with `>` (the classic rule); "topTank" holds from the share on (`threat >= 80`, l.28, l.33).
+ * l.32–34). `burst`: at a boss no taunt brings back, the hit under way counts too (shareOfWalking); a threat drop asks without it. "victim" compares with `>` (the classic rule); "topTank" holds from the share on (`threat >= 80`, l.28, l.33).
  */
-export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean, extra = 0): boolean {
+export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean, extra = 0, burst = true): boolean {
   const hold = threatHoldOf(world.playbook);
   if ("off" in hold) return false;
   // An area spell at an add also hits a boss no tank can taunt back who walks about (Lady Deathwhisper in heroic once her barrier is
@@ -109,7 +118,7 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
   // its attackers (ThreatStrategy.cpp l.25-30, ThreatValues.cpp l.13-29) (22 Dec 2026). Other bosses: the target alone, as before [I].
   if (aoe && hold.against === "victim" && unit.role !== "tank") {
     for (const enemy of inWorld(world)) {
-      if (enemy !== target && enemy.tauntImmune && enemy.alive && enemy.target !== null && enemy.kind !== "player" && shareOfWalking(world, unit, enemy, 0) > hold.aoeShare) return true;
+      if (enemy !== target && enemy.tauntImmune && enemy.alive && enemy.target !== null && enemy.kind !== "player" && shareOfWalking(world, unit, enemy, 0, burst) > hold.aoeShare) return true;
     }
   }
   if (hold.against === "victim") {
@@ -118,10 +127,12 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
     // tank goes on past the top living tank's share (ThreatValue::Calculate's own reference, the header), or the one she turned to would keep
     // her for good. In her first phase she has no victim (target null): no hold.
     if (target.tauntImmune && holder !== undefined && holder.role !== "tank" && unit.role !== "tank") {
-      const share = shareOfWalking(world, unit, target, extra);
+      const share = shareOfWalking(world, unit, target, extra, burst);
       return share > hold.share || (aoe && share > hold.aoeShare);
     }
     if (holder?.role !== "tank" || holder === unit) return false;
+    // On a tank, too, the hit under way must not take a boss from him whom no taunt brings back.
+    if (target.tauntImmune && unit.role !== "tank" && shareOfWalking(world, unit, target, extra, burst) === Infinity) return true;
     const mine = threatValue(target, unit.id) + extra, theirs = threatValue(target, holder.id);
     return mine > hold.share * theirs || (aoe && mine > hold.aoeShare * theirs);
   }

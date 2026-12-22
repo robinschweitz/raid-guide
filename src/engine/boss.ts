@@ -22,6 +22,19 @@ export interface TriggerDef {
   label: Words;
 }
 
+/** The area in front of a unit that a cone ability of its hits (a Cult Fanatic's Shadow Cleave), as it faces its victim now. */
+export interface Front {
+  /** The unit, and the player it faces: that one takes the hit wherever it stands. */
+  id: number;
+  victim: number;
+  pos: Vec;
+  facing: number;
+  /** Half the cone's angle, in radians. */
+  half: number;
+  /** Its reach from the unit's middle to an average player's (yd). */
+  range: number;
+}
+
 /** Burning ground now: a circle a bot steps out of ("avoid aoe") and walks around. */
 export interface Zone {
   /** The unit (or object) that burns, for a stable identity. */
@@ -286,6 +299,13 @@ export interface BossModule {
   triggers: readonly TriggerDef[];
   /** Burning ground now. */
   zones(world: World): Zone[];
+  /** The fronts the melee damage dealers keep out of with the playbook's "set behind" (bots.ts frontPoint); absent: none. */
+  fronts?(world: World): Front[];
+  /**
+   * The ms until the next hunters come that players run from (0 while new ones are not yet noticed), as players know from their timer; absent:
+   * none come. Until then no spell begins that takes its caster among the enemies for longer (casters.ts: Killing Spree).
+   */
+  huntersIn?(world: World): number;
   /** Who is being run at now. */
   pursuits(world: World): Pursuit[];
   /** The moment's marks for the views (zones, lines). */

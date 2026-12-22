@@ -20,8 +20,10 @@ import { casterState } from "./spells/state.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 
 /** The condition kinds, in the editor's order. */
-export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "selfHp", "bossTargetHp", "fightTime", "stage", "counter"] as const;
+export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "selfHp", "bossTargetHp", "bossTarget", "fightTime", "stage", "counter"] as const;
 export type RuleConditionKind = (typeof RULE_CONDITIONS)[number];
+/** Whom a "bossTarget" condition may name, in the editor's order. */
+export const RULE_VICTIMS = ["tank", "noTank", "self"] as const;
 
 const spellOf = (module: BossModule, name: string, where: string): number => {
   const id = module.spells[name];
@@ -47,6 +49,7 @@ export function checkOwnRules(book: Playbook): void {
         case "timer": if (module.timers[c.timer] === undefined) throw new Error(`${where}: boss module "${module.id}" has no timer "${c.timer}"`); break;
         case "alive": if (!module.units[c.unit]) throw new Error(`${where}: boss module "${module.id}" has no unit "${c.unit}"`); break;
         case "counter": if (!module.counters[c.counter]) throw new Error(`${where}: boss module "${module.id}" has no counter "${c.counter}"`); break;
+        case "bossTarget": if (!RULE_VICTIMS.includes(c.who)) throw new Error(`${where}: the boss's target "${String(c.who)}" is not one of ${RULE_VICTIMS.join(", ")}`); break;
         case "stage": if (!book.phases.some((p) => p.id === c.stage)) throw new Error(`${where}: no stage "${c.stage}"`); break;
         case "bossHp": case "bossPower": case "selfHp": case "bossTargetHp": case "fightTime": break;
         default: throw new Error(`${where}: unknown condition ${JSON.stringify(c)}`);
@@ -90,6 +93,11 @@ export function conditionHolds(world: World, c: RuleCondition, unit: Unit, boss:
     case "bossTargetHp": {
       const victim = boss.target === null ? undefined : world.units[boss.target];
       return !!victim?.alive && victim.kind === "player" && percent(victim.hp, victim.maxHp) < c.below;
+    }
+    case "bossTarget": {
+      const victim = boss.target === null ? undefined : world.units[boss.target];
+      if (!victim?.alive || victim.kind !== "player") return false;
+      return c.who === "self" ? victim === unit : (victim.role === "tank") === (c.who === "tank");
     }
     case "fightTime": return world.combatStart !== null && between((world.time - world.combatStart) / 1000, c.from, c.to);
     case "stage": return world.run?.stage === c.stage;

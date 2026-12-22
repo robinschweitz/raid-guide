@@ -292,6 +292,13 @@ test("Mirror Image: Initialize Images moves an enemy's cast at the mage to an im
   run(world, 100, systems);
 });
 
+test("Mirror Image: a module cast without a spell record of its own moves too (a Cult Adherent's Curse of Torpor 71237, 22 Dec 2026)", () => {
+  const { world, me, dummy, cast } = mage();
+  dummy.cast = { spell: 71237, until: world.time + 10_000, target: me.id, started: world.time };
+  cast(55342);
+  assert.ok(summonsOf(world, me).some((u) => u.id === dummy.cast?.target), `the cast's target ${dummy.cast?.target} is an image`);
+});
+
 // The Death Knight's ghouls (ghouls.ts): Raise Dead 46584 (spell_dk_raise_dead) and Army of the Dead 42650.
 function deathKnight(role: "melee" | "tank") {
   const r = runner("deathknight", role);

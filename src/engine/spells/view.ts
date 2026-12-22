@@ -120,7 +120,7 @@ export interface CasterView {
    * null before any and once lapsed (an empty GCD followed it).
    */
   lastGcd: { spell: number; remains: number } | null;
-  /** The area spells the playbook's threat hold refuses now (casters.ts, threatHold.ts aoeShare); absent: none. */
+  /** The area spells the playbook's threat hold refuses now (casters.ts, threatHold.ts aoeShare), and Killing Spree while hunters are due; absent: none. */
   threatHeld?: readonly number[];
   /**
    * The health percents of the caster's heal pool within 100 yd (healTarget.ts poolHealth), for the rotation's membersBelow; casters.ts

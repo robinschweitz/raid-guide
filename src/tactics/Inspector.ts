@@ -26,7 +26,7 @@ import { gearTierOf } from "../training/Gear.ts";
 import { lookFor } from "../training/Looks.ts";
 import type { RaidMember } from "../engine/raid.ts";
 import { RotationTab } from "./RotationTab.ts";
-import { RULE_CONDITIONS, type RuleConditionKind } from "../engine/ownRules.ts";
+import { RULE_CONDITIONS, RULE_VICTIMS, type RuleConditionKind } from "../engine/ownRules.ts";
 import type { RuleCondition } from "../engine/playbook.ts";
 import { assignedSlots } from "../engine/director.ts";
 import { KITS, specKey } from "../engine/character/specs.ts";
@@ -395,6 +395,7 @@ export class Inspector {
         case "alive": return { if: "alive", unit: units[0]?.[0] ?? "" };
         case "selfHp": return { if: "selfHp", below: 35 };
         case "bossTargetHp": return { if: "bossTargetHp", below: 30 };
+        case "bossTarget": return { if: "bossTarget", who: "noTank" };
         case "fightTime": return { if: "fightTime", from: 0 };
         case "stage": return { if: "stage", stage: e.book.phases[0]?.id ?? "" };
         case "counter": return { if: "counter", counter: Object.keys(module.counters)[0] ?? "", atLeast: 1 };
@@ -426,6 +427,7 @@ export class Inspector {
           bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
           break;
         case "selfHp": case "bossTargetHp": row.append(number(c.below, (v) => { c.below = Math.max(1, Math.min(100, v ?? 35)); })); break;
+        case "bossTarget": row.append(select(RULE_VICTIMS.map((v): [string, string] => [v, o.victims[v]]), c.who, (v) => { c.who = v as typeof c.who; })); break;
         case "fightTime":
           bound(() => c.from, (v) => { if (v === undefined) delete c.from; else c.from = Math.max(0, v); }, o.from);
           bound(() => c.to, (v) => { if (v === undefined) delete c.to; else c.to = Math.max(0, v); }, o.to);

@@ -273,7 +273,11 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     let leash = place.tolerance && place.tolerance > 0 ? place.tolerance : placed.leash;
     for (const zone of module.zones(world))
       if (dist(zone.pos, placed.spot) < zone.radius + 1) { leash = Math.max(leash, 10); placed.why.zone = zone.spell; break; }
-    return { slot, stage: order.stage, mode: placed.mode, spot: placed.spot, leash, rule: rule.id, why: placed.why };
+    // The rule names a place, not a new reaction: the stage's (run from a Vengeful Shade) goes on, unless the rule's place has its own
+    // (22 Dec 2026: Lady Deathwhisper's off tank, placed by a rule, stood still in front of every Shade).
+    const react = place.react !== undefined ? { react: place.react, reactDistance: place.reactDistance ?? 12 }
+      : order.react !== undefined ? { react: order.react, reactDistance: order.reactDistance ?? 12 } : {};
+    return { slot, stage: order.stage, mode: placed.mode, spot: placed.spot, leash, rule: rule.id, why: placed.why, ...react };
   }
   for (const rule of book.mechanics ?? []) {
     if (!slot || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;

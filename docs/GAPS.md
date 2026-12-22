@@ -2465,6 +2465,30 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     the tank healer runs from a Shade too. Playbook, 25 players: the main tank only on her in phase 2, the off tank holds the adds at
     (-606, 2228), the melee stay on the adds below 12 % of her mana. The place and the 12 % are [I], measured.
     Tried, not adopted: the off tank at (-612, 2211); the melee on her all phase 2.
+  - **Three tanks at 25H, and who holds her after the break** (22 Dec 2026, the owner: "es gibt wohl viele die lady in hc mit 3 tanks spielen";
+    seeds 1–20, whole fights up to 640 s; tests/engine-shade-flight.test.ts, engine-threat-hold.test.ts, engine-bots.test.ts,
+    engine-own-rules.test.ts): **one fight in 20 is won (seed 9, 492 s), the first at all**; her barrier breaks in 19 of 20 (median 146 s). Of the
+    fights lost at least three (seeds 3, 7, 10) end at her Berserk after 600 s with 16–20 living.
+    - **Why she was not held:** the main tank stood on his fixed place up to 28 m from her while she walked to a caster (a target rule needs
+      reach), and casts under way landed before any tank's threat.
+    - **Built:** threatHold.ts counts the hit under way at a taunt-immune boss (BURST, 30k melee, 45k others [I], against ThreatMgr's 110 and
+      130 %); the condition "the boss attacks a tank / no tank / the player" (playbook.ts bossTarget); the melee leave every fanatic's front,
+      not only their target's (boss.ts fronts, bots.ts frontPoint: ours [I], no such move in mod-playerbots); an own rule's place
+      keeps the run from a Shade; no crowd control and no Killing Spree begins that a Shade would catch (bots.ts hunted, casters.ts
+      huntersIn; a spree cannot be cancelled: a negative spell, SpellHandler.cpp l.603).
+    - **Playbook, 25 players, both modes:** Morthen is a Protection Warrior and the third tank: he meets the stairs' cultist and holds the adds in
+      phase 2 (at (-618, 2224)); main and off tank are on her and follow her; whom she attacks runs to them; ranged and healers stand
+      together at (-608, 2205). Two tanks on her and one on the adds in heroic: Icy Veins, Warcraft Tavern. Rising Gods' tank count was not
+      looked up. The places and the 11 s of the drag are [I], measured.
+    - **Tried, not adopted** (10 fights each): two camps 38 yd apart (0 won), Misdirection and Tricks on the main tank all phase 2 (2 won, but
+      her health left no better: within chance), a share of 115 % for the ranged out of her melee range (0 won), a hold at 60 or 75 %.
+    - **Three crashes** the longer fights reached: a confuse or a fear on a stunned player (cast.ts controlTail; SetControlled, Unit.cpp
+      l.14068–14096), Shield Slam's dispel of Vampiric Might 70674, a Mirror Image taking an adherent's Curse of Torpor.
+    - **Open, the next limit: threat.** Her Touch of Insignificance (−20 % a stack) stays at five on the tank she hits, for up to six minutes:
+      his threat stands still, the other two gain only 1–2k a second (in reach 30–60 % of the time: Shades hunt them too), so every damage
+      dealer waits at its 90 % (70–100 % of the time from the fourth minute on; seeds 3, 7, 10) and her health falls 0.1 % a second in place
+      of 0.3 %. In the six 25H logs of tests/fixtures/uwu the Touch leaves a tank 2–4 times a fight.
+    - **Open:** a mind-controlled, cycloned or slowed player cannot run from its Shade, and in the one camp the blast then hits up to 18.
   - **Open: the raid's gear at 25H** — the premades wore item level 251 (10H and 25N gear) when this was measured; 264 since (the entry below). At the same casts a minute Rising Gods' 25H raids hit
     harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
     included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage

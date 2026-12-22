@@ -18,7 +18,9 @@ import { bots } from "../src/engine/bots.ts";
 import { marrowgarHazards } from "../src/engine/bosses/marrowgar/script.ts";
 import { applyDominateMind } from "../src/engine/bosses/deathwhisper/script.ts";
 import { isPolymorphed } from "../src/engine/spells/polymorph.ts";
-import { creatureImmunityOf, recordOf } from "../src/engine/spells/data.ts";
+import { creatureImmunityOf, recordOf, spellInfo } from "../src/engine/spells/data.ts";
+import { applyAura } from "../src/engine/spells/auras.ts";
+import { unitRng } from "../src/engine/rng.ts";
 import { isPacified, isSilenced } from "../src/engine/creature.ts";
 import { charmWorld, withCharms, holds } from "./charm-helpers.ts";
 import type { Unit, World } from "../src/engine/types.ts";
@@ -231,4 +233,30 @@ test("Hex on a mind-controlled player: silenced and pacified, not confused nor p
   }
   assert.ok(!holds(victim, HEX), `past the cap it breaks: ${taken} of ${cap}`);
   assert.ok(taken >= cap, `broken at ${taken} of ${cap}`);
+}));
+
+test("a player polymorphed or feared under a stun: the state is held, the walk or flight begins at the stun's end, and a stun stops a flight that then goes on (SetControlled U l.14001–14024, l.14068–14096)", () => withCharms(() => {
+  const { world, mage, victim, run } = sheepWorld();
+  const moves = (): string => victim.move.kind;
+  const put = (spell: number) => applyAura(world, mage, victim, spellInfo(spell), world.time, unitRng(world, mage));
+  put(HAMMER_OF_JUSTICE);
+  const stun = auraOf(victim, HAMMER_OF_JUSTICE)!;
+  put(POLYMORPH);
+  assert.ok(isPolymorphed(victim));
+  run(500);
+  assert.equal(moves(), "none", "stunned: he stands");
+  removeAuraEntry(world, victim, stun, "cancel");
+  assert.equal(moves(), "confused", "the polymorph moves him now");
+  // A fear under the polymorph waits for its end.
+  put(FEAR);
+  assert.equal(moves(), "confused");
+  removeAuraEntry(world, victim, auraOf(victim, POLYMORPH)!, "cancel");
+  assert.equal(moves(), "flee");
+  // A stun on the fleeing player: he stands, and flees on after it.
+  put(HAMMER_OF_JUSTICE);
+  assert.equal(moves(), "none");
+  removeAuraEntry(world, victim, auraOf(victim, HAMMER_OF_JUSTICE)!, "cancel");
+  assert.equal(moves(), "flee");
+  removeAuraEntry(world, victim, auraOf(victim, FEAR)!, "cancel");
+  assert.equal(moves(), "none");
 }));

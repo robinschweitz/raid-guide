@@ -8,7 +8,7 @@
 
 import type { Role, RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
-import type { BossModule, MechanicDef, Zone } from "./boss.ts";
+import type { BossModule, Front, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
 import { addAura, addDamageThreat, dealDamage, hasAura, heal, isRunnerTaunt, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
 import { auraHooks } from "./spells/hooks.ts";
@@ -245,6 +245,20 @@ function controlsAnother(world: World, bot: Unit, unit: Unit, spell: number): bo
   return inWorld(world).some((u) => u !== unit && u.kind === "player" && u.alive
     && ((u.ai as { ccPending?: { by: number } }).ccPending?.by === bot.id || u.auras.some((a) => a.spell === spell && a.source === bot.id)));
 }
+/** Killing Spree's 2 s (51690) and the way out after it, in ms [I]. */
+const SPREE = 2500;
+/**
+ * Whether a hunter the bot's order has it run from (Order.react: a Vengeful Shade) would come within the react distance before a cast of
+ * `cast` ms ended: another helper takes the control (22 Dec 2026: helpers stood casting Cyclone and Polymorph until the Shade had them).
+ */
+function hunted(world: World, run: RunState, module: BossModule, bot: Unit, cast: number): boolean {
+  const order = run.orders[bot.id];
+  if (order?.react === undefined || module.reactions[order.react]?.capability !== "flee") return false;
+  return module.pursuits(world).some((p) => {
+    const source = world.units[p.source];
+    return p.target === bot.id && !!source && dist(source.pos, bot.pos) <= (order.reactDistance ?? 10) + (cast / 1000) * source.runSpeed;
+  });
+}
 /**
  * The playbook's crowd-control rules: for each charmed player not yet controlled, once its charm has
  * been on INTERRUPT_DELAY, the first bot of the rule's slots (by unit id) with its class crowd control
@@ -290,6 +304,7 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
         if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
         const cc = CROWD_CONTROL[b.cls ?? ""];
         if (!cc) return false;
+        if (hunted(world, run, module, b, cc.cast)) return false;
         // A runner whose kit holds its control casts the spell itself (runnerControl): the runner's own checks decide.
         if (runnerControl(b, cc.spell, unit)) {
           // A bot already casting its control (at another charmed player) keeps it, and one whose control holds another charmed player keeps
@@ -548,6 +563,32 @@ export function behindPoint(bot: Unit, target: Unit, zones: readonly Zone[]): Ve
   return points.reduce((best, p) => (dist(p, bot.pos) < dist(best, bot.pos) ? p : best));
 }
 
+/** Whether `p` lies in a front other than one that faces `bot` (it takes that hit wherever it stands), `margin` yd and 5° beyond its edge counted in. */
+const inFront = (bot: Unit, p: Vec, fronts: readonly Front[], margin: number): boolean => fronts.some((f) => {
+  if (f.victim === bot.id || dist(p, f.pos) > f.range + margin) return false;
+  let off = normalizeAngle(angleTo(f.pos, p) - f.facing);
+  if (off > Math.PI) off -= 2 * Math.PI;
+  return Math.abs(off) <= f.half + (margin > 0 ? Math.PI / 36 : 0);
+});
+/**
+ * Where a melee damage dealer in some enemy's front goes, or null where it stays (22 Dec 2026): the nearest place in its target's melee
+ * range that lies in no front and in no burning zone. behindPoint looks at the target alone; among Lady Deathwhisper's gathered fanatics the
+ * place behind one lay before the next, and one Shadow Cleave killed four to six at once. The candidates (24 around the target, at two
+ * distances) and the margins are ours [I]; mod-playerbots has no such move. None is clear: it stays with its target.
+ */
+export function frontPoint(bot: Unit, target: Unit, fronts: readonly Front[], zones: readonly Zone[]): Vec | null {
+  if (!inFront(bot, bot.pos, fronts, 0) || !withinMeleeRange(bot, target) || isMoving(target)) return null;
+  const far = meleeRange(bot, target) - 0.5;
+  let best: Vec | null = null, bestD = Infinity;
+  for (const away of [far, far / 2]) {
+    for (let i = 0; i < 24; i++) {
+      const p = offset(target.pos, (i * Math.PI) / 12, away), d = dist(p, bot.pos);
+      if (d < bestD && !inFront(bot, p, fronts, 0.5) && !zones.some((z) => dist(z.pos, p) <= inside(z))) { best = p; bestD = d; }
+    }
+  }
+  return best;
+}
+
 /**
  * Disengage away from `from`: the leap backwards (its spell, then a 20 yd move at 30 yd/s); none while the bot channels
  * (channelGuard.ts, PB PlayerbotAI::CanCastSpell l.3448–3454). True when it leapt.
@@ -646,13 +687,23 @@ export const bots: System = (world) => {
       continue;
     }
     // Casting a crowd control: it stands and does nothing else.
-    if (world.time < ((bot.ai.busyUntil as number | undefined) ?? 0)) continue;
+    // A runner's is over with its cast (its haste ends it before busyUntil), and a hunter it has to run from cuts it, as a flee cuts any cast
+    // (22 Dec 2026: a mage stood out his Polymorph's unhasted time beside a Vengeful Shade).
+    if (world.time < ((bot.ai.busyUntil as number | undefined) ?? 0)) {
+      const over = spells !== undefined && !spells.casting && !spells.requests.length;
+      if (!over && !hunted(world, run, module, bot, 0)) continue;
+      delete bot.ai.busyUntil;
+    }
     const order = run.orders[bot.id];
 
     // The reaction the placement names, once per pursuit at this bot (the module's ReactToCharge).
     // While a hunter it flees from still hunts it, the bot does not walk back to its spot (towards the
     // hunter): it kites, standing and fighting until the hunter comes within the react distance again.
     let kiting = false;
+    // A melee bot starts nothing while its hunter could reach it within SPREE: Killing Spree and the charges took it back among the
+    // enemies and to the Shade (22 Dec 2026: the blast then hit up to 24 players). Its swing goes on.
+    const holdsBack = bot.role === "melee" && spells !== undefined && hunted(world, run, module, bot, SPREE);
+    if (holdsBack) setAim(bot, { hold: "busy" });
     if (order?.react !== undefined) {
       const reaction = module.reactions[order.react];
       if (!reaction) throw new Error(`boss module "${module.id}" has no reaction "${order.react}"`);
@@ -825,7 +876,9 @@ export const bots: System = (world) => {
     // this step steps behind its target (23 Dec 2026: out of the fanatics' Shadow Cleave, a 104° cone in front of them).
     if (fighting && bot.role === "melee" && target.alive && !fire && !walking && !kiting && bot.move.kind !== "point"
       && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind")) {
-      const to = behindPoint(bot, target, zones);
+      const fronts = module.fronts?.(world) ?? [];
+      const step = behindPoint(bot, target, zones);
+      const to = step && !inFront(bot, step, fronts, 0) ? step : frontPoint(bot, target, fronts, zones);
       if (to) planMove(world, bot, "set-behind", to, RUN, 4);
     }
     if (target.alive) faceTo(bot, target);
@@ -834,7 +887,7 @@ export const bots: System = (world) => {
     // bot->Attack) is Unit::Attack (U l.7109–7262, swing.ts startAttack), at a new target only; with none alive, AttackStop
     // (U l.7269–7300).
     if (spells) {
-      setAim(bot, target.alive ? { target: target.id } : { hold: "target" });
+      if (!holdsBack) setAim(bot, target.alive ? { target: target.id } : { hold: "target" });
       // The bot's selection (UNIT_FIELD_TARGET, Player::GetSelectedUnit P l.11746–11752): mod-playerbots' attack action sets it before the
       // attack (PB Ai/Base/Actions/AttackAction.cpp l.177–178, bot->SetSelection). A triggered cast without a target takes it (Spell::
       // InitExplicitTargets S l.786–797: Honor Among Thieves' 51699, Ruthlessness' 14157; the Subtlety Rogue, 17 Dec 2026).

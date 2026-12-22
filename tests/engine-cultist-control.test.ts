@@ -17,6 +17,9 @@ import { casterState } from "../src/engine/spells/state.ts";
 import { isPolymorphed } from "../src/engine/spells/polymorph.ts";
 import { isPacified, isSilenced } from "../src/engine/creature.ts";
 import { DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.ts";
+import { dispellableList } from "../src/engine/spells/dispel.ts";
+import { spellInfo } from "../src/engine/spells/data.ts";
+import { addAura } from "../src/engine/combat.ts";
 import type { Unit, World } from "../src/engine/types.ts";
 
 const FEAR = 6215, POLYMORPH = 12826, HEX = 51514, HAMMER_OF_JUSTICE = 10308;
@@ -248,4 +251,11 @@ test("the risen forms resist Fear and Polymorph (creature_immunities −204); a 
     assert.ok(!cultist.auras.some((a) => a.spell === spell));
     assert.ok(eventsOf(world.events.slice(at), "miss").some((e) => e.unit === cultist.id && e.outcome === "immune"), `${spell}: SPELL_MISS_IMMUNE`);
   }
+});
+
+test("a Cult Fanatic's Vampiric Might is a positive magic aura (Dispel 1, SI l.3057–3262): an enemy's magic dispel finds it (GetDispellableAuraList U l.5718–5726), a friend's does not", () => {
+  const { world, cultist, player } = lab("fanatic");
+  addAura(world, cultist, S.vampiricMight, 15000, cultist);
+  const MAGIC = 1 << 1, SHIELD_SLAM = spellInfo(47488);
+  assert.deepEqual(dispellableList(player("Valdris"), cultist, MAGIC, SHIELD_SLAM).map((d) => d.aura.spell), [S.vampiricMight]);
 });

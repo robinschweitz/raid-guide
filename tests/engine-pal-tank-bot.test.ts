@@ -75,8 +75,8 @@ test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the run
 });
 
 test("Deathwhisper 10N: Durgur taunts an add of the kill order off a non-tank (Hand of Reckoning at an add)", () => {
-  // Seed 3: the tanks hold the waves since tankTarget (22 Dec 2026), so most seeds leave him no loose add in reach.
-  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 3, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
+  // Seed 1 (of 1-6 and 8 the only one): the tanks hold the waves since tankTarget (22 Dec 2026), so most seeds leave him no loose add in reach.
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   let left = 0;
   for (let t = 0; t < 120_000; t += 250) {

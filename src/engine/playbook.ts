@@ -129,6 +129,8 @@ export type RuleCondition =
   | { if: "selfHp"; below: number }
   /** The health of the boss's target (the player he attacks: after a tank swap the other tank) is below this percent; never without one. */
   | { if: "bossTargetHp"; below: number }
+  /** Whom the boss attacks: a tank, a player who is no tank, or this bot itself; never without a target. */
+  | { if: "bossTarget"; who: "tank" | "noTank" | "self" }
   /** Seconds since the pull: from (inclusive) and to (exclusive). */
   | { if: "fightTime"; from?: number; to?: number }
   /** The playbook's stage is this one. */

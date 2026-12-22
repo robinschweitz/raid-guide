@@ -196,15 +196,18 @@ test("the editor's model: presets, own values, absent, and a round trip through 
 // 20 Dec 2026: an untauntable boss on a damage dealer, and the threat drops (threatDrops.ts).
 test("a boss no tank can taunt back, on a damage dealer: held past 90 % of the top living tank's threat; a tauntable one is not", () => {
   const { world, boss, mt, ot, mage } = raid();
+  // Threats of a real fight: the hit under way (threatHold.ts BURST) counts against them.
+  boss.threat[mt.id] = 1_000_000;
+  boss.threat[ot.id] = 400_000;
   boss.target = mage.id;
-  boss.threat[mage.id] = 901;
+  boss.threat[mage.id] = 901_000;
   assert.equal(overThreat(world, mage, boss, false), false, "the tanks taunt this one back");
   boss.tauntImmune = true;
   assert.equal(overThreat(world, mage, boss, false), true);
   assert.equal(overThreat(world, ot, boss, false), false, "a tank goes on");
-  boss.threat[mage.id] = 900;
+  boss.threat[mage.id] = 900_000;
   assert.equal(overThreat(world, mage, boss, false), false);
-  boss.threat[mage.id] = 901;
+  boss.threat[mage.id] = 901_000;
   boss.target = null;
   assert.equal(overThreat(world, mage, boss, false), false, "she attacks nobody (Lady Deathwhisper's first phase)");
   boss.target = mage.id;
@@ -221,14 +224,34 @@ test("a boss no tank can taunt back whose threat was reset: nobody hits her, nor
   assert.equal(overThreat(world, mage, spike, true), true, "an area spell at an add would hit her too");
   assert.equal(overThreat(world, mage, spike, false), false, "a spell at the add alone goes on");
   assert.equal(overThreat(world, mt, spike, true), false, "a tank never waits");
-  boss.threat[mt.id] = 1000;
+  boss.threat[mt.id] = 1_000_000;
   boss.target = mt.id;
-  boss.threat[mage.id] = 500;
+  boss.threat[mage.id] = 500_000;
   assert.equal(overThreat(world, mage, spike, true), false, "the tank has her: the area spells go on");
-  boss.threat[mage.id] = 950;
+  boss.threat[mage.id] = 950_000;
   assert.equal(overThreat(world, mage, spike, true), true, "until he is near the tank's threat");
   boss.target = null;
   assert.equal(overThreat(world, mage, spike, true), false, "behind her barrier she attacks nobody");
+});
+
+test("a boss no tank can taunt back, on her tank: the hit under way must not take her from him (22 Dec 2026)", () => {
+  const { world, boss, mt, mage } = raid();
+  const melee = addUnit(world, { kind: "player", name: "Rogue", role: "melee", pos: { x: 2, y: 2 } });
+  boss.target = mt.id;
+  boss.threat[mt.id] = 40_000;
+  boss.threat[mage.id] = 10_000;
+  assert.equal(overThreat(world, mage, boss, false), false, "one the tanks taunt back: 90 % alone");
+  boss.tauntImmune = true;
+  // Out of her melee range 130 %: 52000, less the 45000 under way.
+  assert.equal(overThreat(world, mage, boss, false), true, "10000 + 45000 > 52000");
+  assert.equal(overThreat(world, mage, boss, false, 0, false), false, "a threat drop asks without the hit under way");
+  boss.threat[mage.id] = 7_000;
+  assert.equal(overThreat(world, mage, boss, false), false);
+  // In it 110 %: 44000, less a melee's 30000.
+  boss.threat[melee.id] = 14_000;
+  assert.equal(overThreat(world, melee, boss, false), false);
+  boss.threat[melee.id] = 14_001;
+  assert.equal(overThreat(world, melee, boss, false), true);
 });
 
 /** Saurfang 10n 20 s into the fight, on his tank, with `name` a threat share `share` of the tank's; its threat drops asked once. */

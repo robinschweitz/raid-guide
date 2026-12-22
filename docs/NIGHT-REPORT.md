@@ -7562,3 +7562,33 @@ theirs. Five heroic trinkets came with it. The sheet in the editor and the chara
 **Not verified:**
 - No AzerothCore reference run of the heroic trinkets.
 - The Sanctified pieces' looks were not compared one by one.
+
+## Lady Deathwhisper 25H with three tanks (22 Dec 2026)
+
+The owner: "ja schau wegen lady. es gibt wohl viele die lady in hc mit 3 tanks spielen". One fight in 20 is won, the first at all.
+
+**Why the tanks did not hold her after the break:** the main tank stood on his fixed place up to 28 m from her while she walked to a caster, and casts
+under way landed before any tank had threat. In heroic nobody can taunt her.
+
+**Built:**
+- **Threat hold:** at a taunt-immune boss the hit under way counts. **Rules:** a new condition "the boss attacks a tank / no tank / the player".
+- **Melee:** out of every fanatic's Shadow Cleave, not only their target's.
+- **Shades:** a player whom an own rule places runs too; no crowd control and no Killing Spree begins that a Shade would catch.
+- **Playbook, 25 players:** Morthen is the third tank (Protection Warrior) for the stairs and for the adds in phase 2; main and off tank follow her;
+  whom she attacks runs to them; ranged and healers stand together at the back.
+- **Three crashes** the longer fights reached: a confuse or fear on a stunned player, the dispel of Vampiric Might, a Mirror Image taking Curse of Torpor.
+
+**Measured** (product rotations, Rising Gods profile): Lady Deathwhisper 25H 1 of 20 (0 of 20 before), her barrier breaks in 19 of 20; 25N 10 of 10,
+10H 15 of 20 (14), 10N 10 of 10; Saurfang 10H 8 and 25H 5 of 10 (as before); Marrowgar 25H 10 of 10.
+
+**Checked:**
+- The full suite in three parts: 3478 passed, 3 skipped, 1 failed: Durgur's taunt at a loose add found none on seed 3 any more. Loose adds and
+  taunts are spread as in the commit before (8 seeds each); the test runs on seed 1 now and passes.
+- golden: all 36 runs identical. tsc.
+- In the browser: the new condition and the third tank in the editor, and a whole 25H fight simulated there, looked at in phase 2.
+
+**Gaps:** docs/GAPS.md "Three tanks at 25H, and who holds her after the break": the tanks' threat under Touch of Insignificance is the next limit.
+
+**Not verified:**
+- No AzerothCore reference run of the threat hold, the melee's step out of the cleave, or the new crowd-control cases.
+- How many tanks Rising Gods' raids use: the logs were not read for it; the third tank rests on two guides.

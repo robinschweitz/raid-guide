@@ -30,6 +30,7 @@ test("a rule naming what the boss module or the playbook lacks is refused at the
   assert.throws(() => checkOwnRules(book("marrowgar", [rule({}), rule({})])), /a second rule/);
   assert.throws(() => checkOwnRules(book("marrowgar", [rule({ do: { target: ["fanatic"] } })])), /no unit "fanatic"/);
   assert.throws(() => checkOwnRules(book("marrowgar", [rule({ do: { move: { mode: "same", as: "ranged" } } })])), /not a rule's/);
+  assert.throws(() => checkOwnRules(book("marrowgar", [rule({ when: [{ if: "bossTarget", who: "healer" as never }] })])), /target "healer" is not one of/);
   // The scenario checks them too.
   assert.throws(() => fight(book("marrowgar", [rule({ slots: ["tanks"] })])), /no slot "tanks"/);
 });
@@ -50,6 +51,13 @@ test("the conditions read the boss's health, the fight's time, the units alive a
   assert.equal(holds({ if: "stage", stage: world.run!.stage! }), true);
   me.hp = me.maxHp * 0.2;
   assert.equal(holds({ if: "selfHp", below: 35 }), true);
+  // Whom the boss attacks: a tank, someone who is none, the bot itself; nobody at all is none of them.
+  const tank = inWorld(world).find((u) => u.role === "tank")!, mage = inWorld(world).find((u) => u.role === "ranged")!;
+  const attacks = (victim: number | null, unit: typeof me) => { boss.target = victim; return (["tank", "noTank", "self"] as const).map((who) => conditionHolds(world, { if: "bossTarget", who }, unit, boss, module)); };
+  assert.deepEqual(attacks(tank.id, mage), [true, false, false]);
+  assert.deepEqual(attacks(mage.id, mage), [false, true, true]);
+  assert.deepEqual(attacks(mage.id, tank), [false, true, false]);
+  assert.deepEqual(attacks(null, tank), [false, false, false]);
 });
 
 test("a move rule takes its slots to its spot while it holds, and lets them go after", () => {

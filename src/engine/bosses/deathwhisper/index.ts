@@ -8,7 +8,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, spawnDeathwhisper, waveAgo, waveIn } from "./script.ts";
+import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cleaving, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, shadesIn, spawnDeathwhisper, waveAgo, waveIn } from "./script.ts";
 
 const S = DEATHWHISPER.spells;
 const zones = (world: World): Zone[] => burning(world).map((z) => ({ ...z, facing: 0 }));
@@ -157,8 +157,10 @@ export const deathwhisper: BossModule = {
     { id: "phase-two", edge: true, label: { enGB: "{spell:70842} is broken", deDE: "{spell:70842} ist gebrochen" }, when: { all: [{ engaged: true }, { not: { aura: "manaBarrier" } }] } },
   ],
   zones,
+  fronts: cleaving,
   marks,
   pursuits: shadePursuits,
+  huntersIn: shadesIn,
   incapacitating: [],
   charms: [S.dominateMind],
   // The default kill order (a playbook's own replaces it): every cultist before her, each by the
