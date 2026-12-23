@@ -2551,6 +2551,20 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage
     they take ÷ 1.2 (seeds 1, 2, 3, 5, 6, 9, 13, 15): her barrier breaks after 91–107 s with no add left in 5 of 8, 19 live 100 s later, her
     health is 7–59 % after 400 s; with × 1.7, 3 of 8 are won within 400 s. The factors are a test, no measured gear.
+  - **The melee's damage in the first 50 s at 25H** (23 Dec 2026, the owner: why it is half of Rising Gods', and fix it): explained, nothing changed.
+    - **Time at her:** over 0–110 s (8 fights) they are in reach of her 53 % of the time, of an add 21 %, and walk 21 %. In the logs warriors and rogues
+      hit only her in the first 50 s and in the second wave mostly her, the adds by Cleave and Fan of Knives. A warrior swings (white and Heroic Strike
+      or Cleave) 42 times a minute, 57 in the logs: about the same for the time in reach. Deep Wounds ticks 2.2 times smaller because it rolls up from
+      crits, and about 22 a minute land on her in place of 54; it follows spell_warrior.cpp l.265–278 and l.1058–1075.
+    - **Size of a hit on her:** the Unholy Death Knight's hits are the logs' for most of his spells; warriors' and rogues' main hits are 1.1–1.4 times
+      smaller, crits less frequent. That it is gear is inferred, as above. Rupture's tick is half of the logs' (one rogue, 27 ticks): not looked into.
+    - **Staying on her, measured, not taken** (won, present | variant, fresh seeds): all of phase 1 15 | 9 of 20 (seeds 161–180; the barrier breaks at 117 in
+      place of 132 s, but into the third wave with 3–7 adds alive); the first 50 s only 10 of 20, with an earlier return before the second wave 6 of 20;
+      until her mana is at 45 %, then the adds, 19 | 17 of 40 (seeds 181–220; the break 7 s earlier, 1.9 in place of 0.7 dead in the 30 s after it).
+      Leaving her 7 or 10 s after a wave in place of 4: the break 4 or 9 s earlier with 1.2 or 1.6 adds alive in place of none (10 fights, not whole ones).
+    - **Open, phase 2:** 160–260 s after the pull the melee are in reach of her 59 % of the time and walk 27 % (8 fights), yet use no ability for long:
+      rogue 70–74 % of the time (logs 40), warriors 48–68 (29), retribution paladin 36–83 (36), Unholy Death Knight 15–39 (25); two runs of 2 and 4 seeds.
+      Why is not looked into; the wait below the tank's threat is one candidate.
   - **The casters' casts at 25H** (23 Dec 2026, the owner: why they land so few, and fix it; tests/engine-charm-cyclone.test.ts). Hits and ticks counted apart, the
     gap is real: in the first 50 s 72 % of a mage's Fireballs were finished and 65 % hit; in the logs 92 % of the started ones hit. Causes:
     - **The raid waited 75 yd from her** and cast 5–10 s after the pull. In 5 kills at 25H the melee first hit her after 1.1 s and the casters after 2.0 s

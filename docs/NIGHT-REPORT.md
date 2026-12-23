@@ -7730,3 +7730,21 @@ barrier breaks about 7 s earlier; the wins at 25H did not move measurably (35 of
 - No AzerothCore reference run of the control rules.
 - Marrowgar and Saurfang were not measured again: neither has a charm, and their playbooks are unchanged.
 - No heroic fight was watched in the browser.
+
+## The melee at Lady Deathwhisper's pull (23 Dec 2026)
+
+The owner: "Ja" (find out why our melee do less than half of Rising Gods' damage on her at the start, and fix it). The cause is found; no variant won more
+fights, so neither the engine nor the playbook was changed.
+
+**Cause:** our melee leave her for each wave (53 % of 0–110 s in reach of her, 21 % walking); Rising Gods' stay on her. The rest is the size of the hits,
+which looks like gear.
+
+**Tried, not taken:** eight variants of staying on her longer (four of them over whole fights). Her barrier breaks sooner, but with adds alive, and more players die after it.
+
+**Measured:** docs/GAPS.md "The melee's damage in the first 50 s at 25H".
+
+**Checked:** only measurements; no code changed, so the suite and golden were not run again.
+
+**Gaps:** 10 of about 13 deaths a fight at 25H come more than 100 s after the break: the fight is decided in phase 2.
+
+**Not verified:** that the smaller hits are gear (the logs do not show it); Rupture's small tick.
