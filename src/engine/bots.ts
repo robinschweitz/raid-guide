@@ -41,6 +41,7 @@ import { canCast, requestCast } from "./spells/runner.ts";
 import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS, specKeyOf } from "./character/specs.ts";
 import { charmStep, formsTaken } from "./charmAi.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
+import { diminishedToImmune } from "./spells/diminishing.ts";
 import { healTarget } from "./healTarget.ts";
 import { modelHeal, modelHit } from "./modelProcs.ts";
 
@@ -240,6 +241,16 @@ const controlled = (unit: Unit): boolean => unit.auras.some((a) => CONTROL_SPELL
 const runnerControl = (bot: Unit, spell: number, target: Unit): boolean =>
   casterState(bot) !== undefined && casterState(target) !== undefined && (KITS[specKeyOf(bot)]?.includes(spell) ?? false);
 
+/**
+ * The controls damage broke under a player's present charm (ccBroken): one that went before its time. The same spell is not tried at him
+ * again under it (crowdControl; 23 Dec 2026, [I]). In 25 heroic the raid's own areas and bleeds broke 38 of 45 Polymorphs within 3 s, some
+ * at once, and each new one cost the mage the Fireball under way; the druids' Cyclone lets no damage through and holds.
+ */
+auraHooks.on((_world, unit, aura, applied, at) => {
+  const ai = unit.ai as { charmSeen?: number; ccBroken?: number[] };
+  if (applied || ai.charmSeen === undefined || !CONTROL_SPELLS.has(aura.spell) || at >= aura.until) return;
+  if (!ai.ccBroken?.includes(aura.spell)) (ai.ccBroken ??= []).push(aura.spell);
+});
 /** Whether `bot`'s crowd control is under way at, or holds, a player other than `unit` (crowdControl: one target a bot). */
 function controlsAnother(world: World, bot: Unit, unit: Unit, spell: number): boolean {
   return inWorld(world).some((u) => u !== unit && u.kind === "player" && u.alive
@@ -268,9 +279,9 @@ function hunted(world: World, run: RunState, module: BossModule, bot: Unit, cast
 function crowdControl(world: World, run: RunState, module: BossModule): void {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
-    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number; cast: boolean; runner?: true } };
+    const ai = unit.ai as { charmSeen?: number; ccPending?: { by: number; at: number; spell: number; duration: number; cast: boolean; runner?: true }; ccBroken?: number[] };
     const charm = unit.auras.find((a) => module.charms.includes(a.spell));
-    if (!unit.alive || !charm) { delete ai.charmSeen; delete ai.ccPending; continue; }
+    if (!unit.alive || !charm) { delete ai.charmSeen; delete ai.ccPending; delete ai.ccBroken; continue; }
     ai.charmSeen ??= world.time;
     const pending = ai.ccPending;
     if (pending?.runner) {
@@ -304,7 +315,7 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
         if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
         const cc = CROWD_CONTROL[b.cls ?? ""];
         if (!cc) return false;
-        if (hunted(world, run, module, b, cc.cast)) return false;
+        if (hunted(world, run, module, b, cc.cast) || ai.ccBroken?.includes(cc.spell)) return false;
         // A runner whose kit holds its control casts the spell itself (runnerControl): the runner's own checks decide.
         if (runnerControl(b, cc.spell, unit)) {
           // A bot already casting its control (at another charmed player) keeps it, and one whose control holds another charmed player keeps
@@ -315,6 +326,8 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
           // shapeshift (castable.ts planCast), and a Tree of Life's druid, whose form refuses Cyclone, took the rule from the Balance druid.
           const state = casterState(b)!;
           const at = Math.max(world.time, state.readyAt, ...Object.values(state.gcd));
+          // At the immune level of its diminishing returns the control would only miss (S l.3286–3297).
+          if (diminishedToImmune(world, b, unit, spellInfo(cc.spell), at + cc.cast)) return false;
           return canCast(world, b, { spell: cc.spell, target: unit.id }, at, { ignoreOwnCast: true }) === null;
         }
         if (world.time < ((b.ai.ccReady as number | undefined) ?? 0) || world.time < ((b.ai.busyUntil as number | undefined) ?? 0)) return false;

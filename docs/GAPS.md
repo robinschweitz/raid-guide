@@ -2551,7 +2551,21 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage
     they take ÷ 1.2 (seeds 1, 2, 3, 5, 6, 9, 13, 15): her barrier breaks after 91–107 s with no add left in 5 of 8, 19 live 100 s later, her
     health is 7–59 % after 400 s; with × 1.7, 3 of 8 are won within 400 s. The factors are a test, no measured gear.
-  - **Open, not gear:** casters land fewer casts there (Fireball 9.4 hits a minute against 17.3 at 15.1 against 18.6 casts); why is not found.
+  - **The casters' casts at 25H** (23 Dec 2026, the owner: why they land so few, and fix it; tests/engine-charm-cyclone.test.ts). Hits and ticks counted apart, the
+    gap is real: in the first 50 s 72 % of a mage's Fireballs were finished and 65 % hit; in the logs 92 % of the started ones hit. Causes:
+    - **The raid waited 75 yd from her** and cast 5–10 s after the pull. In 5 kills at 25H the melee first hit her after 1.1 s and the casters after 2.0 s
+      (medians; 25N and 10H alike). The playbook's countdown places are just outside her aggro range now (25 yd from her; the place is [I]), in every mode.
+    - **Polymorph on the mind-controlled:** the raid's areas and bleeds broke 38 of 45 within 3 s (Cyclone: 2 of 53); the mage cancelled a Fireball for
+      each new one, and went on when diminishing returns had made the victim immune. A control broken under a charm is not cast again under it [I], and none
+      at a victim it would find immune (bots.ts crowdControl, diminishing.ts diminishedToImmune).
+    - **The target dies under the cast** (7–16 %): not changed. mod-playerbots' casters leave a target that will not outlive the cast; built and measured over 20
+      fights: the barrier breaks up to 35 s earlier (98 s), but the adds live longer: 3 of 20 won in place of 13, 20.6 dead in place of 8.4. Taken out again.
+    - **Now, first 50 s:** mages cast 74 % of the time (67 before), warlocks 84–85 % (69–73), priests 84 (73), Balance druids 78 (71). Fireball hits 11.3
+      a minute (10.2), Shadow Bolt 14.7–15.9 (12.6–12.9). Her mana after 45 s 65 | 74 %, the break after 133 | 140 s.
+    - **Wins do not move measurably, before | now:** 25H seeds 101–120 8 | 13 of 20, seeds 121–160 25 | 22 of 40; together 33 | 35 of 60. 10H 19 of 20, 10N and
+      25N 10 of 10.
+    - **Open:** the raid does 104 thousand a second on her in the first 50 s, Rising Gods' cached players 200. Fireball lands 11 against 18 a minute, partly
+      because our mages also cast Flamestrike and Living Bomb at the adds; the melee do half of Rising Gods' damage (warriors 6.4 against 15.9 on her).
     In phase 2 she still kills a ranged player in most fights in the first 20 s: areas and damage over time under way as the barrier breaks.
 - **The 264 gear of the 25-player heroic mode** — built 22 Dec 2026 (the owner: "ja 264 ausrüstung") — training/Gear.ts GearTier, gearTierOf,
   gear264.json; tests/engine-gear264.test.ts — each premade's own items in their highest version up to item level 264 (T10's Sanctified pieces, the

@@ -10,10 +10,13 @@ import { run, inWorld } from "../src/engine/world.ts";
 import { applyDominateMind } from "../src/engine/bosses/deathwhisper/script.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { silenceApplied } from "../src/engine/creature.ts";
+import { removeAuraEntry } from "../src/engine/combat.ts";
+import { spellInfo } from "../src/engine/spells/data.ts";
+import { diminishedToImmune, DR_GROUPS } from "../src/engine/spells/diminishing.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { World } from "../src/engine/types.ts";
 
-const CYCLONE = 33786, POLYMORPH = 12826;
+const CYCLONE = 33786, POLYMORPH = 12826, DOMINATE_MIND = 71289;
 const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
 
 function charmed(firstClass: string | undefined) {
@@ -72,4 +75,34 @@ test("a silence on a hunter's runner pet ends its silenced cast and throws no mo
   const rogue = inWorld(world).find((u) => u.cls === "rogue")!;
   assert.ok(pet, "the hunter's pet is on the runner");
   assert.doesNotThrow(() => silenceApplied(world, pet, rogue, world.time));
+});
+
+/** The mage's Polymorph casts begun at the victim in the next `ms`. */
+function polymorphs(world: World, systems: Parameters<typeof run>[2], victim: World["units"][number], ms: number): number {
+  const from = world.events.length;
+  run(world, ms, systems);
+  return world.events.slice(from).filter((e) => e.e === "cast" && e.spell === POLYMORPH && e.target === victim.id).length;
+}
+
+test("a Polymorph that damage broke is not cast again under the same charm (23 Dec 2026), and is under the next one", () => {
+  const { world, systems, victim } = charmed("mage");
+  const aura = controlOf(world, systems, victim, [POLYMORPH]);
+  assert.ok(aura, "the mage polymorphs first");
+  removeAuraEntry(world, victim, aura, "default", world.time);
+  assert.equal(polymorphs(world, systems, victim, 4000), 0);
+  // The charm over and the diminishing returns forgotten, a new charm starts afresh.
+  for (const a of [...victim.auras]) if ([DOMINATE_MIND, CYCLONE, POLYMORPH, 51514, 6215].includes(a.spell)) removeAuraEntry(world, victim, a, "default", world.time);
+  run(world, 100, systems);
+  victim.diminishing = {};
+  applyDominateMind(world, inWorld(world).find((u) => u.kind === "boss")!, victim);
+  assert.ok(polymorphs(world, systems, victim, 4000) >= 1);
+});
+
+test("no Polymorph at a victim its diminishing returns make immune (S l.3286–3297: it would only miss)", () => {
+  const { world, systems, victim } = charmed("mage");
+  const mage = inWorld(world).find((u) => u.name === "Almaamanar")!;
+  const group = DR_GROUPS[POLYMORPH]!.group;
+  const at = (hitCount: number) => { victim.diminishing = { [group]: { hitCount, hitTime: world.time, stack: 0 } }; return diminishedToImmune(world, mage, victim, spellInfo(POLYMORPH), world.time); };
+  assert.deepEqual([1, 2, 3].map(at), [false, false, true]);
+  assert.equal(polymorphs(world, systems, victim, 4000), 0);
 });

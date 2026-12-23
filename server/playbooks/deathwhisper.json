@@ -140,23 +140,31 @@
         "ot": {
           "mode": "fixed",
           "at": [
-            -560,
+            -609,
             2207
           ]
         },
         "melee": {
           "mode": "fixed",
           "at": [
-            -560,
+            -610,
             2211
-          ]
+          ],
+          "notes": {
+            "enGB": "Wait just outside her aggro range (23 yd): on Rising Gods the melee first hit her 1 s after the pull and the casters 2 s after it.",
+            "deDE": "Warte knapp außerhalb ihrer Aggroreichweite (23 m): Auf Rising Gods trifft der Nahkampf sie 1 s nach dem Pull, die Zauberer nach 2 s."
+          }
         },
         "ranged": {
           "mode": "fixed",
           "at": [
-            -560,
+            -609,
             2215
-          ]
+          ],
+          "notes": {
+            "enGB": "Wait just outside her aggro range (23 yd): on Rising Gods the melee first hit her 1 s after the pull and the casters 2 s after it.",
+            "deDE": "Warte knapp außerhalb ihrer Aggroreichweite (23 m): Auf Rising Gods trifft der Nahkampf sie 1 s nach dem Pull, die Zauberer nach 2 s."
+          }
         },
         "healers": {
           "mode": "same",
@@ -173,7 +181,7 @@
         "tt": {
           "mode": "fixed",
           "at": [
-            -560,
+            -609,
             2207
           ]
         }

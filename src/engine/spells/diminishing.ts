@@ -232,6 +232,12 @@ export function diminishHit(victim: Unit, hit: DrHit, at: number): { mod: number
   return { mod: hit.mods ? LEVEL_MOD[level]! : 1, limit: hit.limit };
 }
 
+/** Whether `caster`'s control `spell` would find `victim` at its group's immune level at `at` (diminishHit's mod 0), without raising it. */
+export function diminishedToImmune(world: World, caster: Unit, victim: Unit, spell: SpellInfo, at: number): boolean {
+  const hit = drHitOf(world, caster, victim, spell, false, false);
+  return hit !== null && hit.mods && LEVEL_MOD[levelOf(victim, hit.dr.group, at)] === 0;
+}
+
 /** The duration after the cap and the level's mod (U l.11469–11478, l.11533). */
 export function diminishedDuration(duration: number, d: { mod: number; limit: number }): number {
   const capped = d.limit > 0 && duration > d.limit ? d.limit : duration;

@@ -119,7 +119,8 @@ test("a target rule puts its units first in its slots' kill order", () => {
   const ranged = (rules: OwnRule[]) => {
     const { world, systems } = fight(book("deathwhisper", rules));
     while (!inWorld(world).some((u) => u.kind === "fanatic" && u.alive)) run(world, 200, systems as never);
-    run(world, 6000, systems as never);
+    // Both kinds still live: since the raid waits near her (23 Dec 2026) the adherent is dead after 6 s.
+    run(world, 4000, systems as never);
     return inWorld(world).filter((p) => p.kind === "player" && p.alive && !p.ai.controlled && world.run!.slotOf[p.id] === "ranged")
       .map((p) => (p.target === null ? "none" : world.units[p.target]!.kind));
   };

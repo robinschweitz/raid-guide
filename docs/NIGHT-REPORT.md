@@ -7704,3 +7704,29 @@ The owner: "Ja" (find out why the Fanatics kill so many players at 25H, and fix 
 - No AzerothCore reference run of Moonkin Form's absorb.
 - 10N, Marrowgar and Saurfang were not measured again: the new rules are for 25 players at Lady Deathwhisper only.
 - No heroic fight was watched in the browser.
+
+## The casters at Lady Deathwhisper (23 Dec 2026)
+
+The owner: "Ja" (find out why our casters land so many fewer casts than Rising Gods', and fix it). Two causes were fixed. The casters cast more and her
+barrier breaks about 7 s earlier; the wins at 25H did not move measurably (35 of 60 against 33 of 60 on the same fresh seeds).
+
+**Built:**
+- **The playbook's countdown places (all modes):** the raid waits just outside her aggro range, not 75 yd away.
+- **Controls on the mind-controlled:** a spell that damage broke is not cast again under the same charm, and none at a victim whose diminishing returns
+  make him immune.
+
+**Tried, not taken:** casters leaving a target that dies before their cast lands. Her barrier breaks sooner, but more adds live and more fights are lost.
+
+**Measured:** docs/GAPS.md "The casters' casts at 25H".
+
+**Checked:**
+- The full suite in three parts: 3496 passed, 3 skipped, 1 failed: a test looked at the first wave 6 s in, when its adherent is dead now; it looks after 4 s
+  and passes. golden: all 36 identical. tsc.
+- In the browser: the new waiting places at 25H in the tactics editor.
+
+**Gaps:** the raid still does about half of Rising Gods' damage on her in the first 50 s; the largest gap is the melee's.
+
+**Not verified:**
+- No AzerothCore reference run of the control rules.
+- Marrowgar and Saurfang were not measured again: neither has a charm, and their playbooks are unchanged.
+- No heroic fight was watched in the browser.
