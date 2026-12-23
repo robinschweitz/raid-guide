@@ -7,7 +7,7 @@ import { simulate } from "../src/engine/recording.ts";
 import { inWorld, run, step } from "../src/engine/world.ts";
 import { casterState } from "../src/engine/spells/state.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
+import { addAura, dealDamage, hasAura, stacksOf } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
 import type { Unit } from "../src/engine/types.ts";
 import type { Timer } from "../src/engine/timers.ts";
@@ -215,6 +215,61 @@ test("a Vengeful Shade: rooted 2 s at its target, who runs from it and kites rou
   assert.deepEqual(shade.pos, from, "rooted");
   run(world, 3000, systems);
   assert.ok(dist(shade.pos, target.pos) > 4.5, `its target keeps away (${dist(shade.pos, target.pos).toFixed(1)} yd)`);
+});
+
+// boss_lady_deathwhisper.cpp l.977–983: a Shade whose victim is no longer its target despawns. SelectVictim refuses a mind-controlled player
+// (her faction, friendly to the Shade's) at once; one immune to its swing (Ice Block 45438, Cyclone 33786) is suppressed at the threat
+// list's next look, at most 1 s later (ThreatManager.cpp l.123–134).
+for (const [name, spell, within] of [["mind-controlled", S.dominateMind, 100], ["in an Ice Block", 45438, 1100], ["in a Cyclone", 33786, 1100]] as const) {
+  test(`a Vengeful Shade goes, without a blast, when its target is ${name}`, () => {
+    const { world, systems } = phaseTwo();
+    let shade: Unit | undefined;
+    for (let i = 0; i < 400 && !shade; i++) { step(world, systems); shade = world.units.find((u) => u.kind === "shade"); }
+    assert.ok(shade, "a Shade comes");
+    const target = world.units[shade.ai["target"] as number]!;
+    run(world, 2500, systems);
+    assert.ok(inWorld(world).includes(shade), "it hunts after its root");
+    addAura(world, target, spell, 6000, inWorld(world).find((u) => u.kind === "boss")!);
+    run(world, within, systems);
+    assert.ok(!inWorld(world).includes(shade), "it is gone");
+    assert.equal(eventsOf(world.events, "damage").filter((e) => e.spell === S.vengefulBlast && e.source === shade!.id).length, 0);
+  });
+}
+
+test("a hunted priest takes the Volley's slow off himself while he runs (Dispel Magic 988)", () => {
+  const { world, systems } = phaseTwo();
+  let shade: Unit | undefined;
+  for (let i = 0; i < 400 && !shade; i++) { step(world, systems); shade = world.units.find((u) => u.kind === "shade"); }
+  assert.ok(shade, "a Shade comes");
+  const priest = inWorld(world).find((u) => u.name === "Stalorent")!;
+  shade.ai["target"] = priest.id;
+  shade.pos = { x: priest.pos.x + 6, y: priest.pos.y };
+  run(world, 1800, systems);
+  assert.ok(priest.move.kind === "point" && priest.move.id === 3, "he flees");
+  addAura(world, priest, S.frostboltVolley, 4000, inWorld(world).find((u) => u.kind === "boss")!);
+  const from = world.events.length;
+  run(world, 1800, systems);
+  assert.ok(eventsOf(world.events.slice(from), "spell").some((e) => e.unit === priest.id && e.spell === 988 && e.target === priest.id), "he dispels himself");
+  assert.ok(!hasAura(priest, S.frostboltVolley));
+});
+
+test("her Frostbolt Volley slows whom it hits by 30 % for 4 s (Spell.dbc 72905: MOD_DECREASE_SPEED −30)", () => {
+  const { world, systems } = phaseTwo();
+  let from = world.events.length, hit: { unit: number }[] = [];
+  for (let i = 0; i < 1000 && !hit.length; i++) {
+    step(world, systems);
+    hit = eventsOf(world.events.slice(from), "damage").filter((e) => e.spell === S.frostboltVolley);
+    from = world.events.length;
+  }
+  assert.ok(hit.length > 5, `the Volley hit ${hit.length}`);
+  for (const e of hit) {
+    const u = world.units[e.unit]!;
+    if (!u.alive) continue;
+    const slow = u.auras.find((a) => a.spell === S.frostboltVolley);
+    assert.ok(slow, `${u.name} is slowed`);
+    assert.equal(slow.speed, -30);
+    assert.ok(slow.until - world.time > 3900 && slow.until - world.time <= 4000, `${slow.until - world.time} ms left`);
+  }
 });
 
 /** Whole 10N runs from a start, three seeds (the pull's PULL_KILLS, else 1–3): she dies, Frostbolt is interrupted, the Shades seldom hit. */

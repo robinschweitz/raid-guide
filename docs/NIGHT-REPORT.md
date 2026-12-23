@@ -7650,3 +7650,30 @@ The add tank 6, 16 (as he stands) and 26 yd from her camp: 6, 7 and 5 of 20 won.
 **Not verified:**
 - No AzerothCore reference run of the clear place or the run from the Shade.
 - Why 10 or 12 wins of 40 and not more: the lost fights were not taken apart again after the change.
+
+## Hunted players at Lady Deathwhisper: Shades, slows and cures (23 Dec 2026)
+
+The owner: "Ja, entfernen" (the healers take slows off hunted players at once). 25H wins 15 of 40 fights (12 before; within chance).
+
+**A correction:** the stage before said slowed players are caught by a Shade. That came from one fight. In nine fights hunted players were slowed at most
+0.3 % of the time, because her slows were not built. The big blasts came from hunted players who were mind-controlled or held in a Cyclone.
+
+**Built:**
+- **A Shade despawns when it loses its target** (mind-controlled, or immune or confused), as in AzerothCore; no blast hit a mind-controlled player in
+  six Rising Gods logs.
+- **Her slows:** Frostbolt Volley -30 %, Frostbolt -50 %, 4 s, from Spell.dbc.
+- **The cures:** healers free a hunted player first. Holy Paladins cast Cleanse now, in every fight. A fleeing healer casts his instants.
+- **Two crashes:** a silenced Shadowfiend's Mana Leech (25H, seed 7); an import loop of this stage's own, found by the suite before the commit.
+
+**Measured** (product rotations, Rising Gods profile, seeds 1-40): the commit before 12 won, the slows without the cures 3, everything 15; dead by a Shade's
+blast 3.4, 6.8 and 2.1 a fight. The other modes and bosses are as before (docs/GAPS.md "Hunted players at 25H").
+
+**Checked:**
+- The full suite in three parts: 3493 passed, 3 skipped, 0 failed. golden: all 36 runs identical. tsc.
+- In the browser: Cleanse is listed in the Holy Paladin's rotation in the editor.
+
+**Gaps:** a Shade still kills 2.1 players a fight; Fanatics kill 6.5.
+
+**Not verified:**
+- No AzerothCore reference run of the Shade's despawn, the slows or the cures.
+- No heroic fight was watched in the browser.

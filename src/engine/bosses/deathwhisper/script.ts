@@ -11,13 +11,13 @@ import { schedule, cancel, due, timeUntil, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
 import type { Front } from "../../boss.ts";
-import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, isUnattackable, removeAura, strike, victim } from "../../combat.ts";
+import { addAura, addAuraFrom, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, isUnattackable, removeAura, shouldBeSuppressed, strike, victim } from "../../combat.ts";
 import { stopMoving } from "../../movement.ts";
 import { creatureAttackPower, endCast, isPacified, isSilenced, melee, moduleCastRefusal, rollWeapon, schoolLocked, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { ground } from "./ground.ts";
-import { spellInfo, templateTauntImmune } from "../../spells/data.ts";
-import { castHooks } from "../../spells/hooks.ts";
+import { moduleSpellInfo, spellInfo, templateTauntImmune } from "../../spells/data.ts";
+import { castHooks, takenHooks } from "../../spells/hooks.ts";
 import { isPolymorphed } from "../../spells/polymorph.ts";
 import { holdsAuraType, isControlled } from "../../spells/mods.ts";
 
@@ -70,8 +70,8 @@ export const DEATHWHISPER = {
     darkMartyrdomAdherent: 70903,
     adherentsDetermination: 71234, // −99 % magic damage taken
     darkEmpowerment: 70901,     // 2 s cast
-    frostbolt: 71420,           // phase 2: 2 s cast on her victim, 40950–43050 (its 4 s slow [I] not modelled)
-    frostboltVolley: 72905,     // phase 2: instant, 8550–10450 to everyone within 200 yd (its slow [I] not modelled)
+    frostbolt: 71420,           // phase 2: 2 s cast on her victim, 40950–43050 and −50 % speed for 4 s
+    frostboltVolley: 72905,     // phase 2: instant, 8550–10450 and −30 % speed for 4 s to everyone within 200 yd
     touchOfInsignificance: 71204, // phase 2: on her victim, 30 s, −20 % threat per stack, up to 5
     summonShade: 71363,         // phase 2: Summon Spirit, a Vengeful Shade at a player who is not her victim
     vengefulBlast: 71544,       // the Shade's blast on its target: 17853–19147 (10N: no radius)
@@ -559,7 +559,10 @@ function execute(world: World, boss: Unit, event: number): void {
       // by an interrupt, CheckCast fails it (S l.5913); it is skipped, not delayed, and keeps its reschedule [Fable, 24 Nov 2026].
       if (!schoolLocked(world, boss, S.frostboltVolley)) {
         emit(world, { e: "spell", unit: boss.id, spell: S.frostboltVolley, target: null });
-        for (const p of units(world)) if (dist(p.pos, boss.pos) <= 200) dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
+        for (const p of units(world)) if (dist(p.pos, boss.pos) <= 200) {
+          dealDamage(world, boss, p, S.frostboltVolley, hers(boss, roll(world, S.frostboltVolley)));
+          slow(world, boss, p, S.frostboltVolley);
+        }
       }
       if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, RISING_GODS.frostboltVolley);
       else schedule(ai.timers, rng, t, EVENT_FROSTBOLT_VOLLEY, 13000, 15000);
@@ -588,6 +591,18 @@ function execute(world: World, boss: Unit, event: number): void {
 }
 
 /**
+ * The slow of her frost spells (their second effect: APPLY_AURA of MOD_DECREASE_SPEED 33, Magic, so a Dispel Magic takes it): the record's amount
+ * and duration (Frostbolt 71420 −50, Frostbolt Volley 72905 −30, 4 s each), on whom the spell did not kill and who is not immune to it (as dealDamage asks). In the
+ * Rising Gods logs the Volley's aura lies on the raid after each cast (tests/fixtures/uwu/lady-deathwhisper; 23 Dec 2026).
+ */
+function slow(world: World, boss: Unit, target: Unit, id: number): void {
+  const spell = moduleSpellInfo(id);
+  if (!target.alive || takenHooks.immuneOutside?.(world, boss, target, id, false)) return;
+  addAura(world, target, id, spell.cast.duration, boss);
+  target.auras.find((a) => a.spell === id)!.speed = spell.effects[1]!.points;
+}
+
+/**
  * A Vengeful Shade where Summon Spirit lands ([I] at its target; the missile 71426 lands within 12 yd).
  * Its target (JustSummoned l.473–486): the player nearest to it who is not her victim. It despawns
  * after 30 s (l.485), or at her death: it is in her summons (l.470).
@@ -604,12 +619,28 @@ function summonShade(world: World, boss: Unit, at: Unit): void {
 }
 
 /** A Shade's state (npc_vengeful_shade, l.904–960). */
-interface ShadeState { script: "shade"; target: number; rootedUntil: number; swingAt: number; until: number; blasted: number | null }
+interface ShadeState { script: "shade"; target: number; rootedUntil: number; swingAt: number; until: number; blasted: number | null; nextVictim?: number }
+
+/**
+ * Whether a Shade lost its target (UpdateAI l.977–983: without its target as its victim it despawns):
+ * - at once when SelectVictim (U l.11313–11350) refuses him: a mind-controlled player has her faction (SetCharmedBy U l.14377–14378), which is
+ *   the Shade's too (FactionTemplate 974 and 21: faction 20, 974's friend), so _IsTargetAcceptable (CR l.2624–2630) fails; an unattackable one
+ *   the same. In six 25H logs of Rising Gods no Vengeful Blast hit a mind-controlled player (48 blasts, 108 charms);
+ * - at the threat list's next look (THREAT_UPDATE_INTERVAL 1 s, ThreatManager.h l.94) when he is suppressed (ShouldBeSuppressed: immune to
+ *   its swing as in an Ice Block, a Divine Shield or a Cyclone, confused, or in a stun that breaks on damage) and another player is not: the
+ *   whole zone is on its list since its root ended (SetInCombatWithZone l.966).
+ */
+function lostTarget(world: World, shade: Unit, ai: ShadeState, target: Unit): boolean {
+  if (hasAura(target, S.dominateMind) || isUnattackable(target)) return true;
+  if (world.time < (ai.nextVictim ??= ai.rootedUntil)) return false;
+  ai.nextVictim += 1000;
+  return shouldBeSuppressed(shade, target) && units(world).some((u) => u.kind === "player" && u !== target && !shouldBeSuppressed(shade, u));
+}
 
 /**
  * The Shades (npc_vengeful_shade): rooted 2 s, then after their target; a melee hit procs Vengeful
  * Blast on it (71494 → 71544) and the Shade despawns 0.5 s later; it despawns at 30 s, or when its
- * target is gone.
+ * target is gone or no longer its victim (lostTarget).
  */
 export const shadesAI: System = (world) => {
   for (const unit of inWorld(world)) {
@@ -618,6 +649,7 @@ export const shadesAI: System = (world) => {
     const target = world.units[ai.target]!;
     if (world.time >= ai.until || (ai.blasted !== null && world.time >= ai.blasted + 500) || !target.alive) { despawn(world, unit); continue; }
     if (ai.blasted !== null || world.time < ai.rootedUntil) continue;
+    if (lostTarget(world, unit, ai, target)) { despawn(world, unit); continue; }
     unit.target = target.id;
     if (!melee(world, unit, target, 2000) || world.time < ai.swingAt) continue;
     emit(world, { e: "spell", unit: unit.id, spell: S.vengefulBlast, target: target.id });
@@ -691,7 +723,10 @@ export const deathwhisperAI: System = (world) => {
     }
     if (done?.spell === S.frostbolt && done.target !== null) {
       const target = world.units[done.target]!;
-      if (target.alive) dealDamage(world, boss, target, S.frostbolt, hers(boss, roll(world, S.frostbolt)));
+      if (target.alive) {
+        dealDamage(world, boss, target, S.frostbolt, hers(boss, roll(world, S.frostbolt)));
+        slow(world, boss, target, S.frostbolt);
+      }
     }
     if (!boss.cast) {
       const event = due(ai.timers, world.time);

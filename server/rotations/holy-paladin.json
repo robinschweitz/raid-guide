@@ -9,8 +9,8 @@
     "updated": "2022-09-07"
   },
   "notes": {
-    "enGB": "The guide's priority: {spell:53563} on the main tank, Judgements of the Pure kept up, {spell:53601} on the main tank, {spell:54428} for mana, then {spell:48782} on whoever needs it; {spell:48825} and {spell:48785} while moving. {spell:48788} in an emergency. The 25 % emergency, the 85 % heal threshold, the 65 % mana for {spell:54428} and the 40 % for {spell:31842} are mod-playerbots' (Playerbots.CriticalHealth 25, AlmostFullHealth 85, HighMana 65, MediumMana 40); the guide names none. {spell:4987} is left out: a cure entry takes one dispel effect, and Cleanse has three (rotation.ts).",
-    "deDE": "Die Priorität des Leitfadens: {spell:53563} auf den Haupttank, Richturteile des Reinen aufrecht, {spell:53601} auf den Haupttank, {spell:54428} für Mana, dann {spell:48782} auf wen es braucht; {spell:48825} und {spell:48785} in Bewegung. {spell:48788} im Notfall. Die 25 % für den Notfall, die 85 % Heilschwelle, die 65 % Mana für {spell:54428} und die 40 % für {spell:31842} sind die von mod-playerbots (Playerbots.CriticalHealth 25, AlmostFullHealth 85, HighMana 65, MediumMana 40); der Leitfaden nennt keine. {spell:4987} fehlt: ein Reinigungseintrag nimmt einen Bannungseffekt, Reinigung hat drei (rotation.ts)."
+    "enGB": "The guide's priority: {spell:53563} on the main tank, Judgements of the Pure kept up, {spell:53601} on the main tank, {spell:54428} for mana, then {spell:48782} on whoever needs it; {spell:48825} and {spell:48785} while moving. {spell:48788} in an emergency. The 25 % emergency, the 85 % heal threshold, the 65 % mana for {spell:54428} and the 40 % for {spell:31842} are mod-playerbots' (Playerbots.CriticalHealth 25, AlmostFullHealth 85, HighMana 65, MediumMana 40); the guide names none. {spell:4987} is after mod-playerbots, which ranks it above the heals (40); the guide's rotation does not name it.",
+    "deDE": "Die Priorität des Leitfadens: {spell:53563} auf den Haupttank, Richturteile des Reinen aufrecht, {spell:53601} auf den Haupttank, {spell:54428} für Mana, dann {spell:48782} auf wen es braucht; {spell:48825} und {spell:48785} in Bewegung. {spell:48788} im Notfall. Die 25 % für den Notfall, die 85 % Heilschwelle, die 65 % Mana für {spell:54428} und die 40 % für {spell:31842} sind die von mod-playerbots (Playerbots.CriticalHealth 25, AlmostFullHealth 85, HighMana 65, MediumMana 40); der Leitfaden nennt keine. {spell:4987} folgt mod-playerbots, das es über die Heilungen reiht (40); die Rotation des Leitfadens nennt es nicht."
   },
   "entries": [
     {
@@ -25,6 +25,15 @@
       "notes": {
         "enGB": "{spell:48788} on someone below 25 %.",
         "deDE": "{spell:48788} auf jemanden unter 25 %."
+      }
+    },
+    {
+      "id": "cleanse",
+      "cast": "cleanse",
+      "target": "cure",
+      "notes": {
+        "enGB": "{spell:4987} on a member of my pool with a harmful poison, disease or magic effect, above the heals as mod-playerbots ranks it (40). A slow alone only on a player something hunts, and he comes first.",
+        "deDE": "{spell:4987} auf ein Mitglied meines Pools mit einem schädlichen Gift, einer Krankheit oder einem Magieeffekt, über den Heilungen, wie mod-playerbots es reiht (40). Eine reine Verlangsamung nur bei einem Spieler, der gejagt wird, und der kommt zuerst."
       }
     },
     {

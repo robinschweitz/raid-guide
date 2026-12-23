@@ -1321,7 +1321,7 @@ to the logs.
     walking more than 30 yd from it at the pull.
   - **Holy Paladin** (reported) — Holy Light 18 a minute against 38 (the bot heals below 85 % only, mod-playerbots' AlmostFullHealth);
     no judgement at all (a healer at range; Judgement is 10 yards); Beacon and Sacred Shield recast about twice as often (the main tank
-    changes on Saurfang). Cleanse is out (a cure entry takes one dispel effect).
+    changes on Saurfang). Cleanse is in since 23 Dec 2026.
 - **The common cause of the misses** — the bots dot and debuff every Blood Beast. mod-playerbots' DebuffTrigger casts a debuff only
   when the target lives its trigger's time at the group's estimated damage (GenericTriggers.cpp l.223–231, EstimatedLifetimeValue.cpp
   l.31–90). **Built (13 Dec 2026, later the same day):** src/engine/lifetime.ts with the rotation condition `lifetimeAtLeast`
@@ -1385,7 +1385,7 @@ to the logs.
   guide: Chain Heal "whenever multiple people are injured, as long as it hits the maximum amount of targets": 4 with the premade's
   Glyph of Chain Heal; injured is mod-playerbots' 85 %. Checked on our side (Saurfang 10N RG, seed 1, 200 s): never 4 members at or
   below 85 %, 3 for 16 s; the likely cause was ours, the Blood Beasts' weak hits (calibrated 17 Dec 2026: recheck). Totems and Mana Tide in since
-  17 Dec 2026 (see "Restoration, 17 Dec 2026" above). Left out: Cleanse Spirit (a cure entry takes one dispel effect), Wind Shear (the playbook's interrupts).
+  17 Dec 2026 (see "Restoration, 17 Dec 2026" above). Left out: Cleanse Spirit (a cure entry could take it since 23 Dec 2026), Wind Shear (the playbook's interrupts).
 - **Guardians in the rotations** (17 Dec 2026; tests/engine-guardian-rotations.test.ts). Each where its guide puts it, with
   mod-playerbots compared (read only, .pb-build/modules/mod-playerbots/src/Ai/Class/…):
   - Enhancement: Feral Spirit 51533 on cooldown after the totems and Lightning Shield, before Earth Shock (Warcraft Tavern's Enhancement
@@ -1523,7 +1523,7 @@ to the logs.
   bots' rotation decisions about 25 %, the runner's scan about 8–10 % (so a due-time queue alone cannot reach the limit), bots.ts 8 %,
   raid buffs 3 %; the profile is flat. **The limit** is 1 s for the 12 units that cast through the runner (owner, 19 Dec 2026); a run takes
   about 590–770 ms of CPU at the least (12 runs three times on a quiet machine, 19 Dec 2026). A larger raid is a new decision.
-- **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built), Cleanse with three dispel effects as one cure entry,
+- **Still open:** Holy Wrath at a stun-immune boss (its missile path is not built),
   charmer faction reactions across factions (Fire Nova and the totems: built 17 Dec 2026, see Shaman).
 
 ## Damage dealers against Rising Gods (17 Dec 2026; measured again 20 Dec 2026)
@@ -2074,8 +2074,8 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
     storm tick, which looks like a fixed 15 s rather than AzerothCore's 15–20 s, l.247).
   - **The tank swings' attack table** (RG: a third of slices dodged, parried or missed) and Marrowgar's second storm
     interval (RG 91.8–96.7 s from tick to tick) — not checked in detail.
-- **Deathwhisper: Necrotic Strike's heal absorb, Vampiric Might's self-heal, Curse of Torpor's cooldown increase, the
-  Frostbolt's and the Volley's slows** — not modelled [I] — bosses/deathwhisper/script.ts l.47–62.
+- **Deathwhisper: Necrotic Strike's heal absorb, Vampiric Might's self-heal, Curse of Torpor's cooldown increase** — not modelled
+  [I] — bosses/deathwhisper/script.ts. The Frostbolt's and the Volley's slows are built (23 Dec 2026, "Hunted players" below).
 - **Saurfang's beasts' Resistant Skin (−95 % area damage)** — not modelled [I] (the bots deal none) — bosses/saurfang/
   script.ts l.59.
 - **Heroic Deathwhisper's taunt immunity from spawn (row −287)** — not checked against Rising Gods — RT S2c1 [Fable].
@@ -2514,9 +2514,23 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
         up to 100 s later).
       - **The add tank's place matters little** (asked for by the owner): 6, 16 (as it is) and 26 yd from her camp won 6, 7 and 5 of 20 (seeds 1–20).
         It stays.
-      - **Open:** a Shade hunts the melee 29 % of phase 2. Whoever is slowed as one hunts him (seen: a healer at half speed in the camp,
-        13 dead by one blast) is caught.
-    - **Open:** a mind-controlled, cycloned or slowed player cannot run from its Shade, and in the one camp the blast then hits up to 18.
+      - **Open:** a Shade hunts the melee 29 % of phase 2. (This entry also said slowed players are caught, from one fight: wrong, see the next.)
+    - **Hunted players at 25H** (23 Dec 2026, the owner: the healers take slows off hunted players; tests/engine-deathwhisper.test.ts,
+      engine-cure-target.test.ts, engine-cure-types.test.ts). In nine fights hunted players were slowed at most 0.3 % of the time: her own
+      slows were not built. Nearly every blast that hit five or more had a target that stood still because he was mind-controlled or in the
+      Cyclone that held him. Built:
+      - **A Shade that loses its target despawns** (script.ts lostTarget; boss_lady_deathwhisper.cpp l.977–983): at once when he is mind-controlled
+        (her faction; six 25H logs of Rising Gods: 48 blasts, 108 charms, no blast on a charmed player), at its next look at the threat list when
+        he is suppressed (Ice Block, Divine Shield, Cyclone, Polymorph) and another player is not. The phase of that 1 s look is [I].
+      - **Her slows:** Frostbolt Volley 72905 −30 %, Frostbolt 71420 −50 %, 4 s, Magic (Spell.dbc). In the logs the Volley's lies on the raid after each cast.
+      - **The cures:** a hunted player's slow comes before everything a healer cures, the nearest Shade's target first; on anyone else a slow alone is
+        left [I] (mod-playerbots would dispel all 25 after each Volley). Cleanse 4987 is in the Holy Paladin's rotation, above the heals as in
+        mod-playerbots, in every fight: a cure entry takes a spell with several dispel effects now. A fleeing healer casts his instants on the way [I].
+      - **Measured, seeds 1–40, whole fights, the commit before | the slows without the cures | all:** 12 | 3 | 15 won, her mean health left 43 | 62 | 34 %, dead by a
+        Shade's blast 3.4 | 6.8 | 2.1 a fight. 15 against 12 is within chance; 15 against 3 is not. 10H 18 of 20 (19 before), 10N, 25N and all four Marrowgar
+        modes 10 of 10, Saurfang 10H 8 and 25H 5 of 10: as before. Hunted players are slowed 0.8–3.4 s in place of 4 s (means of 10 fights).
+      - **Open:** a Shade still kills 2.1 a fight; who they hit now was not looked at. Fanatics' swings and Shadow Cleave kill 6.5. A Hand of Freedom on the
+        hunted is not built.
   - **Open: the raid's gear at 25H** — the premades wore item level 251 (10H and 25N gear) when this was measured; 264 since (the entry below). At the same casts a minute Rising Gods' 25H raids hit
     harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
     included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage

@@ -154,16 +154,16 @@ function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed:
   // the runner does not build). With none it has no intent: the decision of no entry, without a view.
   const probe = held && mode.intentOnly ? probeEntries(unit, rotation, held, mode.askAt ?? at) : null;
   if (probe?.length === 0) return { decision: { entry: null, intent: null, above: [] } };
-  // One view per entry target, and per cure type and shield option (S7c1): `cure:<dispel type>`, `shield:<all|noTanks>`.
+  // One view per entry target, and per cure type and shield option (S7c1): `cure:<dispel types>`, `shield:<all|noTanks>`.
   const keyOf = (kind: EntryTarget, entry?: ResolvedEntry): string =>
-    kind === "cure" ? `cure:${entry!.cureType}` : kind === "shield" ? `shield:${entry?.noTanks ? "noTanks" : "all"}` : kind;
+    kind === "cure" ? `cure:${entry!.cures!.join("+")}` : kind === "shield" ? `shield:${entry?.noTanks ? "noTanks" : "all"}` : kind;
   // The members to cure in their order, read once for every cure type of the decision (the world does not change while it decides).
   let cures: CureOrder | undefined;
   const targetOf = (kind: EntryTarget, entry?: ResolvedEntry): number | null =>
     kind === "aim" ? aimed?.id ?? null
       : kind === "self" ? unit.id
         : kind === "mainTank" ? world.run?.mainTank ?? null
-          : kind === "cure" ? cureTargetIn(world, unit, cures ??= cureOrder(world, unit), entry!.cureType!)?.id ?? null
+          : kind === "cure" ? cureTargetIn(world, unit, cures ??= cureOrder(world, unit), entry!.cures!)?.id ?? null
             : kind === "shield" ? shieldTarget(world, unit, { noTanks: entry?.noTanks === true })?.id ?? null
               // 17 Dec 2026: the fight's boss, alive (a healer's Shadowfiend; rotation.ts EntryTarget).
               : kind === "boss" ? inWorld(world).find((u) => u.kind === "boss" && u.alive)?.id ?? null

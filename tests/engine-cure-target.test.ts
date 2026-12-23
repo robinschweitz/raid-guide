@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cureTarget, poolHealth, SIGHT_DISTANCE } from "../src/engine/healTarget.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
-import { inWorld } from "../src/engine/world.ts";
+import { addUnit, inWorld } from "../src/engine/world.ts";
 import { addAura } from "../src/engine/combat.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 import { boss } from "../src/engine/director.ts";
@@ -57,6 +57,24 @@ test("an aura ending within 700 ms, a charmed or dead member, or one 57 yd or fa
   assert.equal(cureTarget(world, khaonan, DISPEL_CURSE), null);
   curse("Naraya", 700);
   assert.equal(cureTarget(world, khaonan, DISPEL_CURSE)!.name, "Naraya");
+});
+
+// Ours (23 Dec 2026): the Volley's slow 72905 is cured on a hunted player only, and he comes before everyone.
+test("a slow alone is cured on whom a Vengeful Shade hunts only, the one whose Shade is nearest first", () => {
+  const { world, khaonan, by } = raid();
+  const MAGIC = 1, VOLLEY = 72905, her = boss(world)!;
+  const slow = (name: string) => { addAura(world, by(name), VOLLEY, 4000, her); return by(name); };
+  slow("Stalorent"); slow("Valdris");
+  assert.equal(cureTarget(world, khaonan, MAGIC), null, "nobody is hunted");
+  const hunt = (name: string, away: number) => {
+    const target = slow(name);
+    addUnit(world, { kind: "shade", name: "Vengeful Shade", pos: { x: target.pos.x + away, y: target.pos.y }, ai: { target: target.id, blasted: null, rootedUntil: 0 } });
+    return target;
+  };
+  const far = hunt("Naraya", 20);
+  assert.equal(cureTarget(world, khaonan, MAGIC), far);
+  const near = hunt("Yegos", 10);
+  assert.equal(cureTarget(world, khaonan, MAGIC), near);
 });
 
 test("poolHealth: the pool's living members within 100 yd, in percent", () => {

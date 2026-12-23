@@ -26,8 +26,11 @@ const MOD_DISPEL_RESIST = 235, UNHOLY_BLIGHT = 50536;
 /** SPELL_ATTR7_DISPEL_REMOVES_CHARGES (SD l.639), SPELL_ATTR0_NO_IMMUNITIES (SD l.399), SPELL_ATTR1_INITIATE_COMBAT (SD l.416). */
 const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex: 0, bit: 0x20000000 }, INITIATE_COMBAT = { ex: 1, bit: 0x00000200 };
 
-/** The modules' magic auras (Dispel 1) their creatures hold: a Cult Fanatic's Vampiric Might, the only one of the module casts' export. */
-const MODULE_MAGIC_AURAS: readonly number[] = [70674];
+/**
+ * The modules' magic auras (Dispel 1) whose positivity is built: a Cult Fanatic's Vampiric Might on himself; the slows of Lady Deathwhisper's
+ * Frostbolt Volley and Frostbolt on the raid (23 Dec 2026).
+ */
+const MODULE_MAGIC_AURAS: readonly number[] = [70674, 72905, 71420];
 
 /** SpellInfo::GetDispelMask(type) (SI l.1980–1987). */
 export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);
@@ -46,8 +49,8 @@ export function dispelOf(aura: Aura): number {
 /**
  * SpellInfo::IsPositive of a held aura's spell, where it is built: a runner aura's (procs.ts isPositiveSpell on its SpellInfo); a bot's crowd
  * control (bots.ts CROWD_CONTROL, a module aura) by its Spell.dbc fields (the module casts' export, bosses/casts.ts CROWD_CONTROL_CASTS):
- * it lands on a charmed player and outlasts the charm (Fable, 7 Dec 2026), so a friend's cure asks it; a module's magic aura on its creature
- * the same way (MODULE_MAGIC_AURAS; 22 Dec 2026), which an enemy's dispel asks. Any other module aura: null.
+ * it lands on a charmed player and outlasts the charm (Fable, 7 Dec 2026), so a friend's cure asks it; a module's magic aura
+ * the same way (MODULE_MAGIC_AURAS; 22 Dec 2026), which an enemy's dispel or a friend's asks. Any other module aura: null.
  */
 export function positiveAura(aura: Aura): boolean | null {
   if (aura.since !== undefined) return isPositiveSpell(spellInfo(aura.spell));

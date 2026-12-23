@@ -15,9 +15,16 @@ const raw = { spec: "priest:healer", source, entries: [
 
 test("each cure entry carries its own dispel type; the rotation lists both", () => {
   const r = loadRotation(raw, tables);
-  assert.deepEqual(r.entries.map((e) => e.cureType), [1, 3, undefined]);
+  assert.deepEqual(r.entries.map((e) => e.cures), [[1], [3], undefined]);
   assert.deepEqual(r.cureTypes, [1, 3]);
   assert.deepEqual(r.spellsByTarget.cure, [988, 552]);
+});
+
+test("a paladin's Cleanse 4987 cures its three types: poison, disease and magic", () => {
+  const r = loadRotation({ spec: "paladin:healer", source, entries: [{ id: "cleanse", cast: "cleanse", target: "cure" }] },
+    { kits: { "paladin:healer": [4987] }, names: { "paladin:healer": { cleanse: 4987 } } });
+  assert.deepEqual(r.entries[0]!.cures, [4, 3, 1]);
+  assert.deepEqual(r.cureTypes, [4, 3, 1]);
 });
 
 test("a cure entry whose spell has no dispel effect stays a target problem", () => {
@@ -34,8 +41,8 @@ test("decide asks one view per cure type: nobody to dispel magic, a diseased mem
     castable: target === null ? { 988: "target", 552: "target", 48071: "target" } : { 988: null, 552: null, 48071: null },
   }) as unknown as CasterView;
   const d = decide((kind: EntryTarget, entry?: ResolvedEntry) => {
-    asked.push(`${kind}:${entry?.cureType ?? ""}`);
-    return view(kind === "cure" && entry?.cureType === 3 ? 7 : null);
+    asked.push(`${kind}:${entry?.cures ?? ""}`);
+    return view(kind === "cure" && entry?.cures?.[0] === 3 ? 7 : null);
   }, r);
   assert.equal(d.entry, "abolish-disease");
   assert.deepEqual(d.intent, { spell: 552, target: 7 });

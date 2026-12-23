@@ -721,7 +721,7 @@ export const bots: System = (world) => {
       if (!reaction) throw new Error(`boss module "${module.id}" has no reaction "${order.react}"`);
       const pursuit = pursuits.find((p) => p.target === bot.id);
       const source = pursuit && world.units[pursuit.source]!;
-      // Flee: while the hunter is within the react distance, run from it and do nothing else.
+      // Flee: while the hunter is within the react distance, run from it; a healer casts his instants on the way.
       if (reaction.capability === "flee" && pursuit && source) {
         if (dist(source.pos, bot.pos) <= (order.reactDistance ?? 10)) {
           // A flight under way holds while its point still leads away from the hunter (re-picking every
@@ -729,6 +729,9 @@ export const bots: System = (world) => {
           const heading = bot.move.kind === "point" && bot.move.id === 3 ? bot.move.to : null;
           // A flee cuts the bot's own cast and channel (channelGuard.ts).
           if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot, pursuit.key), RUN, 3);
+          // A runner healer goes on with what he can cast in the run (his instants; castable.ts refuses a cast time to a mover): above all
+          // a Dispel Magic or Cleanse of his own slow or another hunted player's (23 Dec 2026: the one priest who dispels stood out his flights).
+          if (fighting && spells && bot.role === "healer") setAim(bot, { heal: true });
           continue;
         }
         kiting = true;

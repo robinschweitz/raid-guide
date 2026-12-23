@@ -9,7 +9,7 @@ import { inWorld } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { hasAura } from "./combat.ts";
 import { dispelOf, positiveAura } from "./spells/dispel.ts";
-import { ATTR, recordHasAttr, recordOf } from "./spells/data.ts";
+import { ATTR, isModuleCast, moduleCastOf, recordHasAttr, recordOf } from "./spells/data.ts";
 import { isInRaidWith } from "./spells/friendly.ts";
 import { petOf } from "./pet.ts";
 
@@ -190,6 +190,15 @@ function positiveOn(world: World, holder: Unit, aura: Aura): boolean {
   throw new Error(`${holder.name}'s module aura ${aura.spell} from a friend: its positivity (SpellInfo::IsPositive) is not built`);
 }
 
+/** MOD_DECREASE_SPEED (SAD). */
+const MOD_DECREASE_SPEED = 33;
+/** Whether an aura does nothing to its holder but slow it (Lady Deathwhisper's Frostbolt Volley 72905 and Frostbolt 71420, a shaman's Frost Shock). */
+function onlySlows(aura: Aura): boolean {
+  const effects = aura.since === undefined && isModuleCast(aura.spell) ? moduleCastOf(aura.spell).effects : recordOf(aura.spell)?.effects ?? [];
+  const held = effects.filter((e) => e.aura);
+  return held.length > 0 && held.every((e) => e.aura === MOD_DECREASE_SPEED);
+}
+
 /**
  * PlayerbotAI::HasAuraToDispel (PB Bot/PlayerbotAI.cpp l.4475–4516) at a friend, for one dispel type:
  * - a visible aura, not passive (l.4495; SPELL_ATTR0_PASSIVE);
@@ -197,11 +206,12 @@ function positiveOn(world: World, holder: Unit, aura: Aura): boolean {
  *   too (its duration is −1, below 700), so only an aura with 700 ms or more left (or exactly 0) counts;
  * - at a friend a negative spell's only (l.4506–4508);
  * - canDispel (l.4530–4554): the spell's Dispel is the type. Its name exceptions (Demon Skin, Mage Armor, Frost Armor, Wavering Will,
- *   Chilled, Ice Armor, the configured whitelist) are none of the engine's curses: not built.
+ *   Chilled, Ice Armor, the configured whitelist) are none of the engine's curses: not built;
+ * - ours [I] (23 Dec 2026): `slows` asks for the auras that only slow (onlySlows), else for the others alone (cureTargetIn).
  */
-function hasAuraToDispel(world: World, unit: Unit, dispelType: number): boolean {
+function hasAuraToDispel(world: World, unit: Unit, dispelType: number, slows: boolean): boolean {
   return unit.auras.some((a) => {
-    if (dispelOf(a) !== dispelType) return false;
+    if (dispelOf(a) !== dispelType || onlySlows(a) !== slows) return false;
     const record = recordOf(a.spell);
     if (record && recordHasAttr(record, ATTR.PASSIVE)) return false;
     const left = a.until - world.time;
@@ -221,23 +231,35 @@ function hasAuraToDispel(world: World, unit: Unit, dispelType: number): boolean 
  * - Check (PartyMemberValue.cpp l.106–114): closer than SPELL_DISTANCE × 2 (GetDistance is 3D; ours distance2d, declared).
  * Ours: the search runs over the pool's members, as the heal pick does (Fable, 30 Nov 2026). Not built, declared: line of sight
  * (l.113); pets. Null: nobody to cure.
+ * Ours [I] (23 Dec 2026, the owner: the healers free a hunted player of a slow at once): a member something hunts (BossModule.pursuits, a
+ * Vengeful Shade) who is slowed comes before everyone, the one whose hunter is nearest first. An aura that only slows is cured on nobody else:
+ * mod-playerbots would take Lady Deathwhisper's Volley off all 25 one by one while they need healing.
  */
 export function cureTarget(world: World, healer: Unit, dispelType: number): Unit | null {
-  return cureTargetIn(world, healer, cureOrder(world, healer), dispelType);
+  return cureTargetIn(world, healer, cureOrder(world, healer), [dispelType]);
 }
 /** cureTarget's members in its order (healers, tanks, the others; see there), for one look at the world: casters.ts asks it once per decision. */
-export interface CureOrder { charms: readonly number[]; lists: readonly (readonly Unit[])[] }
+export interface CureOrder { charms: readonly number[]; hunted: readonly Unit[]; lists: readonly (readonly Unit[])[] }
 export function cureOrder(world: World, healer: Unit): CureOrder {
   const pool = poolOfUnit(world, healer);
   const members = inWorld(world).filter((u) => u.kind === "player" && inPool(world, u, pool));
   const ordered = [...members.filter((u) => u.group === healer.group).reverse(), ...members.filter((u) => u.group !== healer.group)];
-  return { charms: charmsOf(world), lists: [ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")] };
+  return { charms: charmsOf(world), hunted: huntedFirst(world, members), lists: [ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")] };
 }
-/** cureTarget over an order cureOrder built for the same world. */
-export function cureTargetIn(world: World, healer: Unit, order: CureOrder, dispelType: number): Unit | null {
-  const { charms, lists } = order;
-  for (const list of lists) for (const u of list) {
-    if (!u.alive || charms.some((spell) => hasAura(u, spell)) || !hasAuraToDispel(world, u, dispelType)) continue;
+/** The members a creature hunts, the one whose hunter is nearest first. */
+function huntedFirst(world: World, members: readonly Unit[]): Unit[] {
+  const gap = new Map<number, number>();
+  for (const p of world.boss === undefined ? [] : bossOf(world.boss).pursuits(world)) {
+    const source = world.units[p.source], target = world.units[p.target];
+    if (source && target) gap.set(p.target, Math.min(gap.get(p.target) ?? Infinity, distance2d(source, target)));
+  }
+  return members.filter((u) => gap.has(u.id)).sort((a, b) => gap.get(a.id)! - gap.get(b.id)! || a.id - b.id);
+}
+/** cureTarget over an order cureOrder built for the same world, for any of a spell's dispel types (a Cleanse's three). */
+export function cureTargetIn(world: World, healer: Unit, order: CureOrder, dispelTypes: readonly number[]): Unit | null {
+  const { charms, hunted, lists } = order;
+  for (const list of [hunted, ...lists]) for (const u of list) {
+    if (!u.alive || charms.some((spell) => hasAura(u, spell)) || !dispelTypes.some((type) => hasAuraToDispel(world, u, type, list === hunted))) continue;
     if (distance2d(healer, u) >= SPELL_DISTANCE * 2) continue;
     return u;
   }

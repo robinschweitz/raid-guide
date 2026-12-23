@@ -153,10 +153,10 @@ test("the count condition: membersBelow (percent) with count (whole, 1 or more)"
   assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "wildGrowth", when: [{ membersBelow: 0, count: 2 }] }])), (e: RotationError) => e.problem.code === "percent");
 });
 
-test("a cure entry: its spell's dispel type is the entry's cureType and in the rotation's cureTypes; a spell without a dispel effect is a target problem", () => {
+test("a cure entry: its spell's dispel type is the entry's cures and in the rotation's cureTypes; a spell without a dispel effect is a target problem", () => {
   const r = loadRotation(DRUID([{ id: "a", cast: "removeCurse", target: "cure" }]));
   assert.deepEqual(r.cureTypes, [2]);
-  assert.equal(r.entries[0]!.cureType, 2);
+  assert.deepEqual(r.entries[0]!.cures, [2]);
   assert.deepEqual(r.spellsByTarget.cure, [2782]);
   assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "cure" }])), (e: RotationError) => e.problem.code === "target" && e.problem.entry === 0);
 });

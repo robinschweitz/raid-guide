@@ -271,7 +271,7 @@ export function updateMyTempModifiers(world: World, unit: Unit, leaving?: Aura):
  * creature, threatRefs); immune to the creature's melee school (IsImmunedToDamage(GetMeleeDamageSchoolMask()): physical for every module
  * creature, a player's school immunity, spells/immunity.ts through takenHooks.physicalImmune); confused; a stun that breaks on damage.
  */
-function shouldBeSuppressed(creature: Unit, unit: Unit): boolean {
+export function shouldBeSuppressed(creature: Unit, unit: Unit): boolean {
   if (creature.auras.some((a) => a.since !== undefined && a.source === unit.id && isRunnerTaunt(a))) return false;
   return (takenHooks.physicalImmune?.(unit) ?? false) || holdsConfuseOrBreakableStun(unit);
 }

@@ -85,10 +85,10 @@ export type CondKind = "buffUp" | "buffRemainsBelow" | "buffStacksAtLeast" | "bu
  */
 export interface Check { kind: CondKind; spell: number; arg: number | boolean; count?: number; group?: true; other?: number }
 /**
- * `judgement` (S6c1): the entry casts the playbook's judgement (PLAYBOOK_JUDGEMENT); absent otherwise. `cureType` (S7c1): a `cure` entry's
- * dispel type, its spell's one SPELL_EFFECT_DISPEL MiscValue; absent on any other entry.
+ * `judgement` (S6c1): the entry casts the playbook's judgement (PLAYBOOK_JUDGEMENT); absent otherwise. `cures` (S7c1): a `cure` entry's
+ * dispel types, its spell's SPELL_EFFECT_DISPEL MiscValues (Cleanse has three, 23 Dec 2026); absent on any other entry.
  */
-export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null; judgement?: true; cureType?: number; noTanks?: true;
+export interface ResolvedEntry { id: string; spell: number; off: boolean; when: Check[]; target: EntryTarget; profile: HealProfile | null; judgement?: true; cures?: readonly number[]; noTanks?: true;
   /** Entry.prePull in ms; absent for an entry of the fight. */
   prePull?: number }
 
@@ -306,16 +306,16 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       ...(e.prePull !== undefined ? { prePull: Math.round((e.prePull as number) * 1000) } : {}),
     };
   });
-  // Each `cure` entry's dispel type: its spell's one SPELL_EFFECT_DISPEL's MiscValue (Remove Curse 2782: DISPEL_CURSE 2; Dispel Magic 988:
-  // DISPEL_MAGIC 1; Abolish Disease 552: DISPEL_DISEASE 3; the same MiscValue dispel.ts effectDispel reads). S7c1: the types may differ;
-  // casters.ts builds one view per type.
+  // Each `cure` entry's dispel types: its spell's SPELL_EFFECT_DISPELs' MiscValues (Remove Curse 2782: DISPEL_CURSE 2; Dispel Magic 988:
+  // DISPEL_MAGIC 1; Abolish Disease 552: DISPEL_DISEASE 3; Cleanse 4987: DISPEL_POISON 4, DISPEL_DISEASE 3, DISPEL_MAGIC 1; the same MiscValue
+  // dispel.ts effectDispel reads). S7c1: the types may differ; casters.ts builds one view per set of types.
   entries.forEach((e, n) => {
     if (e.target !== "cure") return;
     const dispels = spellInfo(e.spell).effects.filter((x) => x.effect === EFFECT.DISPEL);
-    if (dispels.length !== 1) throw err("target", `entry "${e.id}": a cure entry's spell needs one dispel effect`, { entry: n });
-    e.cureType = dispels[0]!.misc;
+    if (!dispels.length) throw err("target", `entry "${e.id}": a cure entry's spell needs a dispel effect`, { entry: n });
+    e.cures = dispels.map((x) => x.misc);
   });
-  const cureTypes = [...new Set(entries.flatMap((e) => (e.cureType === undefined ? [] : [e.cureType])))];
+  const cureTypes = [...new Set(entries.flatMap((e) => e.cures ?? []))];
   const spells = [...new Set(entries.map((e) => e.spell))];
   for (const id of spells) {
     try { checkCastable(spellInfo(id), false); } catch (error) {
