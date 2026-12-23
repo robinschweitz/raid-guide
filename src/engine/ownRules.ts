@@ -5,7 +5,8 @@
 // - move: the rule's slots take this placement instead of the stage's (director.ts mechanics);
 // - target: the rule's slots attack units of these kinds first (bots.ts, the kill order);
 // - cast: a runner bot of the rule's slots whose kit holds the spell casts it once each time the conditions begin to hold, before its
-//   rotation (runner.ts requestCast `first`), as the playbook's other cast rules (ruleCast.ts).
+//   rotation (runner.ts requestCast `first`), as the playbook's other cast rules (ruleCast.ts);
+// - hold: the rule's slots leave the spell of their rotation out (casters.ts, heldByRules).
 
 import type { BossModule } from "./boss.ts";
 import type { OwnRule, Playbook, RuleCondition } from "./playbook.ts";
@@ -62,6 +63,7 @@ export function checkOwnRules(book: Playbook): void {
       const kind = act.at.slice(act.at.indexOf(":") + 1);
       if (!module.units[kind]?.attackable) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
     } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank"].includes(act.at) && !act.at.startsWith("slot:")) throw new Error(`${where}: no cast target "${act.at}"`);
+    if ("hold" in act && !(Number.isInteger(act.hold) && act.hold >= 0)) throw new Error(`${where}: a spell to leave out is a spell id, not ${JSON.stringify(act.hold)}`);
     if ("move" in act && !["fixed", "boss", "spread", "each", "stay"].includes(act.move.mode)) throw new Error(`${where}: a move of mode "${act.move.mode}" is not a rule's`);
   }
 }
@@ -111,6 +113,18 @@ export function ruleHolds(world: World, rule: OwnRule, unit: Unit, boss: Unit): 
   const module = bossOf(world.boss!);
   if (!rule.when.length) return true;
   return rule.match === "any" ? rule.when.some((c) => conditionHolds(world, c, unit, boss, module)) : rule.when.every((c) => conditionHolds(world, c, unit, boss, module));
+}
+
+/** The spells the playbook's hold rules keep this bot from now. */
+export function heldByRules(world: World, unit: Unit): number[] {
+  const out: number[] = [];
+  let boss: Unit | undefined;
+  for (const rule of world.playbook?.rules ?? []) {
+    if (!("hold" in rule.do) || !rule.slots.includes(world.run?.slotOf[unit.id] ?? "")) continue;
+    boss ??= inWorld(world).find((u) => u.kind === "boss" && u.alive);
+    if (boss && ruleHolds(world, rule, unit, boss)) out.push(rule.do.hold);
+  }
+  return out;
 }
 
 /** The cast rule's target for this caster; at a unit of a kind, none of `done`. */

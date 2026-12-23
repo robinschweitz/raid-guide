@@ -446,10 +446,11 @@ export class Inspector {
     // What it does.
     const then = document.createElement("h3"); then.textContent = o.action; box.append(then);
     const act = rule.do;
-    const actionKind = "move" in act ? "move" : "target" in act ? "target" : "cast";
-    this.#field(box, o.action, select((["move", "target", "cast"] as const).map((k): [string, string] => [k, o.actions[k]]), actionKind, (v) => {
+    const actionKind = "move" in act ? "move" : "target" in act ? "target" : "hold" in act ? "hold" : "cast";
+    this.#field(box, o.action, select((["move", "target", "cast", "hold"] as const).map((k): [string, string] => [k, o.actions[k]]), actionKind, (v) => {
       if (v === "move") rule.do = { move: { mode: "spread", center: "boss", distance: 0, angle: 0, radius: 10 } };
       else if (v === "target") rule.do = { target: units[0] ? [units[0][0]] : [] };
+      else if (v === "hold") rule.do = { hold: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0 };
       else rule.do = { cast: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0, at: "self" };
     }));
     if ("move" in act) {
@@ -501,12 +502,16 @@ export class Inspector {
       this.#field(box, o.targetUnits, list);
     } else {
       const castable = this.#ownCastSpells(rule.slots);
+      const spell = "hold" in act ? act.hold : act.cast;
       // No spell yet (a new rule, or its groups' kits hold none): a placeholder that says what to do first.
       const none: [number, string] = [0, castable.length ? o.pickSpell : o.pickGroupFirst];
-      const options = castable.some(([id]) => id === act.cast) ? castable
-        : [act.cast === 0 ? none : [act.cast, e.names.spells.get(act.cast) ?? String(act.cast)] as [number, string], ...castable];
-      this.#field(box, o.castSpell, select(options.map(([id, name]): [string, string] => [String(id), name]), String(act.cast), (v) => { act.cast = Number(v); }));
-      if (act.cast !== 0 && !castable.some(([id]) => id === act.cast)) hint(o.noCaster);
+      const options = castable.some(([id]) => id === spell) ? castable
+        : [spell === 0 ? none : [spell, e.names.spells.get(spell) ?? String(spell)] as [number, string], ...castable];
+      this.#field(box, o.castSpell, select(options.map(([id, name]): [string, string] => [String(id), name]), String(spell), (v) => { if ("hold" in act) act.hold = Number(v); else act.cast = Number(v); }));
+      if (spell !== 0 && !castable.some(([id]) => id === spell)) hint(o.noCaster);
+    }
+    if ("hold" in act) hint(o.holdHint);
+    if ("cast" in act) {
       const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
         ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
         ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];

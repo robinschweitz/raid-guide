@@ -281,7 +281,7 @@ const holdsAura = (u: Unit, spell: number): boolean => (u.sheet?.auras ?? []).in
  * Unit::HasAuraWithMechanic (U l.5892–5907) over the unit's applied auras: the spell's Mechanic, or an effect's with an Effect. A sheet's
  * passive aura counts too (a player's own; none has these mechanics).
  */
-function hasAuraWithMechanic(u: Unit, mask: number): boolean {
+export function hasAuraWithMechanic(u: Unit, mask: number): boolean {
   const has = (id: number): boolean => {
     const r = recordOf(id);
     if (!r) return false;

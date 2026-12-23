@@ -655,6 +655,26 @@
   ],
   "rules": [
     {
+      "id": "no-army",
+      "label": {
+        "enGB": "No Army of the Dead",
+        "deDE": "Keine Armee der Toten"
+      },
+      "notes": {
+        "enGB": "No Army before the pull: its ghouls taunt the first wave off the tanks and turn the Shadow Cleaves into the raid.",
+        "deDE": "Keine Armee vor dem Pull: Ihre Ghule spotten die erste Welle von den Tanks ab und drehen das Schattenspalten in den Schlachtzug."
+      },
+      "size": 25,
+      "when": [],
+      "slots": [
+        "mt",
+        "melee"
+      ],
+      "do": {
+        "hold": 42650
+      }
+    },
+    {
       "id": "run-to-tank",
       "label": {
         "enGB": "Phase 2: whom she attacks runs to the tanks (25)",
@@ -842,6 +862,146 @@
         "target": [
           "boss"
         ]
+      }
+    },
+    {
+      "id": "tt-p2-doors-left-before",
+      "label": {
+        "enGB": "Add tank at the left doors before a wave",
+        "deDE": "Add-Tank an den linken Türen vor einer Welle"
+      },
+      "notes": {
+        "enGB": "Phase 2: meet the wave at the left doors, then bring it to your spot.",
+        "deDE": "Phase 2: Hol die Welle an den linken Türen ab und bring sie dann an deinen Platz."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveIn",
+          "below": 7
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2163
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt-p2-doors-left-after",
+      "label": {
+        "enGB": "Add tank at the left doors after a wave",
+        "deDE": "Add-Tank an den linken Türen nach einer Welle"
+      },
+      "notes": {
+        "enGB": "Phase 2: meet the wave at the left doors, then bring it to your spot.",
+        "deDE": "Phase 2: Hol die Welle an den linken Türen ab und bring sie dann an deinen Platz."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "counter",
+          "counter": "leftWaveAgo",
+          "below": 7
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2163
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt-p2-doors-right-before",
+      "label": {
+        "enGB": "Add tank at the right doors before a wave",
+        "deDE": "Add-Tank an den rechten Türen vor einer Welle"
+      },
+      "notes": {
+        "enGB": "Phase 2: meet the wave at the right doors, then bring it to your spot.",
+        "deDE": "Phase 2: Hol die Welle an den rechten Türen ab und bring sie dann an deinen Platz."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveIn",
+          "below": 7
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
+      }
+    },
+    {
+      "id": "tt-p2-doors-right-after",
+      "label": {
+        "enGB": "Add tank at the right doors after a wave",
+        "deDE": "Add-Tank an den rechten Türen nach einer Welle"
+      },
+      "notes": {
+        "enGB": "Phase 2: meet the wave at the right doors, then bring it to your spot.",
+        "deDE": "Phase 2: Hol die Welle an den rechten Türen ab und bring sie dann an deinen Platz."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "counter",
+          "counter": "rightWaveAgo",
+          "below": 7
+        }
+      ],
+      "slots": [
+        "tt"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -599,
+            2261
+          ]
+        }
       }
     },
     {

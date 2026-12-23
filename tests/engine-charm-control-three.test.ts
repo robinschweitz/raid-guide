@@ -17,7 +17,8 @@ test("three mind-controlled players are held at once, each by a helper of its ow
   // The raid stands at its places (at the pull it still runs in, and a walk ends a control's cast); her own Dominate Mind comes later.
   run(world, 25_000, systems);
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
-  const taken = inWorld(world).filter((u) => u.kind === "player" && u.role === "melee").slice(0, 3);
+  // The living ones: who is dead by now differs with the playbook (23 Dec 2026).
+  const taken = inWorld(world).filter((u) => u.kind === "player" && u.role === "melee" && u.alive).slice(0, 3);
   for (const u of taken) applyDominateMind(world, boss, u);
   // The half second of INTERRUPT_DELAY, a global cooldown and a 1.5 s cast.
   const helpers = new Map<number, number>();

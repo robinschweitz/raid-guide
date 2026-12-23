@@ -7677,3 +7677,30 @@ blast 3.4, 6.8 and 2.1 a fight. The other modes and bosses are as before (docs/G
 **Not verified:**
 - No AzerothCore reference run of the Shade's despawn, the slows or the cures.
 - No heroic fight was watched in the browser.
+
+## Fanatics at Lady Deathwhisper 25H (23 Dec 2026)
+
+The owner: "Ja" (find out why the Fanatics kill so many players at 25H, and fix it). Two causes were found and changed; the fight is not clearly better:
+42 of 100 won, 38 of 99 before.
+
+**A correction within the stage:** leaving the Army of the Dead out looked strong on seeds 1-40 (15 dead in the first 45 s in place of 41). On seeds
+61-100 it was 33 in place of 24. The plan with the doors won 20 of 40 on the seeds it was chosen on, and 22 of 60 on fresh ones.
+
+**Built:**
+- **A new rule action in the tactics editor, "do not cast":** its groups leave a spell of their rotation out while the conditions hold.
+- **Lady Deathwhisper's playbook, 25 players:** no Army of the Dead; the add tank meets the phase 2 waves at the doors.
+- **Moonkin Form's 15 % less damage while stunned;** a stunned moonkin ended the fight with an error.
+
+**Measured:** docs/GAPS.md "Fanatics at 25H". Adds on a non-tank in phase 2: about 47 % of their time before, 31 % now, on two sets of seeds.
+10H 9 of 10, 25N 10 of 10.
+
+**Checked:**
+- The full suite in three parts: 3495 passed, 3 skipped, 0 failed (a test that charmed a dead player takes living ones now). golden: all 36 identical. tsc.
+- In the browser: the new rules are in the list, the Army rule opens with its fields, and a new rule can be set to "do not cast".
+
+**Gaps:** Fanatics still kill 5.1 players a fight.
+
+**Not verified:**
+- No AzerothCore reference run of Moonkin Form's absorb.
+- 10N, Marrowgar and Saurfang were not measured again: the new rules are for 25 players at Lady Deathwhisper only.
+- No heroic fight was watched in the browser.

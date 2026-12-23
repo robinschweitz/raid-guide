@@ -152,7 +152,9 @@ export type RuleAction =
    * unit it picks. `first`: only the first who can; absent: each of them. `again`: as long as the conditions hold it casts each time the spell
    * is ready (not at a unit of a kind, which comes again by itself).
    */
-  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true };
+  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
+  /** The rule's slots leave this spell of their rotation out while it holds, before the pull too (23 Dec 2026). A cast rule's cast stays. */
+  | { hold: number };
 
 /** The owner's own rule (ownRules.ts): its conditions, its slots and what it does. */
 export interface OwnRule {

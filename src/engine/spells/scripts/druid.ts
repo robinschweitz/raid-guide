@@ -7,7 +7,7 @@ import { removeAuraEntry } from "../../combat.ts";
 import { ATTR, AURA_EFFECTS, EFFECT, firstRankOf, hasAttr, recordOf, spellInfo } from "../data.ts";
 import { directDamage, noInitialThreat } from "../threat.ts";
 import { PROC } from "../procs.ts";
-import { calcValue } from "../damage.ts";
+import { calcValue, hasAuraWithMechanic } from "../damage.ts";
 import { range, unitRng } from "../../rng.ts";
 import { healingDone, healingTaken, pctOfMaxHealth } from "../heal.ts";
 import { SCRIPT_CASTS } from "./casts.ts";
@@ -205,19 +205,23 @@ auraScripts["spell_dru_barkskin"] = {
 
 /** SPELL_AURA_MOD_STUN 12 (SAD). */
 const AURA_MOD_STUN = 12;
+/** MECHANIC_STUN (SharedDefines.h). */
+const MECHANIC_STUN = 12;
 
 // 69366 Moonkin Form (Passive) (D l.764–795), a sheet passive of the Balance druid (a model member, Yegos): its SCHOOL_ABSORB effect 0 is
 // unlimited (CalculateAmount l.778–782: amount = −1), and its OnEffectAbsorb (l.784–789) absorbs CalculatePct(damage, absorbPct) only while
 // the holder is stunned (UNIT_FLAG_STUNNED and an aura of MECHANIC_STUN); otherwise nothing. S7c1: a runner priest's Power Word: Shield on
 // the model makes absorb.ts read the model's passives (absorbersOf), and this one threw as "a passive absorb that counts its amount".
-// A stun on a player is not built (auras.ts applyAura throws at a landing MOD_STUN), so a holder with a MOD_STUN effect is an error here.
+// Built 23 Dec 2026 (a mind-controlled player's stun on a moonkin ended the fight): MOD_STUN sets UNIT_FLAG_STUNNED (SetStunned).
 auraScripts["spell_dru_moonkin_form_passive"] = {
   casts: SCRIPT_CASTS.spell_dru_moonkin_form_passive,
   calcAmount: { 0: () => -1 },
   absorb: {
     0: (c, absorb) => {
-      if (auraEffectsOf(c.holder).some((e) => e.aura === AURA_MOD_STUN)) throw new Error(`aura ${c.spell}: ${c.holder.name} is stunned; Moonkin Form's stunned absorb (D l.784–789, HasAuraWithMechanic) is not built`);
-      return absorb;
+      if (!auraEffectsOf(c.holder).some((e) => e.aura === AURA_MOD_STUN) || !hasAuraWithMechanic(c.holder, 1 << MECHANIC_STUN)) return absorb;
+      // absorbPct (Load): the effect's CalcValue; CalculatePct truncates to uint32.
+      const absorbPct = calcValue(c.holder, { ...recordOf(c.spell)!, id: c.spell }, 0, unitRng(c.world, c.holder));
+      return pctOf(c.damage, absorbPct);
     },
   },
 };

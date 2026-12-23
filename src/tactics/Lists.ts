@@ -168,8 +168,12 @@ export class Lists {
     ul.innerHTML = "";
     // The owner's own rules (ownRules.ts) first, as the director reads them first; then a button for a new one.
     const size = sizeOf(e.difficulty), heroic = e.difficulty.endsWith("h");
+    const spellRule = (act: { cast: number } | { hold: number }): string => {
+      const text = "hold" in act ? l.own.actions.hold : l.own.actions.cast, spell = "hold" in act ? act.hold : act.cast;
+      return spell === 0 ? text : `${text}: ${e.names.spells.get(spell) ?? spell}`;
+    };
     for (const rule of e.book.rules ?? []) {
-      const what = "move" in rule.do ? l.own.actions.move : "target" in rule.do ? l.own.actions.target : rule.do.cast === 0 ? l.own.actions.cast : `${l.own.actions.cast}: ${e.names.spells.get(rule.do.cast) ?? rule.do.cast}`;
+      const what = "move" in rule.do ? l.own.actions.move : "target" in rule.do ? l.own.actions.target : spellRule(rule.do);
       const badge = [rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : "", rule.size ? (rule.size === 25 ? l.own.size25 : l.own.size10) : ""].filter(Boolean).join(" · ");
       const li = this.#row("#e0c070", undefined, `${e.ownLabel(rule.id)} · ${what} (${rule.slots.length ? rule.slots.map((s) => e.slotLabel(s)).join(", ") : l.own.noSlots})`, badge || undefined);
       li.classList.toggle("selected", rule.id === e.own);

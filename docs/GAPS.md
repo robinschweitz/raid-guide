@@ -2531,6 +2531,21 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
         modes 10 of 10, Saurfang 10H 8 and 25H 5 of 10: as before. Hunted players are slowed 0.8–3.4 s in place of 4 s (means of 10 fights).
       - **Open:** a Shade still kills 2.1 a fight; who they hit now was not looked at. Fanatics' swings and Shadow Cleave kill 6.5. A Hand of Freedom on the
         hunted is not built.
+    - **Fanatics at 25H** (23 Dec 2026, the owner: why do they kill so many, and fix it; tests/engine-own-rules.test.ts, engine-class-scripts.test.ts).
+      Not solved: 5.9 dead a fight before, 5.1 now; 38 of 99 fights won before, 42 of 100 now (seeds 1–100; seed 48 crashed before). Both are within chance.
+      - **Causes seen:** in seeds 4, 12 and 14 the Army of the Dead's taunts turn the first wave's Shadow Cleaves into the melee; in phase 2 adds are
+        on a non-tank about half the time, because the add tank waits at his spot while the wave runs to healers and ranged.
+      - **A rule action "do not cast"** (`{ hold: spell }`, ownRules.ts heldByRules): the rule's groups leave the spell of their rotation out, before the pull too.
+      - **The playbook, 25 players:** no Army of the Dead (Rising Gods: 0 of 7 Death Knight tanks and 0 of 2 Frost cast it at her, but 4 of 5 Unholy
+        at 25H: theirs is left out by our measurement only, [I]); the add tank stands at the doors of a phase 2 wave from 7 s before to 7 s after it [I].
+      - **The Army's effect is small:** dead in the first 45 s 41 | 15 on seeds 1–40, but 24 | 33 on seeds 61–100. Only her barrier falls a little faster on both
+        (3–4 % of her mana after 45 s; the break after 144 | 140 s).
+      - **The doors:** adds on a non-tank 48 | 30 % (seeds 1–20) and 46 | 31 % (61–80) of their time in the first 150 s of phase 2; the deaths there do not fall.
+      - **Tried, not taken:** the tanks 6.5–8.5 yd apart at the gathering spot, so that a cleave hits one of them (1.1 in place of 2.8): about 3 dead in place of 1.4
+        before the break, and it comes 10–25 s later.
+      - **Whole fights, before | without the Army | without it and with the doors, fresh seeds 61–100:** 14 | 14 | 15 won. 10H 9 of 10, 25N 10 of 10.
+      - **Built on the way:** Moonkin Form's 15 % less damage while stunned (spell_druid.cpp l.784–789); a stunned moonkin ended the fight with an error (seed 48).
+      - **Open:** a won or a lost fight is still a coin toss; she (3.0), the Fanatics' cleaves (2.5) and swings (2.3) and the Shades (2.3) kill about alike.
   - **Open: the raid's gear at 25H** — the premades wore item level 251 (10H and 25N gear) when this was measured; 264 since (the entry below). At the same casts a minute Rising Gods' 25H raids hit
     harder: Sinister Strike 1.5, Bloodthirst 1.4, Steady Shot 1.4, Fireball 1.2, Shadow Bolt 1.1 times (0–110 s, pooled averages, crits
     included; the logs do not show the gear, so that it is gear is inferred). A throwaway copy of the engine with the players' damage × 1.4 and the damage
@@ -2552,7 +2567,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
+  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 on 23 Dec); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

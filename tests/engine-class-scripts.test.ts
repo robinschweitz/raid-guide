@@ -10,6 +10,7 @@ import { applyAura } from "../src/engine/spells/auras.ts";
 import { damageDone, damageTaken } from "../src/engine/spells/damage.ts";
 import { critChance } from "../src/engine/spells/rolls.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
+import { absorbDamage } from "../src/engine/spells/absorb.ts";
 import { unitRng } from "../src/engine/rng.ts";
 import { dummy as dummyModule } from "../src/engine/bosses/dummy/index.ts";
 import type { Role } from "../src/engine/types.ts";
@@ -83,4 +84,17 @@ test("every OVERRIDE_CLASS_SCRIPTS value of a spec's talents and glyphs is known
     if (e.aura === 303) unknown.add(`${id} ${d.spells[id]!.name}: MOD_DAMAGE_DONE_VERSUS_AURASTATE`);
   }
   assert.deepEqual([...unknown], []);
+});
+
+test("Moonkin Form's passive takes 15 % off the damage while its holder is stunned, and nothing otherwise (D l.784–789)", () => {
+  const MOONKIN_PASSIVE = 69366, HAMMER_OF_JUSTICE = 10308, PSYCHIC_SCREAM = 10890;
+  const l = lab("druid", "ranged", 4);
+  assert.ok(l.me.sheet!.auras.includes(MOONKIN_PASSIVE));
+  const hit = (school = 1) => absorbDamage(l.world, l.dummy, l.me, 1001, school, null, "melee", 0);
+  assert.deepEqual(hit(), { damage: 1001, absorbed: 0 });
+  applyAura(l.world, l.dummy, l.me, spellInfo(PSYCHIC_SCREAM), 0, unitRng(l.world, l.dummy));
+  assert.deepEqual(hit(), { damage: 1001, absorbed: 0 }, "feared, not stunned");
+  applyAura(l.world, l.dummy, l.me, spellInfo(HAMMER_OF_JUSTICE), 0, unitRng(l.world, l.dummy));
+  assert.deepEqual(hit(), { damage: 851, absorbed: 150 }, "stunned: CalculatePct(1001, 15) = 150");
+  assert.deepEqual(hit(16), { damage: 851, absorbed: 150 }, "every school (mask 127)");
 });

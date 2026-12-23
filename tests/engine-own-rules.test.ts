@@ -160,3 +160,19 @@ test("every boss module words each of its timers and counters in enGB and deDE, 
     for (const words of Object.values(module.conditionLabels[what])) assert.ok(words.enGB && words.deDE, `${module.id} ${what}`);
   }
 });
+
+test("a hold rule: its slots leave the spell of their rotation out, before the pull too; without it the Frost Death Knight raises his Army", () => {
+  const ARMY = 42650;
+  const armies = (rules: OwnRule[]) => {
+    const { world, systems } = fight(book("deathwhisper", rules));
+    until(world, systems, 1);
+    return world.events.filter((e) => e.e === "spell" && e.spell === ARMY).map((e) => world.units[(e as { unit: number }).unit]!.name);
+  };
+  const hold = (over: Partial<OwnRule> = {}): OwnRule => ({ id: "no-army", when: [], slots: ["mt", "melee"], do: { hold: ARMY }, ...over });
+  const free = armies([]);
+  assert.ok(free.includes("Kalexand") && free.includes("Valdris"), free.join(", "));
+  assert.deepEqual(armies([hold()]), []);
+  assert.deepEqual(armies([hold({ slots: ["melee"] })]), ["Valdris"]);
+  assert.deepEqual(armies([hold({ size: 25 })]), free, "not this mode's rule");
+  assert.throws(() => checkOwnRules(book("deathwhisper", [hold({ do: { hold: "army" as never } })])), /a spell to leave out is a spell id/);
+});

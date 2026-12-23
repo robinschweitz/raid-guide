@@ -31,6 +31,7 @@ import { readingAuras } from "./spells/mods.ts";
 import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
 import { bossOf } from "./bosses/index.ts";
+import { heldByRules } from "./ownRules.ts";
 import { cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
 import { SPECS, specKeyOf } from "./character/specs.ts";
 import { petOf, summonPet } from "./pet.ts";
@@ -123,7 +124,7 @@ export function rotationDecision(world: World, unit: Unit, rotation: ResolvedRot
   // a cast among them it waits as before (the same hold, so a rotation without such entries decides exactly as it did).
   const prePullLeft = hold === "fight" && rotation.prePull ? prePullLeftOf(world, at) : undefined;
   if (hold && prePullLeft === undefined) return { hold };
-  const result = decisionOf(world, unit, rotation, aimed, at, mode, prePullLeft);
+  const result = decisionOf(world, unit, withoutHeld(world, unit, rotation), aimed, at, mode, prePullLeft);
   return prePullLeft !== undefined && !("decision" in result && result.decision?.intent) ? { hold: "fight" } : result;
 }
 
@@ -141,6 +142,13 @@ export function prePullLeftOf(world: World, at: number): number | undefined {
 /** Killing Spree 51690 and its 2 s, with the reaction time after it [I: 0.5 s]. */
 const KILLING_SPREE = 51690, SPREE_TIME = 2500;
 const huntersIn = (world: World): number => (world.boss ? bossOf(world.boss).huntersIn?.(world) ?? Infinity : Infinity);
+
+/** The rotation without the spells the playbook's hold rules keep from this bot now (ownRules.ts heldByRules): their entries count as switched off. */
+function withoutHeld(world: World, unit: Unit, rotation: ResolvedRotation): ResolvedRotation {
+  const held = heldByRules(world, unit);
+  if (!held.length || !rotation.entries.some((e) => held.includes(e.spell))) return rotation;
+  return { ...rotation, entries: rotation.entries.map((e) => (held.includes(e.spell) ? { ...e, off: true } : e)) };
+}
 
 /** rotationDecision past its holds: the decision over the views; `prePullLeft` asks the entries before the pull (rotation.ts decide). */
 function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed: Unit | undefined, at: number, mode: DecisionMode, prePullLeft: number | undefined): DecisionResult {

@@ -743,7 +743,7 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   remaining models become runners (docs/GAPS.md, witness seed 42).
  * - No pre-pull casts; no Shadowfiend 34433 (and its glyph 58228) until the pet unit exists (hunter S8a2).
  * - Moonkin Form's passive absorb 69366 (spell_dru_moonkin_form_passive, D l.764–795) is built for a shielded model moonkin: −1 (unlimited)
- *   with the stunned-only absorb throwing (not built), as a PW:S on Yegos reads his passive absorbs.
+ *   with the stunned-only absorb (built 23 Dec 2026), as a PW:S on Yegos reads his passive absorbs.
  *
  * Open points S7c2 adds (docs/superpowers/plans/2026-12-07-disc-priest-s7c2.md; the human's Discipline Priest, the client's findings in
  * clientInput.ts's head):
