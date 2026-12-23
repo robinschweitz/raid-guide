@@ -124,3 +124,69 @@ test("a melee bot out of her reach beside a Death and Decay takes a clear place 
   assert.ok(withinMeleeRange(target, boss), `${dist(target.pos, boss.pos).toFixed(1)} yd from her`);
   assert.ok(!bossOf("deathwhisper").zones(world).some((z) => dist(z.pos, target.pos) <= z.radius), "on clear ground");
 });
+
+// 23 Dec 2026: Summon Spirit 71363 as Spell.dbc and AzerothCore have it (script.ts summonSpirit, summonShade).
+test("a Shade lands 12 yd from the summons' target after the missile's flight, hunts the nearest player there and is gone after 7 s", () => {
+  const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const { world, systems } = buildScenario({ profile: "azerothcore", seed: 5, difficulty: "25h", start: "phase-two", playbook });
+  const boss = inWorld(world).find((u) => u.kind === "boss")!;
+  const cast = () => world.events.find((e) => e.e === "spell" && e.spell === DEATHWHISPER.spells.summonShade) as { t: number; target: number } | undefined;
+  for (let i = 0; i < 1200 && !cast(); i++) run(world, 50, systems);
+  const first = cast()!, aim = world.units[first.target]!;
+  const spirits = structuredClone((boss.ai as unknown as { spirits: { at: number; x: number; y: number; z: number }[] }).spirits);
+  assert.equal(spirits.length, 3, "three in 25 heroic, all under way");
+  assert.ok(!inWorld(world).some((u) => u.kind === "shade"), "none stands yet");
+  assert.ok(spirits.every((s) => s.at - first.t >= Math.floor(5000 / 12)), "at least 5 yd at 12 yd/s");
+  assert.ok(Math.abs(dist(spirits[0]!, aim.pos) - 12) < 1.5, `12 yd from him (${dist(spirits[0]!, aim.pos).toFixed(1)})`);
+  const seen = new Map<number, { from: number; to: number }>();
+  while (world.time < first.t + 11_500) {
+    run(world, 50, systems);
+    for (const u of inWorld(world)) if (u.kind === "shade") {
+      if (!seen.has(u.id)) {
+        const hunted = world.units[u.ai["target"] as number]!;
+        const nearest = Math.min(...inWorld(world).filter((p) => p.kind === "player" && p.alive && p.id !== boss.target).map((p) => dist(p.pos, u.pos)));
+        assert.ok(dist(hunted.pos, u.pos) <= nearest + 1, "the nearest player");
+        seen.set(u.id, { from: world.time, to: world.time });
+      }
+      seen.get(u.id)!.to = world.time;
+    }
+  }
+  assert.equal(seen.size, 3);
+  for (const { from, to } of seen.values()) assert.ok(to - from <= 7000, `gone after 7 s (${to - from} ms)`);
+  assert.ok([...seen.values()].some(({ from, to }) => to - from >= 6800), "one lives its 7 s out");
+});
+
+test("of players at the same spot no one is hunted each time", () => {
+  const hunted = new Set<number>();
+  for (let seed = 1; seed <= 6; seed++) {
+    const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+    const { world, systems } = buildScenario({ profile: "azerothcore", seed, difficulty: "25h", start: "phase-two", playbook });
+    run(world, 200, systems);
+    const boss = inWorld(world).find((u) => u.kind === "boss")!, stack = inWorld(world).filter((u) => u.kind === "player" && u.role === "melee" && u.id !== boss.target);
+    for (const u of stack) u.pos = { ...stack[0]!.pos };
+    (boss.ai as unknown as { spirits: unknown[] }).spirits = [{ at: world.time, x: stack[0]!.pos.x, y: stack[0]!.pos.y, z: stack[0]!.z ?? 0 }];
+    run(world, world.step, systems);
+    const shade = inWorld(world).find((u) => u.kind === "shade")!;
+    hunted.add(shade.ai["target"] as number);
+  }
+  assert.ok(hunted.size >= 3, `${hunted.size} different players in six fights`);
+});
+
+test("a player hunted by two Shades from two sides keeps away from both", () => {
+  const { world, systems, shade, target } = hunt((u) => u.role === "ranged" && u.cls === "mage");
+  // The second one: the first's copy on his other side.
+  const second = structuredClone(shade) as Unit;
+  second.id = world.units.length;
+  world.units.push(second);
+  world.present.push(second.id);
+  shade.pos = { x: target.pos.x - 7, y: target.pos.y };
+  second.pos = { x: target.pos.x + 8, y: target.pos.y };
+  const from = world.events.length;
+  let nearest = Infinity;
+  for (let t = 0; t < 7000; t += 100) {
+    run(world, 100, systems);
+    for (const s of [shade, second]) if (inWorld(world).includes(s)) nearest = Math.min(nearest, dist(s.pos, target.pos));
+  }
+  assert.ok(!world.events.slice(from).some((e) => e.e === "spell" && e.spell === DEATHWHISPER.spells.vengefulBlast), "no blast");
+  assert.ok(nearest > 5, `${nearest.toFixed(1)} yd`);
+});

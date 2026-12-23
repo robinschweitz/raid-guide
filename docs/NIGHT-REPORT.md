@@ -7748,3 +7748,22 @@ which looks like gear.
 **Gaps:** 10 of about 13 deaths a fight at 25H come more than 100 s after the break: the fight is decided in phase 2.
 
 **Not verified:** that the smaller hits are gear (the logs do not show it); Rupture's small tick.
+
+## Lady Deathwhisper: the Vengeful Shades (23 Dec 2026)
+
+The owner: "Ja bitte" (find out why the melee do nothing for so long in phase 2 at 25H, and fix it).
+
+**Cause:** not the wait below the tank's threat (4–9 % of their time), but our Vengeful Shades. They hunted the same few players each time, lived 30 s in place
+of 7, stood on their target at once in place of landing 12 yd from him, and a player hunted by two ran from one into the other.
+
+**Built:** the summons' missile and place, a random victim among players at one point, 7 s of life (bosses/deathwhisper/script.ts); the flight from several
+hunters (bots.ts fleeFromAll). The playbook is unchanged.
+
+**Measured (25H):** with the first three changes 29 of 40 won against 24 (seeds 221–260); with all four 30 of 40 against 18 (261–300), 8.2 dead a fight against
+14.8. 10H 19 of 20, 10N and 25N 10 of 10. The rogue is out of her reach 8 % of the first 200 s of phase 2, was 46 % (8 fights, before the fourth change).
+
+**Checked:** the suite (3500 passed, 3 skipped, none failed), golden (all 36 runs identical), tsc; in the browser the first Shades of phase 2 in the tactics editor.
+
+**Gaps:** docs/GAPS.md "The Vengeful Shades": our bots are caught less often than Rising Gods' players; the mind-controlled rogue's 70 % slow.
+
+**Not verified:** no AzerothCore reference run for the Shades; Marrowgar and Saurfang were not measured again (they have no Shades; the golden runs hold).

@@ -244,6 +244,8 @@ interface HerState {
   /** Death and Decay on the ground: where, until when, its next tick. */
   dnd: { id: number; x: number; y: number; until: number; next: number }[];
   dndCount: number;
+  /** Summon Spirits under way: when and where each lands. */
+  spirits?: { at: number; x: number; y: number; z: number }[];
 }
 
 /** A cultist's AI state. */
@@ -582,7 +584,7 @@ function execute(world: World, boss: Unit, event: number): void {
       const count = world.difficulty === "25n" ? 2 : world.difficulty === "25h" ? 3 : 1;
       for (const target of shuffle(rng, candidates).slice(0, count)) {
         emit(world, { e: "spell", unit: boss.id, spell: S.summonShade, target: target.id });
-        summonShade(world, boss, target);
+        summonSpirit(world, boss, target);
       }
       schedule(ai.timers, rng, t, EVENT_SUMMON_SHADE, 12000);
       break;
@@ -602,19 +604,47 @@ function slow(world: World, boss: Unit, target: Unit, id: number): void {
   target.auras.find((a) => a.spell === id)!.speed = spell.effects[1]!.points;
 }
 
+/** Summon Spirit's figures: 71363's missile speed (yd/s) and its second effect's radius, and the summon's duration (71426, 7 s in SpellDuration.dbc). */
+const SPIRIT = { speed: 12, radius: 12, life: 7000 } as const;
+
 /**
- * A Vengeful Shade where Summon Spirit lands ([I] at its target; the missile 71426 lands within 12 yd).
- * Its target (JustSummoned l.473–486): the player nearest to it who is not her victim. It despawns
- * after 30 s (l.485), or at her death: it is in her summons (l.470).
+ * Summon Spirit 71363 at a player (23 Dec 2026; until then the Shade stood on him at once and lived 30 s, and of a stack the player of the
+ * lowest id was hunted each time): its second effect (TRIGGER_MISSILE 71426, target B 75 TARGET_DEST_TARGET_RADIUS) takes the point 12 yd from
+ * him at a random angle as the spell is cast (Spell::SelectImplicitTargetDestTargets, Spell.cpp l.1781–1815, clipped to the floor for
+ * MovePositionToFirstCollision), and summons there when the missile has reached him: his distance, at least 5 yd, at 12 yd/s (Spell::AddUnitTarget
+ * l.2466–2482, handle_delayed's _handle_immediate_phase).
  */
-function summonShade(world: World, boss: Unit, at: Unit): void {
-  const t = world.time;
-  const target = players(world).filter((p) => p.id !== boss.target).sort((a, b) => dist(a.pos, at.pos) - dist(b.pos, at.pos) || a.id - b.id)[0];
-  if (!target) return;
+function summonSpirit(world: World, boss: Unit, at: Unit): void {
+  const angle = next(unitRng(world, boss)) * 2 * Math.PI, z = at.z ?? 0;
+  const point = (reach: number): Vec => ({ x: at.pos.x + Math.cos(angle) * reach, y: at.pos.y + Math.sin(angle) * reach });
+  let reach: number = SPIRIT.radius;
+  while (reach > 0) {
+    let clear = true;
+    for (let r = 0.5; r <= reach && clear; r += 0.5) { const p = point(r); clear = ground(p.x, p.y, z) !== undefined; if (!clear) reach = r - 0.5; }
+    if (clear) break;
+  }
+  const pos = point(reach);
+  const away = Math.max(5, dist(boss.pos, at.pos) - boss.combatReach - at.combatReach);
+  (her(boss).spirits ??= []).push({ at: world.time + Math.floor((away / SPIRIT.speed) * 1000), x: pos.x, y: pos.y, z: floor(pos.x, pos.y, z) });
+}
+
+/**
+ * A Vengeful Shade where Summon Spirit landed. Its target (JustSummoned l.473–486): the player nearest to it who is not her victim; of several
+ * at the same spot, as bots of one group stand, a random one ([I]: on a server no two stand at the very same point).
+ * It lives 7 s: the summon's own duration (EffectSummonType SpellEffects.cpp l.2473, TempSummon::InitStats TEMPSUMMON_TIMED_DESPAWN, Update's
+ * m_timer) ends it long before the script's DespawnOrUnsummon(30s) (l.485). In 14 Rising Gods logs all Shades' swings of a fight lie within
+ * 2–7 s of her 12 s period. It goes at her death too: it is in her summons (l.470).
+ */
+function summonShade(world: World, boss: Unit, at: { x: number; y: number; z: number }): void {
+  const t = world.time, pos = { x: at.x, y: at.y };
+  const near = players(world).filter((p) => p.id !== boss.target);
+  if (!near.length) return;
+  const nearest = Math.min(...near.map((p) => dist(p.pos, pos)));
+  const target = pick(unitRng(world, boss), near.filter((p) => dist(p.pos, pos) <= nearest + 0.01));
   addUnit(world, {
-    kind: "shade", name: "Vengeful Shade", level: 80, pos: { ...at.pos }, ...(at.z !== undefined ? { z: at.z } : {}), facing: at.facing,
+    kind: "shade", name: "Vengeful Shade", level: 80, pos, z: at.z, facing: angleTo(pos, target.pos),
     combatReach: 1.5, runSpeed: 7 * 0.75, maxHp: 1, summoner: boss.id,
-    ai: { script: "shade", target: target.id, rootedUntil: t + 2000, swingAt: t + 2000, until: t + 30000, blasted: null },
+    ai: { script: "shade", target: target.id, rootedUntil: t + 2000, swingAt: t + 2000, until: t + SPIRIT.life, blasted: null },
   });
 }
 
@@ -639,10 +669,18 @@ function lostTarget(world: World, shade: Unit, ai: ShadeState, target: Unit): bo
 
 /**
  * The Shades (npc_vengeful_shade): rooted 2 s, then after their target; a melee hit procs Vengeful
- * Blast on it (71494 → 71544) and the Shade despawns 0.5 s later; it despawns at 30 s, or when its
+ * Blast on it (71494 → 71544) and the Shade despawns 0.5 s later; it despawns at 7 s, or when its
  * target is gone or no longer its victim (lostTarget).
  */
 export const shadesAI: System = (world) => {
+  for (const boss of inWorld(world)) {
+    const spirits = boss.ai.script === "deathwhisper" ? her(boss).spirits : undefined;
+    if (!spirits?.length || !boss.alive) continue;
+    const landed = spirits.filter((s) => world.time >= s.at);
+    if (!landed.length) continue;
+    her(boss).spirits = spirits.filter((s) => world.time < s.at);
+    for (const s of landed) summonShade(world, boss, s);
+  }
   for (const unit of inWorld(world)) {
     if (unit.kind !== "shade") continue;
     const ai = unit.ai as unknown as ShadeState;

@@ -459,6 +459,32 @@ function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null, 
   return best;
 }
 
+/**
+ * Where a bot runs from several units hunting it (two Vengeful Shades at one player; 23 Dec 2026: it ran from the first into the second, or
+ * turned on the spot as now this one, now that one was the nearer): the leg of 12 yd along the floor on which the nearest of them, each
+ * coming straight at it, stays farthest off; of legs as good to half a yard the one that ends nearest its spot [I].
+ */
+function fleeFromAll(module: BossModule, bot: Unit, hunters: readonly Unit[], spot: Vec | null): Vec {
+  const ground = module.room.ground, free = (p: Vec) => !ground || ground(p.x, p.y, module.room.probe) !== undefined;
+  const STEP = 0.25, LEG = 12;
+  let best: { p: Vec; near: number } | null = null;
+  for (let i = 0; i < 16; i++) {
+    const angle = (i * Math.PI) / 8, p = offset(bot.pos, angle, LEG);
+    if (!free(p) || !free(offset(bot.pos, angle, LEG / 2))) continue;
+    let near = Infinity;
+    for (const h of hunters) {
+      let at: Vec = h.pos;
+      for (let run = RUN * STEP; run <= LEG; run += RUN * STEP) {
+        const me = offset(bot.pos, angle, run), gap = dist(at, me), stride = Math.min(gap, h.runSpeed * STEP);
+        at = offset(at, angleTo(at, me), stride);
+        near = Math.min(near, gap - stride);
+      }
+    }
+    if (!best || near > best.near + 0.5 || (near > best.near - 0.5 && spot && dist(p, spot) < dist(best.p, spot))) best = { p, near };
+  }
+  return best?.p ?? fleePoint(module, bot, hunters[0]!, spot, hunters[0]!.id);
+}
+
 /** Disengage's cooldown (Spell.dbc 781: RecoveryTime 25000). */
 const DISENGAGE_COOLDOWN = 25000;
 /** Frost Trap (13809): the trap object for 30 s (and 30 s its category cooldown); an enemy within 2 yd sets it off (gameobject 164639's trigger [I: 2 yd]). */
@@ -732,7 +758,9 @@ export const bots: System = (world) => {
     if (order?.react !== undefined) {
       const reaction = module.reactions[order.react];
       if (!reaction) throw new Error(`boss module "${module.id}" has no reaction "${order.react}"`);
-      const pursuit = pursuits.find((p) => p.target === bot.id);
+      // Of several hunters the nearest: until 23 Dec 2026 the first alone, and the bot stood still while the second one reached it.
+      const mine = pursuits.filter((p) => p.target === bot.id && world.units[p.source]).sort((a, b) => dist(world.units[a.source]!.pos, bot.pos) - dist(world.units[b.source]!.pos, bot.pos) || a.key - b.key);
+      const pursuit = mine[0];
       const source = pursuit && world.units[pursuit.source]!;
       // Flee: while the hunter is within the react distance, run from it; a healer casts his instants on the way.
       if (reaction.capability === "flee" && pursuit && source) {
@@ -741,7 +769,12 @@ export const bots: System = (world) => {
           // step would flip between two equal points and leave the bot standing).
           const heading = bot.move.kind === "point" && bot.move.id === 3 ? bot.move.to : null;
           // A flee cuts the bot's own cast and channel (channelGuard.ts).
-          if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot, pursuit.key), RUN, 3);
+          // From several hunters a leg is run to its end, until another joins them.
+          const hunters = mine.map((p) => p.key).sort((a, c) => a - c).join();
+          if (mine.length > 1) {
+            if (!heading || bot.ai.fleeFrom !== hunters) planMove(world, bot, "flee", fleeFromAll(module, bot, mine.map((p) => world.units[p.source]!), order.spot), RUN, 3);
+          } else if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot, pursuit.key), RUN, 3);
+          bot.ai.fleeFrom = hunters;
           // A runner healer goes on with what he can cast in the run (his instants; castable.ts refuses a cast time to a mover): above all
           // a Dispel Magic or Cleanse of his own slow or another hunted player's (23 Dec 2026: the one priest who dispels stood out his flights).
           if (fighting && spells && bot.role === "healer") setAim(bot, { heal: true });

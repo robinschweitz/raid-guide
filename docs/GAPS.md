@@ -2562,9 +2562,22 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
       place of 132 s, but into the third wave with 3–7 adds alive); the first 50 s only 10 of 20, with an earlier return before the second wave 6 of 20;
       until her mana is at 45 %, then the adds, 19 | 17 of 40 (seeds 181–220; the break 7 s earlier, 1.9 in place of 0.7 dead in the 30 s after it).
       Leaving her 7 or 10 s after a wave in place of 4: the break 4 or 9 s earlier with 1.2 or 1.6 adds alive in place of none (10 fights, not whole ones).
-    - **Open, phase 2:** 160–260 s after the pull the melee are in reach of her 59 % of the time and walk 27 % (8 fights), yet use no ability for long:
-      rogue 70–74 % of the time (logs 40), warriors 48–68 (29), retribution paladin 36–83 (36), Unholy Death Knight 15–39 (25); two runs of 2 and 4 seeds.
-      Why is not looked into; the wait below the tank's threat is one candidate.
+    - **Phase 2, the idle melee:** found and fixed, the entry below.
+  - **The Vengeful Shades** (23 Dec 2026, the owner: why the melee do nothing for so long in phase 2; tests/engine-shade-flight.test.ts). The threat hold took
+    4–9 % of the melee's time only; the rogue was out of her reach 46 % of the first 200 s of phase 2 and the first Death Knight 32 %, nearly always hunted by a
+    Shade. Of 384 Shades 78 and 74 hunted the same two healers, 57 one mage, 41 the rogue. Four faults of ours (script.ts summonSpirit, summonShade; bots.ts fleeFromAll):
+    - **The victim:** the player nearest to the Shade, but of several at the same distance always the lowest id, and our bots stand on one point. A random one
+      of them now [I]; on a server no two stand at the very same point.
+    - **The life:** 30 s here; in AzerothCore the summon's own 7 s (71426's duration, TEMPSUMMON_TIMED_DESPAWN) end it before the script's 30 s. In 14
+      Rising Gods logs all Shades' swings of a fight lie within 2–7 s of her 12 s period.
+    - **The place:** at once on the summons' target here; now 12 yd from him at a random angle when the missile (12 yd/s) has landed.
+    - **Two Shades at one player** (about 5 times a fight): he ran from the first in the list only, often into the other. He takes the leg that keeps the nearest
+      of them farthest off, and runs it to its end [I].
+    - **Won at 25H, before | the first three | all four, fresh seeds:** 24 | 29 | – of 40 (221–260), 18 | – | 30 of 40 (261–300). Dead a fight 14.8 | 8.2, by Shades
+      3.0 | 0.3 (261–300). 10H 19 of 20, 10N and 25N 10 of 10.
+    - **Not as on Rising Gods:** 3 of 379 of our Shades caught someone (8 fights). In six 25H logs there about 56 swings of Shades reached a player: our bots
+      run away more surely than players do.
+    - **Not looked into:** a mind-controlled rogue's Blade Twisting 51585 slows by 70 %, and the hunted one is caught (1 in 8 fights).
   - **The casters' casts at 25H** (23 Dec 2026, the owner: why they land so few, and fix it; tests/engine-charm-cyclone.test.ts). Hits and ticks counted apart, the
     gap is real: in the first 50 s 72 % of a mage's Fireballs were finished and 65 % hit; in the logs 92 % of the started ones hit. Causes:
     - **The raid waited 75 yd from her** and cast 5–10 s after the pull. In 5 kills at 25H the melee first hit her after 1.1 s and the casters after 2.0 s
