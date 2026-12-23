@@ -16,9 +16,13 @@ import { hasAura, threatValue } from "./combat.ts";
 import { inWorld } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { sizeOf } from "./raid.ts";
-import { KITS, specKeyOf } from "./character/specs.ts";
+import { KITS, SPECS, STANCE_SPELLS, specKeyOf } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
+import { isResurrection, raisable } from "./spells/resurrect.ts";
+import { serverCancelAura } from "./spells/spellQueue.ts";
+import { spellInfo } from "./spells/data.ts";
+import { heldForm } from "./spells/stealth.ts";
 
 /** The condition kinds, in the editor's order. */
 export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "selfHp", "bossTargetHp", "bossTarget", "fightTime", "stage", "counter"] as const;
@@ -62,7 +66,7 @@ export function checkOwnRules(book: Playbook): void {
     if ("cast" in act && (act.at.startsWith("unit:") || act.at.startsWith("loose:"))) {
       const kind = act.at.slice(act.at.indexOf(":") + 1);
       if (!module.units[kind]?.attackable) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
-    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank"].includes(act.at) && !act.at.startsWith("slot:")) throw new Error(`${where}: no cast target "${act.at}"`);
+    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"].includes(act.at) && !act.at.startsWith("slot:")) throw new Error(`${where}: no cast target "${act.at}"`);
     if ("hold" in act && !(Number.isInteger(act.hold) && act.hold >= 0)) throw new Error(`${where}: a spell to leave out is a spell id, not ${JSON.stringify(act.hold)}`);
     if ("move" in act && !["fixed", "boss", "spread", "each", "stay"].includes(act.move.mode)) throw new Error(`${where}: a move of mode "${act.move.mode}" is not a rule's`);
   }
@@ -127,6 +131,44 @@ export function heldByRules(world: World, unit: Unit): number[] {
   return out;
 }
 
+/** How long a druid takes to see who fell and turn to him [I]; mod-playerbots asks at its next tick. */
+const RAISE_NOTICE = 1500;
+/** Whom a resurrection takes first: the tanks, the healers, then the damage dealers [I]; the same role in raid order. */
+const RAISE_ORDER: Readonly<Record<string, number>> = { tank: 0, healer: 1 };
+
+/**
+ * The fallen raid member `caster` raises with `spell` now: a dead one without an offer or a way back of his own (Unit.selfRes: a Soulstone,
+ * Reincarnation), at whom no other cast of a resurrection is under way or asked for (PartyMemberToResurrect.cpp FindDeadPlayer:
+ * isResurrectRequested, IsTargetOfSpellCast), and whom the cast reaches from here (DruidActions.cpp l.209–213: no walk to the dead).
+ */
+function fallen(world: World, caster: Unit, spell: number): Unit | undefined {
+  const players = inWorld(world).filter((u) => u.kind === "player");
+  const taken = new Set<number>();
+  for (const u of players) {
+    const cs = casterState(u);
+    if (!cs || u === caster) continue;
+    if (cs.casting && isResurrection(spellInfo(cs.casting.spell))) taken.add(cs.casting.target);
+    for (const r of cs.requests) if (r.kind === "cast" && isResurrection(spellInfo(r.intent.spell))) taken.add(r.intent.target);
+  }
+  const order = (u: Unit): number => RAISE_ORDER[u.role ?? ""] ?? 2;
+  const seen = (u: Unit): boolean => world.time - ((u.ai.deadSince as number | undefined) ?? world.time) >= RAISE_NOTICE;
+  return players.filter((u) => raisable(u) && seen(u) && u.selfRes === undefined && !taken.has(u.id)).sort((a, b) => order(a) - order(b) || a.id - b.id)
+    .find((u) => [null, "gcd", "shapeshift", "moving", "casting"].includes(canCast(world, caster, { spell, target: u.id }, world.time)));
+}
+
+/**
+ * Whether the dead player `unit` may still live again in this fight: he has a way of his own (a Soulstone, Reincarnation), an offer, or the
+ * playbook lets a living raid member raise the fallen whose spell is not on cooldown. The training page ends his attempt when he may not.
+ */
+export function mayComeBack(world: World, unit: Unit): boolean {
+  if (unit.alive || unit.selfRes !== undefined || unit.resRequest) return true;
+  const slotOf = world.run?.slotOf ?? [];
+  return (world.playbook?.rules ?? []).some((rule) => "cast" in rule.do && rule.do.at === "fallen"
+    && inWorld(world).some((u) => u.kind === "player" && u.alive && u !== unit && rule.slots.includes(slotOf[u.id] ?? "")
+      && (KITS[specKeyOf(u)] ?? []).includes((rule.do as { cast: number }).cast)
+      && (casterState(u)?.cooldowns[(rule.do as { cast: number }).cast] ?? 0) <= world.time));
+}
+
 /** The cast rule's target for this caster; at a unit of a kind, none of `done`. */
 export function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: readonly number[] = []): Unit | undefined {
   const run = world.run!;
@@ -153,6 +195,19 @@ export function castTarget(world: World, at: string, caster: Unit, boss: Unit, d
   const slot = at.slice(5);
   return inWorld(world).find((u) => u.kind === "player" && u.alive && run.slotOf[u.id] === slot);
 }
+
+/**
+ * A druid bot leaves the form that refuses the spell (mod-playerbots' "caster form" before Rebirth, DruidActions.cpp l.203–207; the
+ * client's autoUnshift for a player) and takes it again after it (bots.ts, Unit.ai.reform).
+ */
+function leaveForm(world: World, caster: Unit): void {
+  const form = (SPECS[specKeyOf(caster)]?.self ?? []).find((id) => STANCE_SPELLS.has(id) && caster.sheet?.auras.includes(id));
+  if (form === undefined || heldForm(caster) === 0 || casterState(caster)!.casting || caster.ai.reform !== undefined) return;
+  serverCancelAura(world, caster, form, world.time);
+  caster.ai.reform = { form, until: world.time + REFORM_AFTER };
+}
+/** How long a druid stays out of his form for the cast that needs it, at most [I]: a global cooldown, Rebirth's 2 s, and a step or two. */
+const REFORM_AFTER = 5000;
 
 /**
  * The cast rules at this step. A rule arms for a caster when its conditions begin to hold and fires once while they hold: the caster asks
@@ -209,9 +264,10 @@ export function ownCastRules(world: World): void {
         continue;
       }
       if (act.casters === "first" && (firstDone || casters.some((o) => o !== caster && state[`${rule.id}:${o.id}`] !== undefined))) continue;
-      const target = castTarget(world, act.at, caster, boss);
+      const target = act.at === "fallen" ? fallen(world, caster, act.cast) : castTarget(world, act.at, caster, boss);
       if (!target) continue;
       const intent = { spell: act.cast, target: target.id };
+      if (act.at === "fallen" && canCast(world, caster, intent, world.time) === "shapeshift") leaveForm(world, caster);
       if (![null, "gcd"].includes(canCast(world, caster, intent, world.time))) continue;
       const cs = casterState(caster)!;
       if (!cs.requests.some((r) => r.kind === "cast" && r.intent.spell === act.cast)) requestCast(caster, intent, Math.max(world.time, cs.readyAt), { first: true });

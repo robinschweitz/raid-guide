@@ -512,7 +512,7 @@ export class Inspector {
     }
     if ("hold" in act) hint(o.holdHint);
     if ("cast" in act) {
-      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
+      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
         ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
         ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];
       this.#field(box, o.castAt, select(at, act.at, (v) => { act.at = v as typeof act.at; }));

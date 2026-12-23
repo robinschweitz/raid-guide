@@ -88,6 +88,39 @@ function shareOfTop(world: World, unit: Unit, target: Unit, extra: number): numb
 }
 
 /**
+ * A damage dealer's threat on a boss no tank can taunt back, as his hold counts it: without Fade's 10 s of less (MOD_TOTAL_THREAT, combat.ts
+ * threatValue), which come back at its end (23 Dec 2026: Shadow Priests faded a second after Lady Deathwhisper's barrier broke, cast on at
+ * the low value and stood at 130 % of the tank as it ran out) [I].
+ */
+const lastingThreat = (target: Unit, unit: Unit): number => Math.max(threatValue(target, unit.id), target.threat[unit.id] ?? 0);
+
+/**
+ * Whether `unit` needs its threat drop on `target`, which does not attack it yet. At a boss no tank can taunt back: once a tank has threat on
+ * her and the unit's lasting one is over `share` of it (23 Dec 2026: at her barrier's break, with all threat at 0, the hold stops everyone, and
+ * Soulshatter was gone before there was a threat to halve); else while its hold stops it.
+ */
+export function needsThreatDrop(world: World, unit: Unit, target: Unit, share?: number): boolean {
+  if (!target.tauntImmune || target.target === null) return overThreat(world, unit, target, false, 0, false);
+  const hold = threatHoldOf(world.playbook), top = topTankThreat(world, unit, target);
+  const mine = lastingThreat(target, unit);
+  return !("off" in hold) && top !== null && top > 0 && mine > DROP_FROM && mine > (share ?? hold.share) * top;
+}
+/**
+ * Whether a melee damage dealer stops his weapon at a boss no tank can taunt back, as a raider does [I]: she is on him while his hold stops his
+ * spells, or his lasting threat has reached the top living tank's. His swings alone took her from the tank (23 Dec 2026: at five Touches of
+ * Insignificance Lady Deathwhisper's tank gains no threat until the next tank passes him; held at 90 % the melee swung on to 110 % and died one
+ * after the other).
+ */
+export function restsWeapon(world: World, unit: Unit, target: Unit): boolean {
+  if (unit.role === "tank" || !target.tauntImmune || target.target === null || "off" in threatHoldOf(world.playbook)) return false;
+  if (target.target === unit.id && overThreat(world, unit, target, false)) return true;
+  const top = topTankThreat(world, unit, target);
+  return top !== null && top > 0 && lastingThreat(target, unit) >= top;
+}
+/** The threat a drop is worth at such a boss [I]: in the first second after the break any share is reached with one hit. */
+const DROP_FROM = 20_000;
+
+/**
  * shareOfTop at a boss no tank can taunt back who has a victim: while no living tank has threat on her, everyone waits (l.74-75 answers 100
  * for a bot without threat while the target is in combat; 22 Dec 2026). Lady Deathwhisper's threat is reset as her barrier breaks, and
  * the first hits decided whom she ran to.
@@ -99,8 +132,8 @@ function shareOfWalking(world: World, unit: Unit, target: Unit, extra: number, b
   // from the tank (ThreatMgr's 110 % in her melee range, else 130 %) the bot waits: a Fireball begun at the tank's first 2000 threat landed
   // for 20000 (22 Dec 2026).
   const melee = unit.role === "melee" || withinMeleeRange(target, unit);
-  if (burst && top !== null && threatValue(target, unit.id) + extra + (unit.role === "melee" ? BURST.melee : BURST.other) > (melee ? 1.1 : 1.3) * top) return Infinity;
-  return shareOfTop(world, unit, target, extra);
+  if (burst && top !== null && lastingThreat(target, unit) + extra + (unit.role === "melee" ? BURST.melee : BURST.other) > (melee ? 1.1 : 1.3) * top) return Infinity;
+  return Math.max(shareOfTop(world, unit, target, extra), top === null ? 0 : (lastingThreat(target, unit) + extra) / top);
 }
 /** The threat of the hit under way [I]: from Lady Deathwhisper's 25 heroic (measured 22 Dec 2026, item level 264): a crit with its Ignite, a melee's GCD. */
 const BURST = { melee: 30_000, other: 45_000 } as const;
@@ -148,7 +181,7 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
     if (unit.role === "tank" && swapsByThreat(world, unit, target)) return false;
     // On a tank, too, the hit under way must not take a boss from him whom no taunt brings back.
     if (target.tauntImmune && unit.role !== "tank" && shareOfWalking(world, unit, target, extra, burst) === Infinity) return true;
-    const mine = threatValue(target, unit.id) + extra, theirs = threatValue(target, holder.id);
+    const mine = (target.tauntImmune && unit.role !== "tank" ? lastingThreat(target, unit) : threatValue(target, unit.id)) + extra, theirs = threatValue(target, holder.id);
     return mine > hold.share * theirs || (aoe && mine > hold.aoeShare * theirs);
   }
   // A tank never holds against the top tank: measured against the other tanks, the main tank itself would.

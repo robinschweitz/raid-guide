@@ -245,7 +245,7 @@
             "deDE": "Vor ihrem Podest neben dem Offtank: Wem sie sich zuwendet, der hält sie."
           },
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "ot": {
           "mode": "fixed",
@@ -258,14 +258,14 @@
             "deDE": "Neben dem Haupttank, bereit zum Spotten bei den Stapeln."
           },
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "melee": {
           "mode": "boss",
           "distance": 7,
           "angle": 180,
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "ranged": {
           "mode": "fixed",
@@ -274,25 +274,25 @@
             2211
           ],
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "healers": {
           "mode": "same",
           "as": "ranged",
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "hunters": {
           "mode": "same",
           "as": "ranged",
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "tank-healer": {
           "mode": "same",
           "as": "healers",
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         },
         "tt": {
           "mode": "fixed",
@@ -305,7 +305,7 @@
             "deDE": "Neben dem Haupttank, bereit zum Spotten bei den Stapeln."
           },
           "react": "flee-shade",
-          "reactDistance": 12
+          "reactDistance": 14
         }
       }
     },
@@ -683,6 +683,28 @@
       }
     },
     {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
       "id": "run-to-tank",
       "label": {
         "enGB": "Phase 2: whom she attacks runs to the tanks (25)",
@@ -693,6 +715,44 @@
         "deDE": "Wer kein Tank ist, stirbt an zwei ihrer Schläge; bei den Tanks ist sie sofort wieder in deren Reichweite. Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
       },
       "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "bossTarget",
+          "who": "self"
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -628,
+            2210
+          ]
+        }
+      }
+    },
+    {
+      "id": "run-to-tank-10",
+      "label": {
+        "enGB": "Phase 2: whom she attacks runs to the tanks (10)",
+        "deDE": "Phase 2: Wen sie angreift, der läuft zu den Tanks (10)"
+      },
+      "notes": {
+        "enGB": "As with 25 players. Measured with the three rules (23 Dec 2026, 10H, seeds 21-50): 30 of 30 won, 29 without them.",
+        "deDE": "Wie mit 25 Spielern. Gemessen mit den drei Regeln (23. Dez. 2026, 10H, Seeds 21-50): 30 von 30 gewonnen, 29 ohne sie."
+      },
+      "size": 10,
       "when": [
         {
           "if": "stage",
@@ -779,14 +839,14 @@
       }
     },
     {
-      "id": "p2-back",
+      "id": "p2-spread-ranged",
       "label": {
-        "enGB": "Phase 2: ranged and healers together at the back (25)",
-        "deDE": "Phase 2: Fernkampf und Heiler gemeinsam hinten (25)"
+        "enGB": "Phase 2: ranged in four groups (25)",
+        "deDE": "Phase 2: Fernkampf in vier Gruppen (25)"
       },
       "notes": {
-        "enGB": "20 yd from her and from the add tank: her area damage and the cleaves miss them, all healers reach everyone. Two camps 38 yd apart were worse (no win in 10). Measured with all these rules (22 Dec 2026, 25H, seeds 1-20): one win in 20, the first at all; before: none.",
-        "deDE": "20 m von ihr und vom Add-Tank: Spalten trifft sie nicht, alle Heiler erreichen jeden. Zwei Lager mit 38 m Abstand waren schlechter (kein Sieg in 10). Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
+        "enGB": "Four groups about 15-22 yd apart round her instead of one point: a Vengeful Shade's blast (20 yd in 25 heroic) or a mind-controlled mage killed up to 17 players at once. Measured (23 Dec 2026, 25H, same seeds 361-390): 28 of 30 won, one point 24 of 30. The places are ours, not from a guide.",
+        "deDE": "Vier Gruppen mit etwa 15-22 m Abstand um sie herum statt eines Punkts: Die Explosion eines Rachsüchtigen Schattens (20 m in 25 heroisch) oder ein übernommener Magier töteten bis zu 17 Spieler auf einmal. Gemessen (23. Dez. 2026, 25H, dieselben Seeds 361-390): 28 von 30 gewonnen, ein Punkt 24 von 30. Die Plätze sind selbst gewählt, nicht aus einem Guide."
       },
       "size": 25,
       "when": [
@@ -796,41 +856,183 @@
         }
       ],
       "slots": [
-        "ranged",
-        "healers",
-        "hunters",
-        "tank-healer"
+        "ranged"
       ],
       "do": {
         "move": {
-          "mode": "fixed",
-          "at": [
-            -608,
-            2205
+          "mode": "each",
+          "spots": [
+            [
+              -625,
+              2185
+            ],
+            [
+              -608,
+              2200
+            ],
+            [
+              -608,
+              2222
+            ],
+            [
+              -625,
+              2237
+            ],
+            [
+              -625,
+              2185
+            ],
+            [
+              -608,
+              2200
+            ],
+            [
+              -608,
+              2222
+            ],
+            [
+              -625,
+              2237
+            ],
+            [
+              -625,
+              2185
+            ]
           ],
-          "tolerance": 4
+          "tolerance": 3
         }
       }
     },
     {
-      "id": "mt-chase",
+      "id": "p2-spread-healers",
       "label": {
-        "enGB": "Phase 2: her two tanks go after her when she attacks someone else (25)",
-        "deDE": "Phase 2: Ihre zwei Tanks laufen ihr nach, wenn sie jemand anderen angreift (25)"
+        "enGB": "Phase 2: a healer in every group (25)",
+        "deDE": "Phase 2: In jeder Gruppe ein Heiler (25)"
       },
       "notes": {
-        "enGB": "In heroic nobody can taunt her: her tanks have to stay in reach to win her back by threat. Before, the main tank stood on his place up to 28 yd away. Measured with all these rules (22 Dec 2026, 25H, seeds 1-20): one win in 20, the first at all; before: none.",
-        "deDE": "Heroisch kann sie niemand spotten: Ihre Tanks müssen in Reichweite bleiben, um sie über Bedrohung zurückzuholen. Vorher stand der Haupttank bis zu 28 m entfernt auf seinem Platz. Gemessen mit allen diesen Regeln (22. Dez. 2026, 25H, Seeds 1-20): ein Sieg in 20, der erste überhaupt; vorher keiner."
+        "enGB": "Four groups about 15-22 yd apart round her instead of one point: a Vengeful Shade's blast (20 yd in 25 heroic) or a mind-controlled mage killed up to 17 players at once. Measured (23 Dec 2026, 25H, same seeds 361-390): 28 of 30 won, one point 24 of 30. The places are ours, not from a guide.",
+        "deDE": "Vier Gruppen mit etwa 15-22 m Abstand um sie herum statt eines Punkts: Die Explosion eines Rachsüchtigen Schattens (20 m in 25 heroisch) oder ein übernommener Magier töteten bis zu 17 Spieler auf einmal. Gemessen (23. Dez. 2026, 25H, dieselben Seeds 361-390): 28 von 30 gewonnen, ein Punkt 24 von 30. Die Plätze sind selbst gewählt, nicht aus einem Guide."
       },
       "size": 25,
       "when": [
         {
           "if": "stage",
           "stage": "phase-two"
-        },
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "spots": [
+            [
+              -608,
+              2200
+            ],
+            [
+              -608,
+              2222
+            ],
+            [
+              -625,
+              2237
+            ],
+            [
+              -625,
+              2185
+            ],
+            [
+              -608,
+              2200
+            ]
+          ],
+          "tolerance": 3
+        }
+      }
+    },
+    {
+      "id": "p2-spread-tank-healer",
+      "label": {
+        "enGB": "Phase 2: the tank healer with the third group (25)",
+        "deDE": "Phase 2: Der Tankheiler bei der dritten Gruppe (25)"
+      },
+      "notes": {
+        "enGB": "Four groups about 15-22 yd apart round her instead of one point: a Vengeful Shade's blast (20 yd in 25 heroic) or a mind-controlled mage killed up to 17 players at once. Measured (23 Dec 2026, 25H, same seeds 361-390): 28 of 30 won, one point 24 of 30. The places are ours, not from a guide.",
+        "deDE": "Vier Gruppen mit etwa 15-22 m Abstand um sie herum statt eines Punkts: Die Explosion eines Rachsüchtigen Schattens (20 m in 25 heroisch) oder ein übernommener Magier töteten bis zu 17 Spieler auf einmal. Gemessen (23. Dez. 2026, 25H, dieselben Seeds 361-390): 28 von 30 gewonnen, ein Punkt 24 von 30. Die Plätze sind selbst gewählt, nicht aus einem Guide."
+      },
+      "size": 25,
+      "when": [
         {
-          "if": "bossTarget",
-          "who": "noTank"
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "spots": [
+            [
+              -608,
+              2222
+            ]
+          ],
+          "tolerance": 3
+        }
+      }
+    },
+    {
+      "id": "p2-spread-hunters",
+      "label": {
+        "enGB": "Phase 2: the hunter with the fourth group (25)",
+        "deDE": "Phase 2: Der Jäger bei der vierten Gruppe (25)"
+      },
+      "notes": {
+        "enGB": "Four groups about 15-22 yd apart round her instead of one point: a Vengeful Shade's blast (20 yd in 25 heroic) or a mind-controlled mage killed up to 17 players at once. Measured (23 Dec 2026, 25H, same seeds 361-390): 28 of 30 won, one point 24 of 30. The places are ours, not from a guide.",
+        "deDE": "Vier Gruppen mit etwa 15-22 m Abstand um sie herum statt eines Punkts: Die Explosion eines Rachsüchtigen Schattens (20 m in 25 heroisch) oder ein übernommener Magier töteten bis zu 17 Spieler auf einmal. Gemessen (23. Dez. 2026, 25H, dieselben Seeds 361-390): 28 von 30 gewonnen, ein Punkt 24 von 30. Die Plätze sind selbst gewählt, nicht aus einem Guide."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "spots": [
+            [
+              -625,
+              2237
+            ]
+          ],
+          "tolerance": 3
+        }
+      }
+    },
+    {
+      "id": "mt-chase",
+      "label": {
+        "enGB": "Phase 2: her two tanks stand right at her and go after her (25)",
+        "deDE": "Phase 2: Ihre zwei Tanks stehen direkt bei ihr und laufen ihr nach (25)"
+      },
+      "notes": {
+        "enGB": "In heroic nobody can taunt her: the second tank has to build threat all the time to take her over as the Touch of Insignificance takes the first one's. On his fixed place he stood 11 yd from her, out of reach, with a fifth of his threat (23 Dec 2026).",
+        "deDE": "Heroisch kann sie niemand spotten: Der zweite Tank muss die ganze Zeit Bedrohung aufbauen, um sie zu übernehmen, wenn die Berührung der Unbedeutsamkeit dem ersten seine nimmt. Auf seinem festen Platz stand er 11 m entfernt, außer Reichweite, mit einem Fünftel seiner Bedrohung (23. Dez. 2026)."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
         }
       ],
       "slots": [
@@ -841,7 +1043,38 @@
         "move": {
           "mode": "boss",
           "distance": 5,
-          "angle": 0
+          "angle": 0,
+          "tolerance": 2
+        }
+      }
+    },
+    {
+      "id": "mt-chase-10",
+      "label": {
+        "enGB": "Phase 2: her two tanks stand right at her and go after her (10)",
+        "deDE": "Phase 2: Ihre zwei Tanks stehen direkt bei ihr und laufen ihr nach (10)"
+      },
+      "notes": {
+        "enGB": "In heroic nobody can taunt her: the second tank has to build threat all the time to take her over as the Touch of Insignificance takes the first one's. On his fixed place he stood 11 yd from her, out of reach, with a fifth of his threat (23 Dec 2026).",
+        "deDE": "Heroisch kann sie niemand spotten: Der zweite Tank muss die ganze Zeit Bedrohung aufbauen, um sie zu übernehmen, wenn die Berührung der Unbedeutsamkeit dem ersten seine nimmt. Auf seinem festen Platz stand er 11 m entfernt, außer Reichweite, mit einem Fünftel seiner Bedrohung (23. Dez. 2026)."
+      },
+      "size": 10,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "boss",
+          "distance": 5,
+          "angle": 0,
+          "tolerance": 2
         }
       }
     },
@@ -856,6 +1089,33 @@
         "deDE": "Beide bauen Bedrohung bei ihr auf: Ihre Berührung der Unbedeutsamkeit nimmt dem Angegriffenen die Bedrohung, und heroisch hilft kein Spott. Die Adds gehören dem dritten Tank. Drei Tanks in heroisch: Guides von Icy Veins und Warcraft Tavern (zwei spielen auf Bedrohung bei ihr, die niemand spotten kann; der dritte hält die Adds)."
       },
       "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "target": [
+          "boss"
+        ]
+      }
+    },
+    {
+      "id": "mt-her-p2-10",
+      "label": {
+        "enGB": "Phase 2: main tank and off tank only on her (10)",
+        "deDE": "Phase 2: Haupttank und Offtank nur auf ihr (10)"
+      },
+      "notes": {
+        "enGB": "As with 25 players. Measured with the three rules (23 Dec 2026, 10H, seeds 21-50): 30 of 30 won, 29 without them.",
+        "deDE": "Wie mit 25 Spielern. Gemessen mit den drei Regeln (23. Dez. 2026, 10H, Seeds 21-50): 30 von 30 gewonnen, 29 ohne sie."
+      },
+      "size": 10,
       "when": [
         {
           "if": "stage",

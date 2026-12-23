@@ -121,7 +121,7 @@ test("the druid's bar is her kit and Tree of Life, every spell once; the keyed r
   const spells = own("druid:healer");
   assert.deepEqual([...spells].sort((a, b) => a - b), [...KITS["druid:healer"]!, 33891].sort((a, b) => a - b));
   assert.deepEqual(spells.slice(0, BAR_KEYS.length), [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447]);
-  assert.deepEqual(spells.slice(BAR_KEYS.length), [33891, 9634, 2893, 33786, 53308, 770, 48463, 48461, 18658]);
+  assert.deepEqual(spells.slice(BAR_KEYS.length), [33891, 9634, 2893, 33786, 53308, 770, 48463, 48461, 18658, 48477]);
   assert.deepEqual(barOf("druid:healer").spells.slice(spells.length), [47875, 43185, 43186], "the Fel Healthstone, then the Runic Healing and the Runic Mana Potion (character/consumables.ts) clicked");
 });
 

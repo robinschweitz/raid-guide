@@ -36,6 +36,7 @@ import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { clientGroundDecal, clientGroundTargeting } from "../engine/clientInput.ts";
 import { applyInputs, movedBy, type Input } from "./inputs.ts";
+import { mayComeBack } from "../engine/ownRules.ts";
 import { attemptSpan, reviewOf, type Review } from "../engine/review.ts";
 import type { BaselineAnswer, BaselineRequest } from "../engine/baseline.ts";
 import { ReviewPanel } from "./Review.ts";
@@ -278,7 +279,7 @@ async function boot(): Promise<void> {
     } : {}),
   });
 
-  // The combo trainer's review (T2): an attempt runs from the pull (review.ts attemptSpan) until the fight is over, the human dies, or he
+  // The combo trainer's review (T2): an attempt runs from the pull (review.ts attemptSpan) until the fight is over, the human dies for good, or he
   // ends it by the button; the world then pauses, the review opens, and the bot's run on the same seed (baseline.ts) is computed in a Web
   // Worker [Fable, 7 Dec 2026, Q5] and filled in when it comes. The client's own refusals are counted beside the stream [T2 plan Q2; Fable,
   // 7 Dec 2026]: that figure cannot be recomputed from the stream until the human-requests stage.
@@ -334,6 +335,8 @@ async function boot(): Promise<void> {
       for (; teleportsSeen < w.events.length; teleportsSeen++) {
         const e = w.events[teleportsSeen]!;
         if (e.e === "teleport" && e.unit === me.id) m.placed({ ...m.position, x: e.pos.x, y: e.pos.y, facing: e.facing });
+        // Raised by another: at that one's place (spells/resurrect.ts answerResurrect).
+        if (e.e === "resurrect" && e.unit === me.id && e.source !== undefined) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, z: view.groundAt(me.pos.x, me.pos.y, module.room.probe) ?? m.position.z });
       }
       // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it or casts its spells; the
       // character stays where the engine has it. Under a stun or root it cannot move, under a fear the server moves it; its presses
@@ -365,6 +368,8 @@ async function boot(): Promise<void> {
     hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
     // The death dialog's Use Soulstone (CMSG_SELF_RES; inputs.ts, spells/selfRes.ts).
     hud.onSelfRes = () => { inputs.push({ kind: "selfRes" }); };
+    // The answer to a resurrection (CMSG_RESURRECT_RESPONSE; inputs.ts, spells/resurrect.ts).
+    hud.onResurrect = (accept) => { inputs.push({ kind: "resurrect", accept }); };
     // The pet bar (petBar.ts): a left click CastPetAction, a right click TogglePetAutocast, as inputs of the step (inputs.ts).
     hud.onPet = (button) => { inputs.push({ kind: "pet", button }); };
     hud.onPetAutocast = (spell) => { inputs.push({ kind: "petAutocast", spell }); };
@@ -442,8 +447,8 @@ async function boot(): Promise<void> {
       view.camera.yaw += mover.position.facing - facing;
     }
     driver.advance(elapsed, now);
-    // The attempt ends by itself when the fight is over or the human died (T2); the end button only between the pull and its end.
-    if (panel && me && !attempt && !world.run!.counting && (fightOver(world) !== null || !me.alive)) endAttempt();
+    // The attempt ends by itself when the fight is over or the human died and cannot come back (T2; ownRules.ts mayComeBack, 23 Dec 2026); the end button only between the pull and its end.
+    if (panel && me && !attempt && !world.run!.counting && (fightOver(world) !== null || !mayComeBack(world, me))) endAttempt();
     panel?.endable(!attempt && !world.run!.counting);
     adapter.sync(world, now);
     visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor);

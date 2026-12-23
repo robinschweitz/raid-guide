@@ -167,7 +167,8 @@ test("the phase-two start: the raid stands at the phase-two spots, and the barri
   assert.ok(!hasAura(her, S.manaBarrier));
   assert.equal(her.power, 0);
   const mt = world.units.find((u) => u.name === "Valdris")!;
-  assert.ok(Math.hypot(mt.pos.x + 628, mt.pos.y - 2210) < 3, `the main tank at ${mt.pos.x}, ${mt.pos.y}`);
+  // On his way from there to 5 yd before her (the playbook's mt-chase-10, 23 Dec 2026).
+  assert.ok(Math.hypot(mt.pos.x + 628, mt.pos.y - 2210) < 4, `the main tank at ${mt.pos.x}, ${mt.pos.y}`);
 });
 
 test("her Frostbolt (10–12 s) is interrupted by a bot of the interrupt rule's slots: no Frostbolt lands", () => {

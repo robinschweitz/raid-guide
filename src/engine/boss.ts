@@ -299,7 +299,7 @@ export interface BossModule {
   triggers: readonly TriggerDef[];
   /** Burning ground now. */
   zones(world: World): Zone[];
-  /** The fronts the melee damage dealers keep out of with the playbook's "set behind" (bots.ts frontPoint); absent: none. */
+  /** The fronts the melee damage dealers keep out of with the playbook's "set behind" (fronts.ts frontPoint); absent: none. */
   fronts?(world: World): Front[];
   /**
    * The ms until the next hunters come that players run from (0 while new ones are not yet noticed), as players know from their timer; absent:

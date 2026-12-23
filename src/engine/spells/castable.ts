@@ -25,6 +25,7 @@ import { keptOf } from "./power.ts";
 import { checkShapeshiftWith } from "./shapeshift.ts";
 import { checkChannelCastTime, checkEffects, checkTargetCreatureType, explicitTargetMask, hasBleedingState, hasDeadlyPoisonState, hasHealthless20State, hasDefenseState, hasJudgementState, hasSwiftmendState, inRange, isChanneled, isMoving, takesUnitTarget, tooClose, hasConflagrateState } from "./cast.ts";
 import { isEnemyOf, isInRaidWith, isValidAssistTarget } from "./friendly.ts";
+import { isResurrection, raisable } from "./resurrect.ts";
 import { pointDistSq } from "./area.ts";
 import { hasInArc } from "./meleeTable.ts";
 import { hasFrozenState } from "./frozen.ts";
@@ -294,7 +295,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (hasAttr(spell, NOT_IN_COMBAT_ONLY_PEACEFUL) && inCombatAt(world, at)
     && !auraEffectsOfType(caster, ABILITY_IGNORE_AURASTATE).some((e) => e.misc === 1 && isAffected(spell, e.family, e.classMask))) return said(detail, "aura", "SPELL_FAILED_AFFECTING_COMBAT");
   // CheckExplicitTarget (SI l.1884–1900): an enemy for an enemy spell, an assist target for an ally spell; CheckTarget's death (SI l.1806).
-  if (!target?.alive) return "target";
+  // A resurrection takes a dead player only (resurrect.ts; at a living one the client refuses the press, SPELL_FAILED_TARGET_NOT_DEAD).
+  if (!target || (isResurrection(spell) ? !raisable(target) : !target.alive)) return "target";
   // SPELL_ATTR1_EXCLUDE_CASTER at herself (SI l.1679–1680: SPELL_FAILED_BAD_TARGETS): Vigilance, Hand of Sacrifice, Misdirection, Focus Magic.
   if (unitTarget && target === caster && hasAttr(spell, EXCLUDE_CASTER)) return said(detail, "target", "SPELL_FAILED_BAD_TARGETS");
   if (unitTarget && !targetFits(world, caster, spell, target)) return "target";

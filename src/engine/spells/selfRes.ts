@@ -6,7 +6,7 @@
 //   SPELL_ATTR7_BYPASS_NO_RESURRECTION_AURA), CastSpell(player, id) and the field cleared. The spell's one effect is
 //   SELF_RESURRECT 94 (SpellEffects.cpp l.5090–5131), applied here directly at the step: a dead caster's cast through the runner's cast
 //   path (SPELL_ATTR0_ALLOW_CAST_WHILE_DEAD in CheckCast) is not built (docs/GAPS.md).
-// - Unit::setDeathState(Alive) clears the field after a resurrection by another way (P l.1136–1138): no other is built.
+// - Unit::setDeathState(Alive) clears the field after a resurrection by another way (P l.1136–1138): Rebirth's (resurrect.ts).
 // - Reincarnation (17 Dec 2026, the shamans' full kits): GetResurrectionSpellId's prio 1 (P l.12998–13000, casts.ts REINCARNATION); its use
 //   takes the Ankh unless a NO_REAGENT_USE aura covers it (Spell::TakeReagents S l.5737–5754, Player::CanNoReagentCast P l.12900–12915: the
 //   Glyph of Renewed Life 58059's class mask [512, 0, 0] is 21169's family flags) and starts its cooldown (the cast's, P l.11139–11194).
@@ -60,6 +60,21 @@ export function noReagentCast(unit: Unit, spell: SpellInfo): boolean {
   return spell.familyFlags.some((f, w) => (f & mask[w]!) !== 0);
 }
 
+/** Player::HasPreventResurectionAura: a held PREVENT_RESURRECTION aura (without SPELL_ATTR7_BYPASS_NO_RESURRECTION_AURA's exception). */
+export const preventsResurrection = (unit: Unit): boolean =>
+  unit.auras.some((a) => a.since !== undefined && spellInfo(a.spell).effects.some((e) => e.aura === PREVENT_RESURRECTION));
+
+/** Player::ResurrectPlayer(0.0f) (P l.4578–4603) and the health and powers its callers set after it: no restore, no sickness. */
+export function reviveUnit(unit: Unit, health: number, mana: number): void {
+  const powerType = casterState(unit)?.powerType;
+  unit.alive = true;
+  delete unit.selfRes;
+  delete unit.resRequest;
+  unit.hp = Math.max(1, Math.min(unit.maxHp, health));
+  if (powerType === POWER.MANA) unit.power = Math.min(unit.maxPower ?? 0, mana);
+  else if (powerType === POWER.ENERGY) unit.power = unit.maxPower ?? 0;
+}
+
 /**
  * HandleSelfResOpcode then EffectSelfResurrect: the dead player with a self-resurrection spell lives again where it died, with the
  * effect's health and mana (flat: −damage and MiscValue; percent: of the maxima), rage 0 and full energy. False: nothing to use.
@@ -68,7 +83,7 @@ export function useSelfRes(world: World, unit: Unit): boolean {
   const id = unit.selfRes;
   if (unit.alive || id === undefined) return false;
   const spell = spellInfo(id);
-  if (unit.auras.some((a) => a.since !== undefined && spellInfo(a.spell).effects.some((e) => e.aura === PREVENT_RESURRECTION))) return false;
+  if (preventsResurrection(unit)) return false;
   delete unit.selfRes;
   // The cast's reagents (CheckItems S l.7605–7645: SPELL_FAILED_REAGENTS without them, the field cleared all the same, l.726–727; TakeReagents
   // S l.5737–5754) and its cooldown (P l.11139–11194). Reincarnation's Ankh (21169); the Soulstone's 47882 has neither.
@@ -87,11 +102,7 @@ export function useSelfRes(world: World, unit: Unit): boolean {
   const maxMana = powerType === POWER.MANA ? unit.maxPower ?? 0 : 0;
   const health = damage < 0 ? -damage : Math.trunc(unit.maxHp * damage / 100);
   const mana = damage < 0 ? e.misc : maxMana > 0 ? Math.trunc(maxMana * damage / 100) : 0;
-  // Player::ResurrectPlayer(0.0f) (P l.4578–4603): setDeathState(Alive), no restore, no sickness; then SetHealth and the powers.
-  unit.alive = true;
-  unit.hp = Math.max(1, Math.min(unit.maxHp, health));
-  if (powerType === POWER.MANA) unit.power = Math.min(maxMana, mana);
-  else if (powerType === POWER.ENERGY) unit.power = unit.maxPower ?? 0;
+  reviveUnit(unit, health, mana);
   emit(world, { e: "resurrect", unit: unit.id, spell: id });
   return true;
 }

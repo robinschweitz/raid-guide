@@ -16,6 +16,7 @@ import type { BossModule } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
 import { timeUntil, type Timer } from "./timers.ts";
 import { ruleHolds } from "./ownRules.ts";
+import { clearPlace, inFront } from "./fronts.ts";
 
 const TICK = 200;
 /** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
@@ -271,7 +272,7 @@ export const director: System = (world) => {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
     const order = unit.alive ? planFor(world, run, book, b, unit) : null;
-    run.orders[unit.id] = order && mechanics(world, run, book, unit, order);
+    run.orders[unit.id] = order && outOfFronts(world, book, unit, mechanics(world, run, book, unit, order));
   }
 };
 
@@ -327,4 +328,22 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, reach: far.id, why: { kind: "rule", rule: rule.id, unit: far.kind } };
   }
   return order;
+}
+
+/**
+ * A melee damage dealer's order with the playbook's "set behind": when its place lies in an enemy's front, or it is sent to a unit among
+ * them, the nearest clear place at its target instead (fronts.ts clearPlace), at once and not after it has arrived (23 Dec 2026: Lady
+ * Deathwhisper's fanatics cleaved the whole melee as it changed targets, and where a rule's or a stage's own place lay before them it was
+ * drawn back each time it had stepped out). The target: the reach rule's unit, else the boss if the place is at him, else the nearest enemy
+ * with a front.
+ */
+export function outOfFronts(world: World, book: Playbook, unit: Unit, order: Order): Order {
+  if (unit.role !== "melee" || !(book.allow ?? []).includes("set behind")) return order;
+  const module = bossOf(world.boss!), fronts = module.fronts?.(world) ?? [];
+  if (!fronts.length || (order.reach === undefined && !inFront(unit, order.spot, fronts, 0.5))) return order;
+  const b = boss(world);
+  const nearest = [...fronts].sort((x, y) => dist(x.pos, order.spot) - dist(y.pos, order.spot) || x.id - y.id)[0]!;
+  const target = world.units[order.reach ?? (b?.alive && inReach(unit, b, order.spot) ? b.id : nearest.id)]!;
+  const spot = clearPlace(unit, target, fronts, module.zones(world));
+  return spot ? { ...order, spot, leash: Math.min(order.leash, 1.5) } : order;
 }

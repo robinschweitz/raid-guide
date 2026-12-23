@@ -54,6 +54,7 @@ import { leewayOf, meleeRangeF, withinMeleeRange } from "./reach.ts";
 import { activateRunes, emitRuneList, modifyRunicPower, runesState, sendsRuneList, takeRunePower } from "./runes.ts";
 import { EFFECT_CASTS, PERIODIC_DUMMY_CASTS, SCHOOL_DMG_CASTS, EFFECT_DUMMY_CASTS } from "./scripts/casts.ts";
 import { holdRangedTimer, releaseMeleeTimers, releaseRangedTimer, resetSwingOnCast, stopAttack, withinBoundaryRadius } from "./swing.ts";
+import { RESURRECT_NEW, isResurrection, requestResurrect } from "./resurrect.ts";
 import { leewayRadius, silenceExempt, targetFits } from "./castable.ts";
 import { anyScript, eachScript, oneScript, scriptCheckCast, spellScriptsOf } from "./scriptCalls.ts";
 import { checkAreaBuilt, createArea, pointDistSq, removeArea, type AreaAura } from "./area.ts";
@@ -681,6 +682,8 @@ export function checkEffects(spell: SpellInfo): void {
     if (EFFECTS_BUILT.has(e.effect) && (e.effect !== EFFECT.APPLY_AURA || AURAS_BUILT.has(e.aura))) continue;
     // SPELL_EFFECT_JUMP_DEST 42 at the explicit unit's back (jump.ts; Spirit Wolf Leap 58867, 17 Dec 2026): at HANDLE_LAUNCH (launchTargets).
     if (isBuiltJumpDest(e)) continue;
+    // Rebirth's RESURRECT_NEW 113 (resurrect.ts), launched on its own (launchResurrection).
+    if (e.effect === RESURRECT_NEW && spell.effects.length === 1 && !spell.cast.speed) continue;
     // A generic object at the caster's place (summonObject); a trap's (GameObject::Update's trap, GO l.556–1000) is not built.
     if (isCasterObject(e) && e.target === 18 && trapObjectOf(e.misc).type === GAMEOBJECT_TYPE_GENERIC) continue;
     // A hunter's trap before the caster (TARGET_DEST_CASTER_FRONT 47, 17 Dec 2026): traps.ts, its spell checked as its object casts it (checkTrap,
@@ -1586,6 +1589,8 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   // caster: each effect its own selection (SelectSpellTargets S l.869–946), merged per unit (selectTargets).
   // Raise Dead 46584 (17 Dec 2026): TARGET_UNIT_DEST_AREA_ENTRY 8 at TARGET_DEST_CASTER 18 without conditions (UNCONDITIONED_ENTRY_AREAS), its
   // DUMMY at the caster beside it.
+  // A resurrection's one effect takes the explicit dead player (S l.2091–2096; launchResurrection).
+  if (isResurrection(spell) && spell.effects.length === 1) return "explicit";
   if (spell.effects.some((e) => isEntryAreaEffect(spell, e)) && spell.effects.every((e) => isEntryAreaEffect(spell, e) || (e.target === 1 && e.targetB === 0))) return "entryArea";
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === 1 && e.targetB === UNIT_MASTER)) return "casterAndMaster";
   if (spell.effects.length > 0 && spell.effects.every((e) => e.target === UNIT_MASTER && e.targetB === 0)) return "master";
@@ -2170,6 +2175,7 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
     castLinks(world, caster, spell, null, at);
     return;
   }
+  if (isResurrection(spell)) { launchResurrection(world, caster, state, spell, target, at, cost, ctx, rng); return; }
   // The cast's destination in its context (m_targets): a channel's for its aura's channelDest, an area at it for its targets (destArea).
   if (dest) ctx.dest = { ...dest };
   const { units: targets, masks, finished } = selectTargets(world, caster, target, spell, ctx, at);
@@ -2245,6 +2251,27 @@ function launchNow(world: World, caster: Unit, state: CasterState, spell: SpellI
   resetSwingOnCast(caster, state, spell, ctx, at);
   runAfterCast(world, caster, spell, targets, at);
   castLinks(world, caster, spell, takesUnitTarget(spell) ? target : null, at);
+}
+
+/**
+ * Spell::_cast of a resurrection (resurrect.ts) at a dead raid member: the power, the reagent, the cooldown, SMSG_SPELL_GO, the CAST procs,
+ * the one effect, the FINISH procs and the end of the cast's spell mods, as launchNow's other casts. A friend's spell always hits.
+ * [I] No HIT phase procs at the dead (Unit::ProcSkillsAndAuras would find none of the kits' auras on him).
+ */
+function launchResurrection(world: World, caster: Unit, state: CasterState, spell: SpellInfo, target: Unit, at: number, cost: number, ctx: CastContext, rng: Rng): void {
+  const e = spell.effects[0]!;
+  rememberCast(state, spell.id);
+  takePower(world, caster, state, spell, target, [], [], cost, at, ctx, rng);
+  takeItems(caster, spell);
+  const cooldown = cooldownOf(caster, spell, ctx);
+  if (cooldown) { state.cooldowns[spell.id] = at + cooldown; shareCategoryCooldown(caster, state, spell, ctx, at); }
+  runeList(world, caster, spell, ctx, at);
+  emit(world, { e: "spell", unit: caster.id, spell: spell.id, target: target.id });
+  procCast(world, caster, spell, ctx, false, at);
+  requestResurrect(caster, target, spell, effectValue(caster, spell, e, rng, ctx), e.misc);
+  procFinish(world, caster, spell, ctx, false, at);
+  removeSpellMods(world, caster, ctx, at);
+  resetSwingOnCast(caster, state, spell, ctx, at);
 }
 
 /**
@@ -2742,7 +2769,11 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
   if (auraEffects.some((e) => inMask(t.mask, e)) && diminish?.mod !== 0) {
     // A split channel's aura is the hit unit's own (auraOnCaster): the friend's effects on the friend, the caster's on the caster.
     const holder = auraHolder(caster, target, spell);
-    const sheetSelf = holder === auraCaster && (holder.sheet?.auras ?? []).includes(spell.id) && spell.cast.duration === -1;
+    // An area aura the raid's provider table gives for its owner (raidBuffs.ts: Moonkin Aura 24907, Moonkin Form's trigger) is the table's:
+    // its next map, 500 ms at most, brings it. The sheet lacks it from the owner's death until that map; a druid raised by Rebirth takes his
+    // form at once.
+    const sheetSelf = holder === auraCaster && spell.cast.duration === -1 && ((holder.sheet?.auras ?? []).includes(spell.id)
+      || (world.run?.buffs?.provisions.some((p) => p.kind === "area" && p.owner === holder.id && p.spell === spell.id) ?? false));
     // A spec form a charm took (specs.ts FORM_RECASTS; Unit::SetCharmedBy U l.14487–14488): its cast puts it back on the caster's sheet,
     // which holds the form (Fable's decision 4, 25 Nov 2026; charmed runners Task 4). Cast at anyone else, or with the form not taken, is
     // not built.
@@ -3907,6 +3938,8 @@ const TARGET_REFERENCE_FLAGS: ReadonlyMap<number, number> = new Map([
  */
 export function explicitTargetMask(spell: SpellInfo): number {
   let mask = spell.cast.targets ?? 0;
+  // TARGET_FLAG_CORPSE_ALLY: a player who did not release his spirit is a unit (S l.2091–2096), an ally by CheckExplicitTarget (SI l.1884–1900).
+  if (isResurrection(spell)) mask |= TF.UNIT_ALLY;
   for (const e of spell.effects) for (const k of [e.target, e.targetB]) mask |= TARGET_REFERENCE_FLAGS.get(k) ?? 0;
   return mask;
 }

@@ -7767,3 +7767,42 @@ hunters (bots.ts fleeFromAll). The playbook is unchanged.
 **Gaps:** docs/GAPS.md "The Vengeful Shades": our bots are caught less often than Rising Gods' players; the mind-controlled rogue's 70 % slow.
 
 **Not verified:** no AzerothCore reference run for the Shades; Marrowgar and Saurfang were not measured again (they have no Shades; the golden runs hold).
+
+## Lady Deathwhisper 25H: 100 of 100 (23 Dec 2026)
+
+The owner: "Meine Meinung ist, dass wenn man die richtige taktik und diese so gespielt wird wie gedacht, das man dann immer gewinnt", then "mach einfach immer
+weiter bis Du 100/100 schaffst". Every lost fight was followed to its cause. Her damage, her health and the raid's gear are unchanged.
+
+**Result:** 100 of 100 on seeds 661–760, which no run had used before; 30 of 40 at the last commit (seeds 261–300). 3.7 deaths a fight, 24 of 25 alive at the
+end in the median.
+
+**Causes fixed, in the order found:** docs/GAPS.md "The lost fights at 25H".
+- The melee keep out of the fanatics' Shadow Cleave while they walk and when they change targets (fronts.ts, director.ts outOfFronts).
+- Threat drops are kept until there is threat to drop; melee stop swinging before they take her from the tank (threatHold.ts, threatDrops.ts).
+- Shades are noticed after 0.5 s, and no long ability starts under spirits in the air.
+- Rebirth for every druid, and bots that accept it and use their own Reincarnation or Soulstone (spells/resurrect.ts). The player gets the game's own dialog.
+
+**Playbook (Lady Deathwhisper), changed:**
+- 25 players: ranged and healers in four groups in phase 2; her two tanks always right at her; "p2-back" is gone.
+- 10 players: her two tanks right at her, and whom she attacks runs to them.
+- All modes: "Rebirth: the druids raise the fallen". New cast target "a fallen player" in the tactics editor.
+
+**The page ended the attempt at the player's death**, so neither Rebirth nor, before it, a Soulstone or Reincarnation could be used there. It goes on now while
+he can come back (ownRules.ts mayComeBack), the review counts his time alive after it, and his character moves to the druid's place.
+
+**Crash fixed:** a Balance druid raised out of his form and taking it in the same moment (cast.ts, Moonkin Aura).
+
+**Other modes and bosses:** Lady Deathwhisper 10H 20 of 20, 10N and 25N 10 of 10; Marrowgar 10 of 10 in all four modes; Saurfang 10H 8 of 10, 25H 5 of 10 (as before).
+
+**Checked:**
+- The suite in three parts: 3512 passed, 3 skipped, none failed. A first run had six failures, each looked into: four held spell lists or a dead shaman
+  from before Rebirth and Reincarnation, two held places that moved with the playbook or a wall; corrected with the reasons in the tests. The attempt's
+  end and the review changed after it; the 117 tests that touch them pass. golden: all 36 identical. tsc.
+- In the browser (Lady Deathwhisper 25H, phase 2, a mage): the druid's offer in the game's words, accepted, alive at the druid's place, the fight goes on. The
+  death was set by hand in that run: the healers did not let him die. The new rule in the tactics editor.
+
+**Gaps:** docs/GAPS.md "Rebirth 48477": the offer's timeout, forms kept through death, no Soulstones by the bots.
+
+**Not verified:**
+- No AzerothCore reference run of Rebirth or of the bots' new moves.
+- The bots react alike every time (0.5 s to a Shade, 1.5 s to a death): with players in the raid 25H is harder than this number says.

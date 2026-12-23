@@ -187,6 +187,8 @@ export interface Unit {
   objects?: { entry: number; spell: number; slot: number; pos: Vec; z?: number; facing: number; trap?: { next: number; armedAt: number | null; until: number; target: number | null } }[];
   /** A dead player's PLAYER_SELF_RES_SPELL (spells/selfRes.ts: the Soulstone's 47882); absent: none. */
   selfRes?: number;
+  /** A dead player's resurrection offered by another (spells/resurrect.ts: Player::setResurrectRequestData); absent: none. */
+  resRequest?: { by: number; spell: number; pos: Vec; z?: number; health: number; mana: number };
   target: number | null;
   move: Move;
   /** A creature's threat by unit id (index = id); empty for players. */

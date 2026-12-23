@@ -21,7 +21,7 @@ test("the Restoration Druid's full premade enables, with and without the ICC buf
     const { druid } = khaonan(icc, enhancements);
     assert.doesNotThrow(() => enableCaster(druid), `icc ${icc}, enhancements ${enhancements}`);
   }
-  assert.deepEqual([...KITS["druid:healer"]!].sort((a, b) => a - b), [770, 2782, 2893, 9634, 17116, 18562, 18658, 22812, 29166, 33786, 48378, 48441, 48443, 48447, 48451, 48461, 48463, 50464, 53251, 53308]);
+  assert.deepEqual([...KITS["druid:healer"]!].sort((a, b) => a - b), [770, 2782, 2893, 9634, 17116, 18562, 18658, 22812, 29166, 33786, 48378, 48441, 48443, 48447, 48451, 48461, 48463, 48477, 50464, 53251, 53308]);
 });
 
 test("the runner druid healer's defensive is Barkskin: Survival Instincts is feral and skipped (Fable's decision 6)", () => {

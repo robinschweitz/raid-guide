@@ -44,8 +44,22 @@ export function combatIntervals(events: readonly StreamEvent[], span: ReviewSpan
   return intersect(out, [[span.from, span.to]]);
 }
 
-/** When the unit died (its first `death` event), else never. */
-const deathOf = (events: readonly StreamEvent[], unit: number): number => eventsOf(events, "death").find((e) => e.unit === unit)?.t ?? Infinity;
+/** When the unit was alive: from each `resurrect` event (the first interval from the start) to the next `death` event. */
+export function aliveIntervals(events: readonly StreamEvent[], unit: number): Interval[] {
+  const out: Interval[] = [];
+  let from: number | null = -Infinity;
+  for (const e of events) {
+    if (e.e === "death" && e.unit === unit && from !== null) { out.push([from, e.t]); from = null; }
+    else if (e.e === "resurrect" && e.unit === unit && from === null) from = e.t;
+  }
+  if (from !== null) out.push([from, Infinity]);
+  return out;
+}
+/** When the unit died for good by `to`: its last death without a resurrection after it (a Soulstone, Reincarnation, Rebirth), else never. */
+const deathOf = (events: readonly StreamEvent[], unit: number, to: number): number => {
+  const until = aliveIntervals(events, unit).filter(([a]) => a <= to).at(-1)![1];
+  return until <= to ? until : Infinity;
+};
 
 /** An advised entry (or none, and why) and the spell he cast instead, how often; `off`: every entry of that spell is off. */
 export interface Confusion { advised: string | null; hold?: Hold; spell: number; off: boolean; count: number }
@@ -120,7 +134,7 @@ export function serverRefusalsOf(events: readonly StreamEvent[], unit: number, s
  */
 export interface Idle { ms: number; combatMs: number }
 export function idleOf(events: readonly StreamEvent[], unit: number, span: ReviewSpan): Idle {
-  const live = intersect(combatIntervals(events, span), [[-Infinity, deathOf(events, unit)]]);
+  const live = intersect(combatIntervals(events, span), aliveIntervals(events, unit));
   const advice = eventsOf(events, "advice").filter((e) => e.unit === unit);
   const casts = eventsOf(events, "clientCast").filter((e) => e.unit === unit).map((e) => e.at);
   const idle: Interval[] = [];
@@ -293,7 +307,7 @@ export function outputOf(events: readonly StreamEvent[], unit: number, spec: str
 export interface ReviewInput { unit: number; spec: string; rotation: ResolvedRotation; span: ReviewSpan; mainTank: number | null }
 /**
  * The review of one attempt (spec "The review" 1–5; "not exercised here" is T3's). `name`: his unit's, from its `spawn` event. `died`: when
- * he died in the span, else null: the words say so plainly, with its time, beside every figure his death shortens (uptime, output, idle
+ * he died in the span and stayed dead, else null: the words say so plainly, with its time, beside every figure his death shortens (uptime, output, idle
  * time) [Fable, 7 Dec 2026, Q3 (a)].
  */
 export interface Review {
@@ -304,7 +318,7 @@ export function reviewOf(events: readonly StreamEvent[], input: ReviewInput): Re
   const { unit, spec, rotation, span } = input;
   const name = eventsOf(events, "spawn").find((e) => e.unit === unit)?.name;
   if (name === undefined) throw new Error(`the review: unit ${unit} never spawned in this stream`);
-  const death = deathOf(events, unit);
+  const death = deathOf(events, unit, span.to);
   return {
     unit, name, spec, span, died: inSpan(span, death) ? death : null,
     agreement: agreementOf(events, unit, rotation, span),

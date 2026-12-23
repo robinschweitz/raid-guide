@@ -8,7 +8,7 @@
 
 import type { Role, RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
-import type { BossModule, Front, MechanicDef, Zone } from "./boss.ts";
+import type { BossModule, MechanicDef, Zone } from "./boss.ts";
 import type { Mechanic } from "./playbook.ts";
 import { addAura, addDamageThreat, dealDamage, hasAura, heal, isRunnerTaunt, meleeRange, stacksOf, strike, taunt } from "./combat.ts";
 import { auraHooks } from "./spells/hooks.ts";
@@ -36,7 +36,8 @@ import { attackersWithin } from "./spells/view.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spells/mods.ts";
 import { setAim } from "./casters.ts";
-import { overThreat, swapsByThreat } from "./threatHold.ts";
+import { overThreat, restsWeapon, swapsByThreat } from "./threatHold.ts";
+import { clearWay, frontPoint, inFront, inside } from "./fronts.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS, specKeyOf } from "./character/specs.ts";
 import { charmStep, formsTaken } from "./charmAi.ts";
@@ -44,6 +45,8 @@ import { startAttack, stopAttack } from "./spells/swing.ts";
 import { diminishedToImmune } from "./spells/diminishing.ts";
 import { healTarget } from "./healTarget.ts";
 import { modelHeal, modelHit } from "./modelProcs.ts";
+import { answerResurrect } from "./spells/resurrect.ts";
+import { useSelfRes } from "./spells/selfRes.ts";
 
 export { MODELS } from "./models.ts";
 
@@ -532,9 +535,6 @@ export function trapMarks(world: World): { kind: "zone"; id: number; x: number; 
 export const DISENGAGE = 781;
 const RUN = 7;
 
-/** A bot this close to a zone's middle stands in it: half a yard beyond where it hurts. */
-const inside = (zone: Zone): number => zone.radius + 0.5;
-
 /**
  * The next point on the walk from `from` to `spot`: the spot itself, or beside the first burning
  * zone the straight line crosses when the ground there is free. A line of zones with no free
@@ -614,32 +614,6 @@ export function behindPoint(bot: Unit, target: Unit, zones: readonly Zone[]): Ve
   return points.reduce((best, p) => (dist(p, bot.pos) < dist(best, bot.pos) ? p : best));
 }
 
-/** Whether `p` lies in a front other than one that faces `bot` (it takes that hit wherever it stands), `margin` yd and 5° beyond its edge counted in. */
-const inFront = (bot: Unit, p: Vec, fronts: readonly Front[], margin: number): boolean => fronts.some((f) => {
-  if (f.victim === bot.id || dist(p, f.pos) > f.range + margin) return false;
-  let off = normalizeAngle(angleTo(f.pos, p) - f.facing);
-  if (off > Math.PI) off -= 2 * Math.PI;
-  return Math.abs(off) <= f.half + (margin > 0 ? Math.PI / 36 : 0);
-});
-/**
- * Where a melee damage dealer in some enemy's front goes, or null where it stays (22 Dec 2026): the nearest place in its target's melee
- * range that lies in no front and in no burning zone. behindPoint looks at the target alone; among Lady Deathwhisper's gathered fanatics the
- * place behind one lay before the next, and one Shadow Cleave killed four to six at once. The candidates (24 around the target, at two
- * distances) and the margins are ours [I]; mod-playerbots has no such move. None is clear: it stays with its target.
- */
-export function frontPoint(bot: Unit, target: Unit, fronts: readonly Front[], zones: readonly Zone[]): Vec | null {
-  if (!inFront(bot, bot.pos, fronts, 0) || !withinMeleeRange(bot, target) || isMoving(target)) return null;
-  const far = meleeRange(bot, target) - 0.5;
-  let best: Vec | null = null, bestD = Infinity;
-  for (const away of [far, far / 2]) {
-    for (let i = 0; i < 24; i++) {
-      const p = offset(target.pos, (i * Math.PI) / 12, away), d = dist(p, bot.pos);
-      if (d < bestD && !inFront(bot, p, fronts, 0.5) && !zones.some((z) => dist(z.pos, p) <= inside(z))) { best = p; bestD = d; }
-    }
-  }
-  return best;
-}
-
 /**
  * Disengage away from `from`: the leap backwards (its spell, then a 20 yd move at 30 yd/s); none while the bot channels
  * (channelGuard.ts, PB PlayerbotAI::CanCastSpell l.3448–3454). True when it leapt.
@@ -659,6 +633,27 @@ function disengage(world: World, bot: Unit, from: Unit): boolean {
  */
 function faceTo(bot: Unit, target: Unit): void {
   if (bot.move.kind !== "point" && target !== bot) bot.facing = angleTo(bot.pos, target.pos);
+}
+
+/** The druids' Rebirth, rank 7. */
+const REBIRTH = 48477;
+/** How long a dead bot takes to answer an offered resurrection, and to use his own (a glance at the ground first) [I]. */
+const ACCEPT_AFTER = 1000, SELF_RES_AFTER = 3000;
+
+/**
+ * A dead bot comes back: he accepts a resurrection offered to him (mod-playerbots' AcceptResurrectAction.cpp l.11–27), or uses his own, the
+ * Soulstone's or Reincarnation (SelfResurrectAction, ReleaseSpiritAction.cpp l.258–271, at once there; ours [I] waits, and not into a
+ * burning zone).
+ */
+function comeBack(world: World, bot: Unit, zones: readonly Zone[]): void {
+  const ai = bot.ai as { deadSince?: number; offeredAt?: number };
+  if (bot.alive) { if (ai.deadSince !== undefined) { delete ai.deadSince; delete ai.offeredAt; } return; }
+  ai.deadSince ??= world.time; // ownRules.ts reads it too, for the player's character as well: he answers himself (training/inputs.ts)
+  if (bot.ai.controlled) return;
+  if (bot.resRequest) {
+    ai.offeredAt ??= world.time;
+    if (world.time - ai.offeredAt >= ACCEPT_AFTER) answerResurrect(world, bot, true);
+  } else if (bot.selfRes !== undefined && world.time - ai.deadSince >= SELF_RES_AFTER && !zones.some((z) => dist(z.pos, bot.pos) <= inside(z))) useSelfRes(world, bot);
 }
 
 export const bots: System = (world) => {
@@ -692,6 +687,7 @@ export const bots: System = (world) => {
   if (fighting) traps(world, run, b);
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
+    if (fighting && bot.kind === "player" && bot.role) comeBack(world, bot, zones);
     if (bot.kind !== "player" || !bot.alive || !bot.role) continue;
     // A caster of the spell runner (casters.ts) holds unless this step finds it a target below.
     const spells = casterState(bot);
@@ -801,7 +797,8 @@ export const bots: System = (world) => {
     if (fire && avoiding) {
       if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
     } else if (walking) {
-      const to = around(bot.pos, order.spot, zones);
+      const beside = bot.role === "melee" && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind") ? clearWay(bot, order.spot, module.fronts?.(world) ?? []) : order.spot;
+      const to = around(bot.pos, beside, zones);
       const heading = bot.move.kind === "point" ? bot.move.to : null;
       if (!heading || dist(heading, to) > 0.5) planMove(world, bot, "walk", to, RUN, 1);
     }
@@ -813,6 +810,14 @@ export const bots: System = (world) => {
     // (requestCast `first`), one pending at most; refused there, it asks again at a later step. Its cost and GCD are the cast's [Fable,
     // 7 Dec 2026, Q1]. Only a form a charm took (charmAi.ts formsTaken) asks: golden-neutral. The human's character too (no button).
     if (spells) {
+      // A druid who left his form for a resurrection (ownRules.ts leaveForm) takes it again once that is cast, or did not come about.
+      const reform = bot.ai.reform as { form: number; until: number } | undefined;
+      if (reform) {
+        if (bot.sheet?.auras.includes(reform.form)) { if (world.time >= reform.until) delete bot.ai.reform; }
+        else if (!spells.casting && (world.time >= reform.until || (spells.cooldowns[REBIRTH] ?? 0) > world.time)
+          && !spells.requests.some((r) => r.kind === "cast" && r.intent.spell === reform.form))
+          requestCast(bot, { spell: reform.form, target: bot.id }, Math.max(world.time, spells.readyAt), { first: true });
+      }
       const form = formsTaken(bot)[0];
       if (form !== undefined) {
         if (!FORM_RECASTS.has(form)) throw new Error(`${bot.name}: its form ${form} was taken by a charm, and casting it back is not built (specs.ts FORM_RECASTS)`);
@@ -940,7 +945,7 @@ export const bots: System = (world) => {
       const fronts = module.fronts?.(world) ?? [];
       const step = behindPoint(bot, target, zones);
       const to = step && !inFront(bot, step, fronts, 0) ? step : frontPoint(bot, target, fronts, zones);
-      if (to) planMove(world, bot, "set-behind", to, RUN, 4);
+      if (to) planMove(world, bot, "set-behind", clearWay(bot, to, fronts), RUN, 4);
     }
     if (target.alive) faceTo(bot, target);
     // A caster of the spell runner casts at it through its rotation (casters.ts casterDecider), in place of its model. A melee spec
@@ -954,9 +959,8 @@ export const bots: System = (world) => {
       // InitExplicitTargets S l.786–797: Honor Among Thieves' 51699, Ruthlessness' 14157; the Subtlety Rogue, 17 Dec 2026).
       if (target.alive) bot.target = target.id;
       if (isMeleeSpec(bot.cls, bot.role)) {
-        // A damage dealer a boss no tank can taunt back has turned to stops swinging while his threat holds his spells [I] (threatHold.ts), as a
-        // raider does: his swings alone kept him ahead of the tanks.
-        if (!target.alive || (bot.role !== "tank" && target.tauntImmune && target.target === bot.id && overThreat(world, bot, target, false))) stopAttack(bot);
+        // Nor at a boss no tank can taunt back whom his swings would take from the tank (threatHold.ts).
+        if (!target.alive || restsWeapon(world, bot, target)) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);
       }
       if (bot.role === "tank" && target.alive && runnerTaunts(bot) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);

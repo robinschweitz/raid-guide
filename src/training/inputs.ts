@@ -10,6 +10,7 @@ import { casterState } from "../engine/spells/state.ts";
 import { immobilized } from "../engine/movement.ts";
 import { clientAttack, clientCancelAura, clientEscape, clientPress, clientSpellTargetUnit, clientStopTargeting, clientTarget, clientTargetGround, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
 import { useSelfRes } from "../engine/spells/selfRes.ts";
+import { answerResurrect } from "../engine/spells/resurrect.ts";
 import { petAction, petCommand, petReactBuilt, petSetReact, petToggleAutocast } from "../engine/petAI.ts";
 import { petOf } from "../engine/pet.ts";
 import type { PetButton } from "./petBar.ts";
@@ -21,12 +22,13 @@ import { STANCE_SPELLS } from "../engine/character/specs.ts";
 
 /**
  * A bar button pressed (1-based: keys 1–12, the second row by click), a raid frame clicked (S3c2: its member's unit), Tab, or
- * Escape, or the death dialog's Use Soulstone (CMSG_SELF_RES: FrameXML StaticPopup DEATH's button2 USE_SOULSTONE, spells/selfRes.ts).
+ * Escape, or the death dialog's Use Soulstone (CMSG_SELF_RES: FrameXML StaticPopup DEATH's button2 USE_SOULSTONE, spells/selfRes.ts), or the answer to
+ * a resurrection (CMSG_RESURRECT_RESPONSE: StaticPopup RESURRECT_NO_SICKNESS's ACCEPT and DECLINE, spells/resurrect.ts).
  * A pet bar button (18 Dec 2026, petBar.ts): `pet` its left click (CastPetAction), `petAutocast` its right click (TogglePetAutocast), each
  * naming the button, not its slot, so a run's inputs read the same whatever the bar held. Or a buff right-clicked in the buff frame
  * (BuffButton_OnClick's CancelUnitBuff, BuffFrame.lua; cancelAura below).
  */
-export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" }
+export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" } | { kind: "resurrect"; accept: boolean }
   | { kind: "pet"; button: PetButton } | { kind: "petAutocast"; spell: number } | { kind: "cancelAura"; spell: number }
   /** A click on the ground in targeting mode (clientTargetGround, 0x527360 → 0x80c340): the camera's ray on the floor, in the plane. */
   | { kind: "ground"; x: number; y: number }
@@ -95,6 +97,7 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     }
     if (input.kind === "escape") { clientEscape(world, me, world.time); continue; }
     if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
+    if (input.kind === "resurrect") { answerResurrect(world, me, input.accept); continue; }
     if (input.kind === "ground") { shown(clientTargetGround(world, me, { x: input.x, y: input.y }, world.time)); continue; }
     if (input.kind === "stopTargeting") { clientStopTargeting(me); continue; }
     if (input.kind === "pet") { petPress(world, me, input.button); continue; }

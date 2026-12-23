@@ -283,8 +283,14 @@ checked:
 
 ## Restoration Druid (Khaonan)
 
-- **Rebirth 48477** (every druid spec) — not modelled: SPELL_EFFECT_RESURRECT_NEW 113 at a dead player and the player's accept (a
-  battle res needs its own playbook rule) — cast.ts, KITS — spec S3 "Not in S3"; RT not-in-S3; all classes goal 17 Dec 2026.
+- **Rebirth 48477** — built 23 Dec 2026 for every druid spec (spells/resurrect.ts, bots.ts comeBack, ownRules.ts "fallen"; tests/engine-resurrect.test.ts).
+  Left:
+  - The offer's 60 s timeout and the line of sight to the dead.
+  - A raised druid, priest, warrior or Death Knight stands in the form or stance he died in; on the server the form goes at death (RemoveAllAurasOnDeath) and
+    he casts it again. The same as with a Soulstone or Reincarnation before.
+  - The bots use no Soulstone (mod-playerbots GenericWarlockNonCombatStrategy.cpp l.92; seen in 2 of 6 kills at 25H on Rising Gods).
+  - The rule is in Lady Deathwhisper's playbook only; Marrowgar's and Saurfang's have none (used in 3 and 2 of 6 kills at 25H on Rising Gods).
+  - No AzerothCore reference run.
 - **Abolish Poison 2893** — in every druid's kit since 17 Dec 2026; no bot casts it (server/rotations unchanged).
 - **Nature's Grasp 53312, Thorns 53307, Hibernate 18658, Mark/Gift of the Wild 48469/48470** — left out of the bars: no training use in
   ICC (no attackers to root, no beast or dragonkin to sleep; the Wild and Thorns come from the raid buffs before the pull, raidBuffs.ts) —
@@ -2578,6 +2584,23 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     - **Not as on Rising Gods:** 3 of 379 of our Shades caught someone (8 fights). In six 25H logs there about 56 swings of Shades reached a player: our bots
       run away more surely than players do.
     - **Not looked into:** a mind-controlled rogue's Blade Twisting 51585 slows by 70 %, and the hunted one is caught (1 in 8 fights).
+  - **The lost fights at 25H** (23 Dec 2026, the owner: played as planned the tactic must always win; go on until 100 of 100). Each lost fight was followed to
+    where it turned. The causes, in the order found, each with the fights won on fresh seeds after it:
+    - **The melee ran into the fanatics' Shadow Cleave** (8 of the first 10 losses): the step out of a front was off while the bot walked or its target moved.
+      The director gives a clear place at once and the walk goes round the fronts (fronts.ts, director.ts outOfFronts, bots.ts clearWay). 53 of 60.
+    - **Ranged and healers stood on one point in phase 2:** a mind-controlled mage or one Shade's blast killed up to 17. Four groups 15 yd or more apart (the playbook's
+      p2-spread rules), her zones left from 14 yd on: 28 of 30 (seeds 361–390).
+    - **Threat drops at the wrong moment:** Fade and Soulshatter went in the first second after the break, before there was a threat to drop; a faded
+      priest cast on and stood at 130 % when it ran out (threatHold.ts lastingThreat, needsThreatDrop). 40 of 40 (391–430), 94 of 100 (431–530).
+    - **Her second tank stood 11 yd from her** on his place and gained a fifth of the first one's threat, so nobody took her over; the melee's white hits
+      then took her (mt-chase always at her, threatHold.ts restsWeapon). 38 of 40 (531–570).
+    - **Shades noticed after 1 s:** a player slowed by her volley could not get away any more. 0.5 s of their 2 s root now [I]. 38 of 40 (571–610).
+    - **The dead stayed dead:** both last losses. Rebirth (above): in six kills at 25H on Rising Gods five used it, 1–3 times each.
+      The same two fights are won with it. On fresh seeds 50 of 50 (611–660, two of
+      them crashed at first: a raised Balance druid's Moonkin Aura, fixed in cast.ts and won in the rerun), then **100 of 100 (661–760, never used before, no crash)**.
+    - **[I], our own values:** the places of the four groups, 14 yd, 0.5 s to see a Shade, 1.5 s to see a dead player, 1 s to accept, 3 s before
+      an own resurrection, tanks before healers before damage dealers, Fade from 110 % of the tank's threat on.
+    - **More than a real raid:** the bots answer every Shade in 0.5 s and every death in 1.5 s, each time. Their win rate is not a measure for players.
   - **The casters' casts at 25H** (23 Dec 2026, the owner: why they land so few, and fix it; tests/engine-charm-cyclone.test.ts). Hits and ticks counted apart, the
     gap is real: in the first 50 s 72 % of a mage's Fireballs were finished and 65 % hit; in the logs 92 % of the started ones hit. Causes:
     - **The raid waited 75 yd from her** and cast 5–10 s after the pull. In 5 kills at 25H the melee first hit her after 1.1 s and the casters after 2.0 s
@@ -2608,7 +2631,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 on 23 Dec); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
+  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 and then 100 of 100 on 23 Dec); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

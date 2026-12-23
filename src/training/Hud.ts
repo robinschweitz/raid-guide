@@ -137,6 +137,8 @@ const CSS = `
 #hud .action.lit { outline: 2px solid #fff6a0; box-shadow: 0 0 8px #fff6a0; }
 #hud .action .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--cd, 0deg), transparent 0); }
 #hud .action .key { position: absolute; top: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#hud .offer { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); padding: 12px 18px; text-align: center; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; }
+#hud .offer button { font: 14px system-ui, sans-serif; margin: 10px 6px 0; padding: 6px 16px; background: #2a2418; color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
 #hud .selfres { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
 #hud .selfres button { font: 14px system-ui, sans-serif; padding: 8px 18px; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
 #hud .action .count { position: absolute; bottom: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -242,6 +244,8 @@ export class Hud {
   onAction: ((n: number) => void) | undefined;
   /** A raid row clicked: its member's unit (main.ts's input "target"). */
   onMember: ((unit: number) => void) | undefined;
+  /** The answer to a resurrection clicked (main.ts's input "resurrect"). */
+  onResurrect: ((accept: boolean) => void) | null = null;
   /** The death dialog's Use Soulstone clicked (main.ts's input "selfRes"). */
   onSelfRes: (() => void) | undefined;
   /** A pet bar button's left click (CastPetAction; main.ts's input "pet"). */
@@ -353,6 +357,18 @@ export class Hud {
     selfRes.append(useStone);
     selfRes.hidden = true;
     this.#els.selfres = selfRes;
+    // Another's resurrection (FrameXML StaticPopup RESURRECT_NO_SICKNESS: RESURRECT_REQUEST_NO_SICKNESS with the caster's name, ACCEPT and
+    // DECLINE), shown while the dead player has the offer (Unit.resRequest, spells/resurrect.ts). Its 60 s timeout is not built.
+    const offer = el("offer interactive");
+    offer.append(document.createElement("div"));
+    for (const [key, accept] of [["ACCEPT", true], ["DECLINE", false]] as const) {
+      const button = document.createElement("button");
+      button.textContent = errorText(options.strings, key);
+      button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onResurrect?.(accept); });
+      offer.append(button);
+    }
+    offer.hidden = true;
+    this.#els.offer = offer;
     // The bar (actionBar.ts): the clicked rows above the keyed first, as the client's bottom bars sit over its main bar; twelve buttons a row,
     // as the main bar's, each further row above the last (17 Dec 2026: the full warrior and paladin kits fill two or three).
     const bar = el("actions interactive");
@@ -601,6 +617,12 @@ export class Hud {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
       this.#els.selfres!.hidden = me.alive || me.selfRes === undefined;
+      this.#els.offer!.hidden = me.alive || me.resRequest === undefined;
+      if (me.resRequest && !me.alive) {
+        const text = errorText(this.#options.strings, "RESURRECT_REQUEST_NO_SICKNESS").replace("%s", world.units[me.resRequest.by]?.name ?? "");
+        const words = this.#els.offer!.querySelector("div")!;
+        if (words.textContent !== text) words.textContent = text;
+      }
       // The DEATH popup's OnShow sets button2 to HasSoulstone()'s text (StaticPopup.lua), which is the self-resurrection spell's Spell.dbc name
       // (lua HasSoulstone 0x51acd0: PLAYER_SELF_RES_SPELL's record read by 0x4cfd20, its name at record offset 0x220, field 136): "Use
       // Soulstone" for 47882, "Reincarnation" for 21169 (17 Dec 2026). hudSpells loads both.

@@ -1272,6 +1272,7 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   47422, // Everlasting Affliction refreshes the caster's own Corruption on the enemy.
   17941, 63106, 63321, // Shadow Trance, Siphon Life's heal, and the Life Tap glyph buff (self).
   47893, // Fel Armor, all three effects on self.
+  48477, // Rebirth: RESURRECT_NEW, no harmful effect, no implicit target, no trigger: positive (SI l.3244–3262).
   47878, 47884, // Create Healthstone (SCRIPT_EFFECT) and Create Soulstone (CREATE_ITEM) at the caster: no harmful effect, positive.
   47875, 47883, // The Fel Healthstone's heal on self; the Demonic Soulstone's DUMMY aura and SCRIPT_EFFECT at a raid member.
   48018, 48020, 62388, // Demonic Circle: the summon's PERIODIC_DUMMY on self and its object at the caster (18); the teleport's snare immunity on

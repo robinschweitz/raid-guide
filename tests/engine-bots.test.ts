@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { around, behindPoint, exit, frontPoint } from "../src/engine/bots.ts";
+import { around, behindPoint, exit } from "../src/engine/bots.ts";
+import { clearWay, frontPoint } from "../src/engine/fronts.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { simulate } from "../src/engine/recording.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Zone } from "../src/engine/boss.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
-import { step } from "../src/engine/world.ts";
+import { run, step } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { bossOf } from "../src/engine/bosses/index.ts";
 
@@ -148,6 +149,36 @@ test("a melee damage dealer leaves another enemy's front (Shadow Cleave) for the
   assert.ok(Math.hypot(to.x, to.y) <= Math.max(5, bot.combatReach + target.combatReach + 4 / 3), "in reach of its target");
   assert.equal(frontPoint(bot, target, [{ ...front, victim: bot.id }], []), null, "whom it faces takes the hit anywhere");
   assert.equal(frontPoint(bot, target, [{ ...front, facing: Math.PI }], []), null, "not in the front");
+  // A target on the move counts too (23 Dec 2026).
+  target.move = { kind: "point", id: 1, to: { x: 5, y: 0 }, speed: 7 } as typeof target.move;
+  assert.deepEqual(frontPoint(bot, target, [front], []), to, "beside a moving target as well");
+});
+
+test("a melee damage dealer walks round a front between him and his place, and straight on without one (23 Dec 2026)", () => {
+  const { world } = buildScenario({ profile: "rising-gods", playbook, seed: 1, start: "pull", difficulty: "10n" });
+  const bot = world.units.find((u) => u.kind === "player" && u.role === "melee")!;
+  bot.pos = { x: 0, y: -2 };
+  const front = { id: 99, victim: -1, pos: { x: 0, y: 0 }, facing: 0, half: (52 * Math.PI) / 180, range: 10 }, to = { x: 14, y: 0 };
+  assert.deepEqual(clearWay(bot, to, []), to, "no front");
+  let steps = 0;
+  for (; dist(bot.pos, to) > 0.1 && steps < 100; steps++) {
+    const next = clearWay(bot, to, [front]), far = dist(bot.pos, next), go = Math.min(1, far);
+    bot.pos = { x: bot.pos.x + ((next.x - bot.pos.x) / far) * go, y: bot.pos.y + ((next.y - bot.pos.y) / far) * go };
+    const off = Math.abs(Math.atan2(bot.pos.y, bot.pos.x));
+    assert.ok(off > front.half || Math.hypot(bot.pos.x, bot.pos.y) > front.range, `(${bot.pos.x.toFixed(1)}, ${bot.pos.y.toFixed(1)}) lies in the front`);
+  }
+  assert.ok(steps < 40, `it arrives (${steps} yd)`);
+});
+
+test("the melee come to the gathered first wave at a clear place, not through the fanatics' fronts (seed 298: one Shadow Cleave killed four at 21 s; 23 Dec 2026)", () => {
+  const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const { world, systems } = buildScenario({ profile: "rising-gods", playbook: book, seed: 298, start: "pull", difficulty: "25h", consumables: true });
+  while (world.combatStart === null) run(world, 250, systems);
+  run(world, 30000, systems);
+  const cleaves = eventsOf(world.events, "damage").filter((e) => e.spell === 70670 && world.units[e.unit]!.role === "melee");
+  const most = Math.max(0, ...cleaves.map((e) => cleaves.filter((o) => o.source === e.source && o.t === e.t).length));
+  assert.equal(most, 0, `one Shadow Cleave hit ${most} of the melee`);
+  assert.equal(world.units.filter((u) => u?.kind === "player" && u.role === "melee" && !u.alive).length, 0, "no melee dead in the first 30 s");
 });
 
 test("set behind (mod-playerbots' SetBehindTargetAction): from in front to the nearer of facing ± 108°, at the same distance; none when behind, attacked or out of reach", () => {

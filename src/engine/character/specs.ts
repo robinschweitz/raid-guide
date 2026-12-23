@@ -666,8 +666,8 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // The Restoration Druid's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/restoration/healer-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Druid strategies the second source): + Rebirth 48477, Abolish Poison 2893, Cyclone 33786, Entangling Roots 53308, Faerie
   // Fire 770, Moonfire 48463, Wrath 48461 (out of Tree of Life: the client cancels the form, clientInput.ts autoUnshift) and Dire Bear Form 9634.
-  // Not built (docs/GAPS.md): Rebirth 48477 (SPELL_EFFECT_RESURRECT_NEW 113 and the dead player's accept).
-  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782, 2893, 33786, 53308, 770, 48463, 48461, 9634, 18658],
+  // Rebirth 48477 (23 Dec 2026): spells/resurrect.ts.
+  "druid:healer": [48378, 48441, 48443, 48451, 18562, 29166, 50464, 53251, 48447, 17116, 22812, 2782, 2893, 33786, 53308, 770, 48463, 48461, 9634, 18658, 48477],
   // The Protection Paladin (S6a, docs/superpowers/plans/2026-12-05-prot-paladin-s6a.md), grown task by task: the judgements of Wisdom
   // 53408, Light 20271 and Justice 53407 (spell_pal_judgement, PAL l.954–1022; Task 4); Holy Shield 48952 (Task 5); Shield of
   // Righteousness 61411 and Hammer of the Righteous 53595 (Task 6); Consecration 48819, Avenger's Shield 48827, Exorcism 48801, Holy
@@ -733,20 +733,20 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Nature 33831 (17 Dec 2026, the guardians: src/engine/guardians.ts; the guide's cooldown), aimed at the ground.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve):
   // + Abolish Poison 2893, Remove Curse 2782, Cyclone 33786, Entangling Roots 53308, the caster form's Rejuvenation 48441, Regrowth 48443 and
-  // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 is not built (docs/GAPS.md).
-  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658, 33831, 48467],
+  // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 (23 Dec 2026).
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658, 33831, 48467, 48477],
   // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
   // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve):
   // + Dire Bear Form 9634 (bear-weaving), Cower 48575, Barkskin 22812, and out of the form Innervate 29166, Remove Curse 2782, Abolish Poison
-  // 2893, Cyclone 33786 and Entangling Roots 53308. Not built (docs/GAPS.md): Dash 33357, Feral Charge - Cat 49376, Rebirth 48477.
-  "druid:melee": [48566, 48572, 48574, 49800, 48577, 52610, 50213, 50334, 16857, 62078, 48570, 49802, 9634, 48575, 22812, 29166, 2782, 2893, 33786, 53308],
+  // 2893, Cyclone 33786 and Entangling Roots 53308. Rebirth 48477 (23 Dec 2026). Not built (docs/GAPS.md): Dash 33357, Feral Charge - Cat 49376.
+  "druid:melee": [48566, 48572, 48574, 49800, 48577, 52610, 50213, 50334, 16857, 62078, 48570, 49802, 9634, 48575, 22812, 29166, 2782, 2893, 33786, 53308, 48477],
   // The Feral Druid as a bear (manual starter, 11 Dec 2026): Mangle (Bear), Lacerate, Maul, Swipe (Bear), Faerie Fire (Feral), Demoralizing
   // Roar, Growl, Challenging Roar, Enrage, Frenzied Regeneration, Survival Instincts, Barkskin, Berserk.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/tank-overview-pve): + Bash 8983,
-  // Cat Form 768, and out of the form Innervate 29166, Remove Curse 2782 and Abolish Poison 2893. Not built (docs/GAPS.md): Feral Charge -
-  // Bear 16979, Rebirth 48477.
-  "druid:tank": [48564, 48568, 48480, 48562, 16857, 48560, 6795, 5209, 5229, 22842, 61336, 22812, 50334, 8983, 768, 29166, 2782, 2893],
+  // Cat Form 768, and out of the form Innervate 29166, Remove Curse 2782 and Abolish Poison 2893. Rebirth 48477 (23 Dec 2026). Not built (docs/GAPS.md):
+  // Feral Charge - Bear 16979.
+  "druid:tank": [48564, 48568, 48480, 48562, 16857, 48560, 6795, 5209, 5229, 22842, 61336, 22812, 50334, 8983, 768, 29166, 2782, 2893, 48477],
   // The Shadow Priest (manual starter, 11 Dec 2026; the premade's talents): Vampiric Touch 48160, Devouring Plague 48300, Shadow Word: Pain
   // 48125, Mind Blast 48127, Mind Flay 48156, Shadow Word: Death 48158, Mind Sear 53023, Vampiric Embrace 15286, Dispersion 47585,
   // Fade 586, Power Word: Shield 48066. The full bar (17 Dec 2026; the list is Wowhead's "Shadow Priest DPS Rotation, Cooldowns, and

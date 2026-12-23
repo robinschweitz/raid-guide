@@ -64,8 +64,18 @@ test("a rogue begins no Killing Spree while Shades are due within it, or came un
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   assert.equal(shadesIn(world), 0, "the new Shade is not noticed yet");
   shade.ai["rootedUntil"] = world.time;
+  // The others of this summon are still in the air.
+  assert.equal(shadesIn(world), 0);
+  boss.ai["spirits"] = [];
   const timer = (boss.ai.timers as { id: number; at: number }[]).find((x) => x.id === EVENT_SUMMON_SHADE)!;
   assert.equal(shadesIn(world), timer.at - world.time, "her next summon");
+  boss.ai["spirits"] = [{ at: world.time + 1000, x: 0, y: 0, z: 0 }];
+  assert.equal(shadesIn(world), 0, "a spirit in the air (23 Dec 2026)");
+  boss.ai["spirits"] = [];
+  shade.ai["rootedUntil"] = world.time + 1600;
+  assert.equal(shadesIn(world), 0, "landed 0.4 s ago: not noticed");
+  shade.ai["rootedUntil"] = world.time + 1500;
+  assert.ok(shadesIn(world) > 0, "after 0.5 s it is");
   const rogue = inWorld(world).find((u) => u.cls === "rogue")!;
   const rotation = ROTATIONS["rogue:melee"]!;
   const held = () => {
@@ -132,12 +142,15 @@ test("a Shade lands 12 yd from the summons' target after the missile's flight, h
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   const cast = () => world.events.find((e) => e.e === "spell" && e.spell === DEATHWHISPER.spells.summonShade) as { t: number; target: number } | undefined;
   for (let i = 0; i < 1200 && !cast(); i++) run(world, 50, systems);
-  const first = cast()!, aim = world.units[first.target]!;
+  const first = cast()!;
+  const aims = (world.events as { e: string; t: number; spell?: number; target?: number }[]).filter((e) => e.e === "spell" && e.spell === DEATHWHISPER.spells.summonShade && e.t === first.t).map((e) => world.units[e.target!]!);
   const spirits = structuredClone((boss.ai as unknown as { spirits: { at: number; x: number; y: number; z: number }[] }).spirits);
   assert.equal(spirits.length, 3, "three in 25 heroic, all under way");
   assert.ok(!inWorld(world).some((u) => u.kind === "shade"), "none stands yet");
   assert.ok(spirits.every((s) => s.at - first.t >= Math.floor(5000 / 12)), "at least 5 yd at 12 yd/s");
-  assert.ok(Math.abs(dist(spirits[0]!, aim.pos) - 12) < 1.5, `12 yd from him (${dist(spirits[0]!, aim.pos).toFixed(1)})`);
+  // 12 yd from him, or as far as the floor goes in that direction (seed 5: 8.5 and 5 yd beside the walls, and one clear).
+  const away = aims.map((a, i) => dist(spirits[i]!, a.pos));
+  assert.ok(away.every((d) => d < 12.5) && away.some((d) => Math.abs(d - 12) < 0.5), `12 yd from him (${away.map((d) => d.toFixed(1)).join(", ")})`);
   const seen = new Map<number, { from: number; to: number }>();
   while (world.time < first.t + 11_500) {
     run(world, 50, systems);

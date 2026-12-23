@@ -644,7 +644,7 @@ function summonShade(world: World, boss: Unit, at: { x: number; y: number; z: nu
   addUnit(world, {
     kind: "shade", name: "Vengeful Shade", level: 80, pos, z: at.z, facing: angleTo(pos, target.pos),
     combatReach: 1.5, runSpeed: 7 * 0.75, maxHp: 1, summoner: boss.id,
-    ai: { script: "shade", target: target.id, rootedUntil: t + 2000, swingAt: t + 2000, until: t + SPIRIT.life, blasted: null },
+    ai: { script: "shade", target: target.id, rootedUntil: t + ROOT, swingAt: t + 2000, until: t + SPIRIT.life, blasted: null },
   });
 }
 
@@ -699,19 +699,28 @@ export const shadesAI: System = (world) => {
   }
 };
 
-/** The ms until her next Vengeful Shades (EVENT_SUMMON_SHADE, every 12 s in phase 2; phase 1: none), 0 in the second before players react to new ones. */
+/**
+ * The ms of a landed Shade's 2 s root after which players run from it [I]: 500 (23 Dec 2026; 1000 before). They see the spirit fly for 0.4 to
+ * 2 s before, every 12 s. At 1000 one slowed by her Frostbolt Volley, on whom it landed, could not leave its reach any more.
+ */
+const NOTICE = 500, ROOT = 2000;
+const noticed = (world: World, shade: Unit): boolean => world.time >= (shade.ai as unknown as ShadeState).rootedUntil - ROOT + NOTICE;
+
+/** The ms until her next Vengeful Shades (EVENT_SUMMON_SHADE, every 12 s in phase 2; phase 1: none), 0 while spirits fly or stand unnoticed. */
 export function shadesIn(world: World): number {
   for (const unit of inWorld(world)) {
-    if (unit.kind === "shade" && world.time < (unit.ai as unknown as ShadeState).rootedUntil - 1000) return 0;
+    if (unit.kind === "shade" && !noticed(world, unit)) return 0;
   }
   const boss = inWorld(world).find((u) => u.kind === "boss" && u.alive);
+  // The spirits in the air (23 Dec 2026: the rogue began Killing Spree under them, was set back to her each half second and could not run).
+  if (boss && her(boss).spirits?.length) return 0;
   return (boss && timeUntil(her(boss).timers, world.time, EVENT_SUMMON_SHADE)) ?? Infinity;
 }
 
 /** The Shades hunting their targets (past their root), for the bots' "flee" reaction. */
 export function shadePursuits(world: World): { key: number; source: number; target: number }[] {
   return inWorld(world)
-    .filter((u) => u.kind === "shade" && (u.ai as unknown as ShadeState).blasted === null && world.time >= (u.ai as unknown as ShadeState).rootedUntil - 1000)
+    .filter((u) => u.kind === "shade" && (u.ai as unknown as ShadeState).blasted === null && noticed(world, u))
     .map((u) => ({ key: u.id, source: u.id, target: (u.ai as unknown as ShadeState).target }));
 }
 

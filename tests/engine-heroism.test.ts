@@ -73,7 +73,9 @@ test("its moment: a stage, then the boss's health; no living shaman, no Heroism"
   run(storm.world, 50, storm.systems);
   assert.ok(storm.world.units.some(holds), "at the stage's first moment");
   const dead = build(withShaman());
-  kill(dead.world, dead.world.units.find((u) => u.name === "Stellena")!);
+  const stellena = dead.world.units.find((u) => u.name === "Stellena")!;
+  kill(dead.world, stellena);
+  delete stellena.selfRes; // she would come back with Reincarnation and cast it (bots.ts comeBack, 23 Dec 2026)
   afterPull(dead.world, dead.systems, 6000);
   assert.ok(!dead.world.units.some(holds));
 });

@@ -71,8 +71,8 @@ export type StreamEvent =
   | { t: number; e: "object"; unit: number; entry: number; spell: number; on: boolean; pos: { x: number; y: number } }
   /** A near teleport (Player::NearTeleportTo): the unit's new place, at once (scripts/warlock.ts Demonic Circle). */
   | { t: number; e: "teleport"; unit: number; pos: { x: number; y: number }; z?: number; facing: number }
-  /** A dead player lives again by its self-resurrection spell (spells/selfRes.ts). */
-  | { t: number; e: "resurrect"; unit: number; spell: number }
+  /** A dead player lives again: by its self-resurrection spell (spells/selfRes.ts), or by another's (`source`; spells/resurrect.ts). */
+  | { t: number; e: "resurrect"; unit: number; spell: number; source?: number }
   | { t: number; e: "target"; unit: number; target: number | null }
   | { t: number; e: "combat"; on: boolean }
   | { t: number; e: "countdown"; left: number }

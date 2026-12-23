@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { addUnit, createWorld, inWorld, run } from "../src/engine/world.ts";
 import type { Playbook, ThreatHold } from "../src/engine/playbook.ts";
 import type { Unit, World } from "../src/engine/types.ts";
-import { overThreat, presetOf, THREAT_PRESETS, threatHoldOf, threatHoldProblem } from "../src/engine/threatHold.ts";
+import { needsThreatDrop, overThreat, presetOf, restsWeapon, THREAT_PRESETS, threatHoldOf, threatHoldProblem } from "../src/engine/threatHold.ts";
 import { isAreaSpell } from "../src/engine/spells/cast.ts";
 import { spellInfo } from "../src/engine/spells/data.ts";
 import { eventsOf } from "../src/engine/stream.ts";
@@ -23,6 +23,7 @@ import { dealDamage } from "../src/engine/combat.ts";
 import { dropThreat } from "../src/engine/threatDrops.ts";
 import { feignDeathApplied } from "../src/engine/spells/feignDeath.ts";
 import { sanctuary } from "../src/engine/spells/stealth.ts";
+import { withinMeleeRange } from "../src/engine/spells/reach.ts";
 
 const book = (threatHold?: ThreatHold): Playbook => ({ boss: "marrowgar", middle: [0, 0], slots: [], phases: [], ...(threatHold ? { threatHold } : {}) });
 
@@ -279,6 +280,57 @@ test("heroic Lady Deathwhisper's swap tanks take her over by threat: the playboo
   const normal = at("25n", lady);
   assert.notEqual(normal.boss.tauntImmune, true);
   assert.equal(overThreat(normal.world, normal.ot, normal.boss, false), true, "one who can be taunted: the taunt swaps, not the threat");
+});
+
+test("a boss no tank can taunt back: Fade's 10 s of less threat do not count for the hold, and a drop waits until it is needed (23 Dec 2026)", () => {
+  const { world, boss, mt, mage } = raid();
+  boss.target = mt.id;
+  boss.threat[mt.id] = 100_000;
+  boss.threat[mage.id] = 95_000;
+  (boss.threatTemp ??= [])[mage.id] = -80_000;
+  assert.equal(overThreat(world, mage, boss, false, 0, false), false, "one the tanks taunt back: the threat as it is now");
+  boss.tauntImmune = true;
+  assert.equal(overThreat(world, mage, boss, false, 0, false), true, "what comes back as Fade ends");
+  assert.equal(needsThreatDrop(world, mage, boss), true);
+  assert.equal(needsThreatDrop(world, mage, boss, 1.1), false, "Fade: from 110 % on");
+  // The first second after a reset: any share is reached with one hit.
+  boss.threat[mt.id] = 0; boss.threat[mage.id] = 5_000;
+  assert.equal(needsThreatDrop(world, mage, boss), false, "no tank has threat yet");
+  boss.threat[mt.id] = 2_000;
+  assert.equal(needsThreatDrop(world, mage, boss), false, "too little to spend a drop on");
+});
+
+test("a boss no tank can taunt back: a melee damage dealer rests his weapon at the tank's threat, a tank never (23 Dec 2026)", () => {
+  const { world, boss, mt } = raid();
+  const melee = addUnit(world, { kind: "player", name: "Rogue", role: "melee", pos: { x: 2, y: 2 } });
+  boss.target = mt.id;
+  boss.threat[mt.id] = 400_000;
+  boss.threat[melee.id] = 400_000;
+  assert.equal(restsWeapon(world, melee, boss), false, "one the tanks taunt back");
+  boss.tauntImmune = true;
+  assert.equal(restsWeapon(world, melee, boss), true);
+  assert.equal(restsWeapon(world, mt, boss), false);
+  boss.threat[melee.id] = 399_000;
+  assert.equal(restsWeapon(world, melee, boss), false, "below it the swings go on, the spells wait from 90 %");
+});
+
+test("heroic Lady Deathwhisper's second tank stands in reach of her in phase 2 and takes her over (23 Dec 2026)", () => {
+  const playbook = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8")) as Playbook;
+  const { world, systems } = buildScenario({ profile: "rising-gods", playbook, seed: 3, start: "phase-two", difficulty: "25h" });
+  const boss = inWorld(world).find((u) => u.kind === "boss")!;
+  while (world.combatStart === null) run(world, 250, systems);
+  run(world, 10_000, systems);
+  const pair = ["mt", "ot"].map((id) => inWorld(world).find((u) => world.run!.slotOf[u.id] === id)!);
+  let inReach = 0, seconds = 0;
+  const had = new Set<number>();
+  for (let i = 0; i < 150 && had.size < 2 && pair.every((u) => u.alive); i++) {
+    run(world, 1000, systems);
+    seconds++;
+    if (pair.every((u) => withinMeleeRange(u, boss))) inReach++;
+    if (boss.target !== null && world.units[boss.target]!.role === "tank") had.add(boss.target);
+  }
+  assert.ok(inReach > 0.6 * seconds, `both in reach ${inReach} of ${seconds} s`);
+  assert.equal(had.size, 2, "a second tank has taken her over");
 });
 
 /** Saurfang 10n 20 s into the fight, on his tank, with `name` a threat share `share` of the tank's; its threat drops asked once. */

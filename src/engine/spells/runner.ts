@@ -72,6 +72,7 @@ import { canMeet, checkProcAura, PROC, procFlagsOf, procModelVictim } from "./pr
 import { applyAura, AURA_INTERRUPT, removeAurasWithInterruptFlags, removeSpellMods } from "./auras.ts";
 import { exitCombat, initRunes, regenRunicPower } from "./runes.ts";
 import { isPolymorphed, regenPolymorphed } from "./polymorph.ts";
+import { isResurrection, raisable } from "./resurrect.ts";
 import { canCast, destInRange, lacksPower, planCast, targetFits, type Intent } from "./castable.ts";
 import { extraAttackerStateUpdate, holdMeleeTimers, initMelee, releaseMeleeTimers, releaseRangedTimer, runSwing, swingDue } from "./swing.ts";
 import { extraAttacksDue, runExtraAttacks } from "./extraAttacks.ts";
@@ -553,9 +554,7 @@ const passivePeriodicEffects = (id: number) => (recordOf(id)?.effects ?? []).fil
  *   (IsNonMeleeSpellCast(false, true, true), S l.3638) and the new cast ends the channel (U l.3911–3912). No DK kit spell channels.
  * - Category cooldowns are kept by spell, not by SpellCategory: the client's and the queue's category tests read the spell's own.
  * Not in S3, with the reasons (docs/superpowers/plans/2026-11-25-resto-druid-s3a*.md):
- * - Abolish Poison 2893, Rebirth 48477: the spec leaves them out (a battle res needs its own playbook rule).
- * - The Glyphs of Unburdened Rebirth 57857, of the Wild 57855, of Dash 59219: their spells (Rebirth, Mark of the Wild, Dash) are not
- *   cast; the sheet holds them.
+ * - The Glyphs of the Wild 57855 and of Dash 59219: their spells (Mark of the Wild, Dash) are not cast; the sheet holds them.
  * - Lunar Guidance, Nurturing Instinct: not in the premade (link 05320031--230033312031502431053313051).
  * - Intensity 17108's rage on Enrage (35359): its proc entry's family mask (Enrage, 0x80000) meets no kit spell.
  * - Natural Shapeshifter 16835, Nature's Focus 17066 (pushback: no spell pushback in the runner), Subtlety's dispel resist (SPELLMOD 28:
@@ -1322,7 +1321,7 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
           if (casting.ctx.dest) {
             if (unit.alive && destInRange(unit, spell, casting.ctx.dest, casting.ctx, false) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx) && checkItems(unit, spell, null) === null)
               launch(world, unit, state, spell, unit, casting.ends, casting.cost, casting.ctx, casting.ctx.dest);
-          } else if (target?.alive && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx) && checkItems(unit, spell, target) === null)
+          } else if (target && (isResurrection(spell) ? raisable(target) : target.alive) && targetFits(world, unit, spell, target) && inRange(unit, target, spell, false, casting.ctx) && !tooClose(unit, target, spell) && !lacksPower(unit, state, spell, casting.cost, casting.ends, casting.ctx) && checkItems(unit, spell, target) === null)
             launch(world, unit, state, spell, target, casting.ends, casting.cost, casting.ctx);
           state.readyAt = Math.max(casting.ends, state.gcd[spell.cast.gcdCategory] ?? 0);
           break;

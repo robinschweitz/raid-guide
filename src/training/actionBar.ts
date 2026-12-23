@@ -267,7 +267,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked on the second row: Tree of Life (lit while held; its press takes her to her
     // caster form, clientInput.ts), Dire Bear Form, Abolish Poison, Cyclone, Entangling Roots, Faerie Fire, Moonfire and Wrath; Hibernate
     // 18658 (the crowd control stage, 17 Dec 2026).
-    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447, 33891, 9634, 2893, 33786, 53308, 770, 48463, 48461, 18658],
+    spells: [48378, 2782, 18562, 17116, 29166, 22812, 48441, 53251, 48443, 48451, 50464, 48447, 33891, 9634, 2893, 33786, 53308, 770, 48463, 48461, 18658, 48477],
     auras: [33891, 16870, 48504, 16886, 9634, 2893],
   },
   "paladin:tank": {
