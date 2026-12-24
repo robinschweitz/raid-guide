@@ -159,8 +159,9 @@ test("every bar spell sends no unit exactly when the runner drops it (clientMask
   // The ground spells disagree, as tests/engine-client-targets.test.ts asserts: Targets 0x40 (Death and Decay, Volley, Flamestrike, Rain of
   // Fire), whose press waits for a point on the ground (clientInput.ts clientTargetGround). Summon Gargoyle 49206 disagrees too: sent without a
   // unit, the server picks the selection (S l.785–806; tests/engine-client-targets.test.ts SERVER_PICKS).
+  // Typhoon 61384 has Targets 0x40 too, but its SpellMissile row takes it off (0x80c83c): sent at once (24 Dec 2026).
   // The Attack button (6603, ActionBar.attack) is the client's attack request, not a cast.
-  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON && id !== 49206)
+  for (const [spec, bar] of Object.entries(ACTION_BARS)) for (const id of bar.spells) if (id !== ATTACK_BUTTON && id !== 49206 && id !== 61384)
     assert.equal((clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id)), (spellInfo(id).cast.targets & 0x40) === 0, `${spec} ${id}`);
 });
 

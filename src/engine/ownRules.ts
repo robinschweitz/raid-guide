@@ -26,7 +26,7 @@ import { isSingleTarget } from "./spells/auras.ts";
 import { heldForm } from "./spells/stealth.ts";
 
 /** The condition kinds, in the editor's order. */
-export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "raidAura", "selfHp", "bossTargetHp", "bossTarget", "fightTime", "stage", "counter"] as const;
+export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "raidAura", "selfHp", "bossTargetHp", "healerMana", "bossTarget", "fightTime", "stage", "counter"] as const;
 export type RuleConditionKind = (typeof RULE_CONDITIONS)[number];
 /** Whom a "bossTarget" condition may name, in the editor's order. */
 export const RULE_VICTIMS = ["tank", "noTank", "self"] as const;
@@ -57,17 +57,22 @@ export function checkOwnRules(book: Playbook): void {
         case "counter": if (!module.counters[c.counter]) throw new Error(`${where}: boss module "${module.id}" has no counter "${c.counter}"`); break;
         case "bossTarget": if (!RULE_VICTIMS.includes(c.who)) throw new Error(`${where}: the boss's target "${String(c.who)}" is not one of ${RULE_VICTIMS.join(", ")}`); break;
         case "stage": if (!book.phases.some((p) => p.id === c.stage)) throw new Error(`${where}: no stage "${c.stage}"`); break;
-        case "bossHp": case "bossPower": case "selfHp": case "bossTargetHp": case "fightTime": break;
+        case "bossHp": case "bossPower": case "selfHp": case "bossTargetHp": case "healerMana": case "fightTime": break;
         default: throw new Error(`${where}: unknown condition ${JSON.stringify(c)}`);
       }
     }
     const act = rule.do;
+    if ("target" in act && act.each && rule.slots.length !== 1) throw new Error(`${where}: each member's own unit of a wave needs exactly one slot, not ${rule.slots.length}`);
+    if ("target" in act && act.each) for (const n of act.each) {
+      const most = Math.max(0, ...act.target.map((unit) => module.units[unit]?.places?.length ?? 0));
+      if (!Number.isInteger(n) || n < 0 || n > most) throw new Error(`${where}: no place ${n} in a wave of ${act.target.join(", ")}`);
+    }
     if ("target" in act) for (const unit of act.target) if (!module.units[unit]) throw new Error(`${where}: boss module "${module.id}" has no unit "${unit}"`);
     if ("cast" in act && act.at.startsWith("slot:") && !book.slots.some((s) => s.id === act.at.slice(5))) throw new Error(`${where}: no slot "${act.at.slice(5)}"`);
     if ("cast" in act && (act.at.startsWith("unit:") || act.at.startsWith("loose:"))) {
       const kind = act.at.slice(act.at.indexOf(":") + 1);
       if (!module.units[kind]?.attackable) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
-    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"].includes(act.at) && !act.at.startsWith("slot:") && !act.at.startsWith("aura:")) throw new Error(`${where}: no cast target "${act.at}"`);
+    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank", "healerMana", "fallen"].includes(act.at) && !act.at.startsWith("slot:") && !act.at.startsWith("aura:")) throw new Error(`${where}: no cast target "${act.at}"`);
     if ("cast" in act && act.at.startsWith("aura:")) spellOf(module, act.at.slice(5), where);
     if ("hold" in act && !(Number.isInteger(act.hold) && act.hold >= 0)) throw new Error(`${where}: a spell to leave out is a spell id, not ${JSON.stringify(act.hold)}`);
     if ("move" in act && !["fixed", "boss", "spread", "each", "stay"].includes(act.move.mode)) throw new Error(`${where}: a move of mode "${act.move.mode}" is not a rule's`);
@@ -82,6 +87,16 @@ export function ruleFits(world: World, rule: OwnRule): boolean {
 
 const percent = (value: number, max: number): number => (max > 0 ? (value / max) * 100 : 0);
 
+/**
+ * The living healer with the least mana in percent, in raid order at equal shares; not one who has `spell` already (a second Innervate on him
+ * would only replace the first). A healer in a form counts by the bar he shows, so only a mana bar does (casterState powerType 0).
+ */
+function lowestMana(world: World, spell = 0): Unit | undefined {
+  return inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "healer" && !u.ai.controlled && casterState(u)?.powerType === 0 && (u.maxPower ?? 0) > 0
+    && !u.auras.some((a) => a.spell === spell))
+    .sort((a, b) => a.power! / a.maxPower! - b.power! / b.maxPower! || a.id - b.id)[0];
+}
+
 /** One condition for this bot at this moment. */
 export function conditionHolds(world: World, c: RuleCondition, unit: Unit, boss: Unit, module: BossModule): boolean {
   const between = (v: number, low?: number, high?: number) => (low === undefined || v >= low) && (high === undefined || v < high);
@@ -95,13 +110,17 @@ export function conditionHolds(world: World, c: RuleCondition, unit: Unit, boss:
       const timer = boss.ai.timers?.find((t) => t.id === id);
       return !!timer && Math.max(0, timer.at - world.time) <= c.within * 1000;
     }
-    case "alive": return inWorld(world).filter((u) => u.kind === c.unit && u.alive).length >= (c.atLeast ?? 1);
+    case "alive": return inWorld(world).filter((u) => u.kind === c.unit && u.alive && (c.within === undefined || Math.hypot(u.pos.x - unit.pos.x, u.pos.y - unit.pos.y) <= c.within)).length >= (c.atLeast ?? 1);
     case "selfAura": return hasAura(unit, module.spells[c.spell]!);
     case "raidAura": return inWorld(world).filter((u) => u.kind === "player" && u.alive && hasAura(u, module.spells[c.spell]!)).length >= (c.atLeast ?? 1);
     case "selfHp": return percent(unit.hp, unit.maxHp) < c.below;
     case "bossTargetHp": {
       const victim = boss.target === null ? undefined : world.units[boss.target];
       return !!victim?.alive && victim.kind === "player" && percent(victim.hp, victim.maxHp) < c.below;
+    }
+    case "healerMana": {
+      const healer = lowestMana(world);
+      return !!healer && percent(healer.power!, healer.maxPower!) < c.below;
     }
     case "bossTarget": {
       const victim = boss.target === null ? undefined : world.units[boss.target];
@@ -191,6 +210,7 @@ export function castTarget(world: World, at: string, caster: Unit, boss: Unit, d
   if (at === "boss") return alive(boss);
   if (at === "bossTarget") return boss.target === null ? undefined : alive(world.units[boss.target]);
   if (at === "mainTank") return run.mainTank === null ? undefined : alive(world.units[run.mainTank]);
+  if (at === "healerMana") return lowestMana(world, spell);
   if (at === "nextTank") {
     return inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "tank" && u.id !== boss.target && !u.ai.controlled)
       .sort((a, b) => threatValue(boss, b.id) - threatValue(boss, a.id) || a.id - b.id)[0];
@@ -221,6 +241,8 @@ function leaveForm(world: World, caster: Unit): void {
   serverCancelAura(world, caster, form, world.time);
   caster.ai.reform = { form, until: world.time + REFORM_AFTER };
 }
+/** After an area cast of a `first` rule the next caster waits this long [I]: the cone's flight (30 yd at 30 yd/s) and a moment to see it. */
+const AREA_TURN = 2000;
 /** How long a druid stays out of his form for the cast that needs it, at most [I]: a global cooldown, Rebirth's 2 s, and a step or two. */
 const REFORM_AFTER = 5000;
 
@@ -253,11 +275,15 @@ export function ownCastRules(world: World): void {
           const events = world.events as { e: string; unit?: number; spell?: number; target?: number | null }[];
           for (let i = own.from; i < events.length; i++) {
             const e = events[i]!;
-            if (e.e === "spell" && e.unit === caster.id && e.spell === act.cast && e.target === own.pending) { own.done.push(own.pending); delete own.pending; delete own.from; delete state[key]; break; }
+            // A cast without a unit of its own (Typhoon's cone, cast.ts isTrajectoryCast) has a null target: it went at the one asked for.
+            if (e.e === "spell" && e.unit === caster.id && e.spell === act.cast && (e.target === own.pending || e.target === null)) {
+              if (e.target === null) (run.ownRuleAreas ??= {})[rule.id] = world.time; own.done.push(own.pending); delete own.pending; delete own.from; delete state[key]; break; }
           }
           if (own.from !== undefined) own.from = events.length;
         }
         if (act.casters === "first" && casters.some((o) => o !== caster && state[`${rule.id}:${o.id}`] !== undefined)) continue;
+        // The next one waits to see what an area cast of the first did (the owner's owls take turns).
+        if (act.casters === "first" && world.time - (run.ownRuleAreas?.[rule.id] ?? -Infinity) < AREA_TURN) continue;
         const target = castTarget(world, act.at, caster, boss, own.done);
         if (!target) continue;
         const intent = { spell: act.cast, target: target.id };
@@ -265,6 +291,7 @@ export function ownCastRules(world: World): void {
         const cs = casterState(caster)!;
         if (!cs.requests.some((r) => r.kind === "cast" && r.intent.spell === act.cast)) {
           requestCast(caster, intent, Math.max(world.time, cs.readyAt), { first: true });
+          caster.ai.turnTo = target.id;
           own.pending = target.id; own.from ??= world.events.length;
         }
         state[key] ??= world.time;

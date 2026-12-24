@@ -76,6 +76,8 @@ export interface Mechanic {
   /** The slots it moves (a bot's own slot, not one it copies with "same as"). */
   slots: string[];
   difficulty?: "normal" | "heroic";
+  /** Only in raids of this size (as an own rule's `size`); absent: both. scenario.ts leaves the others out of the run's playbook. */
+  size?: 10 | 25;
   /** taunt-at-stacks: at this many stacks the other tank taunts. */
   stacks?: number;
   /**
@@ -93,7 +95,7 @@ export interface Mechanic {
   stage?: string;
   /**
    * heroism, divine-sacrifice, power-infusion, pain-suppression: cast once the boss's health is at or below this percent (1–99); absent: no
-   * health condition.
+   * health condition. defensive-at-power: the same limit, so that the cooldowns are kept for the end of the fight.
    */
   health?: number;
   /**
@@ -121,8 +123,8 @@ export type RuleCondition =
   | { if: "bossPower"; atLeast?: number; below?: number }
   /** The boss's timer fires within this many seconds. */
   | { if: "timer"; timer: string; within: number }
-  /** At least this many units of this kind stand (default 1). */
-  | { if: "alive"; unit: string; atLeast?: number }
+  /** At least this many units of this kind stand (default 1); `within`: only those at most this many yards from the bot. */
+  | { if: "alive"; unit: string; atLeast?: number; within?: number }
   /** The bot itself holds this aura (a debuff the boss gives, a mark). */
   | { if: "selfAura"; spell: string }
   /** At least this many living players hold this aura (default 1). */
@@ -131,6 +133,8 @@ export type RuleCondition =
   | { if: "selfHp"; below: number }
   /** The health of the boss's target (the player he attacks: after a tank swap the other tank) is below this percent; never without one. */
   | { if: "bossTargetHp"; below: number }
+  /** The mana of the living healer with the least (in percent of his maximum) is below this percent; never without a healer who uses mana. */
+  | { if: "healerMana"; below: number }
   /** Whom the boss attacks: a tank, a player who is no tank, or this bot itself; never without a target. */
   | { if: "bossTarget"; who: "tank" | "noTank" | "self" }
   /** Seconds since the pull: from (inclusive) and to (exclusive). */
@@ -144,17 +148,21 @@ export type RuleCondition =
 export type RuleAction =
   /** The rule's slots stand here instead of the stage's spot (fixed, boss, spread, each, stay). */
   | { move: Placement }
-  /** The rule's slots attack units of these kinds first, in this order. */
-  | { target: string[] }
+  /**
+   * The rule's slots attack units of these kinds first, in this order. `each`: every member his own unit of a wave (the owner's Saurfang
+   * tactic, 24 Dec 2026: fixed crossed beasts): by the members of his slot in raid order, the unit's place in its wave (UnitDef.places, from
+   * 1); 0 or absent: any. Once his own is dead the next target rule or the kill order takes over.
+   */
+  | { target: string[]; each?: number[] }
   /**
    * A bot of the rule's slots whose kit holds the spell casts it once each time the conditions begin to hold; at itself, the boss, the
    * boss's target, the main tank (whoever plays for threat now), the next tank (`nextTank`: of the living tanks the boss does not attack, the
-   * one with the most threat on it), a fallen raid member (`fallen`, for a resurrection: ownRules.ts) or a slot's first living member (`slot:<id>`); or a unit of the boss module's kind: the nearest one
+   * one with the most threat on it), the living healer with the least mana (`healerMana`, for Innervate: ownRules.ts), a fallen raid member (`fallen`, for a resurrection: ownRules.ts) or a slot's first living member (`slot:<id>`); or a unit of the boss module's kind: the nearest one
    * (`unit:<kind>`), or the nearest one whose victim is no tank (`loose:<kind>`). At a unit of a kind the rule comes again for each new
    * unit it picks. `first`: only the first who can; absent: each of them. `again`: as long as the conditions hold it casts each time the spell
    * is ready (not at a unit of a kind, which comes again by itself).
    */
-  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
+  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "healerMana" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
   /** The rule's slots leave this spell of their rotation out while it holds, before the pull too (23 Dec 2026). A cast rule's cast stays. */
   | { hold: number };
 

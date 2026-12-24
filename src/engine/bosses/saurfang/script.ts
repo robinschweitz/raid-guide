@@ -268,19 +268,20 @@ function novaTarget(world: World, boss: Unit): Unit | null {
 }
 
 /**
- * The Blood Beasts (72172, 72173): two near him (radius 7), rooted 1.5 s (Rising Gods: RISING_GODS.beastRoot), each at a random non-tank (JustSummoned l.421–428).
+ * The Blood Beasts: 72172 at his right and 72173 at his left, in 25-player also 72356 back left, 72357 back right and 72358 before him
+ * (Spell.dbc, read 24 Dec 2026: SUMMON 28 of 38508 at EffectImplicitTargetA 49, 50, 43, 42, 47, radius 7; SpellImplicitTargetInfo::
+ * CalcDirectionAngle SI l.95–121; the distance S l.1737–1739), in the order he casts them (l.518–522), rooted 1.5 s (Rising Gods: RISING_GODS.beastRoot), each at a random non-tank (JustSummoned l.421–428).
  * They are in his summons (l.461), so his death despawns them (his `died`).
  */
 function summonBeasts(world: World, boss: Unit): void {
   emit(world, { e: "spell", unit: boss.id, spell: S.summonBloodBeast, target: null });
-  // Two, and three more in 25-player (72356–72358, l.518–522); [I] the 25-player three at his back and flanks, 7 yd.
-  const angles = is25(world) ? [1, -1, 0.5, -0.5, 0].map((k) => (k === 0 ? Math.PI : k * (Math.PI / 2))) : [Math.PI / 2, -Math.PI / 2];
-  for (const angle of angles) {
+  const angles = [-Math.PI / 2, Math.PI / 2, ...(is25(world) ? [(3 * Math.PI) / 4, (-3 * Math.PI) / 4, 0] : [])];
+  for (const [i, angle] of angles.entries()) {
     const at = offset(boss.pos, boss.facing + angle, 7);
     const beast = addUnit(world, {
       kind: "beast", name: "Blood Beast", level: 82, pos: at, z: floor(at.x, at.y, boss.z ?? SAURFANG.z), facing: boss.facing,
       combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health[world.difficulty], summoner: boss.id,
-      ai: { script: "beast", rootedUntil: world.time + (risingGods(world) ? RISING_GODS.beastRoot : 1500) },
+      ai: { script: "beast", place: i + 1, rootedUntil: world.time + (risingGods(world) ? RISING_GODS.beastRoot : 1500) },
     });
     addAura(world, beast, S.resistantSkin, Infinity, beast);
     for (const p of zoneUnits(world)) addThreat(beast, p, 0); // DoZoneInCombat (CAI l.142–158)

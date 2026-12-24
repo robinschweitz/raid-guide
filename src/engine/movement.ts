@@ -65,6 +65,20 @@ export function moveJump(world: World, unit: Unit, to: Vec, speedXY: number): vo
   emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
 }
 /**
+ * Unit::KnockbackFrom of a creature (U l.15072–15090) → MotionMaster::MoveKnockbackFrom (MM l.620–660): away from `from`, 2 × speedZ / gravity ×
+ * speedXY yards at speedXY, its facing kept (SetOrientationFixed), its chase going on when it lands (MOTION_SLOT_CONTROLLED, `resume`). The
+ * flight's height is not kept [I], as moveJump's; MovePositionToFirstCollision is the end of the room's floor (moveAll, `knock`).
+ */
+export function knockbackFrom(world: World, unit: Unit, from: Vec, speedXY: number, speedZ: number): void {
+  if (unit.kind === "player") throw new Error(`${unit.name}: a player's knockback from a point (SMSG_MOVE_KNOCK_BACK, U l.15091–15108) is not built`);
+  if (speedXY <= 0.1) return;
+  const angle = angleTo(from, unit.pos), distance = speedXY * (2 * speedZ / GRAVITY);
+  const to = { x: unit.pos.x + Math.cos(angle) * distance, y: unit.pos.y + Math.sin(angle) * distance };
+  const under = unit.move.kind === "point" && unit.move.resume !== undefined ? unit.move.resume : unit.move;
+  unit.move = { kind: "point", to, speed: speedXY, id: 0, jump: true, knock: true, resume: under };
+  emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
+}
+/**
  * The controlled move a creature's MoveChase or MoveFollow goes under (MOTION_SLOT_CONTROLLED over MOTION_SLOT_ACTIVE), or null: its jump
  * (moveJump), or a pet's or guardian's fear (startFleeing).
  */
@@ -391,8 +405,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         unit.z = share === 1 ? move.z : unit.z + rise * share;
       } else {
         const to = moveTowards(unit.pos, move.to, step);
-        // A player's knockback flight (jumpTo) ends where the room's floor does.
-        if (move.jump && unit.kind === "player" && ground && unit.z !== undefined && ground(to.x, to.y, unit.z) === undefined) move.to = { ...unit.pos };
+        // A player's knockback flight (jumpTo) and a creature's (knockbackFrom) end where the room's floor does.
+        if (move.jump && (unit.kind === "player" || move.knock) && ground && unit.z !== undefined && ground(to.x, to.y, unit.z) === undefined) move.to = { ...unit.pos };
         else unit.pos = to;
       }
       if (unit.pos.x === move.to.x && unit.pos.y === move.to.y && (!unit.fly || move.z === undefined || unit.z === move.z)) {

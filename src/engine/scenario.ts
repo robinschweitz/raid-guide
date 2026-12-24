@@ -123,6 +123,11 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const world = createWorld({ seed: options.seed, difficulty: options.difficulty, profile: options.profile });
   // The playbook as a run of this size reads it (raid.ts sizedBook: the 25-player modes take raid25 and buffs25).
   const book = structuredClone(sizedBook(options.playbook, sizeOf(options.difficulty)));
+  // A mechanic rule for the other raid size is not of this run (Mechanic.size); every rule's reader sees only what holds.
+  if (book.mechanics) book.mechanics = book.mechanics.filter((m) => {
+    if (m.size !== undefined && m.size !== 10 && m.size !== 25) throw new Error(`playbook "${book.boss}": mechanic "${m.id}": size ${JSON.stringify(m.size)} is not 10 or 25`);
+    return m.size === undefined || m.size === sizeOf(options.difficulty);
+  });
   world.playbook = book;
   // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.
   checkHealPools(book);

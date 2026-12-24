@@ -114,7 +114,7 @@ for (const [key, def] of Object.entries(SPECS)) {
       chosen.push(talent.ranks[rank - 1]!);
     });
   });
-  const glyphs = option(`PremadeSpecGlyph.${classId}.${def.premade}`).split(",").map(Number).map((item) => {
+  const glyphs = option(`PremadeSpecGlyph.${classId}.${def.premade}`).split(",").map(Number).map((of) => def.glyphItems?.[of] ?? of).map((item) => {
     const learn = glyphItems.get(item);
     const glyph = learn === undefined ? undefined : glyphOfLearn.get(learn);
     if (glyph === undefined) throw new Error(`${key}: glyph item ${item} has no glyph`);
@@ -1579,8 +1579,9 @@ function applyGeneralFixes(id: string, s: SpellOut): void {
     // SIC l.5258–5270: a charge or jump without speed and family moves at SPEED_CHARGE 42 (MotionMaster.h l.136).
     if ([96, 149, 41, 42, 138].includes(e.effect) && s.cast && !s.cast.speed && !s.family) s.cast.speed = 42;
     if (e.effect === 94) e.target = 1; // SIC l.5272–5276: SPELL_EFFECT_SELF_RESURRECT on TARGET_UNIT_CASTER
-    // SIC l.5279–5294: a TARGET_DEST_TRAJ 89 spell's trigger takes its range: not built.
-    if (e.target === 89 || e.targetB === 89) throw new Error(`spell ${id}: SIC l.5279–5294 (the trajectory's trigger range) is not built`);
+    // SIC l.5279–5294: a TARGET_DEST_TRAJ 89 effect's own trigger takes the spell's range: not built. Typhoon 61384's effect there is a DUMMY
+    // without one (its cone 53227 is effect 1's, at no trajectory): nothing to correct.
+    if ((e.target === 89 || e.targetB === 89) && e.trigger) throw new Error(`spell ${id}: SIC l.5279–5294 (the trajectory's trigger range) is not built`);
   }
   if (activeIcon.get(Number(id)) === 2158) s.attributes = (s.attributes | 0x40) >>> 0; // SIC l.5296–5299: flight forms are passive (SD l.376)
   // SIC l.5301–5322 by family: Seals of the Pure on Seal of Righteousness; Icy Touch's family flag 0x40; Aimed Shot.

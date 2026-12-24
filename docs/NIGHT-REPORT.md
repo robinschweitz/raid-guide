@@ -7841,3 +7841,36 @@ Deathwhisper and Marrowgar 10 of 10 in all four modes.
 **Not verified:**
 - No AzerothCore reference run of the new behaviour. The places, the 12 yd and the 28 and 18 % are our own values.
 - The bots do all this every time: with players in the raid 25H is harder than this number says.
+
+## Saurfang: the owner's 25-player tactic, Typhoon, and 10H (24 Dec 2026)
+
+The owner: "Ja bitte" (Saurfang 10H the same way, until 100 of 100), then a picture of the common 25-player heroic tactic: "Schau bitte wie diese Taktik performt. Das ist was
+die meisten Spieler kennen. Mach aber erstmal das 10H fertig".
+
+**Result:**
+- **25H with the owner's tactic: 100 of 100** on seeds 2201–2300, which no run had used before. On the same 24 seeds as our old spread both win all, with 0.2 against 0.8 deaths a
+  fight. It replaces our spread in the playbook for 25 players.
+- **10H: 86 of 100** on seeds 1621–1720. The goal of 100 is not reached. With item level 264 (a test copy) 80 of 80; the gear is the owner's decision.
+- 10N and 25N 10 of 10 each.
+
+**Built:**
+- Typhoon 61384, for the bots and the human (docs/GAPS.md "Typhoon 61384"); knockback on creatures.
+- The Blood Beasts come at the places of Spell.dbc.
+- The rule language: each member his own unit of a wave (`each`), units alive within a distance of the player (`within`), a healer's mana, mechanics of one raid size, a
+  health limit for the tanks' cooldowns. All in the tactics editor.
+
+**Playbook (Saurfang), changed:** 25 players: `pairs`, `pairs-hunter`, `tanks-front`, `healers-behind`, `own-beast`, `own-beast-hunter` and `typhoon` in place of the spread rules and
+`marked-to-middle`. 10 players: `defensives-10`, `heroism-10`, `sacrifice-tank-10`, `hand-of-sacrifice-10`.
+
+**Checked:**
+- The suite in three parts: 3522 passed, 3 skipped, 6 failed, all six expectations of before: the 10-player cooldowns and Heroism (3), the places of the old spread, a flight from
+  beasts that Typhoon now keeps away, and Typhoon's press in the second bar test. Corrected with the reasons in the tests; their five files pass. golden: all 36 runs identical. tsc.
+- Wow.exe for Typhoon's press: 0x80c790 case 0x59, SpellMissile row 1263.
+- In the browser (deDE, tactics editor, 25H, seed 2201): the pairs, a wave at 42 s, each player's own beast, one of them changed and undone, no errors.
+
+**Gaps:** docs/GAPS.md, "The owner's 25-player heroic tactic at Saurfang" and "Saurfang 10H".
+
+**Not verified:**
+- No AzerothCore reference run of Typhoon, the knockback or the bots' new behaviour. Typhoon not pressed by hand in the browser; the button tests press it.
+- Lady Deathwhisper and Marrowgar in the normal modes (heroic, 10 and 25 players: 10 of 10 each, seeds 1–10).
+- The bots do all this every time: with players in the raid 25H is harder than this number says.

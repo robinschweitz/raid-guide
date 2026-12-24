@@ -73,6 +73,8 @@ test("a press sends no unit exactly when the runner drops the unit: clientMask 0
   for (const spec of BAR_SPECS) for (const id of KITS[spec]!) {
     const same = (clientMask(spellInfo(id)) === 0) === !takesUnitTarget(spellInfo(id));
     if (SERVER_PICKS.has(id)) { assert.equal(same, false, `${spec} ${id}`); continue; }
+    // Typhoon (24 Dec 2026): Targets 0x40, which its SpellMissile row takes off (0x80c83c): sent at once, no point.
+    if (id === 61384) { assert.equal(clientMask(spellInfo(id)), 0); assert.equal(same, true); continue; }
     if ((spellInfo(id).cast.targets & 0x40) !== 0) ground.add(id);
     assert.equal(same, (spellInfo(id).cast.targets & 0x40) === 0, `${spec} ${id}`);
   }

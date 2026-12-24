@@ -781,3 +781,11 @@ auraScripts["spell_dru_brambles_treant"] = {
     return barkskinChance(owner) > 0;
   },
 };
+
+// -61391 Typhoon (spell_dru_typhoon DRU l.1134–1150): OnEffectHitTarget on effect 0 (KNOCK_BACK): the Glyph of Typhoon 62135 prevents the
+// knockback; without it the default effect runs (cast.ts KNOCK_BACK).
+const GLYPH_OF_TYPHOON = 62135;
+spellScripts["spell_dru_typhoon"] = {
+  casts: SCRIPT_CASTS.spell_dru_typhoon,
+  effectHitTarget: { 0: (_world, caster) => (holds(caster, GLYPH_OF_TYPHOON) ? "prevent" : undefined) },
+};

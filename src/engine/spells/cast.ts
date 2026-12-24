@@ -21,7 +21,8 @@ import { CHARGE_EFFECT, chargeTo } from "./charge.ts";
 import { destTargetBack, effectJumpDest, isBuiltJumpDest, JUMP_DEST } from "./jump.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
-import { jumpTo, startConfused, startFleeing, stopMoving } from "../movement.ts";
+import { immobilized, jumpTo, knockbackFrom, startConfused, startFleeing, stopMoving } from "../movement.ts";
+import { angleTo } from "../geometry.ts";
 import { range, unitRng, type Rng } from "../rng.ts";
 import { auraEffectAmountByIcon, holds } from "./scripts/common.ts";
 import { addDamageThreat, addThreat, applyDamage, attacked, removeAuraEntry, victim, type DamageExtra } from "../combat.ts";
@@ -545,7 +546,7 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
  * - Holiness 70757 effect 1 (DUMMY at the caster; the T10 Holy 4P's proc): a grep of 70757 and 70756 in the server's source and in
  *   spell_script_names finds nothing (11 Dec 2026, the Holy Paladin): no handler.
  */
-const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "70757:1", "64859:1", "47804:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "70657:1",
+const DUMMY_NO_EFFECT: ReadonlySet<string> = new Set(["53385:0", "53385:1", "70757:1", "64859:1", "47804:0", "61384:0", "50842:0", "50842:1", "31980:0", "41637:0", "51425:2", "66974:2", "66953:2", "51411:0", "70657:1",
   "49052:1", "37826:0", "46968:2",
   // Judgement of Righteousness 20187 effect 2 (DUMMY without an implicit target, the tooltip's number; 17 Dec 2026): EffectDummy's paladin
   // cases are Hammer of the Righteous's flags and Righteous Defense 31789 (SE l.641, l.739–766), no spell_script_names row for 20187.
@@ -716,7 +717,7 @@ export function checkEffects(spell: SpellInfo): void {
     // KNOCK_BACK with its OnEffectHitTarget hook (Thunderstorm 59159's effect 2, spell_sha_thunderstorm SHA l.1253–1268): the hook prevents
     // the default effect or throws (scripts/shaman.ts: the Glyph of Thunderstorm 62132's PreventHitDefaultEffect, the knockback itself not
     // built). Spell::EffectKnockBack (SE l.5237 on, HIT_TARGET) has no handler here: effectHit's KNOCK_BACK case throws if it is reached.
-    if (e.effect === KNOCK_BACK && dummyHook(spell, e.i)) continue;
+    if (e.effect === KNOCK_BACK && (dummyHook(spell, e.i) || e.target === CONE_ENEMY_104)) continue;
     // A cast's APPLY_AREA_AURA_PARTY 35 or _RAID 65 (an area aura the caster holds and spreads, areaAura.ts): built at the caster
     // (casterAreaAura: Tranquility's effect 0; TARGET_UNIT_CASTER 1 alone: Divine Sacrifice 64205 and Divine Guardian's 70940, S6a Task 10)
     // for an aura type the runner builds.
@@ -753,6 +754,8 @@ const hasNoTarget = (e: EffectData): boolean => (e.effect === EFFECT.DUMMY && e.
   // A DUMMY at TARGET_DEST_CASTER_RANDOM 72 (Army of the Dead's 42651 effect 0): a destination only (SelectImplicitCasterDestTargets S l.1735–1772),
   // no unit; the summon after it reads it (guardians.ts guardianDest).
   || isCasterRandomDummy(e)
+  // Typhoon 61384's DUMMY at the trajectory's destination and its trigger without a target (isTrajectoryCast).
+  || isTrajectoryDummy(e)
   // A JUMP_DEST at a destination (jump.ts): TARGET_OBJECT_TYPE_DEST adds no unit (SelectImplicitTargetDestTargets S l.1781–1816).
   || isBuiltJumpDest(e);
 /**
@@ -765,6 +768,16 @@ const isCasterObject = (e: EffectData): boolean => e.effect >= 104 && e.effect <
 const DEST_CASTER_RANDOM_72 = 72;
 /** A DUMMY at TARGET_DEST_CASTER_RANDOM whose EffectDummy does nothing (DUMMY_NO_EFFECT): hasNoTarget. */
 const isCasterRandomDummy = (e: EffectData): boolean => e.effect === EFFECT.DUMMY && e.target === DEST_CASTER_RANDOM_72 && e.targetB === 0;
+
+/**
+ * TARGET_DEST_TRAJ 89 (SelectImplicitTrajTargets S l.1970–2051): it only moves a cast's destination, and only when the client sent a trajectory
+ * (HasTraj); never a unit. Typhoon 61384 (24 Dec 2026): its effect 0 a DUMMY there that EffectDummy has no case for, its effect 1 TRIGGER_SPELL
+ * without implicit targets, which EffectTriggerSpell launches at once at the caster (HANDLE_LAUNCH, SE l.943–961): 53227, a cone before him.
+ */
+const DEST_TRAJ = 89;
+const isTrajectoryDummy = (e: EffectData): boolean => e.effect === EFFECT.DUMMY && e.target === DEST_TRAJ && e.targetB === 0;
+const isTrajectoryCast = (spell: SpellInfo): boolean => spell.effects.some(isTrajectoryDummy)
+  && spell.effects.every((e) => isTrajectoryDummy(e) || (e.effect === EFFECT.TRIGGER_SPELL && e.target === 0 && e.targetB === 0));
 
 /** SPELL_AURA_ABILITY_IGNORE_AURASTATE 262 (SpellAuraDefines.h). */
 const ABILITY_IGNORE_AURASTATE = 262;
@@ -1603,6 +1616,7 @@ export function targetKind(spell: SpellInfo): "caster" | "casterAndMaster" | "ma
   if (spell.effects.some((e) => e.target === UNIT_PET || e.targetB === UNIT_PET)) throw new Error(`spell ${spell.id}: TARGET_UNIT_PET beside other targets is not built`);
   const kinds = new Set(spell.effects.filter((e) => !hasNoTarget(e)).map((e) => unitTargetOf(spell, e)));
   if (kinds.size === 1 && kinds.has(1)) return "caster";
+  if (isTrajectoryCast(spell)) return "summon";
   if (isCasterAuraAndArea(spell)) {
     if (spell.cast.maxTargets > 0 || chainOf(spell) > 1) throw new Error(`spell ${spell.id}: MaxAffectedTargets or a chain with the caster's auras and an area at the caster is not built`);
     if (new Set(spell.effects.filter(isCasterAreaDummy).map((e) => e.radius)).size !== 1) throw new Error(`spell ${spell.id}: area effects with different radii (S l.995–1007) are not built`);
@@ -2071,8 +2085,9 @@ export function launchTriggerNeedsTarget(spell: SpellInfo, e: EffectData): boole
   // TARGET_DEST_TARGET_ENEMY 53 with TARGET_UNIT_DEST_AREA_ENEMY 16 (Starfall's splash 53190 from its star 53195): its explicit target mask is
   // TARGET_FLAG_UNIT_ENEMY (SI GetExplicitTargetMask; NeedsExplicitUnitTarget SI l.1078–1081), so it is cast at each hit target, as an area at it.
   const destAtTarget = (x: EffectData): boolean => x.target === 53 && x.targetB === 16;
+  // TARGET_UNIT_CONE_ENEMY_104 (Typhoon's 53227): reference CASTER, no explicit target.
   // TARGET_DEST_CASTER 18 (the Mirror Image's summons 58831, 58833, 58834 from 58832, 17 Dec 2026): reference CASTER, no explicit target.
-  if (trig.effects.some((x) => x.target !== 1 && x.target !== UNIT_PET && x.target !== 22 && x.target !== 18 && !EXPLICIT_TARGETS.has(x.target) && !destAtTarget(x)))
+  if (trig.effects.some((x) => x.target !== 1 && x.target !== UNIT_PET && x.target !== 22 && x.target !== 18 && x.target !== CONE_ENEMY_104 && !EXPLICIT_TARGETS.has(x.target) && !destAtTarget(x)))
     throw new Error(`spell ${trig.id}: implicit targets ${kinds.join(", ")} are not built for a triggered spell`);
   // A TargetB TARGET_DEST_TARGET_BACK 65 (Warp 35779, the Shadowfiend's Shadowcrawl trigger, 17 Dec 2026) adds TARGET_FLAG_UNIT to the
   // explicit target mask (TARGET_REFERENCE_FLAGS: reference TARGET), so the trigger is cast at the hit target: its destination is behind it.
@@ -2137,6 +2152,9 @@ const launching = new WeakMap<Unit, number[]>();
 export const isLaunching = (unit: Unit, spell: number): boolean => launching.get(unit)?.includes(spell) ?? false;
 
 export function launch(world: World, caster: Unit, state: CasterState, spell: SpellInfo, target: Unit, at: number, cost: number, ctx: CastContext, dest?: Point): void {
+  // A bot turns to what it casts at (mod-playerbots, PlayerbotAI.cpp l.3768); a cone from the caster (Typhoon) goes where he faces. The order
+  // is the playbook rule's (ownRules.ts); a player's own cast goes where he looks.
+  if (isTrajectoryCast(spell) && caster.ai.turnTo === target.id) { caster.facing = angleTo(caster.pos, target.pos); delete caster.ai.turnTo; }
   const list = launching.get(caster) ?? [];
   launching.set(caster, list);
   list.push(spell.id);
@@ -3337,8 +3355,13 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
       throw new Error(`spell ${spell.id} effect ${e.i}: a SCRIPT_EFFECT without a script hook (Spell::EffectScriptEffect's cases) is not built`);
     case KNOCK_BACK:
       // Spell::EffectKnockBack (SE l.5237 on, HIT_TARGET): a hook that prevented it returned above (Thunderstorm with its glyph, SHA
-      // l.1257–1262); the knockback itself is not built.
-      throw new Error(`spell ${spell.id} effect ${e.i}: knock back (Spell::EffectKnockBack SE l.5237 on) is not built`);
+      // l.1257–1262). A creature that is a boss (isWorldBoss, IsDungeonBoss) or rooted stays (SE l.5254–5261); its cast ends (l.5264–5265); then
+      // MiscValue / 10 away from the caster and the value / 10 up (l.5267–5269; KnockbackFrom). A player, a vehicle or a giant is not met.
+      if (unit.kind === "player") throw new Error(`spell ${spell.id} effect ${e.i}: a player's knock back (Unit::KnockbackFrom U l.15091–15108) is not built`);
+      if (unit.kind === "boss" || immobilized(unit)) return;
+      if (unit.cast) interruptModuleCast(world, unit, caster);
+      knockbackFrom(world, unit, caster.pos, e.misc / 10, effectValue(caster, spell, e, rng, ctx) / 10);
+      return;
     default:
       throw new Error(`spell ${spell.id} effect ${e.i}: effect ${e.effect} has no hit handler in the runner (its scripts: ${scriptNamesOf(spell.id).join(", ") || "none"})`);
   }

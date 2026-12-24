@@ -18,8 +18,8 @@ const book = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) 
 const S = SAURFANG.spells;
 const BEACON = 53563;
 /** Fought to `seconds` after the pull. */
-function fought(seconds: number, seed = 881) {
-  const s = buildScenario({ profile: "rising-gods", playbook: book, seed, start: "pull", difficulty: "25h", consumables: true });
+function fought(seconds: number, seed = 881, playbook = book) {
+  const s = buildScenario({ profile: "rising-gods", playbook, seed, start: "pull", difficulty: "25h", consumables: true });
   while (s.world.combatStart === null || s.world.time - s.world.combatStart < seconds * 1000) run(s.world, 50, s.systems);
   return { ...s, him: s.world.units.find((u) => u?.kind === "boss")! };
 }
@@ -33,7 +33,8 @@ test("Rising Gods: a Blood Beast's first swing comes 2.75 s after its summon at 
 });
 
 test("a ranged player runs from the Blood Beast that is after him", () => {
-  const { world, systems } = fought(39.9);
+  // Without the druids' Typhoon (24 Dec 2026), which keeps the beasts from coming within the 12 yd.
+  const { world, systems } = fought(39.9, 881, { ...book, rules: book.rules!.filter((r) => r.id !== "typhoon") });
   let ran = 0;
   for (let i = 0; i < 200; i++) {
     run(world, 50, systems);
@@ -85,15 +86,14 @@ test("the fight is over once the only living players are on nobody's threat list
   assert.equal(fightOver(world), "raid");
 });
 
-test("a marked player of the outer places goes to the middle, where every healer reaches him, and stays there", () => {
-  const { world, systems, him } = fought(3);
-  const marked = inWorld(world).find((u) => u.name === "Orsolde")!;
-  const healers = inWorld(world).filter((u) => u.kind === "player" && u.role === "healer");
-  const outOfReach = () => healers.filter((h) => dist(h.pos, marked.pos) > 40 + h.combatReach + marked.combatReach).length;
-  while (world.time - world.combatStart! < 12_000) run(world, 50, systems);
-  assert.ok(outOfReach() >= 2, `on her own place ${outOfReach()} healers do not reach her`);
-  addAura(world, marked, S.markOfTheFallenChampion, Infinity, him);
-  while (world.time - world.combatStart! < 20_000) run(world, 50, systems);
-  assert.equal(outOfReach(), 0);
-  assert.ok(dist(marked.pos, him.pos) < 12, "nearer than Blood Nova picks its target");
+test("every healer behind him reaches every ranged player's and the hunter's place (the owner's tactic, 24 Dec 2026), and they stand in five pairs", () => {
+  // Before it three of six healers did not reach two southern places, and the marked died there (docs/GAPS.md "Saurfang's lost fights at 25H").
+  const { world } = fought(20);
+  const raid = inWorld(world).filter((u) => u.kind === "player" && u.alive);
+  const healers = raid.filter((u) => u.role === "healer"), far = raid.filter((u) => ["ranged", "hunters"].includes(world.run!.slotOf[u.id]!));
+  assert.deepEqual([healers.length, far.length], [6, 10]);
+  for (const u of far) {
+    for (const h of healers) assert.ok(dist(h.pos, u.pos) <= 40 + h.combatReach + u.combatReach, `${h.name} does not reach ${u.name}`);
+    assert.equal(far.filter((v) => v !== u && dist(u.pos, v.pos) < 5).length, 1, `${u.name} has one partner`);
+  }
 });

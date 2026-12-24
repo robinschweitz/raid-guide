@@ -22,6 +22,8 @@ import { applyModF, OP } from "./spells/mods.ts";
 const ex = (spell: SpellInfo, n: number): number => spell.attributesEx[n - 1] ?? 0;
 /** Attributes 0x200 SPELL_ATTR0_HELD_ITEM_ONLY (SharedDefines.h l.379): 0x80c790's item branch at 0x80c96f, not built. */
 const HELD_ITEM_ONLY = 0x200;
+/** SpellMissile.dbc Flags of the kits' trajectory spells (24 Dec 2026, tools/dump-dbc.ts): Typhoon 61384 has row 1263, Flags 1. */
+const SPELL_MISSILE_FLAGS: Readonly<Record<number, number>> = { 61384: 1 };
 /** AttributesEx1 0x80000 SPELL_ATTR1_EXCLUDE_CASTER (SharedDefines.h l.426): 0x80bc80's self test (0x80bda9–0x80bdc8). */
 const EXCLUDE_CASTER = 0x80000;
 /**
@@ -59,7 +61,13 @@ export function clientMask(spell: SpellInfo): number {
   // (Targets 0x40: Flamestrike 42926, 17 Dec 2026) never reaches the unit path (clientInput.ts clientCastTarget's DEST_LOCATION rule), so
   // there the flag changes nothing; without 0x40 the skipped unit (targeting mode) is not built.
   if (a === 0x10 && (mask & 0x40) === 0) throw new Error(`spell ${spell.id}: EffectImplicitTargetA[0] 16 without Targets 0x40 in the client's press (0x80c790: the unit skipped, 0x80c932) is not built`);
-  if (a === 0x59) throw new Error(`spell ${spell.id}: EffectImplicitTargetA[0] ${a} in the client's press (0x80c790) is not built`);
+  // 0x59 (0x80c821–0x80c83c): the spell's SpellMissile row (0x65c290 on the store 0xad4934 by the record's +0x28c, Spell.dbc field 227
+  // SpellMissileID); bit 1 of its Flags takes 0x40 off, and the press is sent at once with no point.
+  if (a === 0x59) {
+    const flags = SPELL_MISSILE_FLAGS[spell.id];
+    if (flags === undefined) throw new Error(`spell ${spell.id}: its SpellMissile flags for EffectImplicitTargetA[0] 89 in the client's press (0x80c82d) are not read`);
+    if (flags & 1) mask &= ~0x40;
+  }
   if (a === 1) mask &= ~0x400;
   else if (a === 5) mask &= ~0x8000;
   else if (a === 6 || a === 0x35) mask |= 0x80;

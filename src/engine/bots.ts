@@ -685,10 +685,10 @@ export const bots: System = (world) => {
   // is skipped below, as before): the kill order's candidates, the pursuits, the burning ground.
   // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
   // The owner's own target rules (ownRules.ts) come first, each while it holds for the bot.
-  const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false,
+  const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false, each: (r.do as { each?: number[] }).each,
     applies: (bot: Unit) => r.slots.includes(run.slotOf[bot.id] ?? "") && ruleHolds(world, r, bot, b) })) : []));
-  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
-    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
+  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", each: undefined, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
+    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, each: undefined, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
@@ -871,7 +871,7 @@ export const bots: System = (world) => {
     // Saurfang's Blood Power, +1 % per point), never while one of his own still runs.
     if (bot.role === "tank" && fighting && b.alive && b.target === bot.id && b.power !== undefined && runningDefensive(bot) === undefined) {
       const rule = rulesOf(world, module).find(({ rule, def }) => def.rule === "defensive-at-power" && rule.slots.includes(run.slotOf[bot.id] ?? ""))?.rule;
-      if (rule && b.power >= (rule.power ?? 70)) useDefensive(world, bot);
+      if (rule && b.power >= (rule.power ?? 70) && (rule.health === undefined || b.hp * 100 <= rule.health * b.maxHp)) useDefensive(world, bot);
     }
     // The playbook's taunt-at-stacks rule: a tank of its slots taunts the boss off the other tank once
     // that one holds the rule's stacks of the aura and more than this one, and plays for threat on him.
@@ -934,11 +934,17 @@ export const bots: System = (world) => {
     if (held && !(held.alive && held.target === bot.id)) delete bot.ai.holding;
     else if (held && inReach(bot, held)) chosen = held;
     // The nearest in reach, or the farthest (crossed: one that turns on this bot runs the longest way).
+    let waits = false;
     const firstOf = (list: typeof pools): Unit | undefined => {
       for (const { rule, units } of list) {
         if (!rule.applies(bot)) continue;
         const sign = rule.farthest ? -1 : 1;
-        const unit = units.filter((u) => inReach(bot, u)).sort((x, y) => sign * (dist(x.pos, bot.pos) - dist(y.pos, bot.pos)) || x.id - y.id)[0];
+        // His own of the wave (RuleAction.each), by his place among his slot's members; 0: any.
+        const own = rule.each?.[(run.members[run.slotOf[bot.id] ?? ""] ?? []).indexOf(bot.id)] ?? 0;
+        const mine = own === 0 ? units : units.filter((u) => u.ai.place === own);
+        // His own stands but out of his reach (just thrown back): he waits for it on the boss and leaves the others to theirs.
+        if (own !== 0 && mine.length && !mine.some((u) => inReach(bot, u))) { waits = true; return undefined; }
+        const unit = mine.filter((u) => inReach(bot, u)).sort((x, y) => sign * (dist(x.pos, bot.pos) - dist(y.pos, bot.pos)) || x.id - y.id)[0];
         if (unit) return unit;
       }
       return undefined;
@@ -953,7 +959,7 @@ export const bots: System = (world) => {
       const stays = bot.id === run.mainTank && b.alive && bot.target === b.id && inReach(bot, b);
       chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units));
     }
-    chosen ??= firstOf(kills);
+    if (!waits) chosen ??= firstOf(kills);
     const target: Unit = chosen ?? b;
     // The playbook's allowed "set behind" (mod-playerbots' "behind" strategy, behindPoint): a melee damage dealer with no other move
     // this step steps behind its target (23 Dec 2026: out of the fanatics' Shadow Cleave, a 104° cone in front of them).

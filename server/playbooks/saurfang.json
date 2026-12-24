@@ -381,6 +381,61 @@
       "notes": {
         "enGB": "From 70 Blood Power on he hits 70 % harder: while you hold him, use your next defensive cooldown (Death Knight: Vampiric Blood, then Icebound Fortitude; Paladin: Divine Protection).",
         "deDE": "Ab 70 Blutmacht schlägt er 70 % härter: Solange du ihn hältst, zieh deinen nächsten Defensiv-Cooldown (Todesritter: Vampirblut, dann Eisige Gegenwehr; Paladin: Göttlicher Schutz)."
+      },
+      "size": 25
+    },
+    {
+      "id": "defensives-10",
+      "kind": "defensive-blood-power",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "power": 60,
+      "label": {
+        "enGB": "Cooldowns kept for the Frenzy (10 players)",
+        "deDE": "Cooldowns für die Raserei aufheben (10 Spieler)"
+      },
+      "notes": {
+        "enGB": "Keep your defensive cooldowns until he nears 30 %: in his Frenzy he strikes a third faster. From then on use the next one whenever his Blood Power is high.",
+        "deDE": "Heb deine Defensiv-Cooldowns auf, bis er sich 30 % nähert: In der Raserei schlägt er ein Drittel schneller. Ab dann zieh immer den nächsten, wenn seine Blutmacht hoch ist."
+      },
+      "size": 10,
+      "health": 33
+    },
+    {
+      "id": "heroism-10",
+      "kind": "heroism",
+      "slots": [
+        "ranged",
+        "healers"
+      ],
+      "size": 10,
+      "health": 32,
+      "label": {
+        "enGB": "Heroism for the Frenzy (10 players)",
+        "deDE": "Heldentum für die Raserei (10 Spieler)"
+      },
+      "notes": {
+        "enGB": "Heroism at about 30 %, so that his Frenzy is as short as it can be.",
+        "deDE": "Heldentum bei etwa 30 %, damit die Raserei so kurz wie möglich ist."
+      }
+    },
+    {
+      "id": "sacrifice-tank-10",
+      "kind": "divine-sacrifice",
+      "slots": [
+        "ot"
+      ],
+      "size": 10,
+      "health": 29,
+      "label": {
+        "enGB": "Divine Sacrifice in the Frenzy (10 players)",
+        "deDE": "Heilige Opferung in der Raserei (10 Spieler)"
+      },
+      "notes": {
+        "enGB": "Paladin tank: Divine Sacrifice early in his Frenzy.",
+        "deDE": "Paladin-Tank: Heilige Opferung früh in der Raserei."
       }
     },
     {
@@ -434,127 +489,10 @@
   ],
   "rules": [
     {
-      "id": "marked-to-middle",
+      "id": "pairs",
       "label": {
-        "enGB": "25 players: marked players go to the middle",
-        "deDE": "25 Spieler: Gezeichnete gehen in die Mitte"
-      },
-      "notes": {
-        "enGB": "With the Mark of the Fallen Champion: go to him and stay there. All healers reach you in the middle (three of six do not reach the outer places), and Blood Nova picks nobody within 12 yd of him. Measured (24 Dec 2026, 25H, him hitting 12 % harder, seeds 1141-1190): 50 of 50 won, without the rule 46.",
-        "deDE": "Mit dem Mal des gefallenen Champions: Geh zu ihm und bleib dort. In der Mitte erreichen dich alle Heiler (die äußeren Plätze erreichen drei von sechs nicht), und die Blutnova wählt niemanden im Umkreis von 12 m um ihn. Gemessen (24. Dez. 2026, 25H, er schlägt 12 % härter zu, Seeds 1141-1190): 50 von 50 gewonnen, ohne die Regel 46."
-      },
-      "size": 25,
-      "when": [
-        {
-          "if": "selfAura",
-          "spell": "markOfTheFallenChampion"
-        }
-      ],
-      "slots": [
-        "ranged",
-        "healers",
-        "tank-healer",
-        "hunters"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -498.5,
-            2212
-          ],
-          "react": "flee-beast",
-          "reactDistance": 12
-        }
-      }
-    },
-    {
-      "id": "spread-tank-healer",
-      "label": {
-        "enGB": "25 players: the tank healer 15 yd from him",
-        "deDE": "25 Spieler: Der Tankheiler steht 15 m von ihm"
-      },
-      "size": 25,
-      "when": [
-        {
-          "if": "stage",
-          "stage": "normal"
-        }
-      ],
-      "slots": [
-        "tank-healer"
-      ],
-      "do": {
-        "move": {
-          "mode": "fixed",
-          "at": [
-            -510.9,
-            2210.3
-          ],
-          "react": "flee-beast",
-          "reactDistance": 12
-        }
-      },
-      "notes": {
-        "enGB": "In reach of both tanks and more than 12 yd from everyone else: Blood Nova hits everyone within 12 yd of its target. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
-        "deDE": "In Reichweite beider Tanks und über 12 m von allen anderen: Die Blutnova trifft alle im Umkreis von 12 m um ihr Ziel. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
-      }
-    },
-    {
-      "id": "spread-healers",
-      "label": {
-        "enGB": "25 players: each healer has his own place",
-        "deDE": "25 Spieler: Jeder Heiler hat seinen eigenen Platz"
-      },
-      "size": 25,
-      "when": [
-        {
-          "if": "stage",
-          "stage": "normal"
-        }
-      ],
-      "slots": [
-        "healers"
-      ],
-      "do": {
-        "move": {
-          "mode": "each",
-          "spots": [
-            [
-              -488,
-              2223.7
-            ],
-            [
-              -487.4,
-              2200.6
-            ],
-            [
-              -509.7,
-              2197
-            ],
-            [
-              -512.5,
-              2223.6
-            ],
-            [
-              -500.5,
-              2229.8
-            ]
-          ],
-          "react": "flee-beast",
-          "reactDistance": 12
-        }
-      },
-      "notes": {
-        "enGB": "In the inner ring, more than 12 yd from everyone (Blood Nova), so that at least two of you reach every place. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
-        "deDE": "Im inneren Ring, über 12 m von allen (Blutnova), sodass jeden Platz mindestens zwei von euch erreichen. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
-      }
-    },
-    {
-      "id": "spread-ranged",
-      "label": {
-        "enGB": "25 players: each ranged player has his own place",
-        "deDE": "25 Spieler: Jeder Fernkämpfer hat seinen eigenen Platz"
+        "enGB": "25 players: The ranged stand in pairs",
+        "deDE": "25 Spieler: Fernkampf in Zweiergruppen"
       },
       "size": 25,
       "when": [
@@ -571,40 +509,40 @@
           "mode": "each",
           "spots": [
             [
-              -519.6,
-              2188
+              -499,
+              2238.4
             ],
             [
-              -522.5,
-              2201.2
+              -510.6,
+              2190.2
             ],
             [
-              -529.3,
-              2212.8
+              -520.6,
+              2213
             ],
             [
-              -526,
-              2225.8
+              -508.9,
+              2236.1
             ],
             [
-              -517.5,
-              2236.3
+              -520.7,
+              2210.1
             ],
             [
-              -505.4,
-              2242.6
+              -501.3,
+              2237.5
             ],
             [
-              -492,
-              2244
+              -500.6,
+              2184.8
             ],
             [
-              -497.4,
-              2191.7
+              -510.7,
+              2234.7
             ],
             [
-              -492.7,
-              2178.9
+              -512.3,
+              2192.1
             ]
           ],
           "react": "flee-beast",
@@ -612,15 +550,15 @@
         }
       },
       "notes": {
-        "enGB": "More than 12 yd from everyone: Blood Nova hits everyone within 12 yd of its target. Kill the Blood Beasts first. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
-        "deDE": "Über 12 m von allen: Die Blutnova trifft alle im Umkreis von 12 m um ihr Ziel. Töte zuerst die Blutbestien. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
+        "enGB": "Five pairs: far left and far right, half left and half right, and the two Balance druids furthest back in the middle.",
+        "deDE": "Fünf Zweiergruppen: ganz links und ganz rechts, halb links und halb rechts, und die beiden Gleichgewichts-Druiden ganz hinten in der Mitte."
       }
     },
     {
-      "id": "spread-hunters",
+      "id": "pairs-hunter",
       "label": {
-        "enGB": "25 players: the hunter apart from the ranged",
-        "deDE": "25 Spieler: Der Jäger abseits der Fernkämpfer"
+        "enGB": "25 players: The hunter in the far right pair",
+        "deDE": "25 Spieler: Der Jäger in der Gruppe ganz rechts"
       },
       "size": 25,
       "when": [
@@ -636,16 +574,135 @@
         "move": {
           "mode": "fixed",
           "at": [
-            -506.1,
-            2179.8
+            -502.6,
+            2185.4
           ],
           "react": "flee-beast",
           "reactDistance": 12
         }
       },
       "notes": {
-        "enGB": "More than 12 yd from everyone. Kill the Blood Beasts first. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
-        "deDE": "Über 12 m von allen. Töte zuerst die Blutbestien. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
+        "enGB": "You are the second of the far right pair.",
+        "deDE": "Du bist der Zweite in der Gruppe ganz rechts."
+      }
+    },
+    {
+      "id": "tanks-front",
+      "label": {
+        "enGB": "25 players: Both tanks in front of him",
+        "deDE": "25 Spieler: Beide Tanks direkt vor ihm"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -490.8,
+            2211.3
+          ]
+        }
+      },
+      "notes": {
+        "enGB": "Stand on the main tank, so that he keeps facing the same way at every swap and his Blood Beasts always come at the same places.",
+        "deDE": "Steh beim Haupttank: So schaut er bei jedem Wechsel in dieselbe Richtung, und seine Blutbestien kommen immer an denselben Plätzen."
+      }
+    },
+    {
+      "id": "healers-behind",
+      "label": {
+        "enGB": "25 players: The healers behind him with the melee",
+        "deDE": "25 Spieler: Die Heiler hinter ihm beim Nahkampf"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -500,
+            2211.3
+          ],
+          "react": "flee-beast",
+          "reactDistance": 12
+        }
+      },
+      "notes": {
+        "enGB": "Directly behind him: from here you reach everyone, and Blood Nova goes at the ranged.",
+        "deDE": "Direkt hinter ihm: Von hier erreichst du alle, und die Blutnova geht auf den Fernkampf."
+      }
+    },
+    {
+      "id": "own-beast",
+      "label": {
+        "enGB": "25 players: Every pair has its own Blood Beast",
+        "deDE": "25 Spieler: Jede Gruppe hat ihre feste Blutbestie"
+      },
+      "size": 25,
+      "when": [],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "target": [
+          "beast"
+        ],
+        "each": [
+          1,
+          3,
+          5,
+          4,
+          5,
+          1,
+          2,
+          4,
+          3
+        ]
+      },
+      "notes": {
+        "enGB": "Crossed, so that it has the longest way to you: far left the one at his right, half left behind him right, far right the one at his left, half right behind him left, the druids the one in front of him.",
+        "deDE": "Über Kreuz, damit sie den längsten Weg zu dir hat: ganz links die rechts von ihm, halb links die hinten rechts, ganz rechts die links von ihm, halb rechts die hinten links, die Druiden die vor ihm."
+      }
+    },
+    {
+      "id": "own-beast-hunter",
+      "label": {
+        "enGB": "25 players: The hunter's Blood Beast",
+        "deDE": "25 Spieler: Die Blutbestie des Jägers"
+      },
+      "size": 25,
+      "when": [],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "target": [
+          "beast"
+        ],
+        "each": [
+          2
+        ]
+      },
+      "notes": {
+        "enGB": "Yours is the one at his left.",
+        "deDE": "Deine ist die links von ihm."
       }
     },
     {
@@ -735,7 +792,34 @@
         "cast": 6940,
         "at": "bossTarget",
         "casters": "first"
-      }
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
     },
     {
       "id": "pain-suppression",
@@ -840,6 +924,34 @@
         "cast": 48477,
         "at": "fallen",
         "again": true
+      }
+    },
+    {
+      "id": "typhoon",
+      "label": {
+        "enGB": "25 players: The Balance druids throw the Blood Beasts back",
+        "deDE": "25 Spieler: Die Gleichgewichts-Druiden werfen die Blutbestien zurück"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "alive",
+          "unit": "beast",
+          "atLeast": 3,
+          "within": 28
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 61384,
+        "at": "unit:beast",
+        "casters": "first"
+      },
+      "notes": {
+        "enGB": "Typhoon as soon as they stand together: it throws them back and slows them for 6 s. Only one druid at a time, so that the other one's is ready for the next.",
+        "deDE": "Taifun, sobald sie beisammenstehen: Er wirft sie zurück und verlangsamt sie 6 s. Immer nur ein Druide, damit der andere seinen für die nächsten bereit hat."
       }
     }
   ]

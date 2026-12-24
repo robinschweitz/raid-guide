@@ -107,6 +107,8 @@ export type Move =
     /** A creature's MoveJump (movement.ts moveJump): its active generator under the jump (MOTION_SLOT_ACTIVE under _CONTROLLED), which goes on
      * at the jump's end. */
     resume?: Move;
+    /** A creature's knockback flight (Unit::KnockbackFrom, movement.ts knockbackFrom): it ends where the room's floor does. */
+    knock?: true;
     /**
      * A charge (MoveCharge, spells/charge.ts; UNIT_STATE_CHARGING until it ends): the unit to attack on arrival, or null for none
      * (PointMovementGenerator::DoFinalize PMG l.258–271). A spline at its own speed, as a knockback's.
@@ -341,6 +343,8 @@ export interface RunState {
    * asked for now (ownRules.ts).
    */
   ownRuleTargets?: Record<string, { done: number[]; pending?: number; from?: number }>;
+  /** When a rule's area cast (one without a unit target) last went off, by rule id (ownRules.ts AREA_TURN). */
+  ownRuleAreas?: Record<string, number>;
   /**
    * The hunters' traps (a trap rule): where, by whom, armed until; once an enemy comes within its
    * trigger it becomes an area (`until`) that slows the enemies in it.

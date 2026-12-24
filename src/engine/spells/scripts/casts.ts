@@ -236,6 +236,7 @@ export const SCRIPT_CASTS = {
   spell_dru_innervate: [],
   // The treant's (17 Dec 2026, guardians.ts): its scaling's amounts (character/petSheet.ts) and Brambles, whose daze 50411 is not built.
   spell_dru_treant_scaling: [],
+  spell_dru_typhoon: [],
   spell_dru_brambles_treant: [],
   // Nourish's glyph only sets the hit heal (D l.2034–2070).
   spell_dru_nourish: [],

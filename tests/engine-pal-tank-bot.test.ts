@@ -60,13 +60,15 @@ const book = (boss: string) => JSON.parse(readFileSync(`server/playbooks/${boss}
 
 test("Saurfang 10N: the rune swap's taunts are Hand of Reckoning through the runner, and Divine Protection is a real cast", () => {
   // The raid kills him in about 130 s, before his own Blood Power reaches the rule's 70 in 15 of seeds 1–16 (20 Dec 2026), so the test
-  // gives him 70 as soon as Durgur holds him after a swap: what is checked is the rule's answer, not the raid's damage.
+  // gives him 70 as soon as Durgur holds him after a swap: what is checked is the rule's answer, not the raid's damage. And 32 % of his
+  // health: with 10 players the tanks keep their cooldowns until he is below 33 % (defensives-10, 24 Dec 2026).
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang"), rotations: { ...ROTATIONS, "paladin:tank": PROT } });
   const durgur = inWorld(world).find((u) => u.name === "Durgur")!;
   const boss = inWorld(world).find((u) => u.kind === "boss")!;
   while (world.time < 120_000 && !(boss.target === durgur.id && casterState(durgur)!.log.some((l) => l.spell === HAND_OF_RECKONING))) run(world, 100, systems);
   assert.equal(boss.target, durgur.id, "Durgur has taken him over");
   boss.power = 70;
+  boss.hp = Math.min(boss.hp, Math.floor(boss.maxHp * 0.32));
   run(world, 15_000, systems);
   const spells = eventsOf(world.events, "spell").filter((e) => e.unit === durgur.id);
   assert.ok(spells.some((e) => e.spell === HAND_OF_RECKONING && e.target === boss.id), "a Hand of Reckoning at Saurfang");

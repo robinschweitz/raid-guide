@@ -1199,6 +1199,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // TARGET_DEST_DYNOBJ_ENEMY 28, a non-positive target) and its tick 48466 (SCHOOL_DAMAGE at 76 with 16): negative, as Blizzard; no
   // AURA_IS_DEBUFF, no Mechanic IMMUNE_SHIELD, no spell_custom_attr row.
   48467, 48466,
+  // Typhoon 61384 (24 Dec 2026, Spell.dbc read that day: a DUMMY at TARGET_DEST_TRAJ 89 and TRIGGER_SPELL of 53227, a negative trigger without an
+  // aura, SI l.3233–3240) and its cone 53227 (KNOCK_BACK, SCHOOL_DAMAGE and MOD_DECREASE_SPEED at TARGET_UNIT_CONE_ENEMY_104, l.3188–3192 and a
+  // non-positive target): negative; no AURA_IS_DEBUFF, no Mechanic IMMUNE_SHIELD, no spell_custom_attr row.
+  61384, 53227,
   // Earthliving Weapon (Passive) 52008, the Restoration Shaman's imbue's equip aura (22 Dec 2026, Spell.dbc read that day: e0 PROC_TRIGGER_SPELL 42 at
   // TARGET_UNIT_TARGET_ALLY 21, l.3157–3159: no answer, then the target; e1 MOD_HEALING_DONE 135 of +151 at TARGET_UNIT_CASTER 1, negative only
   // below 0, l.3120–3128; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row): positive. Asked when it triggers under a silence on its holder (cast.ts checkCast).

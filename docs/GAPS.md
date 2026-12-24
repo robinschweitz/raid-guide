@@ -1032,7 +1032,12 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
 - **Hurricane 48467** — built 22 Dec 2026 (area.ts: a persistent area of held effects only, MOD_DECREASE_SPEED and MOD_MELEE_HASTE, beside
   its damage tick 48466; bots.ts stopThinHurricane: mod-playerbots' "hurricane channel check"; tests/engine-hurricane.test.ts): on the
   kit and the bar, ground-targeted, and in balance-druid.json at 3 enemies. No AzerothCore reference run.
-- **Typhoon** — not in the kit: its trigger at TARGET_DEST_TRAJ (SIC l.5279–5294, the trajectory's range).
+- **Typhoon 61384** — built 24 Dec 2026 (tests/engine-typhoon.test.ts): its trigger 53227 is launched at the druid (a 104° cone, 30 yd,
+  1190 nature damage, a knockback of 15 yd/s, about 11 yd, −50 % speed for 6 s; bosses and the rooted are not thrown). The press sends no
+  point: its SpellMissile row 1263 has Flags 1 (Wow.exe 0x80c821–0x80c83c). On the kit and the bar; the bots cast it by a playbook rule
+  only (Saurfang, 25 players), it is not in balance-druid.json. The premade's Glyph of Typhoon, which stops the knockback, is out for the Glyph of Dash
+  (our choice, from the other druid premades). Not built: the trajectory's own range (SIC l.5279–5294; the effect there is a DUMMY without a
+  script). No AzerothCore reference run.
 - **Force of Nature 33831** — built 17 Dec 2026 (src/engine/guardians.ts; tests/engine-guardians.test.ts): on the kit and the bar, a
   ground-targeted press. In balance-druid.json since the same day, at the target's position (Bot rotations, "Guardians in the
   rotations"). See "The full-kits merge", Guardians.
@@ -2635,6 +2640,21 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     - **[I], our own values:** all places, the middle (-498.5, 2212), 12 yd to run from a beast, 28 % and 18 % for Divine Sacrifice.
     - **Not built:** Scent of Blood's 80 % slow on players (72769). A hit on an immune player still gives Blood Power here; not checked against AzerothCore.
     - **More than a real raid:** the bots do all this every time. Their win rate is not a measure for players.
+  - **The owner's 25-player heroic tactic at Saurfang** (24 Dec 2026, from the owner's picture; tests/engine-saurfang-tactic.test.ts): in the playbook for 25 players in place
+    of our spread. Five ranged pairs, each player his fixed crossed Blood Beast (`each`), the two Balance druids furthest back who throw the wave back with Typhoon in turns
+    (at 3 beasts within 28 yd), healers and melee behind him, both tanks on one spot in front of him.
+    - **The beasts' places were wrong:** they come at his right, left, behind him left and right, and in front of him (Spell.dbc 72172, 72173, 72356–72358, targets 49, 50,
+      43, 42, 47; 7 yd), as in the owner's picture. All win rates before this day had them elsewhere. Both tanks on one spot, or he turns by 41° at each swap and the
+      places turn with him.
+    - **Measured, 25H, seeds 2001–2024, all variants 24 of 24:** our spread | the owner's tactic: 0.8 | 0.2 deaths a fight, 24.5 | 15.4 hits by beasts, won after 220 | 212 s.
+      Without Typhoon 1.0 deaths and 23.9 hits. A player whose own beast is out of reach hits the boss (0.2 deaths); helping with the others' beasts instead gives 0.9.
+      Then **100 of 100** on seeds 2201–2300, 0.6 deaths a fight. 10N and 25N 10 of 10 each (2101–2110).
+    - **In 10H Typhoon does harm** (26 of 40 against 36, seeds 1621–1660: the two beasts live longer), so the rule is for 25 players.
+    - **[I], our own values:** the spots measured off the picture, 28 yd, 3 beasts, 2 s between two druids' casts.
+  - **Saurfang 10H: 86 of 100, not solved** (seeds 1621–1720; 73 of 80 on other seeds). New for 10 players: the tanks' cooldowns below 33 % of his health, Heroism at 32 %, Divine
+    Sacrifice at 29 %, Hand of Sacrifice for both tanks. Before: about 84 % with the old playbook, on other seeds. The losses: a tank dies in his Frenzy after about 170–230 s, most often after early marks.
+    - **Tried, not taken:** Nourish and Innervate rules (73 of 80 either way), a Holy Paladin in place of the Discipline Priest (10 of 40 at best), a third healer.
+    - **With item level 264, as 10H drops itself, 80 of 80** (a test copy, seeds 1541–1580, two playbooks). The bots wear 251 there; the gear is the owner's decision.
 - **The 264 gear of the 25-player heroic mode** — built 22 Dec 2026 (the owner: "ja 264 ausrüstung") — training/Gear.ts GearTier, gearTierOf,
   gear264.json; tests/engine-gear264.test.ts — each premade's own items in their highest version up to item level 264 (T10's Sanctified pieces, the
   10-player heroic belts, boots, bracers, weapons and trinkets; Trial of the Crusader's heroic trinkets 258, the Ashen Verdict rings' second tier
@@ -2649,7 +2669,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 and then 100 of 100 on 23 Dec); Saurfang 10H 8 (31 of 40 on 24 Dec), 25N 10, 25H 5 with the 264 gear, before it 0 (100 of 100 on 24 Dec)
+  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 and then 100 of 100 on 23 Dec); Saurfang 10H 8 (31 of 40, later 86 of 100 on 24 Dec), 25N 10, 25H 5 with the 264 gear, before it 0 (100 of 100 on 24 Dec)
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

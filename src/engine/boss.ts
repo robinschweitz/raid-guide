@@ -143,6 +143,8 @@ export interface UnitDef {
   attackable: boolean;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
+  /** Units of this kind that come in waves at fixed places: each place's words, in the order of their numbers (Unit.ai.place, from 1). */
+  places?: readonly Words[];
   /**
    * It never acts: no movement, swing or cast of its own (the training dummy, npc_training_dummy: rooted, ATTACK_STOP). A stun or root on
    * it changes only what its control state changes in others' rolls (no dodge, parry or block, U l.3489–3521; auras.ts applyAura).

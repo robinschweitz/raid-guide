@@ -79,7 +79,9 @@ export const saurfang: BossModule = {
   units: {
     // Blood Power is his energy (Reset: SetPower(POWER_ENERGY, 0)).
     boss: { entry: 37813, display: 30790, attackable: true, staysDead: true, power: "energy" },
-    beast: { entry: 38508, display: 31107, attackable: true, staysDead: false },
+    beast: { entry: 38508, display: 31107, attackable: true, staysDead: false, places: [
+      { enGB: "at his right", deDE: "rechts von ihm" }, { enGB: "at his left", deDE: "links von ihm" },
+      { enGB: "behind him, left", deDE: "hinten links" }, { enGB: "behind him, right", deDE: "hinten rechts" }, { enGB: "in front of him", deDE: "vor ihm" }] },
   },
   // His Blood Beasts' timer, for the hunters' trap and the playbook's triggers.
   // and his Rune of Blood's, for the tank swap (the free tank keeps his taunt for it).

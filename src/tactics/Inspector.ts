@@ -373,7 +373,7 @@ export class Inspector {
     for (const slot of e.book.slots) {
       const label = document.createElement("label");
       const check = document.createElement("input"); check.type = "checkbox"; check.checked = rule.slots.includes(slot.id);
-      check.addEventListener("change", () => e.edit(() => { rule.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : rule.slots.includes(id))); }));
+      check.addEventListener("change", () => e.edit(() => { rule.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : rule.slots.includes(id))); if ("target" in rule.do) delete rule.do.each; }));
       label.append(check, ` ${e.slotLabel(slot.id)}`);
       slots.append(label);
     }
@@ -395,6 +395,7 @@ export class Inspector {
         case "alive": return { if: "alive", unit: units[0]?.[0] ?? "" };
         case "selfHp": return { if: "selfHp", below: 35 };
         case "bossTargetHp": return { if: "bossTargetHp", below: 30 };
+        case "healerMana": return { if: "healerMana", below: 50 };
         case "bossTarget": return { if: "bossTarget", who: "noTank" };
         case "fightTime": return { if: "fightTime", from: 0 };
         case "stage": return { if: "stage", stage: e.book.phases[0]?.id ?? "" };
@@ -429,8 +430,9 @@ export class Inspector {
         case "alive":
           row.append(select(units, c.unit, (v) => { c.unit = v; }));
           bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
+          bound(() => c.within, (v) => { if (v === undefined || v <= 0) delete c.within; else c.within = v; }, o.within);
           break;
-        case "selfHp": case "bossTargetHp": row.append(number(c.below, (v) => { c.below = Math.max(1, Math.min(100, v ?? 35)); })); break;
+        case "selfHp": case "bossTargetHp": case "healerMana": row.append(number(c.below, (v) => { c.below = Math.max(1, Math.min(100, v ?? 35)); })); break;
         case "bossTarget": row.append(select(RULE_VICTIMS.map((v): [string, string] => [v, o.victims[v]]), c.who, (v) => { c.who = v as typeof c.who; })); break;
         case "fightTime":
           bound(() => c.from, (v) => { if (v === undefined) delete c.from; else c.from = Math.max(0, v); }, o.from);
@@ -498,12 +500,24 @@ export class Inspector {
       for (const [kind, name] of [...(bossUnit ? [["boss", e.names.creature(bossUnit.entry)] as [string, string]] : []), ...units]) {
         const label = document.createElement("label");
         const check = document.createElement("input"); check.type = "checkbox"; check.checked = act.target.includes(kind);
-        check.addEventListener("change", () => e.edit(() => { act.target = check.checked ? [...act.target.filter((k) => k !== kind), kind] : act.target.filter((k) => k !== kind); }));
+        check.addEventListener("change", () => e.edit(() => { act.target = check.checked ? [...act.target.filter((k) => k !== kind), kind] : act.target.filter((k) => k !== kind); delete act.each; }));
         const place = act.target.indexOf(kind);
         label.append(check, ` ${place >= 0 ? `${place + 1}. ` : ""}${name}`);
         list.append(label);
       }
       this.#field(box, o.targetUnits, list);
+      // Units that come in waves at fixed places: which of them each member of the rule's one slot takes (RuleAction.each).
+      const places = act.target.map((kind) => module.units[kind]?.places).find((p) => p !== undefined);
+      if (places && rule.slots.length === 1) {
+        const slotOf = assignedSlots(e.raid(), e.book);
+        const title = document.createElement("h3"); title.textContent = o.ownOfWave; box.append(title);
+        hint(o.ownOfWaveHint);
+        e.raid().filter((m) => slotOf.get(m) === rule.slots[0]).forEach((m, i, all) => this.#field(box, m.name,
+          select([["0", o.anyOfWave], ...places.map((words, n): [string, string] => [String(n + 1), words[e.locale]])], String(act.each?.[i] ?? 0), (v) => {
+            const each = all.map((_, j) => (j === i ? Number(v) : act.each?.[j] ?? 0));
+            if (each.some((n) => n > 0)) act.each = each; else delete act.each;
+          })));
+      }
     } else {
       const castable = this.#ownCastSpells(rule.slots);
       const spell = "hold" in act ? act.hold : act.cast;
@@ -516,7 +530,7 @@ export class Inspector {
     }
     if ("hold" in act) hint(o.holdHint);
     if ("cast" in act) {
-      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
+      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank", "healerMana", "fallen"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
         ...spells.map(([name, label]): [string, string] => [`aura:${name}`, o.castAtAura.replace("{spell}", label)]),
         ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
         ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];
@@ -579,6 +593,8 @@ export class Inspector {
     this.#field(box, l.ruleSlots, slots);
     this.#field(box, l.ruleDifficulty, this.#select([["", l.bothDifficulties], ["normal", l.normalOnly], ["heroic", l.heroicOnly]], rule.difficulty ?? "",
       (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
+    this.#field(box, l.own.size, this.#select([["", l.own.bothSizes], ["10", l.own.size10], ["25", l.own.size25]], rule.size === undefined ? "" : String(rule.size),
+      (v) => { if (v) rule.size = Number(v) as 10 | 25; else delete rule.size; }));
     if (def.rule === "taunt-at-stacks")
       this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(5, Math.round(v ?? 3))); }, 1));
     // crowd-control: the class that controls first (bots.ts crowdControl); the classes with a control (bots.ts CROWD_CONTROL) in the raid.
@@ -589,7 +605,10 @@ export class Inspector {
     }
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
-    if (def.rule === "defensive-at-power") this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
+    if (def.rule === "defensive-at-power") {
+      this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
+      this.#field(box, l.buffs.ruleHealth, this.#number(rule.health, (v) => { if (v === undefined) delete rule.health; else rule.health = Math.max(1, Math.min(99, Math.round(v))); }, 1));
+    }
     const priestRule = def.rule === "power-infusion" || def.rule === "pain-suppression";
     if (def.rule === "heroism" || def.rule === "divine-sacrifice" || priestRule) {
       // Its moment (heroism.ts, divineSacrifice.ts, priestRules.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %,

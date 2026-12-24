@@ -19,8 +19,8 @@ const S = SAURFANG.spells;
 const his_ = (u: { ai: unknown }) => u.ai as { timers: unknown[] };
 
 /** Pulled; `valdris` false: Valdris on MODELS (no rotation for deathknight:tank), the Fire Mage still on the runner. */
-function pulled(seed = 1, valdris = true) {
-  const s = buildScenario({ profile: "azerothcore", playbook: book, seed, start: "pull", difficulty: "10n", ...(valdris ? {} : { rotations: { "mage:ranged": ROTATIONS["mage:ranged"]! } }) });
+function pulled(seed = 1, valdris = true, playbook = book) {
+  const s = buildScenario({ profile: "azerothcore", playbook, seed, start: "pull", difficulty: "10n", ...(valdris ? {} : { rotations: { "mage:ranged": ROTATIONS["mage:ranged"]! } }) });
   const him = s.world.units.find((u) => u.kind === "boss")!;
   for (let i = 0; i < 400 && !him.ai.engaged; i++) step(s.world, s.systems);
   assert.ok(him.ai.engaged, "he is pulled");
@@ -210,7 +210,9 @@ test("his tanks' cooldowns: the tank who holds him uses his next defensive once 
   const { DEFENSIVE_SPELLS } = await import("../src/engine/defensives.ts");
   // He dies in about 150 s now (seeds 1–24, 19 Dec 2026), before his Blood Power reaches 70 under the Death Knight: the test gives him the
   // power once each tank has held him for 5 s, so the rule is what it checks, not the raid's speed.
-  const { world, systems, him } = pulled(2);
+  // The rule of 25 players (power 70, no health limit), here for 10: theirs waits for 33 % of his health (engine-saurfang-tactic.test.ts).
+  const mechanics = book.mechanics!.filter((m) => m.id !== "defensives-10").map((m) => { const { size: _, ...any } = m; return m.id === "defensives" ? any : m; });
+  const { world, systems, him } = pulled(2, true, { ...book, mechanics });
   const used: { spell: number; tank: string; power: number }[] = [];
   let seen = world.events.length, since = world.time, last = him.target;
   const raised = new Set<number>();

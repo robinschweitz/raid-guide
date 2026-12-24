@@ -18,6 +18,8 @@ export interface SpecDef {
    * PremadeSpecName.<class>.<n>): its number for the class; the tool reads its talent link and glyphs.
    */
   premade: number;
+  /** Glyphs of the premade's list left out for others, by glyph item (the tool swaps them): from → to. */
+  glyphItems?: Readonly<Record<number, number>>;
   /** Buffs the character keeps on itself (presence, stance, form, armour spell), highest ranks. */
   self: readonly number[];
   /**
@@ -210,7 +212,10 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   "druid:tank": { spec: "feral-bear", premade: 1, self: [9634] },          // Dire Bear Form
   "druid:healer": { spec: "restoration", premade: 2, self: [33891] },      // Tree of Life
   "druid:melee": { spec: "feral-cat", premade: 3, self: [768] },           // Cat Form
-  "druid:ranged": { spec: "balance", premade: 0, self: [24858] },          // Moonkin Form
+  // Moonkin Form. Its premade's minor Glyph of Typhoon (item 44922) is out for the Glyph of Dash 43674, the minor of mod-playerbots' other druid
+  // premades (PremadeSpecGlyph.11.2–6): with 62135 Typhoon knocks nobody back (spell_dru_typhoon DRU l.1134–1150), and the owner's Saurfang 25
+  // Heroic tactic (24 Dec 2026) lives on the Balance druids' knockback. The choice of the minor in its place is [I].
+  "druid:ranged": { spec: "balance", premade: 0, self: [24858], glyphItems: { 44922: 43674 } },
 };
 
 /**
@@ -728,13 +733,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 32182, 8012, 49273, 49276, 55459, 526, 2645,
     58643, 58734, 58757, 8512, 61657, 51514, 51533],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
-  // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Not built (docs/GAPS.md): Typhoon 61384 (its trigger at TARGET_DEST_TRAJ,
-  // SIC l.5279–5294). Hurricane 48467 (22 Dec 2026: a channel whose area holds MOD_DECREASE_SPEED and MOD_MELEE_HASTE, area.ts; its tick 48466). Force of
+  // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Typhoon 61384 (24 Dec 2026: its trigger 53227 launched at the druid,
+  // cast.ts isTrajectoryDummy; the press sends no point, clientTargets.ts). Hurricane 48467 (22 Dec 2026: a channel whose area holds MOD_DECREASE_SPEED and MOD_MELEE_HASTE, area.ts; its tick 48466). Force of
   // Nature 33831 (17 Dec 2026, the guardians: src/engine/guardians.ts; the guide's cooldown), aimed at the ground.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/balance/dps-rotation-cooldowns-abilities-pve):
   // + Abolish Poison 2893, Remove Curse 2782, Cyclone 33786, Entangling Roots 53308, the caster form's Rejuvenation 48441, Regrowth 48443 and
   // Tranquility 48447, and Dire Bear Form 9634. Rebirth 48477 (23 Dec 2026).
-  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658, 33831, 48467, 48477],
+  "druid:ranged": [48461, 48465, 48463, 48468, 53201, 770, 29166, 22812, 2893, 2782, 33786, 53308, 48441, 48443, 48447, 9634, 18658, 33831, 48467, 48477, 61384],
   // The Feral Druid in cat form (11 Dec 2026), a manual starter: Mangle (Cat), Shred, Rake, Rip, Ferocious Bite, Savage Roar, Tiger's Fury,
   // Berserk, Faerie Fire (Feral), Swipe (Cat), Claw, Maim. Out of the kit: Pounce and Ravage (stealth: Prowl is not built), Dash, Cower.
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/feral/dps-rotation-cooldowns-abilities-pve):

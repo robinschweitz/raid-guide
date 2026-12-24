@@ -197,9 +197,9 @@ export class Lists {
       const def = bossOf(e.book.boss).mechanics[rule.kind];
       const sprite = e.icons?.spell(def ? (def.rule === "reach" ? def.units[0]! : def.icon) : "");
       const li = this.#row("#d8d0b8", sprite ? Icons.element(sprite, 20) : undefined, `${e.ruleLabel(rule.id)} (${rule.slots.map((s) => e.slotLabel(s)).join(", ")})`,
-        rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
+        [rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : "", rule.size ? (rule.size === 25 ? l.own.size25 : l.own.size10) : ""].filter(Boolean).join(", ") || undefined);
       li.classList.toggle("selected", rule.id === e.rule);
-      li.classList.toggle("off", !!rule.difficulty && (rule.difficulty === "heroic") !== e.difficulty.endsWith("h"));
+      li.classList.toggle("off", (!!rule.difficulty && (rule.difficulty === "heroic") !== e.difficulty.endsWith("h")) || (rule.size !== undefined && rule.size !== sizeOf(e.difficulty)));
       li.addEventListener("click", () => e.selectRule(rule.id));
       ul.append(li);
     }

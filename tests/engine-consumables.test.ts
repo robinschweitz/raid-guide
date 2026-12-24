@@ -104,17 +104,21 @@ test("the human drinks by his own press only", () => {
 
 test("a bot shaman's Heroism 3 s after the pull without a playbook rule, cast through the runner; a human shaman and a rule of the playbook's keep it", () => {
   const after = (over: Partial<ScenarioOptions>): World => { const { world, systems } = build({ ...over }); toPull(world, systems); run(world, 8000, systems); return world; };
-  const world = after({});
+  const none = (w: World): void => assert.equal(drunk(named(w, "Naraya"), HEROISM).length, 0);
+  // The playbook has its own rule for 10 players since 24 Dec 2026 (heroism-10): without it the raid's default comes.
+  const bare = book();
+  bare.mechanics = bare.mechanics!.filter((m) => m.kind !== "heroism");
+  none(after({}));
+  const world = after({ playbook: bare });
   const at = drunk(named(world, "Naraya"), HEROISM);
   assert.equal(at.length, 1);
   assert.ok(at[0]! >= world.combatStart! + 3000 && at[0]! < world.combatStart! + 7000, String(at[0]! - world.combatStart!));
   for (const u of world.units.filter((x) => x.kind === "player" && x.alive)) assert.ok(holds(u, HEROISM) && holds(u, EXHAUSTION), u.name);
-  const none = (w: World): void => assert.equal(drunk(named(w, "Naraya"), HEROISM).length, 0);
-  none(after({ controlled: "ranged", controlledClass: "shaman" }));
-  const b = book();
+  none(after({ controlled: "ranged", controlledClass: "shaman", playbook: bare }));
+  const b = structuredClone(bare);
   b.mechanics = [...(b.mechanics ?? []), { id: "lust", kind: "heroism", slots: b.slots.map((s) => s.id), health: 30 }];
   none(after({ playbook: b }));
-  none(after({ profile: "azerothcore" }));
+  none(after({ profile: "azerothcore", playbook: bare }));
 });
 
 test("UNIT_FIELD_BOUNDINGRADIUS of a pet (1.0 × its scale) and of a summon (its model's × its scale), Creature::SetObjectScale", () => {
