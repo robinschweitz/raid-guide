@@ -11,6 +11,7 @@
 // follow Rising Gods' logs (character/consumables.ts): the first just before the pull, the second 123 s after it.
 
 import type { Unit, World } from "./types.ts";
+import { incapacitated } from "./bosses/index.ts";
 import { inWorld, type System } from "./world.ts";
 import { prePullLeftOf } from "./casters.ts";
 import { specKeyOf } from "./character/specs.ts";
@@ -53,7 +54,7 @@ export const drinkPotions: System = (world) => {
   const before = prePullLeftOf(world, world.time), since = world.combatStart === null ? null : world.time - world.combatStart;
   if (before === undefined && since === null) return;
   for (const unit of inWorld(world)) {
-    const state = unit.kind === "player" && unit.alive && !unit.ai.controlled ? casterState(unit) : undefined;
+    const state = unit.kind === "player" && unit.alive && !unit.ai.controlled && !incapacitated(world, unit) ? casterState(unit) : undefined;
     if (!state) continue;
     const c = consumablesOf(specKeyOf(unit));
     if (since === null) {

@@ -182,10 +182,11 @@ export const ATTACKERS: { boss: string; kind: string; names: string[]; base: num
   { boss: "lord-marrowgar", kind: "Marrowgar", names: ["Lord Marrowgar", "Lord Mark'gar"], base: 177.074, attackPower: 805, attackTime: 1000 },
   // Saurfang's (script.ts l.335): the same class row, 1 s; his swings carry Blood Power.
   { boss: "deathbringer-saurfang", kind: "Saurfang", names: ["Deathbringer Saurfang", "Todesbringer Saurfang"], base: 177.074, attackPower: 805, attackTime: 1000 },
-  // Festergut and Rotface (creature_classlevelstats level 83 class 1: the same damage and attack power; BaseAttackTime 0, so 2 s,
+  // Festergut, Rotface and Putricide (his BaseAttackTime 1500; creature_classlevelstats level 83 class 1: the same damage and attack power; BaseAttackTime 0, so 2 s,
   // ObjectMgr.cpp l.1133). Festergut's swings carry Inhaled Blight (inhaledAt).
   { boss: "festergut", kind: "Festergut", names: ["Festergut", "Fauldarm"], base: 177.074, attackPower: 805, attackTime: 2000 },
   { boss: "rotface", kind: "Rotface", names: ["Rotface", "Modermiene"], base: 177.074, attackPower: 805, attackTime: 2000 },
+  { boss: "professor-putricide", kind: "Putricide", names: ["Professor Putricide", "Professor Seuchenmord"], base: 177.074, attackPower: 805, attackTime: 1500 },
   { boss: "lady-deathwhisper", kind: "Deathwhisper", names: ["Lady Deathwhisper", "Lady Todeswisper"], ...DEATHWHISPER.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "fanatic", names: ["Cult Fanatic", "Fanatischer Kultist"], ...CULTIST.fanatic!.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "deformedFanatic", names: ["Deformed Fanatic", "Deformierter Fanatiker"], ...CULTIST.deformedFanatic!.weapon, attackTime: 2000 },

@@ -69,15 +69,16 @@
     {
       "id": "judgement",
       "cast": "judgement",
+      "target": "boss",
       "when": [
         {
-          "buff": "judgementsOfThePure",
+          "debuff": "judgementDebuff",
           "up": false
         }
       ],
       "notes": {
-        "enGB": "A judgement when Judgements of the Pure is down.",
-        "deDE": "Ein Richturteil, wenn Richturteile des Reinen ausläuft."
+        "enGB": "The playbook's judgement kept on the boss (Light by default), which also keeps {spell:54153} up. In uwu-logs' Rising Gods kills (24 Dec 2026, six bosses) the healer paladin judges Light about three times a minute.",
+        "deDE": "Das Richturteil des Playbooks auf dem Boss halten (standardmäßig Licht); es hält auch {spell:54153} aufrecht. In den Rising-Gods-Kills bei uwu-logs (24. Dez. 2026, sechs Bosse) richtet der Heilig-Paladin etwa dreimal pro Minute mit Licht."
       }
     },
     {
@@ -158,28 +159,47 @@
       }
     },
     {
-      "id": "holy-light",
+      "id": "holy-light-tank",
+      "cast": "holyLight",
+      "target": "beaconed",
+      "profile": "tank",
+      "notes": {
+        "enGB": "As the tank healer {spell:48782} without a break on the most hurt player who does not bear my {spell:53563}: it passes the whole heal on to the tank who bears it. So do Rising Gods' paladins (uwu-logs, 24 Dec 2026, six bosses: 31-50 {spell:48782} a minute in 25H, 81-100 % of them passed on, about half of them on somebody at full health).",
+        "deDE": "Als Tankheiler ununterbrochen {spell:48782} auf den am schwersten Verletzten, der meine {spell:53563} nicht trägt: Sie gibt die ganze Heilung an den Tank weiter, der sie trägt. So machen es die Paladine auf Rising Gods (uwu-logs, 24. Dez. 2026, sechs Bosse: 31–50 {spell:48782} pro Minute in 25H, 81–100 % davon weitergegeben, etwa die Hälfte auf jemanden mit voller Gesundheit)."
+      }
+    },
+    {
+      "id": "holy-light-raid",
+      "cast": "holyLight",
+      "target": "beaconed",
+      "profile": "raid",
+      "when": [
+        {
+          "manaAtLeast": 30
+        }
+      ],
+      "notes": {
+        "enGB": "The same as a raid healer while there is mana.",
+        "deDE": "Dasselbe als Schlachtzugsheiler, solange Mana da ist."
+      }
+    },
+    {
+      "id": "holy-light-save-mana",
       "cast": "holyLight",
       "target": "heal",
       "when": [
         {
           "targetHpBelow": 85
+        },
+        {
+          "manaBelow": 30
         }
       ],
       "notes": {
-        "enGB": "{spell:48782} on whoever is below 85 %.",
-        "deDE": "{spell:48782} auf wen unter 85 % ist."
-      }
-    },
-    {
-      "id": "holy-light-tank-ahead",
-      "cast": "holyLight",
-      "target": "mainTank",
-      "profile": "tank",
-      "notes": {
-        "enGB": "As the tank healer (a heal pool of tanks), {spell:48782} on the tank the boss hits even at full health: cast ahead of his next swing, as Rising Gods' 25H paladins do (uwu-logs, six Saurfang 25H kills of December 2026: 55-158 {spell:48782} a kill on the tanks, 64-80 % of their healing on the tanks overheal; in the kill where both tanks are known, 158 of 194 casts on them).",
-        "deDE": "Als Tankheiler (ein Heilziel aus Tanks) {spell:48782} auf den Tank, den der Boss schlägt, auch bei voller Gesundheit: vor seinem nächsten Schlag gewirkt, wie die Paladine von Rising Gods in 25H (uwu-logs, sechs Saurfang-25H-Kills im Dezember 2026: 55–158 {spell:48782} pro Kill auf die Tanks, 64–80 % ihrer Heilung auf den Tanks Überheilung; im Kill, in dem beide Tanks bekannt sind, 158 von 194 Zaubern auf sie)."
-      }
+        "enGB": "With little mana only on whoever is below 85 % (mod-playerbots' almost full health).",
+        "deDE": "Mit wenig Mana nur auf wen unter 85 % ist (fast volle Gesundheit von mod-playerbots)."
+      },
+      "profile": "raid"
     }
   ]
 }

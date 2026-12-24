@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import { MODULE_ENTRIES } from "../src/engine/bosses/entries.ts";
 import { creatureCombatOf } from "../src/engine/spells/data.ts";
 
+/** The Mutated Abomination's model has a bounding radius of 0 in creature_model_info (its display's row; 24 Dec 2026). */
+const NO_RADIUS = [37672];
+
 test("every module entry has its combat data at every difficulty", () => {
   for (const entry of MODULE_ENTRIES) for (let d = 0; d < 4; d++) {
     const c = creatureCombatOf(entry, d);
-    assert.ok(c.armor >= 0 && c.boundingRadius > 0 && c.type > 0, `${entry} difficulty ${d}`);
+    assert.ok(c.armor >= 0 && (c.boundingRadius > 0 || NO_RADIUS.includes(entry)) && c.type > 0, `${entry} difficulty ${d}`);
   }
 });
 

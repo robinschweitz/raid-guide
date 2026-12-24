@@ -1,10 +1,13 @@
 // The boss modules by their playbook id. A playbook naming no module here is an error, never a default.
 
 import type { BossModule } from "../boss.ts";
+import type { Unit, World } from "../types.ts";
 import { marrowgar } from "./marrowgar/index.ts";
 import { deathwhisper } from "./deathwhisper/index.ts";
 import { saurfang } from "./saurfang/index.ts";
 import { festergut } from "./festergut/index.ts";
+import { rotface } from "./rotface/index.ts";
+import { putricide } from "./putricide/index.ts";
 import { dummy } from "./dummy/index.ts";
 import { attackHooks, charmTables, damageHooks, deathHooks, doneHooks } from "../hooks.ts";
 import { RAID_MECHANICS } from "../raidMechanics.ts";
@@ -18,7 +21,7 @@ const withRaidRules = (m: BossModule): BossModule => ({
   ...m, mechanics: { ...RAID_MECHANICS, ...m.mechanics },
   show: { ...m.show, icons: { heroism: HEROISM, divineSacrifice: DIVINE_SACRIFICE, powerInfusion: POWER_INFUSION, painSuppression: PAIN_SUPPRESSION, ...m.show.icons } },
 });
-export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, festergut, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
+export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, festergut, rotface, putricide, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
 
 // Their hooks into the engine's rules (hooks.ts): set once, as the registry is loaded.
 for (const module of Object.values(BOSSES)) {
@@ -34,3 +37,6 @@ export function bossOf(id: string): BossModule {
   if (!module) throw new Error(`no boss module "${id}" (src/engine/bosses/index.ts)`);
   return module;
 }
+
+/** Whether a module aura leaves this player no spells of his own (impaled, in the tear gas, driving the Mutated Abomination): no rule asks him for one. */
+export const incapacitated = (world: World, unit: Unit): boolean => world.boss !== undefined && bossOf(world.boss).incapacitating.some((spell) => unit.auras.some((a) => a.spell === spell));

@@ -157,7 +157,7 @@ export function absorbDamage(world: World, attacker: Unit | null, victim: Unit, 
  *   is not reached: an error;
  * - the caster's part: an immune caster (IsImmunedToDamageOrSchool, l.2659–2663: Divine Sacrifice under Divine Shield, 19 Dec 2026) absorbs it
  *   whole; else its partial resist and its own absorbs, not split again (CalcAbsorbResist(…, true), l.2666): the resist of a player attacker
- *   only (rolls.ts rollSpellResist, at the attacker's stream), as on every victim: a boss's spell ignores the players' resistances (docs/GAPS.md);
+ *   or a creature's (rolls.ts rollSpellResist, at a player attacker's stream, else the holder's; a module's spell too since 24 Dec 2026);
  * - ProcSkillsAndReactives on the caster (l.2679) updates skills and reactive states only: no aura procs;
  * - the attacker's log of the split spell at the caster (l.2683), AtTargetAttacked for a hostile attacker (l.2690–2691: the module's
  *   attack hook), DealDamage (l.2693): a damage event of the split spell from the attacker.
@@ -185,7 +185,7 @@ function splitDamage(world: World, attacker: Unit | null, victim: Unit, damage: 
     left -= split;
     absorbed += split;
     const immune = isImmuneToSchoolMask(world, caster, school);
-    const resisted = !immune && attacker.kind === "player" && !(school & 1) ? rollSpellResist(unitRng(world, attacker), split, attacker, caster, school, source ?? undefined) : 0;
+    const resisted = !immune && !(school & 1) ? rollSpellResist(unitRng(world, attacker.kind === "player" ? attacker : caster), split, attacker, caster, school, source ?? undefined, world.profile) : 0;
     const part = immune ? { damage: 0, absorbed: split } : absorbDamage(world, attacker, caster, split - resisted, school, source, kind, at, true);
     if (split && isValidAttackTarget(world, attacker, caster)) attacked(world, attacker, caster, !source || (!hasAttr(source, ATTR.NO_THREAT) && !hasAttr(source, ATTR.SUPPRESS_TARGET_PROCS)));
     applyDamage(world, attacker, caster, held.spell, part.damage, { ...(part.absorbed ? { absorbed: part.absorbed } : {}), ...(resisted ? { resisted } : {}) });

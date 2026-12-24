@@ -172,7 +172,9 @@ export type RuleAction =
    */
   | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "healerMana" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
   /** The rule's slots leave this spell of their rotation out while it holds, before the pull too (23 Dec 2026). A cast rule's cast stays. */
-  | { hold: number };
+  | { hold: number }
+  /** The rule's slots stop attacking the boss while it holds; other units they go on fighting (24 Dec 2026: before a phase change). */
+  | { rest: true };
 
 /** The owner's own rule (ownRules.ts): its conditions, its slots and what it does. */
 export interface OwnRule {

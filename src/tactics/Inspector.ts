@@ -7,7 +7,7 @@ import type { Editor } from "./Editor.ts";
 import { raiseOwnRule, raiseSlot, removeOwnRule, removeSlot, slotUsers } from "./editing.ts";
 import { blessingView, halfMissing, healPoolChoice, removeRule, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
   shareOfPercent, textsMissing, threatChoice, tidyBuffs } from "./editing.ts";
-import { BLESSING_SPELLS, DEFAULT_JUDGEMENT, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
+import { BLESSING_SPELLS, defaultJudgement, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
 import { BLESSING_BY_NAME, BLESSING_NAMES, focusMagicTargetOf, JUDGEMENT_NAMES } from "../engine/raidChoices.ts";
 import type { BlessingName, JudgementName } from "../engine/playbook.ts";
 import { ABSENT_THREAT_PRESET, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
@@ -452,10 +452,11 @@ export class Inspector {
     // What it does.
     const then = document.createElement("h3"); then.textContent = o.action; box.append(then);
     const act = rule.do;
-    const actionKind = "move" in act ? "move" : "target" in act ? "target" : "hold" in act ? "hold" : "cast";
-    this.#field(box, o.action, select((["move", "target", "cast", "hold"] as const).map((k): [string, string] => [k, o.actions[k]]), actionKind, (v) => {
+    const actionKind = "move" in act ? "move" : "target" in act ? "target" : "hold" in act ? "hold" : "rest" in act ? "rest" : "cast";
+    this.#field(box, o.action, select((["move", "target", "cast", "hold", "rest"] as const).map((k): [string, string] => [k, o.actions[k]]), actionKind, (v) => {
       if (v === "move") rule.do = { move: { mode: "spread", center: "boss", distance: 0, angle: 0, radius: 10 } };
       else if (v === "target") rule.do = { target: units[0] ? [units[0][0]] : [] };
+      else if (v === "rest") rule.do = { rest: true };
       else if (v === "hold") rule.do = { hold: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0 };
       else rule.do = { cast: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0, at: "self" };
     }));
@@ -518,7 +519,7 @@ export class Inspector {
             if (each.some((n) => n > 0)) act.each = each; else delete act.each;
           })));
       }
-    } else {
+    } else if (!("rest" in act)) {
       const castable = this.#ownCastSpells(rule.slots);
       const spell = "hold" in act ? act.hold : act.cast;
       // No spell yet (a new rule, or its groups' kits hold none): a placeholder that says what to do first.
@@ -529,6 +530,7 @@ export class Inspector {
       if (spell !== 0 && !castable.some(([id]) => id === spell)) hint(o.noCaster);
     }
     if ("hold" in act) hint(o.holdHint);
+    if ("rest" in act) hint(o.restHint);
     if ("cast" in act) {
       const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank", "healerMana", "fallen"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
         ...spells.map(([name, label]): [string, string] => [`aura:${name}`, o.castAtAura.replace("{spell}", label)]),
@@ -634,6 +636,7 @@ export class Inspector {
       box.append(shared);
     }
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
+    if (def.rule === "pass") this.#field(box, l.rulePassAfter, this.#number(rule.lead ?? 10, (v) => { rule.lead = Math.max(1, Math.round(v ?? 10)); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
     if (def.rule === "defensive-at-power") {
       this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
@@ -707,8 +710,8 @@ export class Inspector {
       const paladins = raid.filter((m) => m.cls === "paladin");
       if (!paladins.length) { hint(l.noPaladin); return; }
       for (const p of paladins) {
-        const options = JUDGEMENT_NAMES.map((n): [string, string] => [n, `${spell(JUDGEMENT_DEBUFFS[n].debuff)}${n === DEFAULT_JUDGEMENT ? ` (${l.default})` : ""}`]);
-        this.#field(box, p.name, this.#select(options, e.book.buffs?.judgements?.[p.name] ?? DEFAULT_JUDGEMENT, (v) => setJudgement(e.book, p.name, v as JudgementName)));
+        const options = JUDGEMENT_NAMES.map((n): [string, string] => [n, `${spell(JUDGEMENT_DEBUFFS[n].debuff)}${n === defaultJudgement(p.role) ? ` (${l.default})` : ""}`]);
+        this.#field(box, p.name, this.#select(options, e.book.buffs?.judgements?.[p.name] ?? defaultJudgement(p.role), (v) => setJudgement(e.book, p.name, v as JudgementName, p.role)));
       }
       return;
     }

@@ -6,6 +6,7 @@
 // burning ground, its pursuits, who cannot act, what to hit before the boss, the reactions a placement
 // may name) comes from the boss module (src/engine/boss.ts).
 
+import { wayRound } from "./withinRange.ts";
 import type { Role, RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import type { BossModule, MechanicDef, Zone } from "./boss.ts";
@@ -27,7 +28,7 @@ import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
 import { runningDefensive, useDefensive } from "./defensives.ts";
 import { divineSacrificeRules } from "./divineSacrifice.ts";
-import { ownCastRules, ruleHolds } from "./ownRules.ts";
+import { ownCastRules, ruleHolds, restsByRules } from "./ownRules.ts";
 import { priestRules } from "./priestRules.ts";
 import { raidHeroism } from "./raidHeroism.ts";
 import { dropThreat } from "./threatDrops.ts";
@@ -38,6 +39,7 @@ import { AURA, MODELLED_CONTROL, addPct, heldAmount, holdsControl } from "./spel
 import { setAim } from "./casters.ts";
 import { overThreat, restsWeapon, swapsByThreat } from "./threatHold.ts";
 import { clearWay, frontPoint, inFront, inside } from "./fronts.ts";
+import { wayDistance } from "./kite.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { FORM_RECASTS, INTERRUPT, isMeleeSpec, KITS, specKeyOf } from "./character/specs.ts";
 import { charmStep, formsTaken } from "./charmAi.ts";
@@ -576,6 +578,11 @@ export function around(from: Vec, spot: Vec, zones: readonly Zone[]): Vec {
   return zones.some((z) => dist(z.pos, point) <= inside(z)) ? spot : point;
 }
 
+/** How long a bot in a missile's landing place waits for a place that does not burn: two of the director's ticks (200 ms) [I]. */
+const LANDS_WAIT = 400;
+/** What each player within reach costs a place to step to, in yards of walk [I]. */
+const CROWDED = 2.5;
+
 /**
  * Where a bot standing in a burning zone steps out to. Like mod-playerbots' flee
  * (MovementActions.cpp BestPositionFor…ToFlee: left, right, ahead or away, radius + 1 from the
@@ -587,8 +594,21 @@ export function around(from: Vec, spot: Vec, zones: readonly Zone[]): Vec {
  * Deathwhisper's Death and Decay), the first of the turns from it (45°, then 90°, each side) that does not [I]. If every point burns,
  * it crosses towards the spot, or steps away.
  */
-export function exit(from: Vec, fire: Zone, spot: Vec | null, zones: readonly Zone[]): Vec {
+export function exit(from: Vec, fire: Zone, spot: Vec | null, zones: readonly Zone[], crowd: { places: readonly Vec[]; apart: number } | null = null): Vec {
   const out = inside(fire) + 1.5;
+  if (fire.lands) {
+    // Rotface's missiles come down 0.8 s and more after they are thrown: a near clear point beside it, of those the one nearer to the bot's
+    // place (the melee damage dealers stay at him so, instead of running out together into Vile Gas) [I].
+    // `crowd`: where the others go; a place within their debuff's reach costs CROWDED a head (24 Dec 2026: Rotface 25H, seed 88, four ranged and
+    // healers in the pocket the melee had stepped into, as Vile Gas came with the explosion) [I].
+    const near = (p: Vec) => (crowd ? crowd.places.filter((q) => dist(p, q) < crowd.apart).length : 0);
+    const cost = (p: Vec) => dist(p, from) + (spot ? dist(p, spot) / 2 : 0) + CROWDED * near(p);
+    const round = Array.from({ length: 24 }, (_, i) => offset(fire.pos, (i * Math.PI) / 12, out)).sort((p, q) => cost(p) - cost(q));
+    const clear = round.find((p) => !zones.some((z) => dist(z.pos, p) <= inside(z)));
+    // His place itself (the director's clear one, apart.ts), when it is hardly farther.
+    if (spot && !zones.some((z) => dist(z.pos, spot) <= inside(z)) && dist(from, spot) <= (clear ? dist(from, clear) : out) + 4) return spot;
+    return clear ?? round[0]!;
+  }
   // The zone's side only for a bot on its very middle: an angle of 0 (due east) is a direction too (23 Dec 2026: `angleTo(…) ||` took
   // it for none and sent a bot east of a Dark Martyrdom north instead).
   const away = dist(fire.pos, from) > 1e-6 ? angleTo(fire.pos, from) : fire.facing + Math.PI / 2;
@@ -806,18 +826,31 @@ export const bots: System = (world) => {
     const fire = zones.find((z) => dist(z.pos, bot.pos) <= inside(z));
     // A reach rule's order (Order.reach): walking while the unit is out of reach from here, wherever the bot stands within it.
     const reachUnit = order?.reach === undefined ? undefined : world.units[order.reach];
-    const avoiding = (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe");
+    const avoiding = (world.playbook?.allow ?? ["avoid aoe"]).includes("avoid aoe") && !order?.kites;
     // A spot that burns is not walked to while it burns, and an exit does not head for it, also on a reach rule's walk, which heads for
     // the spot too (23 Dec 2026: the melee's spot under a Dark Martyrdom being cast; they stepped out and walked straight back in) [I].
     const spotBurns = avoiding && !!order && zones.some((z) => dist(z.pos, order.spot) <= inside(z));
     const walking = !kiting && order && !spotBurns && (reachUnit ? !inReach(bot, reachUnit) : dist(bot.pos, order.spot) > order.leash);
-    if (fire && avoiding) {
-      if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking ? order.spot : null, zones), RUN, 2);
+    // Missiles thrown at everyone's place: his own burns too until the director's next tick names a clear one (LANDS_WAIT), and an exit
+    // chosen without it may lead a ranged player into the melee (24 Dec 2026: Rotface 25H, seed 59, with Vile Gas on him) [I].
+    if (fire?.lands && (bot.ai.landing as { zone: number } | undefined)?.zone !== fire.id) bot.ai.landing = { zone: fire.id, at: world.time };
+    const awaiting = !!fire?.lands && spotBurns && world.time - (bot.ai.landing as { at: number }).at < LANDS_WAIT;
+    if (fire && avoiding && awaiting) {
+      if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);
+    } else if (fire && avoiding) {
+      if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking || (fire.lands && order) ? order!.spot : null, zones,
+        module.apart === undefined || bot.role === "melee" || bot.role === "tank" ? null
+          : { places: inWorld(world).flatMap((u) => (u.kind === "player" && u.alive && u !== bot ? [u.move.kind === "point" ? u.move.to : u.pos] : [])), apart: module.apart }), RUN, 2);
     } else if (walking) {
       const beside = bot.role === "melee" && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind") ? clearWay(bot, order.spot, module.fronts?.(world) ?? []) : order.spot;
-      const to = around(bot.pos, beside, zones);
-      const heading = bot.move.kind === "point" ? bot.move.to : null;
-      if (!heading || dist(heading, to) > 0.5) planMove(world, bot, "walk", to, RUN, 1);
+      const to = order.kites ? order.spot : module.staysInRange ? wayRound(bot.pos, beside, zones, (p) => module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) : around(bot.pos, beside, zones);
+      // A missile still to come down across the way: wait for it.
+      if (!order.kites && zones.some((z) => z.lands && wayDistance(z.pos, bot.pos, to) <= inside(z))) {
+        if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);
+      } else {
+        const heading = bot.move.kind === "point" ? bot.move.to : null;
+        if (!heading || dist(heading, to) > 0.5) planMove(world, bot, order.urgent ? "flee" : "walk", to, RUN, 1);
+      }
     }
 
     // Out of the fight its runner swing ends (the victim's death or the evade: the attackers' AttackStop, U l.7269–7300).
@@ -936,8 +969,9 @@ export const bots: System = (world) => {
     // The nearest in reach, or the farthest (crossed: one that turns on this bot runs the longest way).
     let waits = false;
     const firstOf = (list: typeof pools): Unit | undefined => {
-      for (const { rule, units } of list) {
+      for (const { rule, units: all } of list) {
         if (!rule.applies(bot)) continue;
+        const units = module.harmless ? all.filter((u) => !module.harmless!(bot, u)) : all;
         const sign = rule.farthest ? -1 : 1;
         // His own of the wave (RuleAction.each), by his place among his slot's members; 0: any.
         const own = rule.each?.[(run.members[run.slotOf[bot.id] ?? ""] ?? []).indexOf(bot.id)] ?? 0;
@@ -961,6 +995,11 @@ export const bots: System = (world) => {
     }
     if (!waits) chosen ??= firstOf(kills);
     const target: Unit = chosen ?? b;
+    // A rest rule (ownRules.ts): off the boss while it holds; his cast under way goes on, his swing and his next cast wait.
+    if (fighting && target === b && bot.role !== "tank" && restsByRules(world, bot, b)) {
+      if (spells) { setAim(bot, { hold: "busy" }); stopAttack(bot); }
+      continue;
+    }
     // The playbook's allowed "set behind" (mod-playerbots' "behind" strategy, behindPoint): a melee damage dealer with no other move
     // this step steps behind its target (23 Dec 2026: out of the fanatics' Shadow Cleave, a 104° cone in front of them).
     if (fighting && bot.role === "melee" && target.alive && !fire && !walking && !kiting && bot.move.kind !== "point"

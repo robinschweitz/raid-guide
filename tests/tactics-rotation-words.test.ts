@@ -71,10 +71,10 @@ test("the HoT and members conditions in both languages; stacks and members as wh
   assert.equal(valueText(LABELS.deDE, { kind: "membersBelow", spell: 0, arg: 85, count: 3 }, 1), "1");
 });
 
-test("an entry's target in words, all seven (S7c1: the member to shield; 17 Dec 2026: the boss), in both languages", () => {
+test("an entry's target in words, all eight (S7c1: the member to shield; 17 Dec 2026: the boss), in both languages", () => {
   const targets = ["aim", ...ENTRY_TARGETS] as const;
-  assert.deepEqual(targets.map((t) => targetText(LABELS.enGB, t)), ["my target", "the member to heal", "the main tank", "myself", "a member to cure", "the member to shield", "the boss"]);
-  assert.deepEqual(targets.map((t) => targetText(LABELS.deDE, t)), ["mein Ziel", "das zu heilende Mitglied", "der Haupttank", "ich selbst", "ein zu reinigendes Mitglied", "das abzuschirmende Mitglied", "der Boss"]);
+  assert.deepEqual(targets.map((t) => targetText(LABELS.enGB, t)), ["my target", "the member to heal", "the most hurt without my beacon", "the main tank", "myself", "a member to cure", "the member to shield", "the boss"]);
+  assert.deepEqual(targets.map((t) => targetText(LABELS.deDE, t)), ["mein Ziel", "das zu heilende Mitglied", "wer ohne meine Flamme am schwersten verletzt ist", "der Haupttank", "ich selbst", "ein zu reinigendes Mitglied", "das abzuschirmende Mitglied", "der Boss"]);
 });
 
 test("the target, profile and count problems in words", () => {

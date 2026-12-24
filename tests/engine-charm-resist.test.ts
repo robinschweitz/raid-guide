@@ -30,7 +30,7 @@ test("the sheet's resistances: the largest MOD_RESISTANCE_EXCLUSIVE per school +
   assert.deepEqual(sheet.resistances.slice(1), [gift, gift, gift, gift, prayer, gift]);
 });
 
-test("a player attacker reads the player victim's resistance, the lowest of the mask's schools; a creature attacker reads 0", () => {
+test("a player attacker reads the player victim's resistance, the lowest of the mask's schools; a creature attacker reads it too (24 Dec 2026)", () => {
   const { unit, boss } = charmWorld();
   const [mage, valdris] = [unit("Almaamanar"), unit("Valdris")];
   const r = valdris.sheet!.resistances;
@@ -38,7 +38,7 @@ test("a player attacker reads the player victim's resistance, the lowest of the 
   assert.equal(victimResistance(mage, valdris, SHADOW), r[5]);
   valdris.sheet = { ...valdris.sheet!, resistances: [r[0]!, r[1]!, 40, r[3]!, 90, r[5]!, r[6]!] };
   assert.equal(victimResistance(mage, valdris, FROST_FIRE), 40, "GetResistance(mask): the lowest (U l.15968–15977)");
-  assert.equal(victimResistance(boss, valdris, FIRE), 0);
+  assert.equal(victimResistance(boss, valdris, FIRE), 40);
   assert.equal(victimResistance(mage, boss, FIRE), 0);
 });
 

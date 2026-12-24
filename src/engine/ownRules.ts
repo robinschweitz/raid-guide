@@ -6,7 +6,8 @@
 // - target: the rule's slots attack units of these kinds first (bots.ts, the kill order);
 // - cast: a runner bot of the rule's slots whose kit holds the spell casts it once each time the conditions begin to hold, before its
 //   rotation (runner.ts requestCast `first`), as the playbook's other cast rules (ruleCast.ts);
-// - hold: the rule's slots leave the spell of their rotation out (casters.ts, heldByRules).
+// - hold: the rule's slots leave the spell of their rotation out (casters.ts, heldByRules);
+// - rest: the rule's slots stop attacking the boss (bots.ts, restsByRules).
 
 import type { BossModule } from "./boss.ts";
 import type { OwnRule, Playbook, RuleCondition } from "./playbook.ts";
@@ -14,14 +15,14 @@ import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import { hasAura, threatValue } from "./combat.ts";
 import { inWorld } from "./world.ts";
-import { bossOf } from "./bosses/index.ts";
+import { bossOf, incapacitated } from "./bosses/index.ts";
 import { sizeOf } from "./raid.ts";
 import { KITS, SPECS, STANCE_SPELLS, specKeyOf } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { isResurrection, raisable } from "./spells/resurrect.ts";
 import { serverCancelAura } from "./spells/spellQueue.ts";
-import { spellInfo } from "./spells/data.ts";
+import { EFFECT, spellInfo } from "./spells/data.ts";
 import { isSingleTarget } from "./spells/auras.ts";
 import { heldForm } from "./spells/stealth.ts";
 
@@ -141,6 +142,11 @@ export function ruleHolds(world: World, rule: OwnRule, unit: Unit, boss: Unit): 
   return rule.match === "any" ? rule.when.some((c) => conditionHolds(world, c, unit, boss, module)) : rule.when.every((c) => conditionHolds(world, c, unit, boss, module));
 }
 
+/** Whether one of the playbook's rest rules keeps this bot off the boss now. */
+export function restsByRules(world: World, unit: Unit, boss: Unit): boolean {
+  return (world.playbook?.rules ?? []).some((rule) => "rest" in rule.do && rule.slots.includes(world.run?.slotOf[unit.id] ?? "") && ruleHolds(world, rule, unit, boss));
+}
+
 /** The spells the playbook's hold rules keep this bot from now. */
 export function heldByRules(world: World, unit: Unit): number[] {
   const out: number[] = [];
@@ -197,7 +203,10 @@ export function mayComeBack(world: World, unit: Unit): boolean {
  * target (Beacon of Light, SPELL_ATTR5_LIMIT_N): it would hop from one to the other.
  */
 function auraHolder(world: World, aura: number, caster: Unit, spell: number): Unit | undefined {
-  const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && hasAura(u, aura));
+  // A cure waits as the healers' does (BossModule.cureWaits: Mutated Infection until its bearer stands by the ooze).
+  const waits = spellInfo(spell).effects.some((e) => e.effect === EFFECT.DISPEL) ? bossOf(world.boss!).cureWaits : undefined;
+  const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && hasAura(u, aura)
+    && !u.auras.some((a) => a.spell === aura && waits?.(world, u, a)));
   if (isSingleTarget(spellInfo(spell)) && holders.some((u) => u.auras.some((a) => a.spell === spell && a.source === caster.id))) return undefined;
   return holders.filter((u) => !u.auras.some((a) => a.spell === spell)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
 }
@@ -260,7 +269,7 @@ export function ownCastRules(world: World): void {
   for (const rule of world.playbook?.rules ?? []) {
     const act = rule.do;
     if (!("cast" in act)) continue;
-    const casters = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && casterState(u) !== undefined
+    const casters = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && casterState(u) !== undefined && !incapacitated(world, u)
       && rule.slots.includes(run.slotOf[u.id] ?? "") && KITS[specKeyOf(u)]?.includes(act.cast));
     let firstDone = false;
     for (const caster of casters) {

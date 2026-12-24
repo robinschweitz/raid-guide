@@ -788,7 +788,7 @@ export class Hud {
     const target = shown?.intent?.target ?? null;
     const unit = target === null ? undefined : world.units[target];
     const rowOf = unit?.kind === "pet" && unit.owner !== undefined ? unit.owner : target;
-    const onRow = kind === "heal" || kind === "shield" || kind === "cure" || kind === "mainTank";
+    const onRow = kind === "heal" || kind === "beaconed" || kind === "shield" || kind === "cure" || kind === "mainTank";
     for (const row of this.#els.raid!.children) (row as HTMLElement).classList.toggle("advised", onRow && (row as HTMLElement).dataset.unit === String(rowOf));
     this.#els.player!.classList.toggle("advised", kind === "self");
     this.#els.target!.classList.toggle("advised", kind === "aim");

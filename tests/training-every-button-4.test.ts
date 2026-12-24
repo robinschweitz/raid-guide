@@ -2,4 +2,4 @@
 import { everyButton } from "./every-button.ts";
 
 everyButton("dummy", 60, 3, 4);
-for (const boss of ["marrowgar", "deathwhisper", "saurfang", "festergut"]) everyButton(boss, 20, 3, 4);
+for (const boss of ["marrowgar", "deathwhisper", "saurfang", "festergut", "rotface", "putricide"]) everyButton(boss, 20, 3, 4);

@@ -4,20 +4,24 @@
 // once; any other switch must hold for two ticks after the old stage lasted a second). Bots read their
 // order from world.run.orders; nobody else decides where a bot stands.
 
+import { clearRound, withinRange } from "./withinRange.ts";
 import type { Order, RunState, Unit, Why, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import { entranceOf, type Placement, type Playbook, type Phase } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
-import { aggroRange } from "./combat.ts";
+import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
 import { emit, fightOver, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
-import type { BossModule } from "./boss.ts";
+import type { BossModule, Front } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
 import { timeUntil, type Timer } from "./timers.ts";
 import { ruleHolds } from "./ownRules.ts";
-import { clearPlace, inFront } from "./fronts.ts";
+import { clearPlace, inFront, inside } from "./fronts.ts";
 import { GATHER_LEASH, gatherPlace, gatherSpot } from "./gather.ts";
+import { kitedBy, kiteSpot, leadSpot } from "./kite.ts";
+import { apartSpot } from "./apart.ts";
+import { nearHunted, outrunSpot, passSpot, shareSpot } from "./oozes.ts";
 
 const TICK = 200;
 /** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
@@ -177,6 +181,10 @@ function besideBurning(world: World, module: BossModule, b: Unit, unit: Unit, pl
   const zone = burns(spot);
   if (!zone) return { spot, leash };
   why.zone = zone.spell;
+  if (module.apart !== undefined) {
+    const clear = apartSpot(world, module.apart, b, unit, place, spot, burns);
+    if (clear) return { spot: clear, leash };
+  }
   if (place.mode === "boss" && unit.role === "melee" && !inReach(unit, b)) {
     const at = angleTo(b.pos, spot), distance = dist(b.pos, spot);
     for (let i = 1; i <= 6; i++) {
@@ -273,7 +281,7 @@ export const director: System = (world) => {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
     const order = unit.alive ? planFor(world, run, book, b, unit) : null;
-    run.orders[unit.id] = order && outOfFronts(world, book, unit, mechanics(world, run, book, unit, order));
+    run.orders[unit.id] = order && outOfFronts(world, book, unit, inHealingReach(world, book, unit, inWorkingRange(world, unit, mechanics(world, run, book, unit, order))));
   }
 };
 
@@ -330,15 +338,95 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       const { spot, leash } = besideBurning(world, module, b, unit, { mode: "fixed" }, together, GATHER_LEASH, why);
       return { ...order, mode: "mechanic", rule: rule.id, spot, leash, why };
     }
+    if (def.rule === "kite" || def.rule === "lead") {
+      const named = (name: string): number => {
+        const spell = module.spells[name];
+        if (spell === undefined) throw new Error(`boss module "${module.id}" has no spell "${name}"`);
+        return spell;
+      };
+      const zones = module.zones(world), soon = module.burnsNext?.(world) ?? [], ending = def.ending === undefined ? undefined : named(def.ending);
+      const [mx, my] = book.middle, middle = { x: mx, y: my };
+      if (def.rule === "kite") {
+        const kited = kitedBy(world, unit, def.units, ending);
+        // One of its slots' tanks draws it: whom it is after, else the nearest of them.
+        const tanks = inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "tank" && rule.slots.includes(run.slotOf[u.id] ?? ""));
+        const kiter = kited && (tanks.find((u) => u.id === kited.target) ?? tanks.sort((x, y) => dist(x.pos, kited.pos) - dist(y.pos, kited.pos) || x.id - y.id)[0]);
+        if (!kited || kiter !== unit) { delete unit.ai.kite; continue; }
+        return { ...order, mode: "mechanic", rule: rule.id, spot: kiteSpot(unit, kited, middle, zones, soon), leash: 0.5, kites: true, why: { kind: "rule", rule: rule.id, unit: kited.kind } };
+      }
+      const led = leadSpot(world, unit, named(def.aura), def.hunters, def.to, ending, middle, zones, soon);
+      if (!led) continue;
+      return { ...order, mode: "mechanic", rule: rule.id, spot: led.spot, leash: 1, why: { kind: "rule", rule: rule.id, unit: led.at?.kind ?? "boss" } };
+    }
+    if (def.rule === "share" || def.rule === "outrun" || def.rule === "pass") {
+      const named = (name: string): number => {
+        const spell = module.spells[name];
+        if (spell === undefined) throw new Error(`boss module "${module.id}" has no spell "${name}"`);
+        return spell;
+      };
+      const zones = module.zones(world);
+      const go = (spot: Vec, leash: number, at: string): Order => ({ ...order, mode: "mechanic", rule: rule.id, spot, leash, why: { kind: "rule", rule: rule.id, unit: at } });
+      if (def.rule === "share") {
+        const shared = shareSpot(world, unit, named(def.aura), def.hunters, zones, module.room.ground, module.room.floor);
+        if (shared) return go(shared.spot, 2, shared.at);
+      } else if (def.rule === "outrun") {
+        const run = outrunSpot(world, unit, def.hunters, zones, module.room.ground, module.room.floor);
+        if (run) return { ...go(run.spot, 0.5, run.from.kind), urgent: true };
+      } else if (b) {
+        const age = module.counters[def.age];
+        if (!age) throw new Error(`boss module "${module.id}" has no counter "${def.age}"`);
+        const had = named(def.had), busy = def.busy.map(named);
+        const passed = passSpot(world, unit, order.spot, named(def.aura), (rule.lead ?? 10) - age(world, b), (u) => !hasAura(u, had) && !busy.some((spell) => hasAura(u, spell)), zones);
+        if (passed) return { ...go(passed.spot, 0.5, passed.to.kind), urgent: true };
+      }
+      continue;
+    }
     if (def.rule !== "reach") continue;
     const far = inWorld(world)
-      .filter((u) => def.units.includes(u.kind) && u.alive && !inReach(unit, u, order.spot))
-      .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
-    if (!far) continue;
-    const spot = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
+      .filter((u) => def.units.includes(u.kind) && u.alive && !module.harmless?.(unit, u) && !inReach(unit, u, order.spot))
+      .sort((x, y) => (def.inOrder ? def.units.indexOf(x.kind) - def.units.indexOf(y.kind) : 0) || dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
+    if (!far) {
+      const next = (module.arriving?.(world) ?? []).find((u) => def.units.includes(u.kind) && !u.shun);
+      const least = next ? Math.max(1, unit.role === "melee" || unit.role === "tank" ? next.combatReach + unit.combatReach : 27) : 0;
+      if (!next || dist(order.spot, next.pos) <= least) continue;
+      return { ...order, mode: "mechanic", rule: rule.id, spot: offset(next.pos, angleTo(next.pos, order.spot), least), leash: 1.5, why: { kind: "rule", rule: rule.id, unit: next.kind } };
+    }
+    const direct = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
+    const spot = module.staysInRange ? clearRound(far.pos, direct, module.zones(world)) : direct;
     return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, reach: far.id, why: { kind: "rule", rule: rule.id, unit: far.kind } };
   }
   return order;
+}
+
+/** Where the ground is taken away bit by bit (BossModule.staysInRange), healers and ranged keep a clear place they can work from. */
+function inWorkingRange(world: World, unit: Unit, order: Order): Order {
+  const module = bossOf(world.boss!), b = module.staysInRange ? boss(world) : undefined;
+  return b?.alive ? withinRange(world, b, unit, order, module.zones(world), module.room.ground, module.room.floor) : order;
+}
+
+/** A healer's order under a rule that runs from a hunter (boss.ts "outrun"): never so far off that whom it follows is out of his reach. */
+function inHealingReach(world: World, book: Playbook, unit: Unit, order: Order): Order {
+  if (unit.role !== "healer") return order;
+  const module = bossOf(world.boss!), heroic = isHeroic(world);
+  for (const rule of book.mechanics ?? []) {
+    const def = module.mechanics[rule.kind];
+    if (def?.rule !== "outrun" || !rule.slots.includes(order.slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
+    order = nearHunted(world, unit, def.hunters, order, module.zones(world), module.room.ground, module.room.floor);
+  }
+  return order;
+}
+
+/**
+ * An order whose spot lies in a front everyone keeps out of (Rotface's Slime Spray), turned about the front's origin to just beyond the edge
+ * nearer to the bot, the other edge if that one burns; a bot in the front whose spot is clear walks all the way to its spot.
+ */
+function besideFront(world: World, unit: Unit, order: Order, front: Front): Order {
+  const zones = bossOf(world.boss!).zones(world), away = Math.max(2, dist(front.pos, order.spot));
+  if (!inFront(unit, order.spot, [front], 0.5)) return inFront(unit, unit.pos, [front], 0.5) ? { ...order, leash: Math.min(order.leash, 0.5) } : order;
+  const turn = front.half + Math.PI / 36 + Math.min(0.6, 1 / away) + 0.02;
+  const sides = [-1, 1].map((side) => offset(front.pos, front.facing + side * turn, away)).sort((p, q) => dist(p, unit.pos) - dist(q, unit.pos));
+  const spot = sides.find((p) => !zones.some((z) => dist(z.pos, p) <= inside(z))) ?? sides[0]!;
+  return { ...order, spot, leash: Math.min(order.leash, 0.5) };
 }
 
 /**
@@ -349,6 +437,8 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
  * with a front.
  */
 export function outOfFronts(world: World, book: Playbook, unit: Unit, order: Order): Order {
+  const everyones = (bossOf(world.boss!).fronts?.(world) ?? []).find((f) => f.everyone);
+  if (everyones && !(unit.role === "melee" && (book.allow ?? []).includes("set behind"))) return besideFront(world, unit, order, everyones);
   if (unit.role !== "melee" || !(book.allow ?? []).includes("set behind")) return order;
   const module = bossOf(world.boss!), fronts = module.fronts?.(world) ?? [];
   if (!fronts.length || (order.reach === undefined && !inFront(unit, order.spot, fronts, 0.5))) return order;

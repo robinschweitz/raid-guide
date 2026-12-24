@@ -1166,6 +1166,17 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // Festergut's (24 Dec 2026), all negative: SCHOOL_DAMAGE of Pungent Blight 69195, Gaseous Blight 69159, Gastric Bloat 72219, Gastric Explosion 72227 and
   // Malleable Goo 72297; PERIODIC_DAMAGE of Blighted Spores 69290 and Vile Gas 69240; Vile Gas 69244's SCHOOL_DAMAGE at the allies around its caster.
   69195, 69159, 69290, 69240, 69244, 72219, 72227, 72297,
+  // Rotface's (24 Dec 2026), all negative: SCHOOL_DAMAGE of Slime Spray 69507, Ooze Flood 69789, the Radiating Oozes 69751 and 69761, Unstable Ooze
+  // Explosion 69833 and Sticky Ooze 69778; PERIODIC_DAMAGE of Mutated Infection 69674.
+  69507, 69674, 69789, 69751, 69761, 69833, 69778,
+  // Putricide's (24 Dec 2026), all negative: SCHOOL_DAMAGE of Slime Puddle 70346, Ooze Eruption 70492, Expunged Gas 70701, Malleable Goo 70853, Choking
+  // Gas 71278 and its explosion 71279, Mutated Plague 72454 and Mutated Transformation 70402; PERIODIC_DAMAGE of Volatile Ooze Adhesive 70447,
+  // Gaseous Bloat 70672, Unbound Plague 70911 and Regurgitated Ooze 70539; Mutated Slash 70542's WEAPON_PERCENT_DAMAGE at an enemy.
+  70346, 70447, 70492, 70672, 70701, 70853, 71278, 71279, 70911, 72454, 70402, 70539, 70542,
+  // The debuffs Festergut and Putricide put on players, asked by a school immunity's purge (24 Dec 2026), all negative: SPELL_ATTR0_AURA_IS_DEBUFF
+  // of Gas Spore 69279, Inoculated 69291, Plague Sickness 70953, Ooze Variable 74118 and Gas Variable 74119; Tear Gas 71615's MOD_STUN at the area's
+  // enemies; Mutated Plague 72451's PERIODIC_TRIGGER of 72454, a damage spell.
+  69279, 69291, 70953, 71615, 72451, 74118, 74119,
   // The consumables (20 Dec 2026, character/consumables.ts): HEAL 43185, ENERGIZE 43186, the flasks' and Well Fed's attack power 99 and 124,
   // MOD_DAMAGE_DONE 13, MOD_HEALING_DONE 135, MOD_STAT 29 and health 34, Indestructible's armour 22, Speed's and Wild Magic's ratings 189, every
   // value above 0 at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row: positive.

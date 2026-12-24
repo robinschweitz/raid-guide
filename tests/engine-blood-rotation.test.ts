@@ -41,8 +41,8 @@ test("Rune Strike already queued is passed over (PB SpellCastUsefulValue.cpp l.2
   const d = decide(view({ nextMelee: { spell: RS, target: 1 }, debuffs: both }), rotation);
   assert.deepEqual(d.above[0], { entry: "rune-strike", queued: true });
   assert.equal(d.intent?.spell, DS);
-  // Not attacking: no next swing to wait for, so the entry is not passed over as queued.
-  assert.equal(decide(view({ nextMelee: { spell: RS, target: 1 }, attacking: null, debuffs: both }), rotation).intent?.spell, RS);
+  // Nor again while attacking nothing: without a GCD it was chosen at the same ms without end (24 Dec 2026, a warrior's Cleave).
+  assert.equal(decide(view({ nextMelee: { spell: RS, target: 1 }, attacking: null, debuffs: both }), rotation).intent?.spell, DS);
 });
 
 test("no Frost Fever: Icy Touch; then no Blood Plague: Plague Strike", () => {

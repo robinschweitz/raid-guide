@@ -101,7 +101,12 @@ export const JUDGEMENT_DEBUFFS: Readonly<Record<"wisdom" | "light", { judgement:
   wisdom: { judgement: 53408, debuff: 20186, script: "spell_pal_judgement (PAL l.953â€“1010) casts 20186; spell_pal_judgement_of_wisdom_mana (PAL l.1365â€“1398)" },
   light: { judgement: 20271, debuff: 20185, script: "spell_pal_judgement (PAL l.953â€“1010) casts 20185; spell_pal_judgement_of_light_heal (PAL l.1337â€“1363)" },
 };
-export const DEFAULT_JUDGEMENT = "wisdom" as const;
+/**
+ * The judgement a paladin keeps when the playbook names none: a healer Light, the others Wisdom, as Rising Gods' kills have it (uwu-logs,
+ * 24 Dec 2026: 60 kills of six bosses; every healer paladin but one judges Light, about three times a minute, tanks and Retribution nearly
+ * always Wisdom).
+ */
+export const defaultJudgement = (role: string): "wisdom" | "light" => (role === "healer" ? "light" : "wisdom");
 
 /**
  * Heroism 32182, Exhaustion 57723 and Sated 57724 (SPELL_SHAMAN_* in spell_shaman.cpp's enum, SHA l.43, l.60): the playbook's heroism

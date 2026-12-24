@@ -23,7 +23,7 @@ import { emit, inWorld } from "./world.ts";
 import { enableCaster, enablePet, type Decider } from "./spells/runner.ts";
 import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
 import { decide, evaluate, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
-import { DEFAULT_JUDGEMENT, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
+import { defaultJudgement, JUDGEMENT_DEBUFFS } from "./character/providers.ts";
 import { ROTATIONS } from "./rotations.ts";
 import { dataGeneration, spellInfo } from "./spells/data.ts";
 import { casterState } from "./spells/state.ts";
@@ -32,7 +32,7 @@ import { isAreaSpell } from "./spells/cast.ts";
 import { overThreat } from "./threatHold.ts";
 import { bossOf } from "./bosses/index.ts";
 import { heldByRules } from "./ownRules.ts";
-import { cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
+import { beaconedTarget, cureOrder, type CureOrder, cureTargetIn, groupHealth, healProfileOf, healTarget, poolHealth, poolOfUnit, shieldTarget } from "./healTarget.ts";
 import { SPECS, specKeyOf } from "./character/specs.ts";
 import { petOf, summonPet } from "./pet.ts";
 import { petDecider } from "./petAI.ts";
@@ -45,13 +45,13 @@ export type Aim = { target: number } | { hold: Hold } | { heal: true };
 export const setAim = (unit: Unit, aim: Aim): void => { unit.ai.aim = aim; };
 export const aimOf = (unit: Unit): Aim => (unit.ai.aim as Aim | undefined) ?? { hold: "fight" };
 
-/** The judgement a paladin casts for the playbook's buffs (Wisdom by default): its rotation's playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT). */
+/** The judgement a paladin casts for the playbook's buffs (a healer's Light, else Wisdom by default): its rotation's playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT). */
 export const playbookJudgement = (world: World, unit: Unit): number =>
-  JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? DEFAULT_JUDGEMENT].judgement;
+  JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[unit.name] ?? defaultJudgement(unit.role ?? "")].judgement;
 
 /**
  * Enables every bot whose class and role have a rotation (runner.ts enableCaster checks its kit) and gives it its own copy; a rotation's
- * playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT, S6c1) casts the unit's judgement from the playbook's buffs (Wisdom by default).
+ * playbook-judgement entry (rotation.ts PLAYBOOK_JUDGEMENT, S6c1) casts the unit's judgement from the playbook's buffs (providers.ts defaultJudgement).
  */
 export function enableCasters(world: World, rotations: Readonly<Record<string, ResolvedRotation>> = ROTATIONS): void {
   for (const unit of inWorld(world)) {
@@ -172,6 +172,7 @@ function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed:
       : kind === "self" ? unit.id
         : kind === "mainTank" ? world.run?.mainTank ?? null
           : kind === "cure" ? cureTargetIn(world, unit, cures ??= cureOrder(world, unit), entry!.cures!)?.id ?? null
+            : kind === "beaconed" ? beaconedTarget(world, unit)?.id ?? null
             : kind === "shield" ? shieldTarget(world, unit, { noTanks: entry?.noTanks === true })?.id ?? null
               // 17 Dec 2026: the fight's boss, alive (a healer's Shadowfiend; rotation.ts EntryTarget).
               : kind === "boss" ? inWorld(world).find((u) => u.kind === "boss" && u.alive)?.id ?? null

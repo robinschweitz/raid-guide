@@ -368,6 +368,9 @@ const MOD_COMBAT_SPEED_PCT = 252;
 export const moduleCombatSpeed = (aura: Aura): number =>
   aura.since === undefined && isModuleSpell(aura.spell) ? moduleSpellInfo(aura.spell).effects.reduce((sum, e) => sum + (e.aura === MOD_COMBAT_SPEED_PCT ? e.points : 0), 0) : 0;
 
+/** The boss modules' auras that change the healing `unit` takes (Aura.healing), beside its runner auras' MOD_HEALING_PCT. */
+export const moduleHealingPcts = (unit: Unit): number[] => unit.auras.flatMap((a) => a.healing === undefined ? [] : [a.healing]);
+
 /** MOD_CONFUSE 5, MOD_FEAR 7, MOD_STUN 12 (SAD): UNIT_STATE_CONFUSED, _FLEEING, _STUNNED, which make UNIT_STATE_CONTROLLED (UnitDefines.h l.218). */
 const CONTROL_AURAS: readonly number[] = [5, 7, 12];
 /**

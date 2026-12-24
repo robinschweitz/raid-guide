@@ -24,3 +24,12 @@ test("the pool keeps priority: the Fury Warrior still replaces the default raid'
   assert.notEqual(pool, raid);
   assert.equal(standInOf(pool, "warrior", "melee")!.replaced.name, "Kalexand");
 });
+
+test("a hunter takes a ranged dealer's place in a raid without one, not the only shaman's (24 Dec 2026)", () => {
+  const raid = raidOf(JSON.parse(readFileSync("server/playbooks/putricide.json", "utf8")) as Playbook);
+  assert.ok(!raid.some((m) => m.role === "hunter"));
+  const s = standInOf(raid, "hunter", "hunter")!;
+  assert.equal(s.replaced.role, "ranged");
+  assert.notEqual(s.replaced.cls, "shaman");
+  assert.deepEqual(s.member, { name: s.replaced.name, cls: "hunter", role: "hunter" });
+});

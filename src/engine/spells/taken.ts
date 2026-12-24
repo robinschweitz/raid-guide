@@ -18,7 +18,7 @@ import { emit } from "../world.ts";
 import { applyDamage, removeAuraEntry, type DamageExtra } from "../combat.ts";
 import { next, unitRng } from "../rng.ts";
 import { ATTR, DMG_CLASS, EFFECT, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
-import { magicTickHit } from "./rolls.ts";
+import { magicTickHit, rollSpellResist } from "./rolls.ts";
 import { isImmuneToSpell } from "./immunity.ts";
 import { isPeriodicDamage, moduleAoeAtPet } from "./aoe.ts";
 import { controlledByPlayer } from "../pet.ts";
@@ -89,6 +89,27 @@ function reflected(world: World, source: Unit, victim: Unit, info: SpellInfo, am
 /** A module spell whose damage is a periodic aura's tick (aoe.ts), re-exported here. */
 export { isPeriodicDamage };
 
+/**
+ * Mutated Plague's damage has SPELL_ATTR4_NO_CAST_LOG by correction (SpellInfoCorrections.cpp l.2969–2973): never resisted; in the logs 0 of
+ * 4,350 ticks were. Nor were 619 of Unbound Plague's on Rising Gods (72855, 72856); its record has no such attribute.
+ */
+const NEVER_RESISTED: ReadonlySet<number> = new Set([72454]), NEVER_RESISTED_RG: ReadonlySet<number> = new Set([70911]);
+const NO_CAST_LOG = { ex: 4, bit: 0x00000001 };
+/** The effects and auras of damage a binary spell may not have beside another (SpellMgr.cpp l.3441–3492). */
+const PLAIN_EFFECTS: ReadonlySet<number> = new Set([2, 17, 31, 32, 58, 64, 121, 142]), PLAIN_AURAS: ReadonlySet<number> = new Set([3, 4, 53, 62, 89, 226]);
+const AURA_CARRIERS: ReadonlySet<number> = new Set([6, 27, 35, 65, 119, 128, 129, 143]);
+/**
+ * Whether a module's spell takes the partial resist (U l.2359): not with NO_CAST_LOG, nor in AzerothCore a binary one (SPELL_ATTR0_CU_BINARY_SPELL:
+ * an effect besides the damage, SpellMgr.cpp l.3441–3492; its zero-value effects, which do not count, are not told apart [I]). On Rising Gods
+ * such spells are resisted in part as any other: Frostbolt Volley, which slows, by 15–23 % in the logs.
+ */
+function resistible(world: World, info: SpellInfo): boolean {
+  if (NEVER_RESISTED.has(info.id) || hasAttr(info, NO_CAST_LOG)) return false;
+  if (world.profile === "rising-gods") return !NEVER_RESISTED_RG.has(info.id);
+  if (hasAttr(info, ATTR.ALWAYS_HIT)) return true;
+  return info.effects.every((e) => !e.effect || PLAIN_EFFECTS.has(e.effect) || (AURA_CARRIERS.has(e.effect) && PLAIN_AURAS.has(e.aura)));
+}
+
 /** Damage from a module (a spell of MODULE_DAMAGE, or 0 for a model's or a charmed model's stand-in [I] hit) on a runner unit. */
 export function moduleDamage(world: World, source: Unit, victim: Unit, spell: number, amount: number, extra: DamageExtra, opts: HitOpts = {}): void {
   if (!victim.alive) return;
@@ -116,8 +137,10 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
       : damageTaken(source, victim, info, base, kind === "dot" ? "dot" : "direct", world.profile);
   // A module's area spell at a pet: an NPC's AoE (CalculateAOEDamageReduction after the taken step, S l.8719–8730, SAE l.6396–6405; aoe.ts).
   const damage = moduleAoeAtPet(victim, info, kind === "dot", taken, !controlledByPlayer(world, source));
-  const ab = damage > 0 ? absorbDamage(world, source, victim, damage, school, info, kind, world.time) : { damage, absorbed: 0 };
-  applyDamage(world, source, victim, spell, ab.damage, { ...extra, ...(ab.absorbed ? { absorbed: ab.absorbed } : {}) });
+  // CalcAbsorbResist: the partial resist (U l.2356–2412), then the absorbs. On the victim's stream, so that the boss's choices stay his own.
+  const resisted = info && damage > 0 && resistible(world, info) ? rollSpellResist(unitRng(world, victim), damage, source, victim, school, info, world.profile) : 0;
+  const ab = damage > resisted ? absorbDamage(world, source, victim, damage - resisted, school, info, kind, world.time) : { damage: damage - resisted, absorbed: 0 };
+  applyDamage(world, source, victim, spell, ab.damage, { ...extra, ...(resisted ? { resisted } : {}), ...(ab.absorbed ? { absorbed: ab.absorbed } : {}) });
   // The module's crit (extra.crit) is the hit's: PROC_HIT_CRITICAL in place of NORMAL (DamageInfo U l.174–177 for a melee hit, l.250–253 for
   // a spell's; S7a2 Task 11: Focused Will's crit taken).
   const crit = extra.crit === true;

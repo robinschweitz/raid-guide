@@ -94,12 +94,14 @@ const charmsOf = (world: World): readonly number[] => (world.boss ? bossOf(world
 export function healTarget(world: World, healer: Unit): Unit | null {
   const pool = poolOfUnit(world, healer);
   const charms = charmsOf(world);
+  // Ours [I] (24 Dec 2026): whom the boss module names is counted lower than he is (BossModule.healFirst).
+  const first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
   let best: Unit | null = null, min = 100;
   const check = (u: Unit): boolean => !charms.some((spell) => hasAura(u, spell)) && distance2d(u, healer) < HEAL_DISTANCE * 2;
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !inPool(world, u, pool)) continue;
     if (u.alive) {
-      const health = f((100 * u.hp) / u.maxHp);
+      const health = f(f((100 * u.hp) / u.maxHp) - (first?.(world, u) ?? 0));
       const d = distance2d(u, healer);
       const value = d > HEAL_DISTANCE ? f(health + 30) : f(health + f(d / 10));
       if (value < min && check(u)) { min = value; best = u; }
@@ -109,6 +111,27 @@ export function healTarget(world: World, healer: Unit): Unit | null {
       const value = f(f((100 * pet.hp) / pet.maxHp) + 30);
       if (value < min && check(pet)) { min = value; best = pet; }
     }
+  }
+  return best;
+}
+
+/** Beacon of Light. */
+const BEACON = 53563;
+/**
+ * Whom a paladin heals with Holy Light so that his Beacon of Light passes all of it on to its holder: the one of the whole raid with the least
+ * health who does not bear it, whatever the health; nobody hurt: another tank, else the nearest. In Rising Gods' kills 86-100 % of the Holy
+ * Lights come with the beacon's, and about half heal somebody at full health (uwu-logs, 24 Dec 2026, six bosses).
+ */
+export function beaconedTarget(world: World, healer: Unit): Unit | null {
+  const charms = charmsOf(world), first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
+  let best: Unit | null = null, min = Infinity;
+  for (const u of inWorld(world)) {
+    if (u.kind !== "player" || !u.alive || u.auras.some((a) => a.spell === BEACON && a.source === healer.id) || charms.some((spell) => hasAura(u, spell))) continue;
+    const d = distance2d(u, healer);
+    if (d > HEAL_DISTANCE) continue;
+    const health = (100 * u.hp) / u.maxHp - (first?.(world, u) ?? 0);
+    const value = health + d / 10 + (health >= 100 && u.role !== "tank" ? 10 : 0);
+    if (value < min) { min = value; best = u; }
   }
   return best;
 }
@@ -207,11 +230,14 @@ function onlySlows(aura: Aura): boolean {
  * - at a friend a negative spell's only (l.4506–4508);
  * - canDispel (l.4530–4554): the spell's Dispel is the type. Its name exceptions (Demon Skin, Mage Armor, Frost Armor, Wavering Will,
  *   Chilled, Ice Armor, the configured whitelist) are none of the engine's curses: not built;
+ * - ours (24 Dec 2026): an aura the boss module says to leave on for now (BossModule.cureWaits) does not count;
  * - ours [I] (23 Dec 2026): `slows` asks for the auras that only slow (onlySlows), else for the others alone (cureTargetIn).
  */
 function hasAuraToDispel(world: World, unit: Unit, dispelType: number, slows: boolean): boolean {
+  const waits = world.boss === undefined ? undefined : bossOf(world.boss).cureWaits;
   return unit.auras.some((a) => {
     if (dispelOf(a) !== dispelType || onlySlows(a) !== slows) return false;
+    if (a.since === undefined && waits?.(world, unit, a)) return false;
     const record = recordOf(a.spell);
     if (record && recordHasAttr(record, ATTR.PASSIVE)) return false;
     const left = a.until - world.time;

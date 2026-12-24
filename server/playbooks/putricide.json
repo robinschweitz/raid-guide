@@ -1,0 +1,2180 @@
+{
+  "version": 2,
+  "boss": "putricide",
+  "title": "Professor Putricide",
+  "middle": [
+    4356.5,
+    3232
+  ],
+  "entrance": [
+    4356,
+    3150
+  ],
+  "sources": [
+    "https://www.warcrafttavern.com/wotlk/guides/professor-putricide/",
+    "https://www.warcrafttavern.com/wotlk/guides/professor-putricide-10/",
+    "https://www.mythictrap.com/en/icc/professor-putricide/hardMode"
+  ],
+  "allow": [
+    "avoid aoe",
+    "set behind"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "tt",
+      "label": {
+        "enGB": "Third tank",
+        "deDE": "Dritter Tank"
+      },
+      "color": "#7a8c4a",
+      "who": {
+        "role": "tank",
+        "index": 3
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    }
+  ],
+  "raid": [
+    {
+      "name": "Durgur",
+      "role": "tank",
+      "cls": "paladin"
+    },
+    {
+      "name": "Valdris",
+      "role": "tank",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Stalorent",
+      "role": "healer",
+      "cls": "priest"
+    },
+    {
+      "name": "Khaonan",
+      "role": "healer",
+      "cls": "druid"
+    },
+    {
+      "name": "Almaamanar",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Ocnan",
+      "role": "ranged",
+      "cls": "warlock"
+    },
+    {
+      "name": "Teresa",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Naraya",
+      "role": "ranged",
+      "cls": "shaman"
+    },
+    {
+      "name": "Kalexand",
+      "role": "melee",
+      "cls": "paladin"
+    },
+    {
+      "name": "Yegos",
+      "role": "ranged",
+      "cls": "druid"
+    }
+  ],
+  "targets": [
+    {
+      "unit": "volatileOoze",
+      "slots": [
+        "ot",
+        "melee",
+        "ranged",
+        "hunters"
+      ]
+    },
+    {
+      "unit": "gasCloud",
+      "slots": [
+        "ot",
+        "melee",
+        "ranged",
+        "hunters"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits in the hall, outside his aggro range; the main tank pulls him at 0.",
+        "deDE": "Der Schlachtzug wartet in der Halle außerhalb seiner Aggro-Reichweite; der Haupttank pullt ihn bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4356.2,
+            3238.5
+          ],
+          "notes": {
+            "enGB": "Just outside his aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb seiner Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4362,
+            3236
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4351,
+            3236
+          ]
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4343.3,
+              3218.3
+            ],
+            [
+              4369.7,
+              3218.3
+            ],
+            [
+              4356.5,
+              3213
+            ],
+            [
+              4341,
+              3211.2
+            ],
+            [
+              4372,
+              3211.1
+            ],
+            [
+              4356.5,
+              3206
+            ],
+            [
+              4339.1,
+              3224.3
+            ],
+            [
+              4373.9,
+              3224.3
+            ],
+            [
+              4348.3,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4349.4,
+              3214.4
+            ],
+            [
+              4363.6,
+              3214.4
+            ],
+            [
+              4335.2,
+              3217.1
+            ],
+            [
+              4377.7,
+              3217
+            ],
+            [
+              4364.6,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3201
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3219
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tt": {
+          "mode": "fixed",
+          "at": [
+            4362,
+            3236
+          ]
+        }
+      }
+    },
+    {
+      "id": "changing",
+      "when": "changing",
+      "label": {
+        "enGB": "Between two phases",
+        "deDE": "Zwischen zwei Phasen"
+      },
+      "notes": {
+        "enGB": "He runs to his table and drinks. In heroic mode both oozes come at once.",
+        "deDE": "Er läuft an seinen Tisch und trinkt. Im heroischen Modus kommen beide Schlamme zugleich."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4356.2,
+            3250
+          ],
+          "notes": {
+            "enGB": "Wait for him at the table.",
+            "deDE": "Warte am Tisch auf ihn."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him; onto the oozes at once.",
+            "deDE": "Hinter ihm; sofort auf die Schlamme wechseln."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4343.3,
+              3218.3
+            ],
+            [
+              4369.7,
+              3218.3
+            ],
+            [
+              4356.5,
+              3213
+            ],
+            [
+              4341,
+              3211.2
+            ],
+            [
+              4372,
+              3211.1
+            ],
+            [
+              4356.5,
+              3206
+            ],
+            [
+              4339.1,
+              3224.3
+            ],
+            [
+              4373.9,
+              3224.3
+            ],
+            [
+              4348.3,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4349.4,
+              3214.4
+            ],
+            [
+              4363.6,
+              3214.4
+            ],
+            [
+              4335.2,
+              3217.1
+            ],
+            [
+              4377.7,
+              3217
+            ],
+            [
+              4364.6,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3201
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3219
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tt": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        }
+      }
+    },
+    {
+      "id": "phase-three",
+      "when": "phase-three",
+      "label": {
+        "enGB": "Phase 3",
+        "deDE": "Phase 3"
+      },
+      "notes": {
+        "enGB": "No more experiments. The tanks change at Mutated Plague; everything into him.",
+        "deDE": "Keine Experimente mehr. Die Tanks wechseln bei Mutierter Seuche; alles auf ihn."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4356.5,
+            3232
+          ],
+          "holdBoss": true,
+          "holdOff": 6,
+          "notes": {
+            "enGB": "Hold him in the middle; pull him out of puddles and bombs.",
+            "deDE": "Halte ihn in der Mitte; zieh ihn aus Pfützen und Bomben."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him; onto the oozes at once.",
+            "deDE": "Hinter ihm; sofort auf die Schlamme wechseln."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4343.3,
+              3218.3
+            ],
+            [
+              4369.7,
+              3218.3
+            ],
+            [
+              4356.5,
+              3213
+            ],
+            [
+              4341,
+              3211.2
+            ],
+            [
+              4372,
+              3211.1
+            ],
+            [
+              4356.5,
+              3206
+            ],
+            [
+              4339.1,
+              3224.3
+            ],
+            [
+              4373.9,
+              3224.3
+            ],
+            [
+              4348.3,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4349.4,
+              3214.4
+            ],
+            [
+              4363.6,
+              3214.4
+            ],
+            [
+              4335.2,
+              3217.1
+            ],
+            [
+              4377.7,
+              3217
+            ],
+            [
+              4364.6,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3201
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3219
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tt": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        }
+      }
+    },
+    {
+      "id": "phase-two",
+      "when": "phase-two",
+      "label": {
+        "enGB": "Phase 2",
+        "deDE": "Phase 2"
+      },
+      "notes": {
+        "enGB": "Malleable Goo and gas bombs come on top of the experiments.",
+        "deDE": "Zu den Experimenten kommen Formbarer Glibber und Gasbomben."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4356.5,
+            3232
+          ],
+          "holdBoss": true,
+          "holdOff": 6,
+          "notes": {
+            "enGB": "Hold him in the middle; pull him out of puddles and bombs.",
+            "deDE": "Halte ihn in der Mitte; zieh ihn aus Pfützen und Bomben."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him; onto the oozes at once.",
+            "deDE": "Hinter ihm; sofort auf die Schlamme wechseln."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4343.3,
+              3218.3
+            ],
+            [
+              4369.7,
+              3218.3
+            ],
+            [
+              4356.5,
+              3213
+            ],
+            [
+              4341,
+              3211.2
+            ],
+            [
+              4372,
+              3211.1
+            ],
+            [
+              4356.5,
+              3206
+            ],
+            [
+              4339.1,
+              3224.3
+            ],
+            [
+              4373.9,
+              3224.3
+            ],
+            [
+              4348.3,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4349.4,
+              3214.4
+            ],
+            [
+              4363.6,
+              3214.4
+            ],
+            [
+              4335.2,
+              3217.1
+            ],
+            [
+              4377.7,
+              3217
+            ],
+            [
+              4364.6,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3201
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3219
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tt": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "when": "normal",
+      "label": {
+        "enGB": "Phase 1",
+        "deDE": "Phase 1"
+      },
+      "notes": {
+        "enGB": "The off tank drinks at the table and becomes the abomination: he eats the puddles and slows the oozes.",
+        "deDE": "Der Offtank trinkt am Tisch und wird zur Monstrosität: Er frisst die Pfützen und verlangsamt die Schlamme."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4356.5,
+            3232
+          ],
+          "holdBoss": true,
+          "holdOff": 6,
+          "notes": {
+            "enGB": "Hold him in the middle; pull him out of puddles and bombs.",
+            "deDE": "Halte ihn in der Mitte; zieh ihn aus Pfützen und Bomben."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him; onto the oozes at once.",
+            "deDE": "Hinter ihm; sofort auf die Schlamme wechseln."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4343.3,
+              3218.3
+            ],
+            [
+              4369.7,
+              3218.3
+            ],
+            [
+              4356.5,
+              3213
+            ],
+            [
+              4341,
+              3211.2
+            ],
+            [
+              4372,
+              3211.1
+            ],
+            [
+              4356.5,
+              3206
+            ],
+            [
+              4339.1,
+              3224.3
+            ],
+            [
+              4373.9,
+              3224.3
+            ],
+            [
+              4348.3,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4349.4,
+              3214.4
+            ],
+            [
+              4363.6,
+              3214.4
+            ],
+            [
+              4335.2,
+              3217.1
+            ],
+            [
+              4377.7,
+              3217
+            ],
+            [
+              4364.6,
+              3207.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3201
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4356.5,
+              3219
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "More than 6 yd from the next one: Malleable Goo and Unbound Plague. Out of every puddle and bomb.",
+            "deDE": "Mehr als 6 m zum Nächsten: Formbarer Glibber und Ungebundene Seuche. Raus aus jeder Pfütze und Bombe."
+          }
+        },
+        "tt": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him until you have to taunt.",
+            "deDE": "Hinter ihm, bis du spotten musst."
+          }
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "cloud",
+      "kind": "outrun-cloud",
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Run from the Gas Cloud",
+        "deDE": "Vor der Gaswolke weglaufen"
+      },
+      "notes": {
+        "enGB": "The Gas Cloud is after you: run away from it until it is dead or lets go of you. While it chooses, everyone keeps 20 yd from it.",
+        "deDE": "Die Gaswolke verfolgt dich: Lauf vor ihr weg, bis sie tot ist oder von dir ablässt. Während sie sich ein Ziel sucht, halten alle 20 m Abstand."
+      }
+    },
+    {
+      "id": "plague",
+      "kind": "pass-plague",
+      "slots": [
+        "ot",
+        "tt",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "difficulty": "heroic",
+      "size": 25,
+      "lead": 9,
+      "label": {
+        "enGB": "Hand on the plague",
+        "deDE": "Seuche weitergeben"
+      },
+      "notes": {
+        "enGB": "Unbound Plague: stand apart; after nine seconds run to the next one without the sickness.",
+        "deDE": "Ungebundene Seuche: Stell dich abseits; lauf nach neun Sekunden zum Nächsten ohne die Krankheit."
+      }
+    },
+    {
+      "id": "plague-10",
+      "kind": "pass-plague",
+      "slots": [
+        "ot",
+        "tt",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "difficulty": "heroic",
+      "size": 10,
+      "lead": 13,
+      "label": {
+        "enGB": "Hand on the plague (10)",
+        "deDE": "Seuche weitergeben (10)"
+      },
+      "notes": {
+        "enGB": "Unbound Plague: stand apart; after thirteen seconds run to the next one without the sickness.",
+        "deDE": "Ungebundene Seuche: Stell dich abseits; lauf nach dreizehn Sekunden zum Nächsten ohne die Krankheit."
+      }
+    },
+    {
+      "id": "share",
+      "kind": "share-eruption",
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Share the eruption",
+        "deDE": "Eruption teilen"
+      },
+      "notes": {
+        "enGB": "Run to the one the Volatile Ooze holds, so that its eruption is shared.",
+        "deDE": "Lauf zu dem, den der Flüchtige Schlamm festhält, damit sich die Eruption verteilt."
+      }
+    },
+    {
+      "id": "reach-melee",
+      "kind": "reach-ooze",
+      "slots": [
+        "ot",
+        "tt",
+        "melee"
+      ],
+      "label": {
+        "enGB": "Kill the ooze",
+        "deDE": "Schlamm töten"
+      },
+      "notes": {
+        "enGB": "Into reach of the ooze, and back once it is dead.",
+        "deDE": "In Reichweite des Schlamms, und zurück, sobald er tot ist."
+      }
+    },
+    {
+      "id": "reach",
+      "kind": "reach-ooze",
+      "slots": [
+        "ranged",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Kill the ooze",
+        "deDE": "Schlamm töten"
+      },
+      "notes": {
+        "enGB": "Into reach of the ooze, and back once it is dead.",
+        "deDE": "In Reichweite des Schlamms, und zurück, sobald er tot ist."
+      }
+    },
+    {
+      "id": "swap",
+      "kind": "taunt-mutated-plague",
+      "slots": [
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "stacks": 3,
+      "label": {
+        "enGB": "Swap at Mutated Plague",
+        "deDE": "Tankwechsel bei Mutierter Seuche"
+      },
+      "notes": {
+        "enGB": "Taunt him at three stacks of Mutated Plague on the other tank.",
+        "deDE": "Spotte ihn bei drei Stapeln Mutierter Seuche auf dem anderen Tank."
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "ranged",
+        "healers"
+      ],
+      "stage": "changing",
+      "label": {
+        "enGB": "Heroism before phase 3",
+        "deDE": "Heldentum vor Phase 3"
+      },
+      "health": 40,
+      "notes": {
+        "enGB": "As the second change of phase begins: against both oozes in heroic mode and into phase 3.",
+        "deDE": "Zu Beginn des zweiten Phasenwechsels: im heroischen Modus gegen beide Schlamme und in Phase 3 hinein."
+      },
+      "size": 10
+    },
+    {
+      "id": "heroism-25",
+      "kind": "heroism",
+      "slots": [
+        "ranged",
+        "healers"
+      ],
+      "stage": "phase-three",
+      "label": {
+        "enGB": "Heroism in phase 3 (25 players)",
+        "deDE": "Heldentum in Phase 3 (25 Spieler)"
+      },
+      "health": 40,
+      "notes": {
+        "enGB": "As phase 3 begins: the stacks of Mutated Plague give the raid little more than a minute.",
+        "deDE": "Zu Beginn von Phase 3: Die Stapel der Mutierten Seuche lassen dem Schlachtzug kaum mehr als eine Minute."
+      },
+      "size": 25
+    }
+  ],
+  "rules": [
+    {
+      "id": "sacrifice-hunted",
+      "label": {
+        "enGB": "Hand of Sacrifice on whom the cloud follows",
+        "deDE": "Hand der Aufopferung auf den, den die Wolke verfolgt"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "bloat"
+        }
+      ],
+      "slots": [
+        "mt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "aura:bloat",
+        "casters": "first",
+        "again": true
+      },
+      "notes": {
+        "enGB": "Gaseous Bloat hurts whoever the Gas Cloud follows until it is dead.",
+        "deDE": "Gasförmige Blähung schadet dem Verfolgten, bis die Gaswolke tot ist."
+      }
+    },
+    {
+      "id": "suppress-hunted",
+      "label": {
+        "enGB": "Pain Suppression on whom the cloud follows",
+        "deDE": "Schmerzunterdrückung auf den, den die Wolke verfolgt"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "bloat"
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "aura:bloat",
+        "casters": "first",
+        "again": true
+      },
+      "notes": {
+        "enGB": "Gaseous Bloat hurts whoever the Gas Cloud follows until it is dead.",
+        "deDE": "Gasförmige Blähung schadet dem Verfolgten, bis die Gaswolke tot ist."
+      }
+    },
+    {
+      "id": "rest-one-soon",
+      "label": {
+        "enGB": "Stop before phase 2 when the next ooze is due",
+        "deDE": "Vor Phase 2 stoppen, wenn der nächste Schlamm fällig ist"
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as a phase ends. While one still lives or is on its way, stop at him and kill it first.",
+        "deDE": "Im heroischen Modus kommen zum Phasenende beide Schlamme. Solange noch einer lebt oder gleich kommt, hört auf ihm auf und tötet erst den Schlamm."
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        },
+        {
+          "if": "bossHp",
+          "below": 84
+        },
+        {
+          "if": "timer",
+          "timer": "experiment",
+          "within": 6
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "rest": true
+      },
+      "difficulty": "heroic",
+      "size": 10
+    },
+    {
+      "id": "rest-one",
+      "label": {
+        "enGB": "Stop before phase 2 while an ooze is about",
+        "deDE": "Vor Phase 2 stoppen, solange ein Schlamm da ist"
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as a phase ends. While one still lives or is on its way, stop at him and kill it first.",
+        "deDE": "Im heroischen Modus kommen zum Phasenende beide Schlamme. Solange noch einer lebt oder gleich kommt, hört auf ihm auf und tötet erst den Schlamm."
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        },
+        {
+          "if": "bossHp",
+          "below": 84
+        },
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "rest": true
+      },
+      "difficulty": "heroic",
+      "size": 10
+    },
+    {
+      "id": "rest-one-25",
+      "label": {
+        "enGB": "Stop before phase 2 while an ooze is about (25 players)",
+        "deDE": "Vor Phase 2 stoppen, solange ein Schlamm da ist (25 Spieler)"
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as a phase ends. While one still lives or is on its way, stop at him and kill it first.",
+        "deDE": "Im heroischen Modus kommen zum Phasenende beide Schlamme. Solange noch einer lebt oder gleich kommt, hört auf ihm auf und tötet erst den Schlamm."
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        },
+        {
+          "if": "bossHp",
+          "below": 82
+        },
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "rest": true
+      },
+      "difficulty": "heroic",
+      "size": 25
+    },
+    {
+      "id": "protect-held",
+      "label": {
+        "enGB": "Hand of Protection on whom the ooze holds",
+        "deDE": "Hand des Schutzes auf den, den der Schlamm hält"
+      },
+      "notes": {
+        "enGB": "Just before the Volatile Ooze arrives: it lets go of him without erupting and has to choose again.",
+        "deDE": "Kurz bevor der Flüchtige Schlamm ankommt: Er lässt ihn ohne Eruption los und muss neu wählen."
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "oozeGap",
+          "below": 15
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 10278,
+        "at": "aura:adhesive",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "protect-held-25",
+      "label": {
+        "enGB": "Hand of Protection on whom the ooze holds (25 players)",
+        "deDE": "Hand des Schutzes auf den, den der Schlamm hält (25 Spieler)"
+      },
+      "notes": {
+        "enGB": "With 25 players kept for the changes of phase, when both oozes hunt at once.",
+        "deDE": "Mit 25 Spielern für die Phasenwechsel aufgehoben, wenn beide Schlamme zugleich jagen."
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 2
+        },
+        {
+          "if": "counter",
+          "counter": "oozeGap",
+          "below": 15
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 10278,
+        "at": "aura:adhesive",
+        "casters": "first",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "shield-held",
+      "label": {
+        "enGB": "Divine Shield when the ooze holds you",
+        "deDE": "Gottesschild, wenn der Schlamm dich hält"
+      },
+      "notes": {
+        "enGB": "It lets go of you without erupting.",
+        "deDE": "Er lässt dich ohne Eruption los."
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "oozeGap",
+          "below": 12
+        },
+        {
+          "if": "selfAura",
+          "spell": "adhesive"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 642,
+        "at": "self",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "shield-held-25",
+      "label": {
+        "enGB": "Divine Shield when the ooze holds you (25 players)",
+        "deDE": "Gottesschild, wenn der Schlamm dich hält (25 Spieler)"
+      },
+      "notes": {
+        "enGB": "With 25 players kept for the changes of phase, when both oozes hunt at once.",
+        "deDE": "Mit 25 Spielern für die Phasenwechsel aufgehoben, wenn beide Schlamme zugleich jagen."
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 2
+        },
+        {
+          "if": "counter",
+          "counter": "oozeGap",
+          "below": 12
+        },
+        {
+          "if": "selfAura",
+          "spell": "adhesive"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 642,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "block-held",
+      "label": {
+        "enGB": "Ice Block when the ooze holds you",
+        "deDE": "Eisblock, wenn der Schlamm dich hält"
+      },
+      "notes": {
+        "enGB": "It lets go of you without erupting.",
+        "deDE": "Er lässt dich ohne Eruption los."
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "oozeGap",
+          "below": 12
+        },
+        {
+          "if": "selfAura",
+          "spell": "adhesive"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 45438,
+        "at": "self",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "block-held-25",
+      "label": {
+        "enGB": "Ice Block when the ooze holds you (25 players)",
+        "deDE": "Eisblock, wenn der Schlamm dich hält (25 Spieler)"
+      },
+      "notes": {
+        "enGB": "With 25 players kept for the changes of phase, when both oozes hunt at once.",
+        "deDE": "Mit 25 Spielern für die Phasenwechsel aufgehoben, wenn beide Schlamme zugleich jagen."
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 2
+        },
+        {
+          "if": "counter",
+          "counter": "oozeGap",
+          "below": 12
+        },
+        {
+          "if": "selfAura",
+          "spell": "adhesive"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 45438,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "rest-two",
+      "label": {
+        "enGB": "Stop before phase 3 while an ooze is about",
+        "deDE": "Vor Phase 3 stoppen, solange ein Schlamm da ist"
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as a phase ends. While one still lives or is on its way, stop at him and kill it first.",
+        "deDE": "Im heroischen Modus kommen zum Phasenende beide Schlamme. Solange noch einer lebt oder gleich kommt, hört auf ihm auf und tötet erst den Schlamm."
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "bossHp",
+          "below": 38
+        },
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "rest": true
+      },
+      "difficulty": "heroic",
+      "size": 10
+    },
+    {
+      "id": "rest-two-25",
+      "label": {
+        "enGB": "Stop before phase 3 while an ooze is about (25 players)",
+        "deDE": "Vor Phase 3 stoppen, solange ein Schlamm da ist (25 Spieler)"
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as a phase ends. While one still lives or is on its way, stop at him and kill it first.",
+        "deDE": "Im heroischen Modus kommen zum Phasenende beide Schlamme. Solange noch einer lebt oder gleich kommt, hört auf ihm auf und tötet erst den Schlamm."
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        },
+        {
+          "if": "bossHp",
+          "below": 37
+        },
+        {
+          "if": "counter",
+          "counter": "oozes",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "rest": true
+      },
+      "difficulty": "heroic",
+      "size": 25
+    },
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
+      "id": "save-rapid-fire",
+      "label": {
+        "enGB": "Save Rapid Fire for the oozes",
+        "deDE": "Schnellfeuer für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 3045
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-mirror",
+      "label": {
+        "enGB": "Save Mirror Image for the oozes",
+        "deDE": "Spiegelbild für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 55342
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-adrenaline",
+      "label": {
+        "enGB": "Save Adrenaline Rush for the oozes",
+        "deDE": "Adrenalinrausch für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 13750
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-flurry",
+      "label": {
+        "enGB": "Save Blade Flurry for the oozes",
+        "deDE": "Klingenwirbel für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 13877
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-spree",
+      "label": {
+        "enGB": "Save Killing Spree for the oozes",
+        "deDE": "Mordlust für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 51690
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-mastery",
+      "label": {
+        "enGB": "Save Elemental Mastery for the oozes",
+        "deDE": "Elementarbeherrschung für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 16166
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-wrath",
+      "label": {
+        "enGB": "Save Avenging Wrath for the oozes",
+        "deDE": "Zornige Vergeltung für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 31884
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "save-treants",
+      "label": {
+        "enGB": "Save Force of Nature for the oozes",
+        "deDE": "Naturgewalt für die Schlamme aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "difficulty": "heroic",
+      "do": {
+        "hold": 33831
+      },
+      "notes": {
+        "enGB": "In heroic mode both oozes come as phase 1 ends: the cooldowns are for them.",
+        "deDE": "Im heroischen Modus kommen am Ende von Phase 1 beide Schlamme: Dafür sind die starken Fähigkeiten da."
+      }
+    },
+    {
+      "id": "guard-held",
+      "label": {
+        "enGB": "Divine Sacrifice at the first eruption between the phases",
+        "deDE": "Heilige Opferung bei der ersten Eruption zwischen den Phasen"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "changing"
+        },
+        {
+          "if": "raidAura",
+          "spell": "adhesive"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "do": {
+        "cast": 64205,
+        "at": "self",
+        "casters": "first"
+      },
+      "notes": {
+        "enGB": "Both oozes are out: as the Volatile Ooze holds somebody, the paladin tank takes part of the raid's damage.",
+        "deDE": "Beide Schlamme sind da: Hält der Flüchtige Schlamm jemanden fest, nimmt der Paladin-Tank einen Teil des Schadens auf sich."
+      },
+      "size": 10
+    },
+    {
+      "id": "guard-held-25",
+      "label": {
+        "enGB": "Divine Sacrifice at the first eruption between the phases (25 players)",
+        "deDE": "Heilige Opferung bei der ersten Eruption zwischen den Phasen (25 Spieler)"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "changing"
+        },
+        {
+          "if": "raidAura",
+          "spell": "adhesive"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 64205,
+        "at": "self",
+        "casters": "first",
+        "again": true
+      },
+      "notes": {
+        "enGB": "Both oozes are out: as the Volatile Ooze holds somebody, the paladin tank takes part of the raid's damage.",
+        "deDE": "Beide Schlamme sind da: Hält der Flüchtige Schlamm jemanden fest, nimmt der Paladin-Tank einen Teil des Schadens auf sich."
+      },
+      "size": 25
+    }
+  ],
+  "raid25": [
+    {
+      "name": "Valdris",
+      "role": "tank",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Durgur",
+      "role": "tank",
+      "cls": "paladin"
+    },
+    {
+      "name": "Stalorent",
+      "role": "healer",
+      "cls": "priest"
+    },
+    {
+      "name": "Khaonan",
+      "role": "healer",
+      "cls": "druid"
+    },
+    {
+      "name": "Almaamanar",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Ocnan",
+      "role": "hunter",
+      "cls": "hunter"
+    },
+    {
+      "name": "Teresa",
+      "role": "melee",
+      "cls": "rogue"
+    },
+    {
+      "name": "Naraya",
+      "role": "ranged",
+      "cls": "shaman"
+    },
+    {
+      "name": "Kalexand",
+      "role": "melee",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Yegos",
+      "role": "ranged",
+      "cls": "druid"
+    },
+    {
+      "name": "Brisella",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Galdrin",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Nimrael",
+      "role": "healer",
+      "cls": "shaman"
+    },
+    {
+      "name": "Hesparo",
+      "role": "healer",
+      "cls": "shaman"
+    },
+    {
+      "name": "Aldrevan",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Corvenn",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Morthen",
+      "role": "tank",
+      "cls": "warrior"
+    },
+    {
+      "name": "Jorundel",
+      "role": "melee",
+      "cls": "paladin"
+    },
+    {
+      "name": "Dunmara",
+      "role": "melee",
+      "cls": "deathknight",
+      "spec": "unholy"
+    },
+    {
+      "name": "Ilvaine",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Lunvarra",
+      "role": "ranged",
+      "cls": "druid"
+    },
+    {
+      "name": "Edrith",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Kesmira",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Fenwyck",
+      "role": "ranged",
+      "cls": "warlock",
+      "spec": "demonology"
+    },
+    {
+      "name": "Orsolde",
+      "role": "ranged",
+      "cls": "warlock"
+    }
+  ]
+}

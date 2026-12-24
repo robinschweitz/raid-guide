@@ -37,14 +37,16 @@ test("Icebound Fortitude cast through the runner lowers a module's damage instea
   // MOD_DAMAGE_PERCENT_TAKEN: 48792's effect 2 (its amount at the cast) after Frost Presence's, AddPct each (mods.ts auraProductF).
   const pct = dk.auras.find((a) => a.spell === IBF)!.amounts![2]!;
   assert.equal(hit.spell, SHADOW_BOLT);
-  assert.equal(hit.amount + (hit.absorbed ?? 0), Math.trunc(f(f(6000) * addPct(addPct(1, FROST_PRESENCE_TAKEN), pct))));
+  // Its partial resist comes off after the modifiers (taken.ts moduleDamage, 24 Dec 2026).
+  assert.equal(hit.amount + (hit.absorbed ?? 0) + (hit.resisted ?? 0), Math.trunc(f(f(6000) * addPct(addPct(1, FROST_PRESENCE_TAKEN), pct))));
   assert.equal(before - dk.hp, hit.amount);
 });
 
 test("a periodic module spell (Coldflame's ground aura) takes the same steps as a DOT", () => {
   const { world, dk, dummy } = dkLab(() => null, { enable: true });
   dealDamage(world, dummy, dk, COLDFLAME, 6000);
-  assert.equal(eventsOf(world.events, "damage").at(-1)!.amount, Math.trunc(f(f(6000) * addPct(1, FROST_PRESENCE_TAKEN))));
+  const hit = eventsOf(world.events, "damage").at(-1)!;
+  assert.equal(hit.amount + (hit.resisted ?? 0), Math.trunc(f(f(6000) * addPct(1, FROST_PRESENCE_TAKEN))));
 });
 
 test("Will of the Necropolis absorbs a module's hit below 35 % health (its runner absorb, DK l.2361–2416)", () => {

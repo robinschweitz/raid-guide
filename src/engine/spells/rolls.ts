@@ -254,13 +254,12 @@ export function resistTable(casterLevel: number, victimLevel: number, resistance
 /**
  * The victim's resistance to `school` (a school mask) that GetEffectiveResistChance reads (U l.2306–2342): Unit::GetResistance(mask), the
  * lowest of the mask's schools (U l.15968–15977), from a player victim's sheet (sheet.ts resistances), + the caster's
- * MOD_TARGET_RESISTANCE by misc mask (GetTotalAuraModifierByMiscMask, U l.2316); at least 0 (l.2323). Only when the attacker is a player
- * (charmed runners [Fable, 6 Dec 2026, Q6]); 0 otherwise: creature victims carry none yet, and boss spells keep ignoring the players'
- * resistances until their own declared golden step (Gaps). Spell penetration (GetSpellPenetrationItemMod, l.2317) is on no item of the
+ * MOD_TARGET_RESISTANCE by misc mask (GetTotalAuraModifierByMiscMask, U l.2316); at least 0 (l.2323). Creatures' spells read it too since
+ * 24 Dec 2026 (taken.ts moduleDamage); creature victims carry none yet. Spell penetration (GetSpellPenetrationItemMod, l.2317) is on no item of the
  * kits (characters.json: no stat 47), so none is subtracted.
  */
 export function victimResistance(attacker: Unit, victim: Unit, school: number): number {
-  if (attacker.kind !== "player" || victim.kind !== "player" || !victim.sheet) return 0;
+  if (victim.kind !== "player" || !victim.sheet) return 0;
   let resist = -1;
   for (let i = 0; i < 7; i++) if (school & (1 << i) && (resist < 0 || resist > victim.sheet.resistances[i]!)) resist = victim.sheet.resistances[i]!;
   resist = Math.max(resist, 0) + auraSum(attacker, AURA.MOD_TARGET_RESISTANCE, (e) => (e.misc & school) !== 0);
@@ -272,11 +271,19 @@ export function victimResistance(attacker: Unit, victim: Unit, school: number): 
  * player (`!(schoolMask & HOLY) || victim->IsCreature()`): no roll and no random draw; else rollResist with victimResistance. A creature or
  * pet victim keeps the runner's rule as it was (rollResist at 0, the physical bit at the melee and ranged sites only: Gaps).
  */
-export function rollSpellResist(rng: Rng, damage: number, attacker: Unit, victim: Unit, school: number, spell?: SpellInfo): number {
+export function rollSpellResist(rng: Rng, damage: number, attacker: Unit, victim: Unit, school: number, spell?: SpellInfo, profile?: World["profile"]): number {
   if (victim.kind === "player" && school & 0b11) return 0;
-  const resisted = rollResist(rng, damage, attacker.level, victim.level, victimResistance(attacker, victim, school));
+  const resisted = rollResist(rng, damage, resistLevel(attacker, profile), victim.level, victimResistance(attacker, victim, school));
   return resisted && spell ? ignoreTargetResist(attacker, resisted, school, spell) : resisted;
 }
+
+/**
+ * The caster's level in the resist constant. On Rising Gods a level 83 creature's spell is resisted as a level 80 caster's: in every boss's
+ * logs 24–25.5 % of shadow damage (130 of Shadow Protection: 130 / 530 = 24.5 %; at level 83's 506.5 it were 20.4 %) and 15–17.5 % of the other
+ * schools with 75 of Mark of the Wild (75 / 475 = 15.8 %; else 12.9 %) (the fixtures of 60 kills, 24 Dec 2026).
+ */
+const resistLevel = (attacker: Unit, profile?: World["profile"]): number =>
+  (profile === "rising-gods" && attacker.kind !== "player" ? Math.min(attacker.level, 80) : attacker.level);
 
 /**
  * The attacker's MOD_ABILITY_IGNORE_TARGET_RESIST on a resisted part (U l.2388–2401; Chaos Bolt Passive 58284, the Destruction Warlock, 17 Dec

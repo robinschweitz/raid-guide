@@ -42,9 +42,9 @@ test("no paladin: no classes to bless", () => {
 
 test("judgements and Focus Magic: set, and the default written as absent", () => {
   const book = golden();
-  setJudgement(book, "Durgur", "light");
+  setJudgement(book, "Durgur", "light", "tank");
   assert.deepEqual(book.buffs, { judgements: { Durgur: "light" } });
-  setJudgement(book, "Durgur", "wisdom");
+  setJudgement(book, "Durgur", "wisdom", "tank");
   assert.equal(book.buffs, undefined, "Wisdom is the default");
   setFocusMagic(book, "Almaamanar", "Yegos");
   assert.deepEqual(book.buffs, { focusMagic: { Almaamanar: "Yegos" } });

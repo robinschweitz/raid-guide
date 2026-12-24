@@ -964,7 +964,7 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
   // the absorbs.
   let resisted = 0;
   if (r.damage > 0 && !(school & 1)) {
-    resisted = rollSpellResist(rng, r.damage, attacker, victim, school);
+    resisted = rollSpellResist(rng, r.damage, attacker, victim, school, undefined, world.profile);
     if (resisted) r = { ...r, damage: r.damage - resisted };
   }
   if (r.damage > 0) {

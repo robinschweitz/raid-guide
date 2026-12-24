@@ -4,7 +4,7 @@
 // units, room and texts follow in plans B and C.
 
 import type { System } from "./world.ts";
-import type { Role, Unit, World } from "./types.ts";
+import type { Aura, Role, Unit, World } from "./types.ts";
 import type { Vec } from "./geometry.ts";
 import type { Condition } from "./conditions.ts";
 import type { Words } from "./playbook.ts";
@@ -33,6 +33,8 @@ export interface Front {
   half: number;
   /** Its reach from the unit's middle to an average player's (yd). */
   range: number;
+  /** Everyone keeps out of it, wherever his place is (Rotface's Slime Spray), not the melee damage dealers alone. */
+  everyone?: true;
 }
 
 /** Burning ground now: a circle a bot steps out of ("avoid aoe") and walks around. */
@@ -46,6 +48,8 @@ export interface Zone {
   radius: number;
   /** The spell that hurts there (the views draw its area kit). */
   spell: number;
+  /** Set for a single hit still to come (a missile on its way): bots leave it by the shortest way and do not walk through it. */
+  lands?: true;
 }
 
 /** A unit running at another (a charge, a hunting add); `key` changes with each new pursuit. */
@@ -64,7 +68,8 @@ export interface TargetRule {
 /** A playbook rule kind as an engine rule. */
 export type MechanicDef =
   /** Into reach of the nearest unit of these kinds out of reach from the stage spot. */
-  | { rule: "reach"; units: readonly string[]; label: Words }
+  /** `inOrder`: the kinds one after the other as listed, not the nearest first. */
+  | { rule: "reach"; units: readonly string[]; inOrder?: true; label: Words }
   /** Its slots interrupt these casts of the boss (the module's spell names) with their class interrupt. */
   | { rule: "interrupt"; spells: readonly string[]; icon: string; label: Words }
   /**
@@ -84,6 +89,25 @@ export type MechanicDef =
    * Festergut's Gas Spore, whose burst everyone within 8 yd needs (gather.ts).
    */
   | { rule: "gather"; aura: string; icon: string; label: Words }
+  /**
+   * A tank of its slots draws the nearest of these creatures round the outside of the room, out of its reach and clear of burning ground
+   * (kite.ts): Rotface's Big Ooze. `ending`: a cast of it (the module's spell name) after which nobody draws it any more.
+   */
+  | { rule: "kite"; units: readonly string[]; ending?: string; icon: string; label: Words }
+  /**
+   * Who holds this aura, or has one of these hunters after him, brings it to the nearest creature of `to` (the first kind that is there),
+   * else to a clear place at the outside (kite.ts): Rotface's Mutated Infection and its Little Ooze.
+   */
+  | { rule: "lead"; aura: string; hunters: readonly string[]; to: readonly string[]; ending?: string; icon: string; label: Words }
+  /** While a player holds this aura, its slots run to him and share what comes down on him (oozes.ts): Putricide's Volatile Ooze. */
+  | { rule: "share"; aura: string; hunters: readonly string[]; icon: string; label: Words }
+  /** Whom one of these creatures follows runs from it, over open floor (oozes.ts): Putricide's Gas Cloud. */
+  | { rule: "outrun"; hunters: readonly string[]; icon: string; label: Words }
+  /**
+   * Who bears this aura hands it on after the playbook's `lead` seconds (the counter `age` counts them) to the nearest player who does not
+   * hold `had`, nor one of the auras `busy`; the two run to each other (oozes.ts): Putricide's Unbound Plague.
+   */
+  | { rule: "pass"; aura: string; age: string; had: string; busy: readonly string[]; icon: string; label: Words }
   /** A tank of its slots taunts a unit of these kinds once it is within the playbook's `distance` of a player it runs at who is not a tank. */
   | { rule: "taunt-near"; units: readonly string[]; icon: string; label: Words }
   /**
@@ -309,6 +333,25 @@ export interface BossModule {
   triggers: readonly TriggerDef[];
   /** Burning ground now. */
   zones(world: World): Zone[];
+  /**
+   * Whether the bots' healers leave this aura of a player on for now, one they could cure: Rotface's Mutated Infection, whose end calls an
+   * ooze where its bearer stands (healTarget.ts hasAuraToDispel). The human cures whom they like.
+   */
+  cureWaits?: (world: World, unit: Unit, aura: Aura) => boolean;
+  /**
+   * By how many percent of his health the bots' healers count a player lower than he is, for the damage he is sure to take (Professor
+   * Putricide's Gaseous Bloat); healTarget.ts. Absent: nobody.
+   */
+  healFirst?: (world: World, unit: Unit) => number;
+  /**
+   * How far (yd) one player's debuff reaches his neighbours (Rotface's Vile Gas): bots whose place burns step to clear ground that keeps
+   * this distance from every place given one by one (apart.ts).
+   */
+  apart?: number;
+  /** Healers and ranged whose place burns, or lies out of range of the tank or the boss, take a clear one in range (withinRange.ts). */
+  staysInRange?: true;
+  /** Ground that burns next, which the moving rules keep clear of where they can (kite.ts). */
+  burnsNext?: (world: World) => Zone[];
   /** The fronts the melee damage dealers keep out of with the playbook's "set behind" (fronts.ts frontPoint); absent: none. */
   fronts?(world: World): Front[];
   /**
@@ -322,6 +365,10 @@ export interface BossModule {
   marks(world: World): Mark[];
   /** His checks of a run, in the order the editor lists them. */
   checks: readonly CheckDef[];
+  /** Whether this player cannot hurt this creature now, so that his bot leaves it alone (Putricide's Ooze and Gas Variable); absent: he always can. */
+  harmless?(unit: Unit, target: Unit): boolean;
+  /** Units about to appear, with their place, as the raid knows from the room (Putricide's Volatile Ooze): a reach rule sends its slots there already. */
+  arriving?(world: World): { kind: string; pos: Vec; combatReach: number; shun?: true }[];
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
   /** Auras that turn a player against the raid for their time (a charm: Dominate Mind). */

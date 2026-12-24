@@ -96,10 +96,12 @@ spellScripts["spell_gen_replenishment"] = {
 };
 // The aura half (spell_gen_replenishment_aura, l.4427–4456): Load (l.4431–4434) keeps the script only for an owner with mana, its
 // DoEffectCalcAmount of effect 0 (PERIODIC_ENERGIZE) GetMaxPower(POWER_MANA) × 0.002f as int32 (Replenishment 57669; Infinite
-// Replenishment 61782's 0.0025f is not reached). An owner without mana (a model's unknown pool) is an error.
+// Replenishment 61782's 0.0025f is not reached). A pet or guardian whose class has no mana (the Spirit Wolves: creature_classlevelstats' warrior
+// row has 0) is reached as its owner's raid is, and has nothing to restore: Load refuses. A player without a known pool (a model) is an error.
 auraScripts["spell_gen_replenishment"] = {
   calcAmount: {
     0: (c) => {
+      if (c.holder.kind !== "player" && !c.holder.maxPower) return c.amount;
       if (!c.holder.maxPower || casterState(c.holder)?.powerType !== POWER.MANA) throw new Error(`${c.holder.name}: Replenishment on a unit without a runner's mana pool is not built`);
       if (!c.holder.power) return c.amount;
       if (c.spell !== 57669) throw new Error(`spell ${c.spell}: spell_gen_replenishment_aura's other amounts are not built`);

@@ -1117,7 +1117,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   // The Holy Paladin's bot (13 Dec 2026, server/rotations/holy-paladin.json, Wowhead's guide): its casts and Judgements of the Pure 54153.
   "paladin:healer": {
     holyLight: 48782, flashOfLight: 48785, holyShock: 48825, beaconOfLight: 53563, sacredShield: 53601, judgement: 20271, divinePlea: 54428,
-    sealOfWisdom: 20166, divineIllumination: 31842, divineFavor: 20216, cleanse: 4987, layOnHands: 48788, judgementsOfThePure: 54153,
+    sealOfWisdom: 20166, divineIllumination: 31842, divineFavor: 20216, cleanse: 4987, layOnHands: 48788, judgementsOfThePure: 54153, judgementDebuff: 20185,
   },
   "druid:healer": {
     healingTouch: 48378, rejuvenation: 48441, regrowth: 48443, lifebloom: 48451, swiftmend: 18562, innervate: 29166, nourish: 50464,

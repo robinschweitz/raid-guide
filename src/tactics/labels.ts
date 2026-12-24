@@ -126,6 +126,7 @@ const enGB = {
   ruleFirstClass: "Controls first",
   anyClass: "Any class, in raid order",
   ruleLead: "Seconds before",
+  rulePassAfter: "Hand it on after (seconds)",
   ruleDistance: "When this close to its target (yd)",
   rulePower: "From the boss's power",
   gather: {
@@ -204,8 +205,9 @@ const enGB = {
     anyOfWave: "none of his own",
     empty: "any",
     action: "Then",
-    actions: { move: "Stand", target: "Attack first", cast: "Cast", hold: "Do not cast" },
+    actions: { move: "Stand", target: "Attack first", cast: "Cast", hold: "Do not cast", rest: "Do not attack the boss" },
     holdHint: "Their rotation leaves the spell out while the conditions hold, before the pull too.",
+    restHint: "They stop attacking the boss while the conditions hold. They go on fighting other enemies.",
     targetUnits: "Units, first to last",
     castSpell: "Spell",
     castAt: "At",
@@ -392,7 +394,7 @@ const enGB = {
     /** 17 Dec 2026: an entry before the pull (rotation.ts Entry.prePull), its seconds. */
     prePullSuffix: " (before the pull, from {n} s before it)",
     /** Whom an entry casts at (rotation.ts EntryTarget, S3c1). */
-    targets: { aim: "my target", heal: "the member to heal", mainTank: "the main tank", self: "myself", cure: "a member to cure", shield: "the member to shield", boss: "the boss" } satisfies Record<EntryTarget, string>,
+    targets: { aim: "my target", heal: "the member to heal", beaconed: "the most hurt without my beacon", mainTank: "the main tank", self: "myself", cure: "a member to cure", shield: "the member to shield", boss: "the boss" } satisfies Record<EntryTarget, string>,
     at: "at {target}",
     /** An entry's healing profile (rotation.ts Entry.profile; a healer slot's pool implies one, healTarget.ts healProfileOf). */
     profiles: { both: "both profiles", raid: "raid healing", tank: "tank healing" } satisfies Record<HealProfile | "both", string>,
@@ -529,6 +531,7 @@ const deDE: Labels = {
   ruleFirstClass: "Kontrolliert zuerst",
   anyClass: "Jede Klasse, in Schlachtzugsreihenfolge",
   ruleLead: "Sekunden vorher",
+  rulePassAfter: "Weitergeben nach (Sekunden)",
   ruleDistance: "Wenn sie so nah an ihrem Ziel ist (m)",
   rulePower: "Ab Macht des Bosses",
   gather: {
@@ -607,8 +610,9 @@ const deDE: Labels = {
     anyOfWave: "keine eigene",
     empty: "beliebig",
     action: "Dann",
-    actions: { move: "Stehen", target: "Zuerst angreifen", cast: "Zaubern", hold: "Nicht zaubern" },
+    actions: { move: "Stehen", target: "Zuerst angreifen", cast: "Zaubern", hold: "Nicht zaubern", rest: "Boss nicht angreifen" },
     holdHint: "Ihre Rotation lässt den Zauber aus, solange die Bedingungen gelten, auch vor dem Pull.",
+    restHint: "Sie greifen den Boss nicht an, solange die Bedingungen gelten. Andere Gegner bekämpfen sie weiter.",
     targetUnits: "Einheiten, die erste zuerst",
     castSpell: "Zauber",
     castAt: "Auf",
@@ -783,7 +787,7 @@ const deDE: Labels = {
     noTanks: "Tanks auslassen",
     noTanksSuffix: " (ohne Tanks)",
     prePullSuffix: " (vor dem Pull, ab {n} s davor)",
-    targets: { aim: "mein Ziel", heal: "das zu heilende Mitglied", mainTank: "der Haupttank", self: "ich selbst", cure: "ein zu reinigendes Mitglied", shield: "das abzuschirmende Mitglied", boss: "der Boss" },
+    targets: { aim: "mein Ziel", heal: "das zu heilende Mitglied", beaconed: "wer ohne meine Flamme am schwersten verletzt ist", mainTank: "der Haupttank", self: "ich selbst", cure: "ein zu reinigendes Mitglied", shield: "das abzuschirmende Mitglied", boss: "der Boss" },
     at: "auf {target}",
     profiles: { both: "beide Profile", raid: "Schlachtzugsheilung", tank: "Tankheilung" },
     compares: { up: "ist aktiv", down: "ist nicht aktiv", remainsBelow: "fehlt oder endet in unter (s)", stacksAtLeast: "Stapel mindestens", stacksBelow: "weniger Stapel als", after: "kam nach", ready: "ist bereit", below: "unter (%)", atLeast: "mindestens (%)", yes: "ja", no: "nein", pointsAtLeast: "mindestens", pointsBelow: "unter", secondsAtLeast: "mindestens (s)" },

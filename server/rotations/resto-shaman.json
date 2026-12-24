@@ -229,6 +229,24 @@
       }
     },
     {
+      "id": "chain-heal-ahead",
+      "cast": "chainHeal",
+      "target": "heal",
+      "when": [
+        {
+          "membersBelow": 95,
+          "count": 3
+        },
+        {
+          "manaAtLeast": 30
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:55459} without a break while three are below 95 %, before {spell:49276}: Rising Gods' shamans heal nearly only with it (uwu-logs, 24 Dec 2026, Festergut and Professor Putricide in 25H: 52-93 hits a minute, about 60 % overheal, hardly a {spell:49276}). 95 % and the mana are ours.",
+        "deDE": "{spell:55459} ununterbrochen, solange drei unter 95 % sind, vor {spell:49276}: Die Schamanen auf Rising Gods heilen fast nur damit (uwu-logs, 24. Dez. 2026, Fauldarm und Professor Seuchenmord in 25H: 52–93 Treffer pro Minute, etwa 60 % Überheilung, kaum eine {spell:49276}). 95 % und das Mana sind unsere Wahl."
+      }
+    },
+    {
       "id": "lesser-healing-wave",
       "cast": "lesserHealingWave",
       "target": "heal",

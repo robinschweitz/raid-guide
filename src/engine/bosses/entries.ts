@@ -14,6 +14,10 @@ export const MODULE_ENTRIES: readonly number[] = [
   37813, 38508,
   // Festergut.
   36626,
+  // Rotface, Little Ooze, Big Ooze.
+  36627, 36897, 36899,
+  // Professor Putricide, Volatile Ooze, Gas Cloud, Mutated Abomination.
+  36678, 37697, 37562, 37672,
   // The rotation lab's Heroic Training Dummy.
   31146,
 ];

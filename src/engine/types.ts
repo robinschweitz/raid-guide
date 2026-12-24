@@ -22,6 +22,8 @@ export interface Aura {
   threat?: number;
   /** Its movement speed, in percent (SPELL_AURA_MOD_DECREASE_SPEED: −50 is half). */
   speed?: number;
+  /** Healing its holder takes, in percent, of a boss module's aura (SPELL_AURA_MOD_HEALING_PCT 118: −50 is half); a runner's aura has it in its record. */
+  healing?: number;
   /** The maximum health it gave (SPELL_AURA_MOD_INCREASE_HEALTH), taken back when it ends. */
   health?: number;
   /** Its charges (Aura::m_procCharges, SA l.1005–1046), when it uses them; 0 is spent (it goes at its event's end). */
@@ -304,6 +306,16 @@ export interface Order {
    * the bot step out (avoid aoe) and walk back in every 100 ms, still in range, and its casts never finished.
    */
   reach?: number;
+  /**
+   * A kite rule's walk (kite.ts): its place and way weigh the burning ground themselves, so the bot goes there and does not step out of it on
+   * its own (24 Dec 2026: Rotface 25H, seeds 122 and 194: the reflex took the kiter straight out of the flood into the corner, 60 yd from
+   * the healers, and he stood there for his next place burned; the Big Ooze killed him in 15 s).
+   */
+  kites?: true;
+  /** Its walk does not wait for the bot's own channel (channelGuard.ts "flee"): something hunts it, or it has to hand a debuff on. */
+  urgent?: true;
+  /** Its place was moved to clear ground in range (withinRange.ts). */
+  inRange?: true;
   why: Why;
 }
 
@@ -336,6 +348,8 @@ export interface RunState {
   puller: number | null;
   /** The tank who plays for threat on the boss: the puller, then whoever swapped onto him (taunt-at-stacks). */
   mainTank: number | null;
+  /** Where a share rule's players gather before the hunter's first choice (oozes.ts), and how long that place holds. */
+  gather?: { spot: Vec; until: number };
   /** The own cast rules' asks (ownRules.ts): "<rule>:<unit id>" → the first ask's ms this activation, -1 once its cast launched. */
   ownRules?: Record<string, number>;
   /**

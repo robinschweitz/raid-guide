@@ -1,0 +1,588 @@
+{
+  "version": 2,
+  "boss": "rotface",
+  "title": "Rotface",
+  "middle": [
+    4445.9,
+    3137.3
+  ],
+  "entrance": [
+    4446,
+    3075
+  ],
+  "sources": [
+    "https://www.warcrafttavern.com/wotlk/guides/rotface/",
+    "https://www.warcrafttavern.com/wotlk/guides/rotface-10/",
+    "https://www.mythictrap.com/en/icc/rotface/hardMode"
+  ],
+  "allow": [
+    "avoid aoe",
+    "set behind"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    }
+  ],
+  "targets": [
+    {
+      "unit": "bigOoze",
+      "slots": [
+        "ot"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits at the door, outside his aggro range; the main tank pulls him at 0.",
+        "deDE": "Der Schlachtzug wartet an der Tür außerhalb seiner Aggro-Reichweite; der Haupttank pullt ihn bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Just outside his aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb seiner Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4442.9,
+            3095.3
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4448.9,
+            3095.3
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4445.9,
+            3093.3
+          ]
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "ranged"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "when": "normal",
+      "label": {
+        "enGB": "Fight",
+        "deDE": "Kampf"
+      },
+      "notes": {
+        "enGB": "He stands in the middle of the room, where no slime flood reaches. The ranged and the healers stand in a ring around him, the off tank walks the Big Ooze round the outside.",
+        "deDE": "Er steht in der Mitte des Raums, wohin keine Schleimflut reicht. Fernkampf und Heiler stehen im Ring um ihn, der Offtank zieht den Großen Schlamm außen herum."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4445.9,
+            3134.3
+          ],
+          "holdBoss": true,
+          "holdOff": 5,
+          "notes": {
+            "enGB": "Hold him in the middle of the room. Step out of Slime Spray sideways.",
+            "deDE": "Halte ihn in der Raummitte. Dem Schleimstrahl zur Seite ausweichen."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4439.9,
+            3127.3
+          ],
+          "notes": {
+            "enGB": "Hit him until the first Big Ooze stands; then taunt it and walk it round the outside.",
+            "deDE": "Hau auf ihn, bis der erste Große Schlamm steht; dann spotte ihn und zieh ihn außen herum."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind him. Step out of Slime Spray sideways.",
+            "deDE": "Hinter ihm. Dem Schleimstrahl zur Seite ausweichen."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4464.4,
+              3145
+            ],
+            [
+              4427.4,
+              3145
+            ],
+            [
+              4438.2,
+              3118.8
+            ],
+            [
+              4453.6,
+              3155.8
+            ],
+            [
+              4438.2,
+              3155.8
+            ],
+            [
+              4427.4,
+              3129.6
+            ],
+            [
+              4464.4,
+              3129.6
+            ],
+            [
+              4461.9,
+              3137.3
+            ],
+            [
+              4429.9,
+              3137.3
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "More than 8 yd from the next one because of Vile Gas in heroic mode. Step out of Slime Spray sideways.",
+            "deDE": "Wegen des Ekelgases im heroischen Modus mehr als 8 m zum Nächsten. Dem Schleimstrahl zur Seite ausweichen."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4456.8,
+              3148.2
+            ],
+            [
+              4435,
+              3126.4
+            ],
+            [
+              4435.3,
+              3147.9
+            ],
+            [
+              4456.8,
+              3126.4
+            ],
+            [
+              4445.9,
+              3153.3
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "More than 8 yd from the next one because of Vile Gas in heroic mode. Step out of Slime Spray sideways.",
+            "deDE": "Wegen des Ekelgases im heroischen Modus mehr als 8 m zum Nächsten. Dem Schleimstrahl zur Seite ausweichen."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4453.6,
+              3118.8
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "More than 8 yd from the next one because of Vile Gas in heroic mode. Step out of Slime Spray sideways.",
+            "deDE": "Wegen des Ekelgases im heroischen Modus mehr als 8 m zum Nächsten. Dem Schleimstrahl zur Seite ausweichen."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4445.9,
+              3121.3
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "More than 8 yd from the next one because of Vile Gas in heroic mode. Step out of Slime Spray sideways.",
+            "deDE": "Wegen des Ekelgases im heroischen Modus mehr als 8 m zum Nächsten. Dem Schleimstrahl zur Seite ausweichen."
+          }
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "kite",
+      "kind": "kite-ooze",
+      "slots": [
+        "ot"
+      ],
+      "label": {
+        "enGB": "Walk the Big Ooze round",
+        "deDE": "Großen Schlamm herumziehen"
+      },
+      "notes": {
+        "enGB": "Taunt the Big Ooze and walk it round the outside of the room; stay out of its melee reach and 10 yd from it.",
+        "deDE": "Spotte den Großen Schlamm und zieh ihn außen durch den Raum; bleib außer seiner Nahkampfreichweite und 10 m von ihm weg."
+      }
+    },
+    {
+      "id": "lead",
+      "kind": "lead-ooze",
+      "slots": [
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Bring the Little Ooze to the big one",
+        "deDE": "Kleinen Schlamm zum großen bringen"
+      },
+      "notes": {
+        "enGB": "Mutated Infection: run to the Big Ooze, so that your Little Ooze merges with it; then back to your place.",
+        "deDE": "Mutierte Infektion: Lauf zum Großen Schlamm, damit dein Kleiner Schlamm mit ihm verschmilzt; dann zurück an deinen Platz."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
+      "id": "cure-toxins-10",
+      "label": {
+        "enGB": "The shaman cures Mutated Infection (10 players)",
+        "deDE": "Der Schamane heilt die Mutierte Infektion (10 Spieler)"
+      },
+      "notes": {
+        "enGB": "Cure Toxins once the bearer stands by the Big Ooze; the priest may be dead or infected.",
+        "deDE": "Toxine heilen, sobald der Träger beim Großen Schlamm steht; der Priester kann tot oder selbst infiziert sein."
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "mutatedInfection"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 526,
+        "at": "aura:mutatedInfection",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "cleanse-10",
+      "label": {
+        "enGB": "The off tank cleanses Mutated Infection (10 players)",
+        "deDE": "Der Offtank reinigt die Mutierte Infektion (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "mutatedInfection"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 4987,
+        "at": "aura:mutatedInfection",
+        "again": true
+      },
+      "size": 10
+    }
+  ]
+}

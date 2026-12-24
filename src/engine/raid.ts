@@ -132,8 +132,8 @@ export function raidOf(book: Playbook, needs: { tank: boolean } = { tank: true }
  * that role plays it. Name, role and place stay, so the slot's playbook steps still apply and the raid keeps its size; class and spec change
  * (specs.ts SPECS by specKey). `spec`: the spec's name (SpecDef.spec); absent, the pair's default. A member of the same class and role in
  * another spec does not hold it: the last such member plays it in the chosen spec (its class and slot kept), before any other member of
- * the role; the raid's only shaman last of all. The member carries `spec` only for a spec other than the pair's default (RaidMember.spec). Null when the raid holds the spec
- * already (the human takes that member) or no member has the role; an unknown spec is an error.
+ * the role; the raid's only shaman last of all. A raid without a hunter (Professor Putricide's ten) gives a hunter the place of a ranged dealer, by the same rules (24 Dec 2026). The member carries `spec` only for a spec other than the pair's default (RaidMember.spec). Null when the raid holds the spec
+ * already (the human takes that member) or no member has the role to give; an unknown spec is an error.
  */
 export function standInOf(raid: readonly RaidMember[], cls: string, role: Role, spec?: string): { index: number; member: RaidMember; replaced: RaidMember } | null {
   if (!CLASS_ROLES[cls]?.includes(role)) throw new Error(`a ${cls} cannot play ${role}`);
@@ -142,8 +142,9 @@ export function standInOf(raid: readonly RaidMember[], cls: string, role: Role, 
   const sameClass = raid.map((m) => m.cls === cls && m.role === role).lastIndexOf(true);
   // The raid keeps its one shaman, for Heroism (raidHeroism.ts; the owner, 20 Dec 2026: "immer einen Schamanen"), while another of the role can go.
   const oneShaman = cls !== "shaman" && raid.filter((m) => m.cls === "shaman").length === 1;
-  const other = raid.map((m) => m.role === role && !(oneShaman && m.cls === "shaman")).lastIndexOf(true);
-  const index = sameClass >= 0 ? sameClass : other >= 0 ? other : raid.map((m) => m.role).lastIndexOf(role);
+  const from = role === "hunter" && !raid.some((m) => m.role === role) ? "ranged" : role;
+  const other = raid.map((m) => m.role === from && !(oneShaman && m.cls === "shaman")).lastIndexOf(true);
+  const index = sameClass >= 0 ? sameClass : other >= 0 ? other : raid.map((m) => m.role).lastIndexOf(from);
   if (index < 0) return null;
   const replaced = raid[index]!;
   const named = key === specKey(cls, role) ? {} : { spec: spec! };

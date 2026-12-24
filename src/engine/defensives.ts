@@ -7,6 +7,7 @@
 import { addAura } from "./combat.ts";
 import { emit } from "./world.ts";
 import type { Unit, World } from "./types.ts";
+import { incapacitated } from "./bosses/index.ts";
 import { auraOf, DEFENSIVES, defensiveOfAura, type Defensive } from "./defensiveTable.ts";
 import { modelDefensive } from "./defensiveModels.ts";
 import { casterState } from "./spells/state.ts";
@@ -43,6 +44,7 @@ export function applyDefensive(world: World, unit: Unit, defensive: Defensive): 
  * 25 Nov 2026); any other class defensive its kit lacks is an error.
  */
 export function useDefensive(world: World, unit: Unit): number | null {
+  if (incapacitated(world, unit)) return null;
   const order = DEFENSIVES[unit.cls ?? ""] ?? [];
   if (casterState(unit)) {
     const key = specKeyOf(unit);

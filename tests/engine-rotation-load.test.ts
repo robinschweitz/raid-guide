@@ -124,7 +124,7 @@ const DRUID = (entries: unknown[]) => ({ spec: "druid:healer", source: SOURCE, e
 test("an entry's target: heal, mainTank or self; absent is the aim", () => {
   const r = loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "heal" }, { id: "b", cast: "lifebloom", target: "mainTank" }, { id: "c", cast: "barkskin", target: "self" }, { id: "d", cast: "nourish" }]));
   assert.deepEqual(r.entries.map((e) => e.target), ["heal", "mainTank", "self", "aim"]);
-  assert.deepEqual(r.spellsByTarget, { aim: [50464], heal: [48441], mainTank: [48451], self: [22812], cure: [], shield: [], boss: [] });
+  assert.deepEqual(r.spellsByTarget, { aim: [50464], heal: [48441], beaconed: [], mainTank: [48451], self: [22812], cure: [], shield: [], boss: [] });
   assert.deepEqual(r.cureTypes, []);
   assert.throws(() => loadRotation(DRUID([{ id: "a", cast: "rejuvenation", target: "focus" }])), (e: RotationError) => e.problem.code === "target" && e.problem.entry === 0);
 });

@@ -2094,7 +2094,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   Fever, Shroud of the Occult: CheckCasterAuras since 17 Dec 2026)** — not modelled — creature.ts moduleCastRefusal — RT S2a3.
 - **Marrowgar's spike selector leaves out GetVictim (l.551)** — not checked (10H storm 7 impales Ocnan) — NR "Engine
   fixes after S2".
-- **Boss spells reading player resistances** — not modelled (a separate declared golden step) — spec charmed runners [Q6].
+- **Boss spells reading player resistances** — built 24 Dec 2026 ("Partial resists of the bosses' spells" below); model units (no sheet) still take none.
 - **Lana'thel's Uncontrollable Frenzy 70923 and the charm AI's kill-on-evade** — not modelled (with Lana'thel) — spec
   charmed runners "Not in this stage".
 - **Deathwhisper: move the stack from the reanimated fanatics, or focus them, before Dark Martyrdom** — owner decision
@@ -2823,3 +2823,37 @@ engine-module-hit-roll.test.ts, engine-demo-felguard.test.ts). What it does not 
 - **A charge and a knockback on uneven ground** — simplified [I]: a straight line at its speed that keeps to the floor; the server's path
   generator and the client's flight and collision are not built. A knockback ends where the room's floor does.
 - **A player's melee at a player holding Deterrence's 67801** (melee.ts playerTable, meleeSpellHit: a dominated player) reads the facing only.
+
+## Partial resists of the bosses' spells (24 Dec 2026)
+
+taken.ts moduleDamage rolls CalcAbsorbResist's partial resist (U l.2356–2412) for every module spell on a runner, before the absorbs. Measured in the logs of 60 Rising Gods
+kills: 24–25.5 % of shadow damage and 15–17.5 % of the other schools is resisted, which is a level 80 caster's constant (400), not a level 83 creature's (506.5).
+- **Rising Gods resists spells AzerothCore calls binary** (Frostbolt Volley, 15–23 %) and not Unbound Plague (0 of 619): taken from the logs as they are; the reason is not known.
+- **AzerothCore's binary spells**: zero-value effects are counted as effects, which SpellMgr.cpp l.3441–3492 leaves out [I].
+- **Divine Sacrifice's share** still ignores the paladin's own resistances. Units without a sheet (models, pets) resist nothing.
+
+## The healers after Rising Gods (24 Dec 2026)
+
+From 60 kills of six bosses: healer paladins judge Light (three times a minute) and cast Holy Light almost without a break on whoever does not bear their beacon (target
+"beaconed", healTarget.ts beaconedTarget; the order of choice is ours [I]); restoration shamans heal mostly with Chain Heal (`chain-heal-ahead`: three below 95 %, mana above 30 % [I]).
+- server/rotations/resto-druid.json was not touched.
+- The fights of the earlier bosses were measured again with it, 8 each in 25H and 10H: all won. The larger series of their own stages are from before it.
+
+## Rotface (24 Dec 2026)
+
+src/engine/bosses/rotface, from boss_rotface.cpp; timers and damage of Rising Gods from 12 kills (tests/fixtures/uwu/rotface).
+- **Not all won in heroic mode:** 25H 57 of 60, 10H 56 of 60 (seeds 101–160, before the resists and healers above). The losses were not all traced.
+- **Our own figures [I]:** how far everyone keeps from the exploding Big Ooze (13 yd), how long the healers leave Mutated Infection on, the kiter's distances (kite.ts), the places in the room.
+- **Not built:** Precious and the trash; Professor Putricide on his balcony is no unit, his lines are left out.
+- No AzerothCore reference run.
+
+## Professor Putricide (24 Dec 2026)
+
+src/engine/bosses/putricide, from boss_professor_putricide.cpp; timers and damage of Rising Gods from 12 kills (tests/fixtures/uwu/professor-putricide).
+- **25H is not won:** 1 of 24 (seeds 6001–6024). Six of the lost fights ended with him below 7 %, three of them at the 750 s cap; five others ended before 300 s with
+  more than half his health left. The causes are not traced one by one. Tried, no better: four or five healers, and drawing the oozes off to the side.
+- **A human as the abomination:** the vehicle's bar (Eat Ooze, Regurgitated Ooze, Mutated Slash) is not built; a bot tank drives it (`drive` in script.ts). Its reach (1.5), one action a second,
+  how it chooses puddles, and its armour without the raid's debuffs are ours [I].
+- **Choking Gas's −75 % chance to hit** (71278, 71279, aura 54) is not applied; the damage is.
+- **Our own distances [I]:** sharing the eruption, running from the cloud, handing on the plague (oozes.ts); working places between puddles (withinRange.ts); how far places lie apart (apart.ts).
+- No AzerothCore reference run.

@@ -691,6 +691,7 @@ export function healTakenModifier(unit: Unit): number {
     return record ? appliedEffects(unit, a, record).filter((e) => e.aura === MOD_HEALING_PCT).map((e) => heldAmount(a, e)) : [];
   });
   for (const e of unit.sheet?.auraEffects ?? []) if (e.aura === MOD_HEALING_PCT) runner.push(e.amount);
+  for (const a of unit.auras) if (a.healing !== undefined) runner.push(a.healing);
   let factor = 1;
   const lo = Math.min(0, ...runner), hi = Math.max(0, ...runner);
   if (lo) factor = addPct(factor, lo);

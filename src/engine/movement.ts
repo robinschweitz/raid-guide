@@ -1,7 +1,7 @@
 // Movement: point moves (charges, a bot walking to its spot) and chasing, after AzerothCore's
 // ChaseMovementGenerator (src/server/game/Movement/MovementGenerators/TargetedMovementGenerator.cpp).
 
-import { angleTo, dist, moveTowards, type Vec } from "./geometry.ts";
+import { angleTo, dist, moveTowards, offset, type Vec } from "./geometry.ts";
 import type { Aura, Unit, World } from "./types.ts";
 import { CONTACT_DISTANCE, meleeRange } from "./combat.ts";
 import { emit, inWorld, type System } from "./world.ts";
@@ -41,6 +41,16 @@ export function jumpTo(world: World, unit: Unit, speedXY: number, speedZ: number
   const angle = unit.facing + (forward ? 0 : Math.PI);
   const distance = speedXY * (2 * speedZ / GRAVITY);
   const to = { x: unit.pos.x + Math.cos(angle) * distance, y: unit.pos.y + Math.sin(angle) * distance };
+  unit.move = { kind: "point", to, speed: speedXY, id: 0, jump: true };
+  emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
+}
+/**
+ * Spell::EffectKnockBack at a player (KNOCK_BACK 98; Unit::KnockbackFrom U l.15072–15090 → the client flies it): away from `from`, the flight as
+ * jumpTo's: 2 × speedZ / gravity × speedXY yards at speedXY, his facing kept (Putricide's Ooze Eruption and gas bombs).
+ */
+export function throwFrom(world: World, unit: Unit, from: Vec, speedXY: number, speedZ: number): void {
+  const angle = dist(from, unit.pos) > 1e-6 ? angleTo(from, unit.pos) : unit.facing + Math.PI;
+  const to = offset(unit.pos, angle, speedXY * (2 * speedZ / GRAVITY));
   unit.move = { kind: "point", to, speed: speedXY, id: 0, jump: true };
   emit(world, { e: "move", unit: unit.id, to: { ...to }, speed: speedXY });
 }

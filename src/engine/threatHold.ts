@@ -152,6 +152,15 @@ export function swapsByThreat(world: World, unit: Unit, target: Unit): boolean {
 }
 
 /**
+ * Whether this enemy follows the one player its own spell chose, whatever anybody's threat (Professor Putricide's oozes, boss.ts "share" and
+ * "outrun"): nobody holds back from it (24 Dec 2026: no tank has threat on the Gas Cloud, and the hold stopped the raid 77 % of the time).
+ */
+function followsOne(world: World, target: Unit): boolean {
+  if (!world.boss || target.kind === "boss") return false;
+  return Object.values(bossOf(world.boss).mechanics).some((d) => (d.rule === "share" || d.rule === "outrun") && d.hunters.includes(target.kind));
+}
+
+/**
  * Whether `unit` holds back from `target` by the playbook's threat hold: its threat on the target (plus `extra`, a model's
  * coming hit) is over the share of the reference's. `aoe`: the chosen action hits an area (aoeShare; with topTank also over
  * every enemy in combat with the raid, ThreatStrategy.cpp l.25–30 and ThreatValues.cpp l.13–29, besides the target's share,
@@ -159,13 +168,13 @@ export function swapsByThreat(world: World, unit: Unit, target: Unit): boolean {
  */
 export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean, extra = 0, burst = true): boolean {
   const hold = threatHoldOf(world.playbook);
-  if ("off" in hold) return false;
+  if ("off" in hold || followsOne(world, target)) return false;
   // An area spell at an add also hits a boss no tank can taunt back who walks about (Lady Deathwhisper in heroic once her barrier is
   // gone): it waits for the tanks' threat on her as well, as ThreatMultiplier weighs an area action by the bot's highest share over all
   // its attackers (ThreatStrategy.cpp l.25-30, ThreatValues.cpp l.13-29) (22 Dec 2026). Other bosses: the target alone, as before [I].
   if (aoe && hold.against === "victim" && unit.role !== "tank") {
     for (const enemy of inWorld(world)) {
-      if (enemy !== target && enemy.tauntImmune && enemy.alive && enemy.target !== null && enemy.kind !== "player" && shareOfWalking(world, unit, enemy, 0, burst) > hold.aoeShare) return true;
+      if (enemy !== target && enemy.tauntImmune && !followsOne(world, enemy) && enemy.alive && enemy.target !== null && enemy.kind !== "player" && shareOfWalking(world, unit, enemy, 0, burst) > hold.aoeShare) return true;
     }
   }
   if (hold.against === "victim") {

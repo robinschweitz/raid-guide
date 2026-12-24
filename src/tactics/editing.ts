@@ -10,7 +10,7 @@ import { presetOf, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHol
 import { HEAL_POOL_MEMBERS, healPoolOf, healProfileOf, type HealProfile } from "../engine/healTarget.ts";
 import { planBlessings, planInputOf } from "../engine/blessingPlan.ts";
 import { BLESSING_BY_NAME, focusMagicTargetOf } from "../engine/raidChoices.ts";
-import { BLESSING_SPELLS, DEFAULT_JUDGEMENT, type BlessingCategory } from "../engine/character/providers.ts";
+import { BLESSING_SPELLS, defaultJudgement, type BlessingCategory } from "../engine/character/providers.ts";
 import { firstRankOf } from "../engine/spells/data.ts";
 import { DEFAULT_RAID } from "../engine/raid.ts";
 
@@ -233,10 +233,10 @@ export function setSmall(book: Playbook, member: string, paladin: string, name: 
   if (name === undefined) delete s[member]?.[paladin]; else (s[member] ??= {})[paladin] = name;
   prune(book);
 }
-/** A paladin's judgement; Wisdom (the default) is written as absent. */
-export function setJudgement(book: Playbook, paladin: string, name: JudgementName): void {
+/** A paladin's judgement; the default of his role (providers.ts defaultJudgement) is written as absent. */
+export function setJudgement(book: Playbook, paladin: string, name: JudgementName, role: string): void {
   const j = ((book.buffs ??= {}).judgements ??= {});
-  if (name === DEFAULT_JUDGEMENT) delete j[paladin]; else j[paladin] = name;
+  if (name === defaultJudgement(role)) delete j[paladin]; else j[paladin] = name;
   prune(book);
 }
 /** A mage's Focus Magic target; mod-playerbots' own (raidChoices.ts focusMagicTargetOf) is written as absent. */

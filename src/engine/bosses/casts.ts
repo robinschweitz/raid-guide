@@ -12,6 +12,10 @@ export const MODULE_CASTS: readonly number[] = [
   72378, 72293,
   // Festergut: Inhale Blight, Pungent Blight.
   69165, 69195,
+  // Rotface: Slime Spray, his oozes' Sticky Ooze and Unstable Ooze Explosion.
+  69508, 69774, 69839,
+  // Putricide: Unstable Experiment, his oozes' Volatile Ooze Adhesive and Gaseous Bloat, Tear Gas, Create Concoction, Guzzle Potions.
+  70351, 70447, 70672, 71617, 71621, 71893,
 ];
 
 /**
@@ -28,9 +32,10 @@ export const MODULE_INSTANTS: readonly number[] = [72905, 70659, 70670, 70674, 6
 /**
  * The modules' instant debuffs a player may hold as he takes a school immunity (auras.ts purgeNegative: Ice Block), which reads their school,
  * attributes and positivity: Lady Deathwhisper's Touch of Insignificance 71204 (22 Dec 2026: in heroic she turns to a mage, too). The
- * same fields as MODULE_CASTS; the cast itself is not checked against a silence or lock, as before.
+ * same fields as MODULE_CASTS; the cast itself is not checked against a silence or lock, as before. Festergut's Gas Spore 69279 and Inoculated
+ * 69291; Putricide's Plague Sickness 70953, Tear Gas 71615, Mutated Plague 72451, Ooze Variable 74118 and Gas Variable 74119 (24 Dec 2026).
  */
-export const MODULE_DEBUFFS: readonly number[] = [71204];
+export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71615, 72451, 74118, 74119];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
@@ -48,6 +53,11 @@ export const MODULE_DAMAGE: readonly number[] = [
   72380, 72409, 72385, 72255,
   // Festergut: Pungent Blight, Gaseous Blight, Blighted Spores, Vile Gas and what its victims spew, Gastric Bloat and Explosion, Malleable Goo.
   69195, 69159, 69290, 69240, 69244, 72219, 72227, 72297,
+  // Rotface (Vile Gas as Festergut's): Slime Spray, Mutated Infection, Ooze Flood, both Radiating Oozes, Unstable Ooze Explosion, Sticky Ooze.
+  69507, 69674, 69789, 69751, 69761, 69833, 69778,
+  // Putricide: Slime Puddle, Volatile Ooze Adhesive, Ooze Eruption, Gaseous Bloat, Expunged Gas, Malleable Goo, Choking Gas and its explosion,
+  // Unbound Plague, Mutated Plague's tick; the abomination's Mutated Transformation, Regurgitated Ooze and Mutated Slash.
+  70346, 70447, 70492, 70672, 70701, 70853, 71278, 71279, 70911, 72454, 70402, 70539, 70542,
 ];
 
 /**

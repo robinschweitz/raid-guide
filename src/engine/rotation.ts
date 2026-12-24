@@ -11,6 +11,7 @@
 import { CLIENT_LOCALES } from "../locale/ClientLocale.ts";
 import type { Words } from "./playbook.ts";
 import { KITS, ROTATION_SPELLS } from "./character/specs.ts";
+import { JUDGEMENT_DEBUFFS } from "./character/providers.ts";
 import { EFFECT, isNextMeleeSpell, spellInfo } from "./spells/data.ts";
 import { checkCastable } from "./spells/cast.ts";
 import type { Intent } from "./spells/castable.ts";
@@ -43,10 +44,11 @@ export type Cond =
  * the run's main tank, the caster, the member to shield (S7c1: healTarget.ts shieldTarget, mod-playerbots' "power word: shield on not
  * full" chooser in the pool, without the tanks under the entry's `noTanks`), the member to cure (healTarget.ts cureTarget, with the entry's cureType; S7c1: a rotation may cure two
  * dispel types, each entry its own), the fight's boss (17 Dec 2026: a healer's Shadowfiend, whose TARGET_DEST_TARGET_ENEMY needs an enemy
- * and whose healer aims at none; casters.ts, the living unit of kind "boss").
+ * and whose healer aims at none; casters.ts, the living unit of kind "boss"), whom a paladin heals so that his Beacon of Light passes it on to
+ * its holder (24 Dec 2026: healTarget.ts beaconedTarget).
  */
-export type EntryTarget = "aim" | "heal" | "mainTank" | "self" | "cure" | "shield" | "boss";
-export const ENTRY_TARGETS: readonly Exclude<EntryTarget, "aim">[] = ["heal", "mainTank", "self", "cure", "shield", "boss"];
+export type EntryTarget = "aim" | "heal" | "beaconed" | "mainTank" | "self" | "cure" | "shield" | "boss";
+export const ENTRY_TARGETS: readonly Exclude<EntryTarget, "aim">[] = ["heal", "beaconed", "mainTank", "self", "cure", "shield", "boss"];
 export const HEAL_PROFILES: readonly HealProfile[] = ["raid", "tank"];
 
 export interface Entry {
@@ -95,7 +97,7 @@ export interface ResolvedEntry { id: string; spell: number; off: boolean; when: 
 /**
  * The rotation name that stands for the playbook's judgement (S6c1, the spec's "the judgement entry resolves through the playbook's
  * judgement choice"): it loads as its ROTATION_SPELLS id (Judgement of Wisdom 53408, the playbook's default, providers.ts
- * DEFAULT_JUDGEMENT), and casters.ts enableCasters swaps it for the unit's choice (withJudgement).
+ * defaultJudgement), and casters.ts enableCasters swaps it for the unit's choice (withJudgement).
  */
 export const PLAYBOOK_JUDGEMENT = "judgement";
 
@@ -104,7 +106,9 @@ export function withJudgement(rotation: ResolvedRotation, spell: number): Resolv
   const from = rotation.entries.find((e) => e.judgement)?.spell;
   if (from === undefined || from === spell) return rotation;
   const swap = (list: readonly number[]): number[] => [...new Set(list.map((s) => (s === from ? spell : s)))];
-  const entries = rotation.entries.map((e) => (e.judgement ? { ...e, spell } : e));
+  // A condition on the judgement's debuff follows it.
+  const debuffs = Object.values(JUDGEMENT_DEBUFFS), own = debuffs.find((j) => j.judgement === spell)?.debuff ?? 0;
+  const entries = rotation.entries.map((e) => (e.judgement ? { ...e, spell, when: e.when.map((c) => (debuffs.some((j) => j.debuff === c.spell) ? { ...c, spell: own } : c)) } : e));
   if (entries.some((e) => !e.judgement && e.spell === from)) throw new Error(`rotation "${rotation.spec}": spell ${from} is cast by the playbook's judgement and by another entry; the swap is not built`);
   const spellsByTarget = Object.fromEntries(Object.entries(rotation.spellsByTarget).map(([k, v]) => [k, swap(v)])) as Record<EntryTarget, number[]>;
   return { ...rotation, entries, spells: swap(rotation.spells), spellsByTarget };
@@ -323,7 +327,7 @@ export function loadRotation(raw: unknown, tables: RotationTables = { kits: KITS
       throw err("castable", `${name} (${id}): ${(error as Error).message}`, { entry: entries.findIndex((e) => e.spell === id) });
     }
   }
-  const spellsByTarget: Record<EntryTarget, number[]> = { aim: [], heal: [], mainTank: [], self: [], cure: [], shield: [], boss: [] };
+  const spellsByTarget: Record<EntryTarget, number[]> = { aim: [], heal: [], beaconed: [], mainTank: [], self: [], cure: [], shield: [], boss: [] };
   for (const e of entries) if (!spellsByTarget[e.target].includes(e.spell)) spellsByTarget[e.target].push(e.spell);
   return { spec, entries, spells, spellsByTarget, profiled: entries.some((e) => e.profile !== null), cureTypes, ...(entries.some((e) => e.prePull !== undefined) ? { prePull: true as const } : {}) };
 }
@@ -382,7 +386,9 @@ export function decide(view: CasterView | ViewOf, rotation: ResolvedRotation, pr
     // AzerothCore itself lets a second one replace the first (Unit::SetCurrentCastedSpell); chosen again at the same ms, the
     // decider would replace it until runner.ts's decision guard throws. A lower entry's next-swing spell does not replace it either
     // (22 Dec 2026: Cleave above Heroic Strike took turns at one ms without end; mod-playerbots takes one action an update).
-    if (v.nextMelee && v.attacking !== null && (v.nextMelee.spell === entry.spell || (nextSwingQueued && isNextMeleeSpell(spellInfo(entry.spell))))) {
+    // Nor is it chosen again while the caster attacks nothing (24 Dec 2026): mod-playerbots would, once an update; here a Cleave without a GCD
+    // came again at the same ms without end. The same spell in the slot changes nothing.
+    if (v.nextMelee && (v.nextMelee.spell === entry.spell || (nextSwingQueued && isNextMeleeSpell(spellInfo(entry.spell))))) {
       above.push({ entry: entry.id, queued: true });
       nextSwingQueued = true;
       continue;

@@ -8,7 +8,7 @@
 import type { Aura, CastHeld, Unit, World } from "./types.ts";
 import { emit, inWorld, type System } from "./world.ts";
 import { castAmounts } from "./character/sheet.ts";
-import { BLESSING, BLESSING_SPELLS, DEFAULT_JUDGEMENT, FIXED_SHARE, FOCUS_MAGIC, HEROISM, INSPIRATION, JUDGEMENT_DEBUFFS, RENEWED_HOPE, RENEWED_HOPE_BUFF, type Provision } from "./character/providers.ts";
+import { BLESSING, BLESSING_SPELLS, defaultJudgement, FIXED_SHARE, FOCUS_MAGIC, HEROISM, INSPIRATION, JUDGEMENT_DEBUFFS, RENEWED_HOPE, RENEWED_HOPE_BUFF, type Provision } from "./character/providers.ts";
 import { heroismRules } from "./heroism.ts";
 import { focusMagicTargetOf } from "./raidChoices.ts";
 import { focusMagicRate, priestRates } from "./modelProcs.ts";
@@ -77,7 +77,7 @@ export function raidProvisions(world: World): RaidProvision[] {
     // A runner paladin (S6c1, Durgur) has none: his judgement debuff comes from his own judgements, on what he judges, from his first
     // judgement after the pull [Fable, 5 Dec 2026, answer 3], so the provision goes away entirely (no double count).
     if (u.cls === "paladin" && !runner) {
-      const j = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[u.name] ?? DEFAULT_JUDGEMENT];
+      const j = JUDGEMENT_DEBUFFS[world.playbook?.buffs?.judgements?.[u.name] ?? defaultJudgement(u.role)];
       out.push({ spell: j.debuff, via: j.judgement, kind: "debuff", reach: "enemy", effects: [{ i: 0, radius: 0 }], duration: recordOf(j.debuff)!.cast!.duration,
         source: "hand", script: j.script, owner: u.id, amounts: castAmounts(u.sheet, j.debuff), fixed: false });
     }

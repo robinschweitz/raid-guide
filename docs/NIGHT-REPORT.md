@@ -7908,3 +7908,34 @@ golden: all 36 runs identical. tsc. Every spec presses every button in his room.
 **Gaps:** docs/GAPS.md, "Festergut".
 
 **Not verified:** no AzerothCore reference run; a fight with a human player in the training page was not played.
+
+## Rotface and Professor Putricide (24 Dec 2026)
+
+The owner: "Baue danach bitte alle anderen bosse". The second and the third of them.
+
+**Result, bots only:**
+
+| Boss | 10N | 25N | 10H | 25H |
+| --- | --- | --- | --- | --- |
+| Rotface | 8 of 8 | 8 of 8 | 8 of 8 (56 of 60 before the last changes) | 8 of 8 (57 of 60 before the last changes) |
+| Professor Putricide | 8 of 8 | 8 of 8 | 24 of 24 | **1 of 24** |
+
+Putricide 25H is not solved: six of the 23 lost fights ended below 7 % of his health, three of them at the time limit; five were lost before 300 s with more than half of it left.
+The five finished bosses' heroic modes on the same code: 80 of 80 (seeds 5001–5008).
+
+**Built:**
+- Both fights in all four modes (src/engine/bosses/rotface, putricide): texts and spells in enGB and deDE, their rooms, checks and timelines. The Mutated Abomination is driven by the
+  off tank.
+- Rules for the playbook: walk an ooze round (kite.ts), bring a small one to the big one, outrun, share a hit, pass a disease on.
+- Boss spells are resisted in part by a player's resistances, as in AzerothCore and in Rising Gods' logs (docs/GAPS.md "Partial resists of the bosses' spells").
+- The healers after Rising Gods' logs: Judgement of Light by healing paladins, heals beside the Beacon (docs/GAPS.md "The healers after Rising Gods").
+
+**Checked:**
+- The whole suite in three parts: 3655 passed, 3 skipped, 13 failed. Two causes were faults, now fixed: a hunter had no place in Putricide's 10-player raid, and Replenishment on a
+  Spirit Wolf stopped the fight. The other nine were expectations from before the resists and the Beacon target; corrected. All thirteen pass, with the files around them.
+- golden: all 36 runs changed, by the resists and Judgement of Light alone (with both switched off all 36 are identical); rewritten, then all 36 identical. tsc.
+- In the browser (tactics editor, deDE, 10N, seed 7): Putricide at 69 s and 149 s, Rotface at 41 s, no errors.
+
+**Gaps:** docs/GAPS.md, "Rotface" and "Professor Putricide".
+
+**Not verified:** no AzerothCore reference run of either fight or of the resists; no fight with a human player in the training page.

@@ -168,7 +168,8 @@ export class Lists {
     ul.innerHTML = "";
     // The owner's own rules (ownRules.ts) first, as the director reads them first; then a button for a new one.
     const size = sizeOf(e.difficulty), heroic = e.difficulty.endsWith("h");
-    const spellRule = (act: { cast: number } | { hold: number }): string => {
+    const spellRule = (act: { cast: number } | { hold: number } | { rest: true }): string => {
+      if ("rest" in act) return l.own.actions.rest;
       const text = "hold" in act ? l.own.actions.hold : l.own.actions.cast, spell = "hold" in act ? act.hold : act.cast;
       return spell === 0 ? text : `${text}: ${e.names.spells.get(spell) ?? spell}`;
     };
