@@ -48,6 +48,12 @@ const DEEP_FREEZE = 44572;
 /** An aura as a player sees it: its spell, the ms it has left (null: no end) and its stacks. */
 export interface HeldView { spell: number; remains: number | null; stacks: number }
 
+/**
+ * A healed boss (Unit.raidUnit) counts as this hurt for the rotations' health conditions: her health is no danger but the task, so every heal that
+ * pays goes at her [I].
+ */
+const HEALED_BOSS = 40;
+
 export interface CasterView {
   /** The moment (exact ms), the caster's unit id, its target's (null: none). */
   at: number; unit: number; target: number | null;
@@ -234,7 +240,7 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
     if (refused !== null || !opts.botImmunity || spell === DEEP_FREEZE) return refused;
     return isImmuneToSpell(world, on ?? unit, spellInfo(spell)) ? "immune" : null;
   };
-  const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null,
+  const view: CasterView = { ...part, target, targetHp: on ? on.raidUnit ? HEALED_BOSS : (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null,
     targetBoss: on ? on.id === bossUnit(world)?.id : null, debuffs, pending, castable,
     lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
     enemiesNear: () => (on ? enemiesNear(world, unit, on) : null),

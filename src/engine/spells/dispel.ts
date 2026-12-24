@@ -30,7 +30,7 @@ const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex:
  * The modules' magic auras (Dispel 1) whose positivity is built: a Cult Fanatic's Vampiric Might on himself; the slows of Lady Deathwhisper's
  * Frostbolt Volley and Frostbolt on the raid (23 Dec 2026); Prince Taldaram's Glittering Sparks (24 Dec 2026).
  */
-const MODULE_MAGIC_AURAS: readonly number[] = [70674, 72905, 71420, 71807];
+const MODULE_MAGIC_AURAS: readonly number[] = [70674, 72905, 71420, 71807, 70759];
 
 /** SpellInfo::GetDispelMask(type) (SI l.1980–1987). */
 export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);

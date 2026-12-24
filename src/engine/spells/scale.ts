@@ -74,6 +74,8 @@ function scaleChanged(_world: World, unit: Unit, aura: Aura): void {
     unit.combatReach = f(petScale(unit, native) * f(combatReach / native));
     return;
   }
+  // [I] A boss the raid heals and buffs (Valithria under Heroism) keeps her size: nothing asks for her changed reach.
+  if (unit.raidUnit) return;
   if (unit.kind !== "player") throw new Error(`${unit.name}: a scale aura ${aura.spell} on a ${unit.kind} (its model's size, Creature::GetNativeObjectScale) is not built`);
   unit.combatReach = f(playerScale(unit) * DEFAULT_COMBAT_REACH);
 }

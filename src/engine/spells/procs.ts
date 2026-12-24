@@ -1185,6 +1185,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // the bolts 71818, 71447 and 71446; SHARE_DAMAGE_PCT 70821; WEAPON_PERCENT_DAMAGE and PERIODIC_DAMAGE of Delirious Slash 71623; her fear 73070
   // (MOD_FEAR) and charm 70923 (AOE_CHARM).
   70985, 71726, 70946, 71341, 71268, 71818, 71447, 71446, 70821, 71623, 73070, 70923,
+  // Valithria's scourge (24 Dec 2026), all negative: SCHOOL_DAMAGE of the Volley 70759, Column 70702, Fireball 70754, Lay Waste 69326, Acid Burst
+  // 70744 and Gut Spray 70633, Mana Burn 71086, PERIODIC_DAMAGE of Corrosion 70751 and Flesh Rot 72963, of the nightmares 71940. Emerald Vigor 70873 and
+  // Twisted Nightmares 71941 positive: PERIODIC_ENERGIZE and percents above 0.
+  70759, 70702, 70754, 69326, 70744, 70633, 71086, 70751, 72963, 71940, 70873, 71941,
   // The consumables (20 Dec 2026, character/consumables.ts): HEAL 43185, ENERGIZE 43186, the flasks' and Well Fed's attack power 99 and 124,
   // MOD_DAMAGE_DONE 13, MOD_HEALING_DONE 135, MOD_STAT 29 and health 34, Indestructible's armour 22, Speed's and Wild Magic's ratings 189, every
   // value above 0 at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row: positive.

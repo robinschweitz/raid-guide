@@ -34,7 +34,9 @@ export type Input = { kind: "action"; n: number } | { kind: "target"; unit: numb
   /** A click on the ground in targeting mode (clientTargetGround, 0x527360 → 0x80c340): the camera's ray on the floor, in the plane. */
   | { kind: "ground"; x: number; y: number }
   /** The right button in targeting mode: SpellStopTargeting (clientStopTargeting) [Owner's request, 18 Dec 2026; the client's right-click path is not traced]. */
-  | { kind: "stopTargeting" };
+  | { kind: "stopTargeting" }
+  /** The portal at hand (BossModule.portals), by F or its button. */
+  | { kind: "portal" };
 
 /**
  * A buff of the player's right-clicked (BuffButtonTemplate's OnClick, RegisterForClicks("RightButtonUp"): CancelUnitBuff("player", index,
@@ -100,6 +102,7 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
     if (input.kind === "resurrect") { answerResurrect(world, me, input.accept); continue; }
     if (input.kind === "ground") { shown(clientTargetGround(world, me, { x: input.x, y: input.y }, world.time)); continue; }
+    if (input.kind === "portal") { const gate = portalAtHand(world, me); if (gate) bossOf(world.boss!).portals!.enter(world, me, gate); continue; }
     if (input.kind === "stopTargeting") { clientStopTargeting(me); continue; }
     if (input.kind === "pet") { petPress(world, me, input.button); continue; }
     if (input.kind === "petAutocast") { petAutocastPress(world, me, input.spell); continue; }
@@ -129,6 +132,14 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
   }
   return errors;
 }
+
+/** The nearest portal the human could take next (rule "portal"), open or about to open, and whether it takes him now. */
+export function portalAhead(world: World, me: Unit): { unit: Unit; opens: number } | null {
+  const portals = world.boss === undefined ? undefined : bossOf(world.boss).portals;
+  if (!portals || !me.alive || portals.travels(me)) return null;
+  return [...portals.now(world)].sort((a, b) => dist(a.unit.pos, me.pos) - dist(b.unit.pos, me.pos))[0] ?? null;
+}
+const portalAtHand = (world: World, me: Unit): Unit | null => portalAhead(world, me)?.unit ?? null;
 
 /** Whether the first button bites now. */
 export const biting = (world: World, me: Unit): boolean => world.boss !== undefined && me.alive && bossOf(world.boss).bites?.thirsts(me) === true;

@@ -10,8 +10,9 @@ import { rotface } from "./rotface/index.ts";
 import { putricide } from "./putricide/index.ts";
 import { councilModule as council } from "./council/index.ts";
 import { lanathelModule as lanathel } from "./lanathel/index.ts";
+import { valithriaModule as valithria } from "./valithria/index.ts";
 import { dummy } from "./dummy/index.ts";
-import { attackHooks, charmTables, damageHooks, deathHooks, doneHooks } from "../hooks.ts";
+import { attackHooks, charmTables, damageHooks, deathHooks, doneHooks, overHooks } from "../hooks.ts";
 import { RAID_MECHANICS } from "../raidMechanics.ts";
 import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../character/providers.ts";
 
@@ -23,7 +24,7 @@ const withRaidRules = (m: BossModule): BossModule => ({
   ...m, mechanics: { ...RAID_MECHANICS, ...m.mechanics },
   show: { ...m.show, icons: { heroism: HEROISM, divineSacrifice: DIVINE_SACRIFICE, powerInfusion: POWER_INFUSION, painSuppression: PAIN_SUPPRESSION, ...m.show.icons } },
 });
-export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, festergut, rotface, putricide, council, lanathel, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
+export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, festergut, rotface, putricide, council, lanathel, valithria, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
 
 // Their hooks into the engine's rules (hooks.ts): set once, as the registry is loaded.
 for (const module of Object.values(BOSSES)) {
@@ -31,6 +32,7 @@ for (const module of Object.values(BOSSES)) {
   if (module.hooks?.attacked) attackHooks[module.id] = module.hooks.attacked;
   if (module.hooks?.died) deathHooks[module.id] = module.hooks.died;
   if (module.hooks?.done) doneHooks[module.id] = module.hooks.done;
+  if (module.over) overHooks[module.id] = module.over;
   charmTables[module.id] = module; // the module itself: its charms read live, as friendly.ts charmerOf reads them through bossOf
 }
 

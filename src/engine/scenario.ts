@@ -96,10 +96,10 @@ const starter: System = (world) => {
   if (!puller || puller.ai.controlled) return;
   // The tank's taunt at the pull; a player without one (a mage pulling the lab's dummy) simply attacks.
   const taunt = TAUNT[puller.cls ?? ""];
-  if (run.start === "pull" && taunt !== undefined) emit(world, { e: "spell", unit: puller.id, spell: taunt, target: b.id });
+  if (run.start === "pull" && taunt !== undefined && !b.raidUnit) emit(world, { e: "spell", unit: puller.id, spell: taunt, target: b.id });
   bossOf(world.boss!).engage(world, b, puller);
   // The pull's taunt ignores redirects (MatchUnitThreatToHighestThreat TM l.531).
-  addThreat(b, puller, 1000, ENGAGE);
+  if (!b.raidUnit) addThreat(b, puller, 1000, ENGAGE);
 };
 
 /**

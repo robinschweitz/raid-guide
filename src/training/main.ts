@@ -4,6 +4,7 @@
 //   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass; spec: his
 //   spec's name, specs.ts SpecDef.spec, absent the class and role's default, scenario.ts controlledSpec; role: a stand-in's, raid.ts standInOf)
 
+import { DREAM_SPEED } from "../engine/dream.ts";
 import { fightOver, inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
@@ -334,7 +335,7 @@ async function boot(): Promise<void> {
       if (teleportsSeen > w.events.length) teleportsSeen = w.events.length;
       for (; teleportsSeen < w.events.length; teleportsSeen++) {
         const e = w.events[teleportsSeen]!;
-        if (e.e === "teleport" && e.unit === me.id) m.placed({ ...m.position, x: e.pos.x, y: e.pos.y, facing: e.facing });
+        if (e.e === "teleport" && e.unit === me.id) m.placed({ ...m.position, x: e.pos.x, y: e.pos.y, ...(e.z !== undefined ? { z: e.z } : {}), facing: e.facing });
         // Raised by another: at that one's place (spells/resurrect.ts answerResurrect).
         if (e.e === "resurrect" && e.unit === me.id && e.source !== undefined) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, z: view.groundAt(me.pos.x, me.pos.y, module.room.probe) ?? m.position.z });
       }
@@ -342,6 +343,8 @@ async function boot(): Promise<void> {
       // character stays where the engine has it. Under a stun or root it cannot move, under a fear the server moves it; its presses
       // still go out (inputs.ts movedBy).
       const by = movedBy(me, module.charms);
+      m.flying = me.fly === true;
+      m.speeds.flight = m.flying ? DREAM_SPEED : 7;
       if (by === "charm") {
         inputs.splice(0);
         m.placed({ ...m.position, x: me.pos.x, y: me.pos.y });
@@ -351,6 +354,7 @@ async function boot(): Promise<void> {
       else {
         me.pos = { x: m.position.x, y: m.position.y };
         me.facing = m.position.facing;
+        if (me.fly) me.z = m.position.z;
       }
       // Through the client's handling (clientInput.ts); its own refusals go to the error line, the server's come as castFailed.
       // A character without a bar has no presses, targets or Escape of the client's built (they need its runner state).
@@ -367,6 +371,7 @@ async function boot(): Promise<void> {
     // A raid frame's click (SecureTemplates.lua SECURE_ACTIONS.target): the member as an input of the step (inputs.ts).
     hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
     // The death dialog's Use Soulstone (CMSG_SELF_RES; inputs.ts, spells/selfRes.ts).
+    hud.onPortal = () => { inputs.push({ kind: "portal" }); };
     hud.onSelfRes = () => { inputs.push({ kind: "selfRes" }); };
     // The answer to a resurrection (CMSG_RESURRECT_RESPONSE; inputs.ts, spells/resurrect.ts).
     hud.onResurrect = (accept) => { inputs.push({ kind: "resurrect", accept }); };
@@ -390,6 +395,7 @@ async function boot(): Promise<void> {
       mover: m, camera: view.camera, canvas, action,
       tab: () => inputs.push({ kind: "tab" }),
       escape: () => inputs.push({ kind: "escape" }),
+      use: () => inputs.push({ kind: "portal" }),
     });
     me.target = 0;
   }

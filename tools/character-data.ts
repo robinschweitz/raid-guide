@@ -440,6 +440,8 @@ for (const id of Object.values(HIT_CASTS).flat()) castIds.add(id);
 for (const id of [71289, 73261]) castIds.add(id);
 // Blood-Queen Lana'thel (24 Dec 2026): Incite Terror's fear and Uncontrollable Frenzy's charm, runner auras on the raid.
 for (const id of [73070, 70923]) castIds.add(id);
+// Valithria Dreamwalker's clouds: Emerald Vigor, Twisted Nightmares and the harm it brings, auras of the runner's on players.
+for (const id of [70873, 71941, 71940]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);

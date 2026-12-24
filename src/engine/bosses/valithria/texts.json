@@ -1,0 +1,97 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36789": {
+      "enGB": "Valithria Dreamwalker",
+      "deDE": "Valithria Traumwandler"
+    },
+    "36791": {
+      "enGB": "Blazing Skeleton",
+      "deDE": "Loderndes Skelett"
+    },
+    "37863": {
+      "enGB": "Suppresser",
+      "deDE": "Unterdrücker"
+    },
+    "37868": {
+      "enGB": "Risen Archmage",
+      "deDE": "Auferstandener Erzmagier"
+    },
+    "37886": {
+      "enGB": "Gluttonous Abomination",
+      "deDE": "Gefräßige Monstrosität"
+    },
+    "37907": {
+      "enGB": "Rot Worm",
+      "deDE": "Faulwurm"
+    },
+    "37934": {
+      "enGB": "Blistering Zombie",
+      "deDE": "Mörderischer Zombie"
+    },
+    "37945": {
+      "enGB": "Dream Portal",
+      "deDE": "Traumportal"
+    },
+    "38153": {
+      "enGB": "The Lich King",
+      "deDE": "Der Lichkönig"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36789,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17064,
+      "enGB": "Heroes, lend me your aid. I... I cannot hold them off much longer. You must heal my wounds!",
+      "deDE": "Helden, helft mir. Ich... Ich kann sie nicht mehr lange aufhalten. Ihr müsst meine Wunden heilen!"
+    },
+    {
+      "creature": 36789,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17068,
+      "enGB": "I have opened a portal into the Dream. Your salvation lies within, heroes...",
+      "deDE": "Ich habe ein Portal in den Traum geöffnet. Darin liegt Eure Erlösung, Helden..."
+    },
+    {
+      "creature": 36789,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17070,
+      "enGB": "My strength is returning. Press on, heroes!",
+      "deDE": "Meine Kraft kehrt zurück. Macht weiter, Helden!"
+    },
+    {
+      "creature": 36789,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17069,
+      "enGB": "I will not last much longer!",
+      "deDE": "Ich halte nicht mehr lange durch."
+    },
+    {
+      "creature": 36789,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 17071,
+      "enGB": "I AM RENEWED! Ysera grant me the favor to lay these foul creatures to rest!",
+      "deDE": "ICH BIN GEHEILT! Ysera, erlaubt mir, diese üblen Kreaturen zu beseitigen!"
+    },
+    {
+      "creature": 38153,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17251,
+      "enGB": "Intruders have breached the inner sanctum. Hasten the destruction of the green dragon! Leave only bones and sinew for the reanimation!",
+      "deDE": "Eindringlinge im Inneren Sanktum! Beschleunigt die Vernichtung des grünen Drachen! Bewahrt nur Knochen und Sehnen für die Wiederbelebung auf!"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 // Ranges, threat, damage, healing and death, after AzerothCore's rules.
 
+import { samePhase } from "./phase.ts";
 import { increaseHealthMax } from "./spells/stamina.ts";
 import type { Aura, Unit, World } from "./types.ts";
 import type { BossModule } from "./boss.ts";
@@ -359,6 +360,10 @@ const ONLINE_STATE_ONLINE = 2, ONLINE_STATE_SUPPRESSED = 1;
  * (CanSeeOrDetect, CanCreatureAttack, the IMMUNE_TO_PC flags) hold for no unit here.
  */
 function offline(world: World, creature: Unit, unit: Unit): boolean {
+  // CanSeeOrDetect: a unit in another phase is not seen (Valithria's dreamers).
+  // She whom the raid heals (Valithria) is the scourge's prisoner: only the Suppressers' own script goes for her.
+  if (unit.raidUnit) return true;
+  if (creature.phase !== unit.phase && !samePhase(creature, unit)) return true;
   if (creature.kind === "pet" || unit.kind !== "player") return false;
   if (isUnattackable(unit)) return true;
   const table = world.boss === undefined ? undefined : charmTables[world.boss];

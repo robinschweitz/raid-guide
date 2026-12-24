@@ -67,6 +67,9 @@ export class Mover {
   flags = 0;
   speeds: Speeds = { ...DEFAULT_SPEEDS };
   autoRun = false;
+  /** It flies (the Emerald Dream): no fall, the ground is only a floor; `climb` 1 up (JumpOrAscendStart held), -1 down (SitStandOrDescendStart). */
+  flying = false;
+  climb = 0;
   #held = new Set<string>();
   #lastHeartbeat = 0;
   #facingSent: number;
@@ -114,6 +117,7 @@ export class Mover {
 
   /** JumpOrAscendStart: a jump from the ground, carrying on in the direction and at the speed it moves. */
   jump(): void {
+    if (this.flying) return;
     if (this.flags & MOVE.falling) return;
     this.#startFall(JUMP_SPEED);
     this.#send(OPCODES.MSG_MOVE_JUMP);
@@ -125,6 +129,21 @@ export class Mover {
     this.#fallStart = this.#host.now();
     this.#jump = { zspeed: -upSpeed, cos, sin, xySpeed: speed };
     this.flags |= MOVE.falling;
+  }
+
+  /** A frame of flight: the held directions in the plane at the flight speed, up and down with `climb`, never below the ground. */
+  #fly(seconds: number): void {
+    const p = this.position;
+    this.flags &= ~MOVE.falling;
+    this.#jump = undefined;
+    const { cos, sin, speed } = this.#groundVelocity();
+    const pace = speed === 0 ? 0 : speed === this.speeds.runBack ? this.speeds.flightBack : this.speeds.flight;
+    const [mx, my] = this.#slide(cos * pace * seconds, sin * pace * seconds);
+    p.x += mx;
+    p.y += my;
+    p.z += this.climb * this.speeds.flight * seconds;
+    const ground = this.#host.ground(p.x, p.y, p.z);
+    if (ground !== undefined && p.z < ground) p.z = ground;
   }
 
   /** The speed the character moves at now: 0 standing, else the speed of its movement (GetUnitSpeed). */
@@ -192,6 +211,7 @@ export class Mover {
     const p = this.position;
     if (this.flags & MOVE.turnLeft) p.facing = normalizeAngle(p.facing + this.speeds.turn * seconds);
     if (this.flags & MOVE.turnRight) p.facing = normalizeAngle(p.facing - this.speeds.turn * seconds);
+    if (this.flying) { this.#fly(seconds); return; }
     if (this.flags & MOVE.falling) {
       this.#fall(seconds);
       return;

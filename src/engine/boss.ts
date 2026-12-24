@@ -125,6 +125,8 @@ export type MechanicDef =
   | { rule: "bite"; busy: readonly string[]; icon: string; label: Words }
   /** Who holds this aura runs to the others who hold it (blood.ts): her Pact of the Darkfallen. */
   | { rule: "meet"; aura: string; icon: string; label: Words }
+  /** Each player of the slots takes a portal of his own (BossModule.portals), and on the other side the nearest goal, one after the other (portals.ts). */
+  | { rule: "portal"; icon: string; label: Words }
   /** Who holds this aura runs along the ring of `radius` yd round the room's middle, past what burns there (blood.ts): her Swarming Shadows. */
   | { rule: "trail"; aura: string; radius: number; icon: string; label: Words }
   /** A tank of its slots taunts a unit of these kinds once it is within the playbook's `distance` of a player it runs at who is not a tank. */
@@ -159,6 +161,18 @@ export interface BiteDef {
   inRange(biter: Unit, target: Unit): boolean;
   /** False when it could not be done. */
   bite(world: World, biter: Unit, target: Unit): boolean;
+}
+
+/**
+ * Portals into another phase (rule "portal"; the HUD's button for the human): those there now with the moment they open and close, the step through
+ * (false when it cannot be done now), and the places a traveller flies to on the other side.
+ */
+export interface PortalDef {
+  spell: number;
+  now(world: World): readonly { unit: Unit; opens: number; until: number }[];
+  enter(world: World, who: Unit, portal: Unit): boolean;
+  travels(unit: Unit): boolean;
+  goals(world: World): readonly { id: number; pos: Vec; z: number }[];
 }
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
@@ -231,7 +245,9 @@ export interface UnitDef {
 }
 
 /** A yell or emote (AzerothCore's creature_text with broadcast_text in both locales; tools/boss-texts.ts). */
-export interface BossText { creature: number; group: number; id: number; type: number; sound: number; enGB: string; deDE: string }
+export interface BossText { creature: number; group: number; id: number; type: number; sound: number; enGB: string; deDE: string;
+  /** Who speaks it, where it is not the unit that emits it (the Lich King's voice at Valithria). */
+  speaker?: Words }
 
 /** His texts: creature names by entry (creature_template_locale) and yells. */
 export interface BossTexts {
@@ -405,6 +421,10 @@ export interface BossModule {
   arriving?(world: World): { kind: string; pos: Vec; combatReach: number; shun?: true }[];
   /** A bite players have to give each other (rule "bite"). */
   bites?: BiteDef;
+  /** Portals players step through (rule "portal"). */
+  portals?: PortalDef;
+  /** How the fight ended where it is not the boss's death (Valithria, healed to full); absent: world.ts fightOver's own answer. */
+  over?(world: World): "boss" | "raid" | null;
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
   /** Auras that turn a player against the raid for their time (a charm: Dominate Mind). */

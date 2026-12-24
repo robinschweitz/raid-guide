@@ -155,6 +155,10 @@ export interface Unit {
   z?: number;
   /** It flies: a point move takes it straight to the point's height. */
   fly?: boolean;
+  /** Its phase mask (Unit::m_phaseMask, phase.ts); absent: 1, the world's own. */
+  phase?: number;
+  /** A creature with CREATURE_TYPE_FLAG_TREAT_AS_RAID_UNIT 0x04000000: the raid's helpful spells reach it (Valithria; spells/friendly.ts). */
+  raidUnit?: true;
   /** Its raid subgroup (Group::SubGroup), 1–8; absent outside a raid (scenario.ts sets it, five per group in the raid's order). */
   group?: number;
   /** Immune to taunts (IMMUNITY_STATE SPELL_AURA_MOD_TAUNT and the attack-me effect). */
@@ -316,6 +320,10 @@ export interface Order {
   urgent?: true;
   /** Whom it goes to bite (blood.ts, rule "bite"). */
   bite?: number;
+  /** The portal it goes to and steps through once it is open (rule "portal"). */
+  portal?: number;
+  /** In the dream: the height of `spot`, to which it flies. */
+  z?: number;
   /** Its place was moved to clear ground in range (withinRange.ts). */
   inRange?: true;
   why: Why;

@@ -1,0 +1,831 @@
+{
+  "version": 2,
+  "boss": "valithria",
+  "title": "Valithria Dreamwalker",
+  "middle": [
+    4203.7,
+    2483.9
+  ],
+  "entrance": [
+    4281,
+    2484.4
+  ],
+  "sources": [
+    "https://warcraft.wiki.gg/wiki/Valithria_Dreamwalker",
+    "https://www.warcrafttavern.com/wotlk/guides/valithria-dreamwalker/"
+  ],
+  "allow": [
+    "avoid aoe",
+    "set behind"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    },
+    {
+      "id": "dream-paladin",
+      "label": {
+        "enGB": "Healer on her: Paladin",
+        "deDE": "Heiler auf ihr: Paladin"
+      },
+      "color": "#20c080",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "boss"
+      ]
+    },
+    {
+      "id": "dream-druid",
+      "label": {
+        "enGB": "Healer on her: Druid",
+        "deDE": "Heiler auf ihr: Druide"
+      },
+      "color": "#20c080",
+      "who": {
+        "role": "healer",
+        "class": "druid",
+        "index": 1
+      },
+      "healPool": [
+        "boss"
+      ]
+    },
+    {
+      "id": "dream-shaman",
+      "label": {
+        "enGB": "Healer on her: Shaman",
+        "deDE": "Heiler auf ihr: Schamane"
+      },
+      "color": "#20c080",
+      "who": {
+        "role": "healer",
+        "class": "shaman",
+        "index": 1
+      },
+      "healPool": [
+        "boss"
+      ]
+    },
+    {
+      "id": "dream-paladin-2",
+      "label": {
+        "enGB": "Healer on her: second Paladin",
+        "deDE": "Heiler auf ihr: zweiter Paladin"
+      },
+      "color": "#20c080",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 2
+      },
+      "healPool": [
+        "boss"
+      ]
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits by the door; the main tank pulls the Risen Archmages at 0.",
+        "deDE": "Der Schlachtzug wartet an der Tür; der Haupttank pullt die Auferstandenen Erzmagier bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2476
+          ]
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2477.6
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2479.2
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2480.8
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2482.4
+          ]
+        },
+        "dream-druid": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2484
+          ]
+        },
+        "dream-paladin": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2485.6
+          ]
+        },
+        "dream-paladin-2": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2487.2
+          ]
+        },
+        "dream-shaman": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2488.8
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            4268,
+            2490.4
+          ]
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "when": "normal",
+      "label": {
+        "enGB": "Fight",
+        "deDE": "Kampf"
+      },
+      "notes": {
+        "enGB": "The healers on her bring her to full health; everyone else keeps the scourge off them. Blazing Skeletons die first.",
+        "deDE": "Die Heiler auf ihr heilen sie voll; alle anderen halten ihnen die Geißel vom Leib. Lodernde Skelette sterben zuerst."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4238,
+            2466
+          ],
+          "notes": {
+            "enGB": "Meet the scourge between the two side rooms; turn a Gluttonous Abomination away from the others.",
+            "deDE": "Fang die Geißel zwischen den beiden Seitenräumen ab; dreh eine Gefräßige Monstrosität von den anderen weg."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4238,
+            2502
+          ],
+          "notes": {
+            "enGB": "Meet the scourge between the two side rooms; turn a Gluttonous Abomination away from the others.",
+            "deDE": "Fang die Geißel zwischen den beiden Seitenräumen ab; dreh eine Gefräßige Monstrosität von den anderen weg."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4236,
+            2484
+          ]
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4224,
+              2476
+            ],
+            [
+              4224,
+              2492
+            ],
+            [
+              4220,
+              2470
+            ],
+            [
+              4220,
+              2498
+            ],
+            [
+              4228,
+              2484
+            ],
+            [
+              4216,
+              2476
+            ],
+            [
+              4216,
+              2492
+            ],
+            [
+              4222,
+              2484
+            ],
+            [
+              4212,
+              2470
+            ],
+            [
+              4212,
+              2498
+            ]
+          ],
+          "tolerance": 2,
+          "react": "flee-zombie",
+          "reactDistance": 12
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4218,
+              2466
+            ],
+            [
+              4218,
+              2502
+            ]
+          ],
+          "tolerance": 2,
+          "react": "flee-zombie",
+          "reactDistance": 12
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4226,
+              2480
+            ],
+            [
+              4226,
+              2488
+            ],
+            [
+              4214,
+              2484
+            ]
+          ],
+          "tolerance": 2,
+          "react": "flee-zombie",
+          "reactDistance": 12
+        },
+        "dream-paladin-2": {
+          "mode": "fixed",
+          "at": [
+            4212,
+            2478
+          ],
+          "tolerance": 22,
+          "notes": {
+            "enGB": "Heal her from where the dream lets you go; only a place within 40 yd of her counts.",
+            "deDE": "Heile sie dort, wo dich der Traum absetzt; du musst nur höchstens 40 m von ihr weg sein."
+          },
+          "react": "flee-zombie",
+          "reactDistance": 12
+        },
+        "dream-paladin": {
+          "mode": "fixed",
+          "at": [
+            4216,
+            2480
+          ],
+          "tolerance": 22,
+          "notes": {
+            "enGB": "Heal her from where the dream lets you go; only a place within 40 yd of her counts.",
+            "deDE": "Heile sie dort, wo dich der Traum absetzt; du musst nur höchstens 40 m von ihr weg sein."
+          },
+          "react": "flee-zombie",
+          "reactDistance": 12
+        },
+        "dream-druid": {
+          "mode": "fixed",
+          "at": [
+            4216,
+            2488
+          ],
+          "tolerance": 22,
+          "notes": {
+            "enGB": "Heal her from where the dream lets you go; only a place within 40 yd of her counts.",
+            "deDE": "Heile sie dort, wo dich der Traum absetzt; du musst nur höchstens 40 m von ihr weg sein."
+          },
+          "react": "flee-zombie",
+          "reactDistance": 12
+        },
+        "dream-shaman": {
+          "mode": "fixed",
+          "at": [
+            4212,
+            2484
+          ],
+          "tolerance": 22,
+          "notes": {
+            "enGB": "Heal her from where the dream lets you go; only a place within 40 yd of her counts.",
+            "deDE": "Heile sie dort, wo dich der Traum absetzt; du musst nur höchstens 40 m von ihr weg sein."
+          },
+          "react": "flee-zombie",
+          "reactDistance": 12
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "portals",
+      "kind": "portals",
+      "slots": [
+        "dream-druid",
+        "dream-paladin",
+        "dream-paladin-2",
+        "dream-shaman"
+      ],
+      "label": {
+        "enGB": "Healers through the portals",
+        "deDE": "Heiler durch die Portale"
+      },
+      "notes": {
+        "enGB": "Stand by a portal as it opens, step through and fly through as many clouds as you can: each gives 10 % healing and mana.",
+        "deDE": "Steh am Portal, wenn es sich öffnet, geh hindurch und flieg durch so viele Wolken wie möglich: Jede gibt 10 % Heilung und Mana."
+      }
+    },
+    {
+      "id": "volley",
+      "kind": "interrupt-volley",
+      "slots": [
+        "melee",
+        "mt",
+        "ot",
+        "ranged"
+      ],
+      "label": {
+        "enGB": "Interrupt the Archmages",
+        "deDE": "Erzmagier unterbrechen"
+      }
+    },
+    {
+      "id": "loose",
+      "kind": "loose-adds",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "distance": 10,
+      "label": {
+        "enGB": "Taunt what runs at the others",
+        "deDE": "Spotten, was auf andere losgeht"
+      }
+    },
+    {
+      "id": "far-melee",
+      "kind": "far-melee",
+      "slots": [
+        "melee"
+      ],
+      "label": {
+        "enGB": "To the scourge",
+        "deDE": "Zur Geißel"
+      }
+    },
+    {
+      "id": "far-tank",
+      "kind": "far-tank",
+      "slots": [
+        "mt"
+      ],
+      "label": {
+        "enGB": "The main tank to the Abominations",
+        "deDE": "Der Haupttank zu den Monstrositäten"
+      }
+    },
+    {
+      "id": "far-tank-archmage",
+      "kind": "far-tank-archmage",
+      "slots": [
+        "ot"
+      ],
+      "label": {
+        "enGB": "The off tank to the Archmages and worms",
+        "deDE": "Der Offtank zu Erzmagiern und Würmern"
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "hunters",
+        "dream-druid",
+        "dream-paladin",
+        "dream-paladin-2",
+        "dream-shaman",
+        "healers"
+      ],
+      "health": 70,
+      "label": {
+        "enGB": "Heroism late, with many stacks",
+        "deDE": "Heldentum spät, mit vielen Stapeln"
+      }
+    },
+    {
+      "id": "far-ranged",
+      "kind": "far-ranged",
+      "slots": [
+        "ranged",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Into range of the scourge",
+        "deDE": "In Reichweite der Geißel"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "fightTime",
+          "from": 90
+        }
+      ],
+      "slots": [
+        "dream-druid",
+        "dream-paladin",
+        "dream-paladin-2",
+        "dream-shaman",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "mainTank",
+        "casters": "first",
+        "again": true
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "fightTime",
+          "from": 90
+        }
+      ],
+      "slots": [
+        "dream-druid",
+        "dream-paladin",
+        "dream-paladin-2",
+        "dream-shaman",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "mainTank",
+        "casters": "first",
+        "again": true
+      }
+    },
+    {
+      "id": "druid-rejuvenation",
+      "label": {
+        "enGB": "Rejuvenation on her",
+        "deDE": "Verjüngung auf ihr"
+      },
+      "when": [],
+      "slots": [
+        "dream-druid"
+      ],
+      "do": {
+        "cast": 48441,
+        "at": "boss",
+        "again": true,
+        "lacking": true
+      }
+    },
+    {
+      "id": "druid-lifebloom",
+      "label": {
+        "enGB": "Three Lifeblooms on her",
+        "deDE": "Dreimal Blühendes Leben auf ihr"
+      },
+      "when": [],
+      "slots": [
+        "dream-druid"
+      ],
+      "do": {
+        "cast": 48451,
+        "at": "boss",
+        "again": true,
+        "lacking": true
+      }
+    },
+    {
+      "id": "druid-regrowth",
+      "label": {
+        "enGB": "Regrowth on her",
+        "deDE": "Nachwachsen auf ihr"
+      },
+      "when": [],
+      "slots": [
+        "dream-druid"
+      ],
+      "do": {
+        "cast": 48443,
+        "at": "boss",
+        "again": true,
+        "lacking": true
+      }
+    },
+    {
+      "id": "no-plea",
+      "label": {
+        "enGB": "No Divine Plea on her: it halves the healing",
+        "deDE": "Keine Göttliche Bitte auf ihr: Sie halbiert die Heilung"
+      },
+      "when": [],
+      "slots": [
+        "dream-paladin",
+        "dream-paladin-2"
+      ],
+      "do": {
+        "hold": 54428
+      }
+    },
+    {
+      "id": "druid-self",
+      "label": {
+        "enGB": "Rejuvenation on himself against the nightmares",
+        "deDE": "Verjüngung auf sich selbst gegen die Alpträume"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 80
+        }
+      ],
+      "slots": [
+        "dream-druid"
+      ],
+      "do": {
+        "cast": 48441,
+        "at": "self",
+        "again": true,
+        "lacking": true
+      }
+    },
+    {
+      "id": "druid-nourish",
+      "label": {
+        "enGB": "Nourish on her",
+        "deDE": "Pflege auf ihr"
+      },
+      "when": [],
+      "slots": [
+        "dream-druid"
+      ],
+      "do": {
+        "cast": 50464,
+        "at": "boss",
+        "again": true
+      }
+    }
+  ],
+  "raid": [
+    {
+      "name": "Valdris",
+      "role": "tank",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Durgur",
+      "role": "tank",
+      "cls": "paladin"
+    },
+    {
+      "name": "Stalorent",
+      "role": "healer",
+      "cls": "priest"
+    },
+    {
+      "name": "Khaonan",
+      "role": "healer",
+      "cls": "druid"
+    },
+    {
+      "name": "Galdrin",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Almaamanar",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Ocnan",
+      "role": "hunter",
+      "cls": "hunter"
+    },
+    {
+      "name": "Teresa",
+      "role": "melee",
+      "cls": "rogue"
+    },
+    {
+      "name": "Naraya",
+      "role": "ranged",
+      "cls": "shaman"
+    },
+    {
+      "name": "Yegos",
+      "role": "ranged",
+      "cls": "druid"
+    }
+  ]
+}

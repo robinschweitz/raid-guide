@@ -10,6 +10,7 @@ import { inWorld } from "../world.ts";
 import { pointDistSq } from "./area.ts";
 import { isAttackable } from "../units.ts";
 import { registeredOwner } from "../petOwners.ts";
+import { samePhase } from "../phase.ts";
 
 const f = Math.fround;
 
@@ -17,7 +18,8 @@ const f = Math.fround;
  * A unit of the raid's side: a player, or a player's pet (S8a2 Task 5; pet.ts summonPet makes only a player's). Unit::IsInRaidWith
  * (U l.14758–14778) compares GetCharmerOrOwnerOrSelf, so a pet is in raid with its owner's raid.
  */
-const raidSide = (u: Unit): boolean => u.kind === "player" || (u.kind === "pet" && u.owner !== undefined);
+/** So does a creature with TREAT_AS_RAID_UNIT for a player (l.14773–14775: Valithria Dreamwalker, Unit.raidUnit). */
+const raidSide = (u: Unit): boolean => u.kind === "player" || (u.kind === "pet" && u.owner !== undefined) || u.raidUnit === true;
 /**
  * A shaman's totem as the caster of an ally check (totems.ts, 17 Dec 2026): its owner. IsInRaidWith and IsInPartyWith compare
  * GetCharmerOrOwnerOrSelf (U l.14735–14778), the totem's owner, and the totem has its owner's faction (Minion::InitStats, TemporarySummon.cpp
@@ -41,6 +43,8 @@ export function isInPartyWith(a: Unit, b: Unit, world: World): boolean {
   a = casterSide(a);
   if (a === b) return true;
   if (!isInRaidWith(a, b)) return false;
+  // Valithria is in the raid, and in nobody's group (U l.14749–14753 wants TREAT_AS_RAID_UNIT for the party too, but her spells' area lists ask the group).
+  if (a.raidUnit || b.raidUnit) return false;
   const ownerOf = (u: Unit): Unit => {
     if (u.kind !== "pet" || u.owner === undefined) return u;
     const owner = world.units[u.owner];
@@ -64,6 +68,7 @@ export function isInPartyWith(a: Unit, b: Unit, world: World): boolean {
  */
 export function isValidAssistTarget(world: World, caster: Unit, target: Unit): boolean {
   caster = casterSide(caster);
+  if (!samePhase(caster, target)) return false;
   const a = charmerOf(world, caster), b = charmerOf(world, target);
   // A charmed unit with itself: the same unit (l.10697).
   if (a !== null || b !== null) return (a ?? caster.id) === (b ?? target.id);
@@ -112,6 +117,7 @@ export function isEnemyOf(world: World, by: Unit, target: Unit): boolean {
     if (!owner) throw new Error(`isEnemyOf(${by.name}): a totem without its owner in the world`);
     return target !== owner && isEnemyOf(world, owner, target);
   }
+  if (!samePhase(by, target)) return false;
   if (by.kind !== "player" && by.kind !== "pet" && raidSide(target)) return charmerOf(world, target) === null;
   if (by.kind !== "player" && by.kind !== "pet") throw new Error(`isEnemyOf(${by.name}): the reaction of a ${by.kind} caster is not built`);
   if (target === by) return false;

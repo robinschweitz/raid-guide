@@ -213,6 +213,12 @@ function auraHolder(world: World, aura: number, caster: Unit, spell: number): Un
   return holders.filter((u) => !taken.has(u.id) && !u.auras.some((a) => a.spell === spell)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
 }
 
+/** Whether the caster's own aura of the spell is on the target, with 2 s and more left and at its full stacks (a cast action's `lacking`). */
+function keepsUp(world: World, caster: Unit, target: Unit, spell: number): boolean {
+  const aura = target.auras.find((a) => a.spell === spell && a.source === caster.id);
+  return !!aura && aura.until - world.time >= 2000 && (aura.stacks ?? 1) >= (spellInfo(spell).cast.stackAmount || 1);
+}
+
 /** The cast rule's target for this caster; at a unit of a kind, none of `done`; at an aura's holders, for `spell`. */
 export function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: readonly number[] = [], spell = 0): Unit | undefined {
   const run = world.run!;
@@ -326,7 +332,9 @@ export function ownCastRules(world: World): void {
       }
       if (act.casters === "first" && (firstDone || casters.some((o) => o !== caster && state[`${rule.id}:${o.id}`] !== undefined))) continue;
       const target = act.at === "fallen" ? fallen(world, caster, act.cast) : castTarget(world, act.at, caster, boss, [], act.cast);
-      if (!target) continue;
+      if (!target || (act.lacking && keepsUp(world, caster, target, act.cast))) continue;
+      // At the healed boss one ask at a time, in the rules' order: the first is not overtaken by the next.
+      if (act.at === "boss" && boss.raidUnit && casterState(caster)!.requests.some((r) => r.kind === "cast")) continue;
       const intent = { spell: act.cast, target: target.id };
       if (act.at === "fallen" && canCast(world, caster, intent, world.time) === "shapeshift") leaveForm(world, caster);
       // A cast at himself is asked for during another cast too: a caster who goes from one cast to the next is never seen free at a step

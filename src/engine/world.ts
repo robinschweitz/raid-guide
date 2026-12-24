@@ -7,6 +7,7 @@ import type { Vec } from "./geometry.ts";
 import type { StreamEventBody } from "./stream.ts";
 import type { Unit, World } from "./types.ts";
 import { relinkPets } from "./petOwners.ts";
+import { overHooks } from "./hooks.ts";
 
 export type System = (world: World) => void;
 
@@ -75,6 +76,8 @@ export function bossUnit(world: World): Unit | undefined {
  * EnterEvadeMode), the raid's loss. Here he would stand for good (the evade itself is not built).
  */
 export function fightOver(world: World): "boss" | "raid" | null {
+  const own = world.boss === undefined ? undefined : overHooks[world.boss];
+  if (own) return own(world);
   const units = inWorld(world);
   const bosses = units.filter((u) => u.kind === "boss");
   if (bosses.some((u) => !u.alive)) return "boss";

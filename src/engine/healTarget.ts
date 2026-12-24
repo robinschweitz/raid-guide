@@ -5,15 +5,16 @@
 
 import type { HealPoolMember, Playbook, Slot } from "./playbook.ts";
 import type { Aura, Unit, World } from "./types.ts";
-import { inWorld } from "./world.ts";
+import { bossUnit, inWorld } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { hasAura } from "./combat.ts";
 import { dispelOf, positiveAura } from "./spells/dispel.ts";
 import { ATTR, isModuleCast, moduleCastOf, recordHasAttr, recordOf } from "./spells/data.ts";
 import { isInRaidWith } from "./spells/friendly.ts";
 import { petOf } from "./pet.ts";
+import { samePhase } from "./phase.ts";
 
-export const HEAL_POOL_MEMBERS: readonly HealPoolMember[] = ["mainTank", "tanks", "raid", "group:1", "group:2", "group:3", "group:4", "group:5"];
+export const HEAL_POOL_MEMBERS: readonly HealPoolMember[] = ["boss", "mainTank", "tanks", "raid", "group:1", "group:2", "group:3", "group:4", "group:5"];
 /** A slot without the field: the whole raid, mod-playerbots' raid branch (PB Ai/Base/Value/PartyMemberToHeal.cpp l.77–135). */
 export const ABSENT_HEAL_POOL: readonly HealPoolMember[] = ["raid"];
 /** The rotation's healing profiles (rotation.ts Entry.profile). */
@@ -23,7 +24,7 @@ export type HealProfile = "raid" | "tank";
 export function healPoolProblem(pool: unknown): string | null {
   if (!Array.isArray(pool)) return "healPool is not a list";
   if (pool.length === 0) return "healPool is empty";
-  for (const m of pool) if (!HEAL_POOL_MEMBERS.includes(m as HealPoolMember)) return `healPool's ${JSON.stringify(m)} is not mainTank, tanks, raid or group:1 to group:5`;
+  for (const m of pool) if (!HEAL_POOL_MEMBERS.includes(m as HealPoolMember)) return `healPool's ${JSON.stringify(m)} is not boss, mainTank, tanks, raid or group:1 to group:5`;
   if (new Set(pool).size !== pool.length) return "healPool names a member twice";
   return null;
 }
@@ -48,7 +49,7 @@ export function poolOfUnit(world: World, unit: Unit): readonly HealPoolMember[] 
 }
 
 /** The healing profile a pool implies: tanks only (mainTank, tanks) is tank healing, anything else raid healing (Fable's decision 1). */
-export const healProfileOf = (pool: readonly HealPoolMember[]): HealProfile => (pool.every((m) => m === "mainTank" || m === "tanks") ? "tank" : "raid");
+export const healProfileOf = (pool: readonly HealPoolMember[]): HealProfile => (pool.every((m) => m === "boss" || m === "mainTank" || m === "tanks") ? "tank" : "raid");
 
 /** Whether a raid player is in the pool's union. `group:N` reads Unit.group (scenario.ts: five per group in the raid's order). */
 export function inPool(world: World, unit: Unit, pool: readonly HealPoolMember[]): boolean {
@@ -57,6 +58,15 @@ export function inPool(world: World, unit: Unit, pool: readonly HealPoolMember[]
 }
 
 const f = Math.fround;
+/** The boss a healer of the pool "boss" heals (Unit.raidUnit), while she is hurt and in his phase. */
+export function healedBoss(world: World, healer: Unit): Unit | null {
+  if (!poolOfUnit(world, healer).includes("boss")) return null;
+  const boss = bossUnit(world);
+  // [I] Himself first below half his health: the nightmares' clouds burn on whoever flies through them (71940).
+  if (healer.hp < healer.maxHp / 2) return healer;
+  return boss?.raidUnit && boss.alive && boss.hp < boss.maxHp && samePhase(boss, healer) ? boss : null;
+}
+
 /** Playerbots.HealDistance (PBC l.422; PB PlayerbotAIConfig.cpp l.114). */
 export const HEAL_DISTANCE = 38.5;
 /**
@@ -97,7 +107,10 @@ export function healTarget(world: World, healer: Unit): Unit | null {
   // Ours [I] (24 Dec 2026): whom the boss module names is counted lower than he is (BossModule.healFirst).
   const first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
   let best: Unit | null = null, min = 100;
-  const check = (u: Unit): boolean => !charms.some((spell) => hasAura(u, spell)) && distance2d(u, healer) < HEAL_DISTANCE * 2;
+  // The healed boss before everyone.
+  const healed = healedBoss(world, healer);
+  if (healed) return healed;
+  const check = (u: Unit): boolean => samePhase(u, healer) && !charms.some((spell) => hasAura(u, spell)) && distance2d(u, healer) < HEAL_DISTANCE * 2;
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !inPool(world, u, pool)) continue;
     if (u.alive) {
@@ -124,9 +137,12 @@ const BEACON = 53563;
  */
 export function beaconedTarget(world: World, healer: Unit): Unit | null {
   const charms = charmsOf(world), first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
+  // A paladin on the healed boss: his Beacon lies on another, so all of it lands twice.
+  const healed = healedBoss(world, healer);
+  if (healed) return healed;
   let best: Unit | null = null, min = Infinity;
   for (const u of inWorld(world)) {
-    if (u.kind !== "player" || !u.alive || u.auras.some((a) => a.spell === BEACON && a.source === healer.id) || charms.some((spell) => hasAura(u, spell))) continue;
+    if (u.kind !== "player" || !u.alive || !samePhase(u, healer) || u.auras.some((a) => a.spell === BEACON && a.source === healer.id) || charms.some((spell) => hasAura(u, spell))) continue;
     const d = distance2d(u, healer);
     if (d > HEAL_DISTANCE) continue;
     const health = (100 * u.hp) / u.maxHp - (first?.(world, u) ?? 0);
@@ -150,7 +166,7 @@ export const DISPEL_AURA_DURATION = 700;
  */
 export function poolHealth(world: World, healer: Unit): number[] {
   const pool = poolOfUnit(world, healer);
-  return inWorld(world).filter((u) => u.kind === "player" && u.alive && inPool(world, u, pool) && distance2d(healer, u) < SIGHT_DISTANCE)
+  return inWorld(world).filter((u) => u.kind === "player" && u.alive && samePhase(u, healer) && inPool(world, u, pool) && distance2d(healer, u) < SIGHT_DISTANCE)
     .map((u) => f(f(f(u.hp) / f(u.maxHp)) * 100));
 }
 
@@ -174,7 +190,7 @@ export function shieldTarget(world: World, healer: Unit, opts: { noTanks?: boole
   let best: Unit | null = null, min = 100;
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !inPool(world, u, pool)) continue;
-    if (!u.alive || u.hp === u.maxHp) continue;
+    if (!u.alive || u.hp === u.maxHp || !samePhase(u, healer)) continue;
     if (opts.noTanks && u.role === "tank") continue;
     if (distance2d(u, healer) > SPELL_DISTANCE) continue;
     if (u.auras.some((a) => SHIELD_BLOCKERS.includes(recordOf(a.spell)?.name.toLowerCase() ?? ""))) continue;
@@ -285,7 +301,7 @@ function huntedFirst(world: World, members: readonly Unit[]): Unit[] {
 export function cureTargetIn(world: World, healer: Unit, order: CureOrder, dispelTypes: readonly number[]): Unit | null {
   const { charms, hunted, lists } = order;
   for (const list of [hunted, ...lists]) for (const u of list) {
-    if (!u.alive || charms.some((spell) => hasAura(u, spell)) || !dispelTypes.some((type) => hasAuraToDispel(world, u, type, list === hunted))) continue;
+    if (!u.alive || !samePhase(u, healer) || charms.some((spell) => hasAura(u, spell)) || !dispelTypes.some((type) => hasAuraToDispel(world, u, type, list === hunted))) continue;
     if (distance2d(healer, u) >= SPELL_DISTANCE * 2) continue;
     return u;
   }

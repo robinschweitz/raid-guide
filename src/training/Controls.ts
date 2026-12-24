@@ -16,6 +16,8 @@ export interface ControlsHost {
   action(n: number): void;
   /** Tab: the next enemy as the target. */
   tab(): void;
+  /** F: the portal at hand. */
+  use(): void;
   /** Escape. */
   escape(): void;
 }
@@ -42,7 +44,7 @@ export function installControls(host: ControlsHost): () => void {
     active = next;
     host.mover.mouseRun(buttons.has(0) && buttons.has(2));
   };
-  const reset = () => { keys.clear(); buttons.clear(); sync(); };
+  const reset = () => { host.mover.climb = 0; keys.clear(); buttons.clear(); sync(); };
   const visibility = () => { if (document.hidden) reset(); };
   const onKey = (down: boolean) => (event: KeyboardEvent) => {
     if (event.repeat && down) { if (event.code === "Tab") event.preventDefault(); return; }
@@ -54,8 +56,15 @@ export function installControls(host: ControlsHost): () => void {
       event.preventDefault();
       return;
     }
+    // In flight Space climbs and X sinks while held (WTF\defaultbindings.wtf: JUMP, SITORSTAND); on the ground Space jumps.
+    if (event.code === "Space" || event.code === "KeyX") {
+      const way = event.code === "Space" ? 1 : -1;
+      if (down) { host.mover.climb = way; if (way === 1) host.mover.jump(); } else if (host.mover.climb === way) host.mover.climb = 0;
+      event.preventDefault();
+      return;
+    }
     if (!down) return;
-    if (event.code === "Space") { host.mover.jump(); event.preventDefault(); }
+    if (event.code === "KeyF") { host.use(); event.preventDefault(); }
     else if (event.code === "Tab") { host.tab(); event.preventDefault(); }
     else if (event.code === "Escape") host.escape();
     else {

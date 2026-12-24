@@ -51,7 +51,8 @@ export function heroismRules(world: World): boolean {
     if (rule.kind !== "heroism" || run.heroism?.[rule.id] !== undefined) continue;
     if (rule.difficulty && (rule.difficulty === "heroic") !== heroic) continue;
     if (rule.stage !== undefined && run.stage !== rule.stage) continue;
-    if (rule.health !== undefined && boss.hp * 100 > rule.health * boss.maxHp) continue;
+    // A boss the raid heals comes up to that health (Valithria), any other down to it.
+    if (rule.health !== undefined && (boss.raidUnit ? boss.hp * 100 < rule.health * boss.maxHp : boss.hp * 100 > rule.health * boss.maxHp)) continue;
     const caster = casterOf(world, rule);
     if (!caster) continue;
     const info = spellInfo(HEROISM), radius = info.effects[0]!.radius;

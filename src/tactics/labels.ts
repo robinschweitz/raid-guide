@@ -251,7 +251,7 @@ const enGB = {
   healPool: {
     field: "Heals",
     notSet: "(not set: the whole raid)",
-    members: { mainTank: "the main tank", tanks: "the tanks", raid: "the whole raid", group: "group {n}" },
+    members: { boss: "the boss, where she is to be healed", mainTank: "the main tank", tanks: "the tanks", raid: "the whole raid", group: "group {n}" },
     profile: "Profile of the rotation: {profile}",
     lastStays: "At least one must stay.",
     hint: "Whom a healer bot of this group heals, in every stage: the members of these sets, the one with the lowest health first, nearer ones before farther ones (mod-playerbots' choice). Only tanks: the rotation's tank healing; otherwise its raid healing. Not set: the whole raid.",
@@ -654,7 +654,7 @@ const deDE: Labels = {
   healPool: {
     field: "Heilt",
     notSet: "(nicht gesetzt: der ganze Schlachtzug)",
-    members: { mainTank: "den Haupttank", tanks: "die Tanks", raid: "den ganzen Schlachtzug", group: "Gruppe {n}" },
+    members: { boss: "den Boss, wenn er geheilt werden muss", mainTank: "den Haupttank", tanks: "die Tanks", raid: "den ganzen Schlachtzug", group: "Gruppe {n}" },
     profile: "Profil der Rotation: {profile}",
     lastStays: "Mindestens eines muss bleiben.",
     hint: "Wen ein Heiler-Bot dieser Gruppe heilt, in jeder Phase: die Mitglieder dieser Mengen, das mit dem wenigsten Leben zuerst, nähere vor ferneren (die Wahl von mod-playerbots). Nur Tanks: die Tankheilung der Rotation; sonst ihre Schlachtzugsheilung. Nicht gesetzt: der ganze Schlachtzug.",

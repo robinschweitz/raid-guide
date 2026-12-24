@@ -11,6 +11,7 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
+import { portalOrder } from "./portals.ts";
 import { emit, fightOver, inWorld, type System, bossUnit } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import type { BossModule, Front } from "./boss.ts";
@@ -284,6 +285,8 @@ export const director: System = (world) => {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
     const order = unit.alive ? planFor(world, run, book, b, unit) : null;
+    // Beyond a portal nothing of this side moves him.
+    if (order && module.portals?.travels(unit)) { run.orders[unit.id] = mechanics(world, run, book, unit, order); continue; }
     run.orders[unit.id] = order && outOfFronts(world, book, unit, inHealingReach(world, book, unit, inWorkingRange(world, unit, mechanics(world, run, book, unit, order))));
   }
 };
@@ -299,6 +302,12 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
   const slot = run.slotOf[unit.id];
   const heroic = isHeroic(world);
   const module = bossOf(world.boss!);
+  // A portal opening, and the flight on its other side, go before every other move (portals.ts).
+  if (slot && module.portals) for (const rule of book.mechanics ?? []) {
+    if (module.mechanics[rule.kind]?.rule !== "portal" || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
+    const through = portalOrder(world, run, module.portals, rule, unit, order);
+    if (through) return through;
+  }
   // The owner's own moving rules first (ownRules.ts), first to last: the first that holds for this bot places it.
   const b = boss(world);
   if (slot && b) for (const rule of book.rules ?? []) {
@@ -317,7 +326,9 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
     // Heroism is cast by the raid buff system (heroism.ts); it moves nobody.
-    if (def.rule === "heroism") continue;
+    if (def.rule === "heroism" || def.rule === "portal") continue;
+    // Nobody walks to what stands there before the pull (Valithria's Risen Archmages).
+    if (def.rule === "reach" && world.combatStart === null) continue;
     if (def.rule === "trap") {
       // The trap: the rule's lead before the boss's timer fires, once a cycle, while the trap is ready:
       // to the boss, a yard beyond his hitbox on the bot's side.

@@ -461,7 +461,7 @@ export function targetFits(world: World, caster: Unit, spell: SpellInfo, target:
   // Death Coil's script refuses a friend that is not undead (spell_dk_death_coil's CheckCast, DK l.1422–1423, not built: no raid player is
   // undead): a creature the raid fights only.
   // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
-  return isEnemyOf(world, caster, target) || (spell.id !== DEATH_COIL && target.kind === "player" && isValidAssistTarget(world, caster, target));
+  return isEnemyOf(world, caster, target) || (spell.id !== DEATH_COIL && (target.kind === "player" || target.raidUnit === true) && isValidAssistTarget(world, caster, target));
 }
 
 /** Death Coil (rank 6), whose script refuses a friend that is not undead (targetFits). */

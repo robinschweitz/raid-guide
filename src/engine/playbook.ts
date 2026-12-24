@@ -18,7 +18,8 @@ export interface Who { role?: string; index?: number; class?: string; name?: str
  * (RunState.mainTank, the raid's MEMBER_FLAG_MAINTANK), every tank, the whole raid, or raid subgroup N (Unit.group). The pool mirrors
  * mod-playerbots' "focus heal targets" (PB Ai/Base/Value/PartyMemberToHeal.cpp l.47–75): a set, not a ranking.
  */
-export type HealPoolMember = "mainTank" | "tanks" | "raid" | `group:${1 | 2 | 3 | 4 | 5}`;
+/** `boss`: a boss the raid heals (Unit.raidUnit: Valithria Dreamwalker). */
+export type HealPoolMember = "boss" | "mainTank" | "tanks" | "raid" | `group:${1 | 2 | 3 | 4 | 5}`;
 
 export interface Slot {
   id: string;
@@ -168,9 +169,10 @@ export type RuleAction =
    * one with the most threat on it), the living healer with the least mana (`healerMana`, for Innervate: ownRules.ts), a fallen raid member (`fallen`, for a resurrection: ownRules.ts) or a slot's first living member (`slot:<id>`); or a unit of the boss module's kind: the nearest one
    * (`unit:<kind>`), or the nearest one whose victim is no tank (`loose:<kind>`). At a unit of a kind the rule comes again for each new
    * unit it picks. `first`: only the first who can; absent: each of them. `again`: as long as the conditions hold it casts each time the spell
-   * is ready (not at a unit of a kind, which comes again by itself).
+   * is ready (not at a unit of a kind, which comes again by itself). `lacking`: only at a target without the caster's own aura of the spell,
+   * or whose aura runs out within 2 s or can still stack (a heal over time kept up, 24 Dec 2026).
    */
-  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "healerMana" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
+  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "healerMana" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true; lacking?: true }
   /** The rule's slots leave this spell of their rotation out while it holds, before the pull too (23 Dec 2026). A cast rule's cast stays. */
   | { hold: number }
   /** The rule's slots stop attacking the boss while it holds; other units they go on fighting (24 Dec 2026: before a phase change). */

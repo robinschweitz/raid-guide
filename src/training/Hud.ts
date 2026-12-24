@@ -29,7 +29,7 @@ import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
 import { unitDef } from "../engine/units.ts";
 import { bossOf } from "../engine/bosses/index.ts";
-import { biting } from "./inputs.ts";
+import { biting, portalAhead } from "./inputs.ts";
 import { LABELS as TACTICS_LABELS } from "../tactics/labels.ts";
 import { HINT_WORDS, hintLine, shownDecision } from "./adviceWords.ts";
 import { fillNames } from "../engine/names.ts";
@@ -252,6 +252,8 @@ export class Hud {
   onResurrect: ((accept: boolean) => void) | null = null;
   /** The death dialog's Use Soulstone clicked (main.ts's input "selfRes"). */
   onSelfRes: (() => void) | undefined;
+  /** The portal button. */
+  onPortal: (() => void) | undefined;
   /** A pet bar button's left click (CastPetAction; main.ts's input "pet"). */
   onPet: ((button: PetButton) => void) | undefined;
   /** A pet bar spell's right click (TogglePetAutocast; main.ts's input "petAutocast"). */
@@ -368,6 +370,13 @@ export class Hud {
     bite.append(biteButton);
     bite.hidden = true;
     this.#els.bite = bite;
+    // The portal to step through (inputs.ts portalAhead), with the seconds until it opens.
+    const portal = el("selfres interactive");
+    const portalButton = document.createElement("button");
+    portalButton.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onPortal?.(); });
+    portal.append(portalButton);
+    portal.hidden = true;
+    this.#els.portal = portal;
     // Another's resurrection (FrameXML StaticPopup RESURRECT_NO_SICKNESS: RESURRECT_REQUEST_NO_SICKNESS with the caster's name, ACCEPT and
     // DECLINE), shown while the dead player has the offer (Unit.resRequest, spells/resurrect.ts). Its 60 s timeout is not built.
     const offer = el("offer interactive");
@@ -628,6 +637,14 @@ export class Hud {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
       this.#els.selfres!.hidden = me.alive || me.selfRes === undefined;
+      const ahead = portalAhead(world, me);
+      this.#els.portal!.hidden = !ahead;
+      if (ahead) {
+        const spell = this.#spells.get(bossOf(world.boss!).portals!.spell)?.name, wait = Math.ceil((ahead.opens - world.time) / 1000);
+        if (spell === undefined) throw new Error("the portal's Spell.dbc record is not loaded (its module's show.hud)");
+        const text = `[F] ${spell}${wait > 0 ? ` (${wait})` : ""}`, button = this.#els.portal!.querySelector("button")!;
+        if (button.textContent !== text) button.textContent = text;
+      }
       const bites = biting(world, me);
       this.#els.bite!.hidden = !bites;
       if (bites) {
@@ -775,7 +792,7 @@ export class Hud {
       const text = group[Math.floor(event.t / 50) % group.length]!;
       // Every text has both languages (checked when the page loads them): never the other one.
       const line = text[this.#options.locale];
-      const speaker = this.#options.nameOf(world.units[event.unit]!);
+      const speaker = text.speaker?.[this.#options.locale] ?? this.#options.nameOf(world.units[event.unit]!);
       const div = document.createElement("div");
       if (text.type === 41 || text.type === 16) { div.className = "emote"; div.textContent = line.replace("%s", speaker); }
       else { div.className = "yell"; div.textContent = (this.#options.strings.get(text.type === 14 ? "CHAT_MONSTER_YELL_GET" : "CHAT_MONSTER_SAY_GET") ?? "%s: ").replace("%s", speaker) + line; }

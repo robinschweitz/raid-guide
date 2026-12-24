@@ -6,6 +6,7 @@
 // burning ground, its pursuits, who cannot act, what to hit before the boss, the reactions a placement
 // may name) comes from the boss module (src/engine/boss.ts).
 
+import { flyTo } from "./dream.ts";
 import { wayRound } from "./withinRange.ts";
 import type { Role, RunState, Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
@@ -712,7 +713,8 @@ export const bots: System = (world) => {
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const zones = module.zones(world);
-  if (fighting && b.alive) interrupts(world, run, module, b);
+  // The boss's casts, and those of the other creatures the raid fights (Valithria's Risen Archmages).
+  if (fighting) for (const u of [b, ...inWorld(world).filter((u) => u !== b && u.cast !== null && u.kind !== "player" && isAttackable(world, u))]) if (u.alive) interrupts(world, run, module, u);
   // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): a runner paladin's cast at the rule's moment.
   if (fighting) divineSacrificeRules(world);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): a runner priest's cast at the rule's target.
@@ -766,6 +768,15 @@ export const bots: System = (world) => {
     // A bite rule's order (blood.ts): he bites as soon as he is near enough.
     const bitten = run.orders[bot.id]?.bite;
     if (fighting && bitten !== undefined && module.bites?.inRange(bot, world.units[bitten]!)) module.bites.bite(world, bot, world.units[bitten]!);
+    // Beyond a portal (rule "portal"): he flies from goal to goal and does nothing else.
+    if (module.portals?.travels(bot)) {
+      if (spells) { if (spells.casting) cancelCast(world, bot, world.time); setAim(bot, bot.role === "healer" ? { heal: true } : { hold: "incapacitated" }); stopAttack(bot); }
+      const flight = run.orders[bot.id];
+      if (flight?.z !== undefined && Math.hypot(dist(bot.pos, flight.spot), (bot.z ?? 0) - flight.z) > 0.5) flyTo(world, bot, flight.spot, flight.z);
+      continue;
+    }
+    const gate = run.orders[bot.id]?.portal;
+    if (fighting && gate !== undefined && module.portals?.enter(world, bot, world.units[gate]!)) continue;
     // A trap rule's order reached: the Frost Trap at its feet, then Disengage back towards its spot.
     const trapOrder = run.orders[bot.id];
     if (fighting && trapOrder?.cycle !== undefined && dist(bot.pos, trapOrder.spot) <= 1.5) {
@@ -1003,6 +1014,11 @@ export const bots: System = (world) => {
       chosen = kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => u.alive && !module.harmless?.(bot, u)).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
     }
     const target: Unit = chosen ?? b;
+    // A boss nobody can hit (Valithria): without an enemy in reach he waits.
+    if (!chosen && !isAttackable(world, b)) {
+      if (spells) { setAim(bot, { hold: "target" }); stopAttack(bot); }
+      continue;
+    }
     // A rest rule (ownRules.ts): off the boss while it holds; his cast under way goes on, his swing and his next cast wait.
     if (fighting && target === b && bot.role !== "tank" && restsByRules(world, bot, b)) {
       if (spells) { setAim(bot, { hold: "busy" }); stopAttack(bot); }

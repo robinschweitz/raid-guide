@@ -2888,3 +2888,17 @@ src/engine/bosses/lanathel, from boss_blood_queen_lana_thel.cpp; timers and dama
 - A playbook rule "cast on yourself" is now asked for while another cast runs: a caster without a pause never got to it (ownRules.ts). It holds for every boss.
 - **Not built:** Minchar's quest (Blood Quickening, Blood Infusion).
 - No AzerothCore reference run.
+
+## Valithria Dreamwalker (24 Dec 2026)
+
+Built: the healed boss (Unit.raidUnit: no target, heal pool "boss", `over` when she is whole), phases (phase.ts), the dream and its flight (dream.ts, the
+human too: Space up, X down, F or the button for a portal), her seven waves, the portals and clouds, the rule "portal", bots' interrupts on adds.
+One fight per mode so far (the owner, 24 Dec 2026: implement first, test later): 10N and 25N won (10N 2 of 2, 25N 1 of 2), 10H 0 of 3, 25H 0 of 2.
+
+- **Heroic is lost**: she reaches 55–75 %. The tanks fall to Gut Spray and two Abominations at once from about 130 s, after them the raid.
+- The adds' damage modifiers on Rising Gods are estimated [I] from the class medians of the tanks' damage taken (script.ts ADDS.risingGods).
+- Bots take 9–10 clouds a trip, Rising Gods' healers 6–8 (stacks after the first trip in 11 kills).
+- Percent heals on her (HEAL_PCT, OBS_MOD_HEALTH, 56131) are not cut to nothing.
+- Under Heroism she keeps her size (scale.ts, raidUnit).
+- Not verified: no AzerothCore reference run; the flight, the portal button and her HUD bar not looked at in the browser; golden and the suite not run
+  since the shared changes (friendly.ts, combat.ts, healTarget.ts, view.ts, world.ts, bots.ts, director.ts); the boss lists of the tests lack her.

@@ -302,7 +302,7 @@ export class Inspector {
         if (!setHealPoolMember(structuredClone(slot), member, check.checked)) { check.checked = true; refused.hidden = false; return; }
         e.edit(() => { setHealPoolMember(slot, member, check.checked); });
       });
-      const words = member.startsWith("group:") ? w.members.group.replace("{n}", member.slice(6)) : w.members[member as "mainTank" | "tanks" | "raid"];
+      const words = member.startsWith("group:") ? w.members.group.replace("{n}", member.slice(6)) : w.members[member as "boss" | "mainTank" | "tanks" | "raid"];
       label.append(check, ` ${words}`);
       list.append(label);
     }

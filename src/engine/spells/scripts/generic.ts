@@ -88,12 +88,16 @@ const f = Math.fround;
 spellScripts["spell_gen_replenishment"] = {
   areaTargets: {
     0: (_world, _caster, targets) => {
-      const mana = targets.filter((u) => powerTypeOfPlayer(u) === POWER.MANA);
+      const mana = targets.filter((u) => !u.raidUnit && powerTypeOfPlayer(u) === POWER.MANA);
       return mana.length <= 10 ? mana : [...mana].sort((a, b) => manaPct(a) - manaPct(b)).slice(0, 10);
     },
   },
   casts: SCRIPT_CASTS.spell_gen_replenishment,
 };
+// 71941 Twisted Nightmares (spell_dreamwalker_twisted_nightmares, boss_valithria_dreamwalker.cpp l.1124–1142): its FORCE_CAST has the bearer cast 71940
+// on himself, which the boss's module does itself (bosses/valithria/script.ts invigorate); the aura has no script of its own.
+auraScripts["spell_dreamwalker_twisted_nightmares"] = { casts: [] };
+
 // The aura half (spell_gen_replenishment_aura, l.4427–4456): Load (l.4431–4434) keeps the script only for an owner with mana, its
 // DoEffectCalcAmount of effect 0 (PERIODIC_ENERGIZE) GetMaxPower(POWER_MANA) × 0.002f as int32 (Replenishment 57669; Infinite
 // Replenishment 61782's 0.0025f is not reached). A pet or guardian whose class has no mana (the Spirit Wolves: creature_classlevelstats' warrior
