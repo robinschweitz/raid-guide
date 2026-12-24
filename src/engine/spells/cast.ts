@@ -65,8 +65,8 @@ import { absorbDamage } from "./absorb.ts";
 import { interruptCastEffect, interruptModuleCast, isSilenced } from "../creature.ts";
 import { distSq, isMoving } from "./reach.ts";
 import { isEnemyOf, isInPartyWith, isInRaidWith, isValidAssistTarget, maxRangeFor, minRangeFor } from "./friendly.ts";
-import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToSpell, schoolImmunitiesOf, templateOf } from "./immunity.ts";
-import { effectDispel } from "./dispel.ts";
+import { isImmuneToDamage, isImmuneToEffect, isImmuneToPeriodicTick, isImmuneToSpell, outOfAreas, schoolImmunitiesOf, templateOf } from "./immunity.ts";
+import { effectDispel, effectDispelMechanic } from "./dispel.ts";
 import { aoeDamageReduction, isTargetingArea, TREAT_AS_NPC_AOE } from "./aoe.ts";
 import { controlledByPlayer, controlledOf, petOf } from "../pet.ts";
 import { FORM_RECASTS, STANCE_SPELLS } from "../character/specs.ts";
@@ -278,6 +278,8 @@ export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE
   EFFECT.PERSISTENT_AREA_AURA, EFFECT.ATTACK_ME, EFFECT.INTERRUPT_CAST, EFFECT.ACTIVATE_RUNE, EFFECT.DISPEL, EFFECT.HEAL_MAX_HEALTH, 142, 130,
   // SPELL_EFFECT_LEAP_BACK 138 (Disengage 781, S8a2 Task 14): at LAUNCH_TARGET (launchTargets, Spell::EffectLeapBack SE l.5311–5335).
   LEAP_BACK, 63,
+  // SPELL_EFFECT_DISPEL_MECHANIC 108 (Tremor Totem's 8146, 24 Dec 2026): effectHit, dispel.ts effectDispelMechanic.
+  108,
   // SPELL_EFFECT_ADD_COMBO_POINTS 80 (the rogues, 11 Dec 2026): effectHit and combo.ts.
   EFFECT.ADD_COMBO_POINTS,
   // SPELL_EFFECT_ADD_EXTRA_ATTACKS 19 (Hack and Slash 66923, 17 Dec 2026): effectHit, extraAttacks.ts.
@@ -291,6 +293,8 @@ export const EFFECTS_BUILT: Set<number> = new Set([MODIFY_THREAT_PERCENT, CREATE
   SANCTUARY,
   // SPELL_EFFECT_CHARGE 96 (the warriors' Charge, Intercept, Intervene, 17 Dec 2026): at LAUNCH_TARGET (launchTargets, charge.ts chargeTo).
   CHARGE_EFFECT]);
+/** SPELL_EFFECT_DISPEL_MECHANIC (SharedDefines.h). */
+const DISPEL_MECHANIC = 108;
 /** SPELL_EFFECT_REDIRECT_THREAT (SharedDefines.h). */
 const REDIRECT_THREAT_EFFECT = 130;
 /** SPELL_EFFECT_THREAT (SharedDefines.h). */
@@ -1046,9 +1050,11 @@ export const isAllyAreaAtTarget = (spell: SpellInfo): boolean => spell.effects.l
  * leeway: GetLeewayBonusRadius applies to TARGET_UNIT_SRC_AREA_ENEMY and the caster's party and raid areas only (S l.1396–1404), not to 30.
  * A later effect at TARGET_UNIT_SRC_AREA_ALLY 30 alone (Hymn of Hope's tick 64904 after SIC l.1215–1226: effect 2, S7a2 Task 7) searches
  * around the same source, which the first effect's 22 set (S l.1041–1046): its own selection, the pairs differing (S l.988–1007).
+ * And every effect 22 with TARGET_UNIT_SRC_AREA_PARTY 33 (Tremor Totem's pulse 8146, Spell.dbc read 24 Dec 2026): the same source and the
+ * same exact distance (S l.9503–9519), with TARGET_CHECK_PARTY (S l.9425–9434; SI l.246), a totem's party its owner's (friendly.ts).
  */
 export const isAllyAreaAtCaster = (spell: SpellInfo): boolean => spell.effects.length > 0
-  && (spell.effects.every((e) => e.target === 18 && e.targetB === 31) || (spell.effects[0]!.target === 22 && spell.effects[0]!.targetB === 30
+  && (spell.effects.every((e) => e.target === 18 && e.targetB === 31) || spell.effects.every((e) => e.target === 22 && e.targetB === SRC_AREA_PARTY) || (spell.effects[0]!.target === 22 && spell.effects[0]!.targetB === 30
     && spell.effects.every((e) => (e.target === 22 && e.targetB === 30) || (e.target === 30 && e.targetB === 0))));
 /**
  * Every effect TARGET_UNIT_CASTER_AREA_PARTY 20 with no TargetB (S8a2 Task 7: the wolf's Call of the Wild 53434 and Furious Howl 64495):
@@ -1069,6 +1075,8 @@ export const isPartyAreaAtCaster = (spell: SpellInfo): boolean => {
 };
 /** TARGET_UNIT_PET, TARGET_UNIT_CASTER_AREA_PARTY, TARGET_UNIT_MASTER, TARGET_UNIT_CASTER_AREA_RAID (SharedDefines.h). */
 const UNIT_PET = 5, CASTER_AREA_PARTY = 20, UNIT_MASTER = 27, CASTER_AREA_RAID = 56;
+/** TARGET_UNIT_SRC_AREA_PARTY (SharedDefines.h l.1441). */
+const SRC_AREA_PARTY = 33;
 /** The largest EffectChainTarget of the spell's effects (S l.1929–1952: Heart Strike's 2). */
 const chainOf = (spell: SpellInfo): number => Math.max(0, ...spell.effects.map((e) => e.chain ?? 0));
 
@@ -1401,8 +1409,7 @@ const CONE_BACK_VISUAL = 3879;
  *   with the reference CASTER (S l.9521–9524): Unit::IsWithinDist3d from the caster, the exact distance² below (radius + the target's
  *   object size, its combat reach)², strictly (O l.1359–1362); then TARGET_CHECK_ENEMY (isEnemyOf: a charmed player's raid, Task 5), alive,
  *   never the caster; CheckTarget's creature type.
- * By unit id (our own deterministic order, as areaAround). Not modelled: line of sight, creatures avoiding AoE (none at a charmed player's
- * cone: its targets are the raid).
+ * By unit id (our own deterministic order, as areaAround). Not modelled: line of sight.
  */
 function coneTargets(world: World, caster: Unit, spell: SpellInfo, ctx?: CastContext): Unit[] {
   if (spell.cast.visual?.[0] === CONE_BACK_VISUAL) throw new Error(`spell ${spell.id}: SPELL_ATTR0_CU_CONE_BACK (SpellMgr l.3510–3511) is not built`);
@@ -1411,7 +1418,7 @@ function coneTargets(world: World, caster: Unit, spell: SpellInfo, ctx?: CastCon
   // The same answer as the server's order (every check is pure); the enemy and the distance first, so a unit outside asks no boundary radius.
   return inWorld(world).filter((u) => u !== caster && u.alive && isEnemyOf(world, caster, u)
     && distSq(caster, u) < f(f(radius + f(u.combatReach)) * f(radius + f(u.combatReach)))
-    && (withinBoundaryRadius(world, caster, u) || hasInArc(caster, u, angle)) && checkTargetCreatureType(world, spell, u));
+    && (withinBoundaryRadius(world, caster, u) || hasInArc(caster, u, angle)) && !outOfAreas(world, u) && checkTargetCreatureType(world, spell, u));
 }
 
 /**
@@ -1422,7 +1429,7 @@ function areaAroundPoint(world: World, caster: Unit, center: Point, radius: numb
   const reachCounts = (u: Unit): boolean => unitCaster && caster.kind === "player" && u.kind !== "player";
   // isEnemyOf: a charmed player is an enemy (charmed runners Task 5)
   return inWorld(world).filter((u) => u !== caster && u.alive && isEnemyOf(world, caster, u)
-    && f(Math.sqrt(distSqToPoint(u, center))) <= (reachCounts(u) ? f(radius + f(u.combatReach)) : radius));
+    && f(Math.sqrt(distSqToPoint(u, center))) <= (reachCounts(u) ? f(radius + f(u.combatReach)) : radius) && !outOfAreas(world, u));
 }
 
 /** reach.ts distSq from a unit to a point: the height part only when both are known. */
@@ -1477,7 +1484,7 @@ function allyAreaLists(world: World, caster: Unit, centre: Unit, spell: SpellInf
       return sq < f(reach * reach);
     };
     const grouped = (u: Unit): boolean => (e.target === CASTER_AREA_RAID ? isInRaidWith(caster, u) : isInPartyWith(caster, u, world));
-    const list = inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && (!party || grouped(u)) && near(u));
+    const list = inWorld(world).filter((u) => u.alive && isValidAssistTarget(world, caster, u) && (!(party || e.targetB === SRC_AREA_PARTY) || grouped(u)) && near(u));
     // The cast's original caster (Spell::m_originalCaster, GetOriginalCaster: the caster itself when none is named) for the hook (17 Dec 2026).
     const original = ctx?.originalCaster !== undefined ? world.units[ctx.originalCaster] ?? null : caster;
     const kept = area ? inScript(area.name, () => area.hook(world, caster, list, lists, explicit, undefined, original)) : list;
@@ -3253,6 +3260,10 @@ function effectHit(world: World, caster: Unit, target: Unit, spell: SpellInfo, e
     case EFFECT.DISPEL:
       // Spell::EffectDispel (SE l.2720–2815, dispel.ts) at HIT_TARGET.
       effectDispel(world, caster, unit, spell, e, rng, at, ctx);
+      return;
+    case DISPEL_MECHANIC:
+      // Spell::EffectDispelMechanic (SE l.5433–5481, dispel.ts) at HIT_TARGET.
+      effectDispelMechanic(world, caster, unit, spell, e, rng, at);
       return;
     case MODIFY_THREAT_PERCENT: {
       // Spell::EffectModifyThreatPercent at HIT_TARGET (SE l.5639–5652): the hit unit's reference to the caster scaled by

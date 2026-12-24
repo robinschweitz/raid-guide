@@ -1,0 +1,146 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "37955": {
+      "enGB": "Blood-Queen Lana'thel",
+      "deDE": "Blutkönigin Lana'thel"
+    }
+  },
+  "texts": [
+    {
+      "creature": 37955,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16782,
+      "enGB": "You have made an... unwise... decision.",
+      "deDE": "Ihr habt... unklug... gewählt."
+    },
+    {
+      "creature": 37955,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16783,
+      "enGB": "Just a taste...",
+      "deDE": "Nur ein Vorgeschmack..."
+    },
+    {
+      "creature": 37955,
+      "group": 1,
+      "id": 1,
+      "type": 14,
+      "sound": 16784,
+      "enGB": "Know my hunger!",
+      "deDE": "Erlebt meine Gier!"
+    },
+    {
+      "creature": 37955,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16790,
+      "enGB": "Yes! Feed, my precious one! You are mine now!",
+      "deDE": "Ja! Labe dich, mein Schatz! Du gehörst jetzt mir!"
+    },
+    {
+      "creature": 37955,
+      "group": 3,
+      "id": 0,
+      "type": 42,
+      "sound": 0,
+      "enGB": "You thirst for blood!",
+      "deDE": "Euch dürstet nach Blut!"
+    },
+    {
+      "creature": 37955,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16786,
+      "enGB": "SUFFER!",
+      "deDE": "LEIDET!"
+    },
+    {
+      "creature": 37955,
+      "group": 5,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Shadows amass and swarm around $n!",
+      "deDE": "Schatten sammeln sich und schwärmen um $n!"
+    },
+    {
+      "creature": 37955,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 16787,
+      "enGB": "Can you handle this?",
+      "deDE": "Werdet Ihr damit fertig?"
+    },
+    {
+      "creature": 37955,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 16788,
+      "enGB": "Here it comes...",
+      "deDE": "Hier kommt es..."
+    },
+    {
+      "creature": 37955,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 16791,
+      "enGB": "Really...? Is that all you've got?",
+      "deDE": "Wirklich...? Ist das alles?"
+    },
+    {
+      "creature": 37955,
+      "group": 8,
+      "id": 1,
+      "type": 14,
+      "sound": 16792,
+      "enGB": "Such a pity.",
+      "deDE": "So eine Schande."
+    },
+    {
+      "creature": 37955,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 16789,
+      "enGB": "How... unfortunate.",
+      "deDE": "Wie... bedauerlich."
+    },
+    {
+      "creature": 37955,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 16793,
+      "enGB": "This ends NOW!",
+      "deDE": "Jetzt ist Schluss!"
+    },
+    {
+      "creature": 37955,
+      "group": 11,
+      "id": 0,
+      "type": 14,
+      "sound": 16794,
+      "enGB": "But... we were getting along... so... well...",
+      "deDE": "Aber... wir haben uns doch... so... gut verstanden."
+    },
+    {
+      "creature": 37955,
+      "group": 12,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s goes into a berserker rage!",
+      "deDE": "%s wird zum Berserker!"
+    }
+  ]
+}

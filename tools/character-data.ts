@@ -438,6 +438,8 @@ for (const id of Object.values(HIT_CASTS).flat()) castIds.add(id);
 // l.651–655) as runner auras on the charmed: their records (AOE_CHARM, +200 % damage done, +500 % healing taken; MOD_SCALE) and the
 // spell_linked_spell row (−71289, −73261) that removes the scale aura with the charm (spell_linked_spell.sql l.52).
 for (const id of [71289, 73261]) castIds.add(id);
+// Blood-Queen Lana'thel (24 Dec 2026): Incite Terror's fear and Uncontrollable Frenzy's charm, runner auras on the raid.
+for (const id of [73070, 70923]) castIds.add(id);
 // S8a2 Task 9: the spells AuraEffect::HandleAuraDummy casts (casts.ts DUMMY_CASTS: Kill Command's 34027, SAE l.5224–5243).
 for (const id of Object.values(DUMMY_CASTS).flat()) castIds.add(id);
 for (const id of Object.values(SCHOOL_DMG_CASTS).flat()) castIds.add(id);
@@ -1270,6 +1272,8 @@ const CORRECTIONS: [readonly number[], (s: SpellOut) => void][] = [
   // SIC l.226–231: Divine Storm's dummy 54171: 3 targets, IGNORE_LINE_OF_SIGHT.
   [[54171], (s) => { if (s.cast) s.cast.maxTargets = 3; setAttrEx(s, 2, ATTR2_IGNORE_LINE_OF_SIGHT); }],
   // SIC l.233–237: Divine Storm's damage.
+  // SIC l.400–406: Tremor Totem's instant pulse (Earthbind Totem 6474 is not exported).
+  [[8145], (s) => setAttrEx(s, 5, 0x00000200)],
   [[53385], (s) => { if (s.cast) s.cast.maxTargets = 4; }],
   // SIC l.261–277: ProcCharges 1 (Hot Streak 48108, Clearcasting 34754, Fireball! 57761 and others).
   [[17941, 22008, 31834, 34754, 34936, 48108, 51124, 54741, 64823, 34477, 18820, 57761], (s) => { s.procCharges = 1; }],

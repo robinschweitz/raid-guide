@@ -50,6 +50,8 @@ export interface Frame {
   stage: string | null;
   /** The boss's frame (his facing towards his target) that boss-relative placements turn with. */
   bossFrame: number;
+  /** Whom the raid fights: the boss, or of several the one it can hurt now (World.focus). */
+  focus: number;
   units: FrameUnit[];
   orders: Record<number, FrameOrder | null>;
   /** What the boss module marks at this moment (BossModule.marks): burning zones, a charge's line. */
@@ -134,7 +136,7 @@ export function frameOf(world: World): Frame {
   }
   const orders: Frame["orders"] = {};
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;
-  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), units, orders, marks: [...bossOf(world.boss!).marks(world), ...trapMarks(world)] };
+  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...bossOf(world.boss!).marks(world), ...trapMarks(world)] };
 }
 
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */

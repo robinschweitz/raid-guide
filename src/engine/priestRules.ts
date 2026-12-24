@@ -8,7 +8,7 @@
 
 import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
-import { inWorld } from "./world.ts";
+import { inWorld, bossUnit } from "./world.ts";
 import { PAIN_SUPPRESSION, POWER_INFUSION } from "./character/providers.ts";
 import { KITS, specKeyOf } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
@@ -57,7 +57,7 @@ function ruleCaster(world: World, rule: Mechanic, spell: number, target: Unit): 
 export function priestRules(world: World): void {
   const run = world.run;
   if (!run || world.combatStart === null) return;
-  const boss = inWorld(world).find((u) => u.kind === "boss");
+  const boss = bossUnit(world);
   if (!boss?.alive) return;
   for (const rule of world.playbook?.mechanics ?? []) {
     const spell = PRIEST_RULES[rule.kind];

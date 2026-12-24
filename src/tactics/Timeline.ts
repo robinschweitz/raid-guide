@@ -3,6 +3,7 @@
 // (no drag) also selects the stage holding there, so the lists and the map show that stage's orders.
 
 import { bossOf } from "../engine/bosses/index.ts";
+import { isLord } from "../engine/boss.ts";
 import { stageColor, type Editor } from "./Editor.ts";
 import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
@@ -91,9 +92,9 @@ export class Timeline {
     // cooldowns (green), the charges (red ticks), players' deaths (a white cross).
     const row = band + px(4), rowH = h - row - px(2);
     const show = bossOf(r.boss).show;
-    const bossId = r.frames[0]?.units.find((u) => u.kind === "boss")?.id;
+    const lords = (r.frames[0]?.units ?? []).filter((u) => isLord(bossOf(r.boss), u.kind)).map((u) => u.id);
     for (const ev of r.events) {
-      if (ev.e === "cast" && ev.unit === bossId) {
+      if (ev.e === "cast" && lords.includes(ev.unit)) {
         // His casts as the module marks them: a coloured bar over the cast time, or an icon.
         const mark = show.timeline.find((m) => m.spell === ev.spell);
         const sprite = mark?.mark === "icon" ? e.icons?.spell(mark.icon) : undefined;

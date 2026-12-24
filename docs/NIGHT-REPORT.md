@@ -7939,3 +7939,24 @@ The five finished bosses' heroic modes on the same code: 80 of 80 (seeds 5001–
 **Gaps:** docs/GAPS.md, "Rotface" and "Professor Putricide".
 
 **Not verified:** no AzerothCore reference run of either fight or of the resists; no fight with a human player in the training page.
+
+## The Blood Prince Council and Blood-Queen Lana'thel (24 Dec 2026)
+
+| Fight | 10N | 25N | 10H | 25H |
+|---|---|---|---|---|
+| Blood Prince Council | 10 of 10 | 10 of 10 | 100 of 100 | 100 of 100 |
+| Blood-Queen Lana'thel | 20 of 20 | 20 of 20 | 53 of 55 | 50 of 50 |
+
+Fresh seeds. The Blood-Queen's heroic series was stopped early (the owner: implement now, test later) and ran before the priests' rules below.
+
+**Built**
+- The Council (src/engine/bosses/council, collect.ts, lure.ts) and the Blood-Queen (src/engine/bosses/lanathel, blood.ts), each with its playbook.
+- Tremor Totem for every shaman. The owner's wish: the priests ward themselves with Fear Ward before her fear and dispel it from the others; a ward against a mechanic now holds for players.
+
+**Checked**
+- TypeScript without errors in both bosses. The Marrowgar reference: 12 of 36 runs changed by the chaser's stop (docs/GAPS.md), rewritten; all 36 identical before the ward's change.
+- One Blood-Queen fight in 10H and one in 25H with the priests' rules: the warded priests were immune and dispelled 5 and 14 players.
+
+**Gaps:** docs/GAPS.md, "The Blood Prince Council" and "Blood-Queen Lana'thel".
+
+**Not verified:** the test suite was stopped after a third of its files (210 passed, none failed). No new series after the last shared changes. No look at the Blood-Queen in the browser, no AzerothCore reference run.

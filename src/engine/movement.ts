@@ -462,7 +462,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         emit(world, { e: "move", unit: unit.id, to: { ...target.pos }, speed: unit.runSpeed });
       }
       const left = dist(unit.pos, move.to) - cut;
-      if (left <= 0) {
+      // Arrived, but for the rounding of the last step: without it a chaser could stay a hair short, and moving, for good.
+      if (left <= 1e-6) {
         move.moving = false;
         delete move.to;
         emit(world, stopEvent(unit));

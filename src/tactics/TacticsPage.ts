@@ -461,7 +461,7 @@ export class TacticsPage implements Editor {
 
   handle(frame: Frame | null): { handle: MapPoint | null; anchor: MapPoint | null } {
     const place = this.place();
-    const boss = frame?.units.find((u) => u.kind === "boss");
+    const boss = frame?.units.find((u) => u.id === frame.focus);
     if (!frame || !boss) return { handle: null, anchor: null };
     const middle = { x: this.#book.middle[0], y: this.#book.middle[1] };
     const relative = (p: Placement) => offset(boss, frame.bossFrame + ((p.angle ?? 0) * Math.PI) / 180, p.distance ?? 0);
@@ -612,7 +612,7 @@ export class TacticsPage implements Editor {
   #drag(to: MapPoint, done: boolean, grip: Grip = "slot"): void {
     const place = this.place();
     const frame = this.frame;
-    const boss = frame?.units.find((u) => u.kind === "boss");
+    const boss = frame?.units.find((u) => u.id === frame.focus);
     const phase = this.phase();
     if (!phase || !frame || !boss) return;
     if (!this.#dragStarted) { this.#remember(); this.#dragStarted = true; }

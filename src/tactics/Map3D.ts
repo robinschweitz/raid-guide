@@ -24,6 +24,7 @@ import { GUID_BASE } from "../training/unitObject.ts";
 import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { isLord } from "../engine/boss.ts";
 import { auraItems, drawAuraRow } from "./auraIcons.ts";
 import { drawHealthBar } from "./auraIcons.ts";
 import { ADD_BAR_HEIGHT, percent, recordingDef } from "./overhead.ts";
@@ -283,14 +284,14 @@ export class Map3D implements MapSurface {
       // The adds' health over their heads (the page's switch): every living creature with a body but him.
       if (m.addHealth) {
         for (const u of unitsAt(m.recording, m.t)) {
-          if (u.kind === "player" || u.kind === "boss" || !u.alive || !u.shown || recordingDef(m.recording, u.kind)?.display === undefined) continue;
+          if (u.kind === "player" || isLord(bossOf(m.recording.boss), u.kind) || !u.alive || !u.shown || recordingDef(m.recording, u.kind)?.display === undefined) continue;
           const q = this.#toScreen(u, (u.z ?? this.#world.units.ground(u.x, u.y)) + ADD_BAR_HEIGHT);
           const share = u.maxHp > 0 ? u.hp / u.maxHp : 0;
           if (q) drawHealthBar(g, q.x, q.y, px, share, percent(m.addHealth, share));
         }
       }
       // His casts: a cast bar over his head (casts.ts, castBar.ts).
-      const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => u.kind === "boss" && u.alive && u.shown).map((u) => [u.id, u]));
+      const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => isLord(bossOf(m.recording!.boss), u.kind) && u.alive && u.shown).map((u) => [u.id, u]));
       for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id), bossOf(m.recording.boss).show.swings, bossOf(m.recording.boss).show.casts)) {
         const u = bosses.get(cast.unit)!;
         const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + this.#world.room.castBarHeight);

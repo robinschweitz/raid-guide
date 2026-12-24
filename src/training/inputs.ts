@@ -9,6 +9,7 @@ import { dist } from "../engine/geometry.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { immobilized } from "../engine/movement.ts";
 import { clientAttack, clientCancelAura, clientEscape, clientPress, clientSpellTargetUnit, clientStopTargeting, clientTarget, clientTargetGround, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
+import { bossOf } from "../engine/bosses/index.ts";
 import { useSelfRes } from "../engine/spells/selfRes.ts";
 import { answerResurrect } from "../engine/spells/resurrect.ts";
 import { petAction, petCommand, petReactBuilt, petSetReact, petToggleAutocast } from "../engine/petAI.ts";
@@ -108,6 +109,13 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
       else clientTargetUnit(world, me, input.unit, world.time);
       continue;
     }
+    // Under a thirst that has to bite somebody (BossModule.bites: Frenzied Bloodthirst, whose aura 293 lays an override bar with the bite over the
+    // client's own) the first button is the bite at the selected player.
+    if (input.n === 1 && biting(world, me)) {
+      const refused = biteSelected(world, me);
+      if (refused) errors.push(refused);
+      continue;
+    }
     const spell = bar.spells[input.n - 1];
     if (spell === undefined) throw new Error(`the action bar has no button ${input.n}`);
     if (bar.pet?.includes(spell)) { petAction(world, me, spell, world.time); continue; }
@@ -120,6 +128,17 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     shown(clientPress(world, me, { spell }, world.time));
   }
   return errors;
+}
+
+/** Whether the first button bites now. */
+export const biting = (world: World, me: Unit): boolean => world.boss !== undefined && me.alive && bossOf(world.boss).bites?.thirsts(me) === true;
+
+/** The bite at the selected player; the GlobalStrings key of its refusal. [I] The client's own check order (target, then range). */
+function biteSelected(world: World, me: Unit): string | null {
+  const bites = bossOf(world.boss!).bites!, target = me.target == null ? undefined : world.units[me.target];
+  if (!target || !bites.may(world, me, target)) return "SPELL_FAILED_BAD_TARGETS";
+  if (!bites.inRange(me, target)) return "SPELL_FAILED_OUT_OF_RANGE";
+  return bites.bite(world, me, target) ? null : "SPELL_FAILED_BAD_TARGETS";
 }
 
 /**

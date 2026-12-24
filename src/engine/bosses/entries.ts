@@ -16,6 +16,10 @@ export const MODULE_ENTRIES: readonly number[] = [
   36626,
   // Rotface, Little Ooze, Big Ooze.
   36627, 36897, 36899,
+  // The Blood Prince Council: Valanar, Keleseth, Taldaram, Dark Nucleus, both balls of flame, Kinetic Bomb.
+  37970, 37972, 37973, 38369, 38332, 38451, 38454,
+  // Blood-Queen Lana'thel.
+  37955,
   // Professor Putricide, Volatile Ooze, Gas Cloud, Mutated Abomination.
   36678, 37697, 37562, 37672,
   // The rotation lab's Heroic Training Dummy.

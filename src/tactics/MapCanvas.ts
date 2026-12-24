@@ -9,6 +9,7 @@ import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import { isLord } from "../engine/boss.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
 import { auraIconKey } from "./RaidFrames.ts";
 import { auraItems, drawAuraRow, type AuraItem } from "./auraIcons.ts";
@@ -326,12 +327,13 @@ export class MapCanvas implements MapSurface {
       if (!u.alive) continue;
       const p = this.toScreen(u);
       const icons = this.icons;
-      if (u.kind === "boss") {
+      const module = this.#state.recording ? bossOf(this.#state.recording.boss) : undefined, focused = u.id === frame.focus;
+      if (u.kind === "boss" || (module && isLord(module, u.kind))) {
         // The red circle the game shows under him when he is selected, dashed; his facing (an
         // arrow) and the skull mark the raid puts on him.
-        const bossRadius = this.selection?.["boss"];
+        const bossRadius = this.selection?.[u.kind], front = focused ? frame.bossFrame : u.facing;
         if (bossRadius !== undefined) selected(u, bossRadius);
-        const f = this.toScreen({ x: u.x + Math.cos(frame.bossFrame) * 7, y: u.y + Math.sin(frame.bossFrame) * 7 });
+        const f = this.toScreen({ x: u.x + Math.cos(front) * 7, y: u.y + Math.sin(front) * 7 });
         g.strokeStyle = "#ffb0b0"; g.lineWidth = px(3);
         g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(f.x, f.y); g.stroke();
         const head = Math.atan2(f.y - p.y, f.x - p.x);
@@ -342,7 +344,8 @@ export class MapCanvas implements MapSurface {
         g.fill();
         g.fillStyle = "#8a1010"; g.strokeStyle = "#ff6060"; g.lineWidth = px(2);
         g.beginPath(); g.arc(p.x, p.y, px(13), 0, Math.PI * 2); g.fill(); g.stroke();
-        if (icons) Icons.draw(g, icons.raidTarget(8), p.x, p.y, px(20));
+        // The skull is on whom the raid fights; the other princes show their own icon.
+        if (icons) { const sprite = focused ? icons.raidTarget(8) : icons.spell(u.kind); if (sprite) Icons.draw(g, sprite, p.x, p.y, px(20)); }
         // His health and, when he has some, his power (her Mana Barrier, his Blood Power): thin bars under the mark.
         const share = u.maxHp > 0 ? Math.max(0, u.hp / u.maxHp) : 0;
         g.fillStyle = "#000"; g.fillRect(p.x - px(13), p.y + px(16), px(26), px(4));
@@ -414,7 +417,7 @@ export class MapCanvas implements MapSurface {
     // His casts: a cast bar over him (casts.ts, castBar.ts).
     const recording = this.#state.recording;
     if (recording) {
-      const bosses = new Map(frame.units.filter((u) => u.kind === "boss" && u.alive).map((u) => [u.id, u]));
+      const bosses = new Map(frame.units.filter((u) => isLord(bossOf(recording.boss), u.kind) && u.alive).map((u) => [u.id, u]));
       for (const cast of castsAt(recording.events, this.#state.t, (id) => bosses.has(id), bossOf(recording.boss).show.swings, bossOf(recording.boss).show.casts)) {
         const p = this.toScreen(bosses.get(cast.unit)!);
         drawCastBar(g, p.x, p.y - px(22), px, cast, castName(o.spellNames, cast.spell), this.icons);

@@ -11,7 +11,7 @@
 import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { incapacitated } from "./bosses/index.ts";
-import { inWorld } from "./world.ts";
+import { inWorld, bossUnit } from "./world.ts";
 import { DIVINE_SACRIFICE } from "./character/providers.ts";
 import { KITS, specKeyOf } from "./character/specs.ts";
 import { casterState } from "./spells/state.ts";
@@ -59,7 +59,7 @@ function casterOf(world: World, rule: Mechanic): Unit | undefined {
 export function divineSacrificeRules(world: World): void {
   const run = world.run;
   if (!run || world.combatStart === null) return;
-  const boss = inWorld(world).find((u) => u.kind === "boss");
+  const boss = bossUnit(world);
   if (!boss?.alive) return;
   for (const rule of world.playbook?.mechanics ?? []) {
     if (rule.kind !== DIVINE_SACRIFICE_RULE || ruleSpent(world, rule, DIVINE_SACRIFICE, KEYS) || !ruleMomentHolds(world, rule, boss)) continue;

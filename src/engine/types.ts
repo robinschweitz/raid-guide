@@ -314,6 +314,8 @@ export interface Order {
   kites?: true;
   /** Its walk does not wait for the bot's own channel (channelGuard.ts "flee"): something hunts it, or it has to hand a debuff on. */
   urgent?: true;
+  /** Whom it goes to bite (blood.ts, rule "bite"). */
+  bite?: number;
   /** Its place was moved to clear ground in range (withinRange.ts). */
   inRange?: true;
   why: Why;
@@ -433,6 +435,11 @@ export interface World {
   combatStart: number | null;
   /** The boss module's id (the playbook's `boss`), set by buildScenario for a training run. */
   boss?: string;
+  /**
+   * The unit that is "the boss" now where several fight as one (the Blood Prince Council: the prince the Blood Orb empowers), set by the
+   * module; absent: the unit of kind "boss" (world.ts bossUnit).
+   */
+  focus?: number;
   /** The owner's playbook this run follows, and the director's state; absent outside a training run. */
   playbook?: import("./playbook.ts").Playbook;
   run?: RunState;

@@ -772,7 +772,7 @@ function amplitudeOf(caster: Unit, spell: SpellInfo, e: EffectData, speed: numbe
 
 /**
  * AuraEffect::GetTotalTicks (SAE l.7094–7108): GetMaxDuration() / m_amplitude in int32, one more with SPELL_ATTR5_EXTRA_INITIAL_PERIOD
- * (`initial`); an endless aura's −1 gives 0 (and 1 with the attribute: no endless aura here has it).
+ * (`initial`); an endless aura's −1 gives 0, and 1 with the attribute (Tremor Totem's 8145), whose ticks go on (runner.ts asks its end).
  */
 export const totalTicksOf = (maxDuration: number, amplitude: number, initial = false): number => (maxDuration === Infinity ? 0 : Math.trunc(maxDuration / amplitude)) + (initial ? 1 : 0);
 
@@ -788,7 +788,6 @@ function periodicOf(world: World, caster: Unit, target: Unit, spell: SpellInfo, 
   casterAuras: readonly AuraEffectView[], speed: number | undefined, ctx?: CastContext, calc?: (amount: number) => number): Periodic {
   const every = amplitudeOf(caster, spell, e, speed, ctx);
   const initial = hasAttr(spell, EXTRA_INITIAL_PERIOD);
-  if (initial && maxDuration === Infinity) throw new Error(`spell ${spell.id}: an endless aura with SPELL_ATTR5_EXTRA_INITIAL_PERIOD is not built`);
   const total = totalTicksOf(maxDuration, every, initial);
   const first = initial ? at : at + every;
   if (e.aura === PERIODIC_HEAL) {

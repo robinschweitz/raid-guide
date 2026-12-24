@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 const CACHE = "data/uwu-cache";
 const SERVER = "Rising-Gods";
-const BOSSES: Record<string, string> = { "lord-marrowgar": "Lord Marrowgar", "lady-deathwhisper": "Lady Deathwhisper", "deathbringer-saurfang": "Deathbringer Saurfang", festergut: "Festergut", rotface: "Rotface", "professor-putricide": "Professor Putricide" };
+const BOSSES: Record<string, string> = { "lord-marrowgar": "Lord Marrowgar", "lady-deathwhisper": "Lady Deathwhisper", "deathbringer-saurfang": "Deathbringer Saurfang", festergut: "Festergut", rotface: "Rotface", "professor-putricide": "Professor Putricide", "blood-prince-council": "Blood Prince Council", "blood-queen-lanathel": "Blood-Queen Lana'thel" };
 const MODES = ["10N", "10H", "25N", "25H"];
 
 const CLASSES = ["deathknight", "druid", "hunter", "mage", "paladin", "priest", "rogue", "shaman", "warlock", "warrior"];

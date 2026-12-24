@@ -16,6 +16,8 @@ export const MODULE_CASTS: readonly number[] = [
   69508, 69774, 69839,
   // Putricide: Unstable Experiment, his oozes' Volatile Ooze Adhesive and Gaseous Bloat, Tear Gas, Create Concoction, Guzzle Potions.
   70351, 70447, 70672, 71617, 71621, 71893,
+  // The Blood Prince Council: Shadow Lance (both), Conjure Flame (both), Kinetic Bomb, Shock Vortex (both).
+  71405, 71815, 71718, 72040, 72053, 72037, 72039,
 ];
 
 /**
@@ -33,9 +35,11 @@ export const MODULE_INSTANTS: readonly number[] = [72905, 70659, 70670, 70674, 6
  * The modules' instant debuffs a player may hold as he takes a school immunity (auras.ts purgeNegative: Ice Block), which reads their school,
  * attributes and positivity: Lady Deathwhisper's Touch of Insignificance 71204 (22 Dec 2026: in heroic she turns to a mage, too). The
  * same fields as MODULE_CASTS; the cast itself is not checked against a silence or lock, as before. Festergut's Gas Spore 69279 and Inoculated
- * 69291; Putricide's Plague Sickness 70953, Tear Gas 71615, Mutated Plague 72451, Ooze Variable 74118 and Gas Variable 74119 (24 Dec 2026).
+ * 69291; Putricide's Plague Sickness 70953, Tear Gas 71615, Mutated Plague 72451, Ooze Variable 74118 and Gas Variable 74119; the Blood Prince Council's Shadow Prison 73001 (24 Dec 2026).
  */
-export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71615, 72451, 74118, 74119];
+export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71615, 72451, 74118, 74119, 73001, 71807, 71822,
+  // Lana'thel (24 Dec 2026): both essences, the thirst, Blood Mirror (both), Delirious Slash, the Pact, Swarming Shadows.
+  70867, 70879, 70877, 70838, 70821, 71623, 71340, 71264];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
@@ -58,6 +62,12 @@ export const MODULE_DAMAGE: readonly number[] = [
   // Putricide: Slime Puddle, Volatile Ooze Adhesive, Ooze Eruption, Gaseous Bloat, Expunged Gas, Malleable Goo, Choking Gas and its explosion,
   // Unbound Plague, Mutated Plague's tick; the abomination's Mutated Transformation, Regurgitated Ooze and Mutated Slash.
   70346, 70447, 70492, 70672, 70701, 70853, 71278, 71279, 70911, 72454, 70402, 70539, 70542,
+  // The Blood Prince Council: Shadow Lance (both), the Dark Nucleus on its bearer, Glittering Sparks, Flames and the inferno's flare,
+  // Kinetic Bomb, Shock Vortex, Empowered Shock Vortex and what it does to neighbours, Shadow Prison's damage.
+  71405, 71815, 71822, 71807, 71393, 71708, 72052, 71944, 72039, 72038, 72999,
+  // Lana'thel (and her vampires' heal 70872, taken.ts MODULE_HEALS): Shroud of Sorrow, Vampiric Bite (hers, a vampire's), Blood Mirror, Delirious Slash (a melee spell and its bleed), Pact of the
+  // Darkfallen, Swarming Shadows, Twilight Bloodbolt with its splash, the whirl's bolt.
+  70985, 71726, 70946, 70821, 71623, 71341, 71268, 71818, 71447, 71446, 70872,
 ];
 
 /**

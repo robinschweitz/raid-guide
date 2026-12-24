@@ -10,7 +10,7 @@
 
 import type { Mechanic } from "./playbook.ts";
 import type { World } from "./types.ts";
-import { inWorld } from "./world.ts";
+import { inWorld, bossUnit } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { EXHAUSTION, HEROISM, SATED } from "./character/providers.ts";
 import { KITS, specKeyOf } from "./character/specs.ts";
@@ -30,7 +30,7 @@ export function raidHeroism(world: World): void {
   if (bossOf(world.boss!).lab || book.mechanics?.some((m) => m.kind === "heroism")) return;
   const stage = STAGE[book.boss];
   if (stage !== undefined && book.phases.find((p) => p.id === run.stage)?.when !== stage) return;
-  const boss = inWorld(world).find((u) => u.kind === "boss");
+  const boss = bossUnit(world);
   if (!boss?.alive) return;
   const shamans = inWorld(world).filter((u) => u.kind === "player" && u.cls === "shaman" && casterState(u) !== undefined);
   if (shamans.some((u) => u.ai.controlled)) return;

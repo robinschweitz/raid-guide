@@ -11,7 +11,7 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
-import { emit, fightOver, inWorld, type System } from "./world.ts";
+import { emit, fightOver, inWorld, type System, bossUnit } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import type { BossModule, Front } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
@@ -21,6 +21,9 @@ import { clearPlace, inFront, inside } from "./fronts.ts";
 import { GATHER_LEASH, gatherPlace, gatherSpot } from "./gather.ts";
 import { kitedBy, kiteSpot, leadSpot } from "./kite.ts";
 import { apartSpot } from "./apart.ts";
+import { collectSpot } from "./collect.ts";
+import { lureSpot } from "./lure.ts";
+import { biteSpot, biteTarget, meetSpot, trailSpot } from "./blood.ts";
 import { nearHunted, outrunSpot, passSpot, shareSpot } from "./oozes.ts";
 
 const TICK = 200;
@@ -30,7 +33,7 @@ const ENGINE_EDGE = new Set(["countdown", "pull"]);
 /** Whether a phase's trigger switches at once rather than after the latch. */
 const isEdge = (module: BossModule, when: string): boolean => ENGINE_EDGE.has(when) || module.triggers.some((t) => t.id === when && t.edge === true);
 
-export const boss = (world: World): Unit | undefined => inWorld(world).find((u) => u.kind === "boss");
+export const boss = (world: World): Unit | undefined => bossUnit(world);
 
 export function newRunState(world: World, start: RunState["start"]): RunState {
   const n = world.units.length;
@@ -380,6 +383,42 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
         if (passed) return { ...go(passed.spot, 0.5, passed.to.kind), urgent: true };
       }
       continue;
+    }
+    if (def.rule === "lure") {
+      const aura = module.spells[def.stacks];
+      if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.stacks}"`);
+      const run = lureSpot(world, unit, def, aura, module.zones(world), module.room.ground, module.room.floor);
+      if (run) return { ...order, mode: "mechanic", rule: rule.id, spot: run.spot, leash: 0.5, why: { kind: "rule", rule: rule.id, unit: run.from.kind }, urgent: true };
+      continue;
+    }
+    if (def.rule === "bite" || def.rule === "meet" || def.rule === "trail") {
+      const named = (name: string): number => {
+        const spell = module.spells[name];
+        if (spell === undefined) throw new Error(`boss module "${module.id}" has no spell "${name}"`);
+        return spell;
+      };
+      const why: Why = { kind: "rule", rule: rule.id, unit: "boss" };
+      if (def.rule === "bite") {
+        if (!module.bites) throw new Error(`boss module "${module.id}" has a rule "bite" and no bites`);
+        const next = biteTarget(world, run, unit, rule.slots, module.bites, def.busy.map(named));
+        if (!next) continue;
+        const { spot, hurry } = biteSpot(world, unit, next, module.bites.inRange(unit, next), module.zones(world), module.room.ground, module.room.floor);
+        return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, bite: next.id, urgent: true, ...(hurry ? { kites: true as const } : {}), why };
+      }
+      const zones = module.zones(world);
+      if (def.rule === "meet") {
+        const spot = meetSpot(world, unit, named(def.aura), zones, module.room.ground, module.room.floor);
+        if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1, urgent: true, why };
+        continue;
+      }
+      const spot = trailSpot(world, unit, named(def.aura), def.radius, { x: book.middle[0], y: book.middle[1] }, zones, module.room.ground, module.room.floor);
+      if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, urgent: true, kites: true, why };
+      continue;
+    }
+    if (def.rule === "collect") {
+      const at = collectSpot(world, unit, order.spot, def, rule.stacks ?? 6, def.burden === undefined ? undefined : module.spells[def.burden]);
+      if (!at) continue;
+      return { ...order, mode: "mechanic", rule: rule.id, spot: at.spot, leash: 1.5, why: { kind: "rule", rule: rule.id, unit: at.at } };
     }
     if (def.rule !== "reach") continue;
     const far = inWorld(world)

@@ -66,7 +66,7 @@ function stopThinHurricane(world: World, bot: Unit): void {
   const state = casterState(bot);
   if (state?.casting?.spell !== HURRICANE || state.casting.channel !== "casting") return;
   const area = state.areas.find((x) => x.spell === HURRICANE);
-  if (area && attackersWithin(world, area.pos, area.radius) < HURRICANE_ENEMIES) cancelCast(world, bot, world.time);
+  if (area && attackersWithin(world, area.pos, area.radius, bot) < HURRICANE_ENEMIES) cancelCast(world, bot, world.time);
 }
 
 /** A runner unit whose kit (specs.ts KITS) has its class taunt: it taunts through the runner. */
@@ -763,6 +763,9 @@ export const bots: System = (world) => {
       continue;
     }
     if (spells) stopThinHurricane(world, bot);
+    // A bite rule's order (blood.ts): he bites as soon as he is near enough.
+    const bitten = run.orders[bot.id]?.bite;
+    if (fighting && bitten !== undefined && module.bites?.inRange(bot, world.units[bitten]!)) module.bites.bite(world, bot, world.units[bitten]!);
     // A trap rule's order reached: the Frost Trap at its feet, then Disengage back towards its spot.
     const trapOrder = run.orders[bot.id];
     if (fighting && trapOrder?.cycle !== undefined && dist(bot.pos, trapOrder.spot) <= 1.5) {
@@ -990,10 +993,15 @@ export const bots: System = (world) => {
     // TankTargetValue.cpp l.77–86). Lady Deathwhisper's threat is reset as her barrier breaks: a tank who turned to an add then lost her.
     const kills = pools.slice(ownTargets.length);
     if (!chosen && bot.role === "tank" && spells) {
-      const stays = bot.id === run.mainTank && b.alive && bot.target === b.id && inReach(bot, b);
-      chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units));
+      const stays = world.focus === undefined && bot.id === run.mainTank && b.alive && bot.target === b.id && inReach(bot, b);
+      chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => !module.harmless?.(bot, u)));
     }
     if (!waits) chosen ??= firstOf(kills);
+    // Of several bosses a tank goes on with his own when none is in his reach, not with the one the raid fights: another tank holds that one, and
+    // the main tank took it back with his taunt (losesAggro; the Blood Prince Council, 24 Dec 2026).
+    if (!chosen && bot.role === "tank" && world.focus !== undefined) {
+      chosen = kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => u.alive && !module.harmless?.(bot, u)).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+    }
     const target: Unit = chosen ?? b;
     // A rest rule (ownRules.ts): off the boss while it holds; his cast under way goes on, his swing and his next cast wait.
     if (fighting && target === b && bot.role !== "tank" && restsByRules(world, bot, b)) {

@@ -104,10 +104,29 @@ export type MechanicDef =
   /** Whom one of these creatures follows runs from it, over open floor (oozes.ts): Putricide's Gas Cloud. */
   | { rule: "outrun"; hunters: readonly string[]; icon: string; label: Words }
   /**
+   * Whom one of these creatures follows leads it past the raid and away from the others: it loses a stack of `stacks` with everyone it burns
+   * within `burns` yd and bursts on all within `bursts` (lure.ts): the Blood Prince Council's Ball of Inferno Flame.
+   */
+  | { rule: "lure"; hunters: readonly string[]; stacks: string; burns: number; bursts: number; icon: string; label: Words }
+  /**
    * Who bears this aura hands it on after the playbook's `lead` seconds (the counter `age` counts them) to the nearest player who does not
    * hold `had`, nor one of the auras `busy`; the two run to each other (oozes.ts): Putricide's Unbound Plague.
    */
   | { rule: "pass"; aura: string; age: string; had: string; busy: readonly string[]; icon: string; label: Words }
+  /**
+   * The tank of its slots draws every one of these creatures onto himself, at most the playbook's `stacks`, and otherwise stands beside the
+   * unit of kind `of` (collect.ts): the Blood Prince Council's Dark Nuclei for the tank on Prince Keleseth.
+   */
+  | { rule: "collect"; unit: string; of: string; burden?: string; icon: string; label: Words }
+  /**
+   * Who has to bite somebody (BossModule.bites) goes to the next player in the order of the rule's slots, nobody twice, first those without the
+   * auras `busy` (blood.ts): the vampires of Blood-Queen Lana'thel.
+   */
+  | { rule: "bite"; busy: readonly string[]; icon: string; label: Words }
+  /** Who holds this aura runs to the others who hold it (blood.ts): her Pact of the Darkfallen. */
+  | { rule: "meet"; aura: string; icon: string; label: Words }
+  /** Who holds this aura runs along the ring of `radius` yd round the room's middle, past what burns there (blood.ts): her Swarming Shadows. */
+  | { rule: "trail"; aura: string; radius: number; icon: string; label: Words }
   /** A tank of its slots taunts a unit of these kinds once it is within the playbook's `distance` of a player it runs at who is not a tank. */
   | { rule: "taunt-near"; units: readonly string[]; icon: string; label: Words }
   /**
@@ -131,6 +150,16 @@ export type MechanicDef =
    * the main tank), at the pull or at its stage or boss health. Without a rule, no bot casts Power Infusion.
    */
   | { rule: "power-infusion" | "pain-suppression"; icon: string; label: Words };
+
+/** A bite some players have to give others (rule "bite"; the HUD's button for the human): who has to, whom he may bite, from how near, the bite. */
+export interface BiteDef {
+  spell: number;
+  thirsts(unit: Unit): boolean;
+  may(world: World, biter: Unit, target: Unit): boolean;
+  inRange(biter: Unit, target: Unit): boolean;
+  /** False when it could not be done. */
+  bite(world: World, biter: Unit, target: Unit): boolean;
+}
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {
@@ -272,6 +301,9 @@ export function startOf(module: BossModule, id: string): StartDef {
   return start;
 }
 
+/** Whether a unit of this kind is shown as the boss. */
+export const isLord = (module: BossModule, kind: string): boolean => kind === "boss" || !!module.lords?.includes(kind);
+
 /** A line on the room's floor the editor draws (a gate, a boundary), with what it means. */
 export interface RoomLine {
   from: Vec;
@@ -365,10 +397,14 @@ export interface BossModule {
   marks(world: World): Mark[];
   /** His checks of a run, in the order the editor lists them. */
   checks: readonly CheckDef[];
+  /** The unit kinds that are bosses beside him, shown as he is (the Blood Princes); whom the raid fights now is World.focus. */
+  lords?: readonly string[];
   /** Whether this player cannot hurt this creature now, so that his bot leaves it alone (Putricide's Ooze and Gas Variable); absent: he always can. */
   harmless?(unit: Unit, target: Unit): boolean;
   /** Units about to appear, with their place, as the raid knows from the room (Putricide's Volatile Ooze): a reach rule sends its slots there already. */
   arriving?(world: World): { kind: string; pos: Vec; combatReach: number; shun?: true }[];
+  /** A bite players have to give each other (rule "bite"). */
+  bites?: BiteDef;
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
   /** Auras that turn a player against the raid for their time (a charm: Dominate Mind). */

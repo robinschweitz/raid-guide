@@ -1,0 +1,224 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "37970": {
+      "enGB": "Prince Valanar",
+      "deDE": "Prinz Valanar"
+    },
+    "37972": {
+      "enGB": "Prince Keleseth",
+      "deDE": "Prinz Keleseth"
+    },
+    "37973": {
+      "enGB": "Prince Taldaram",
+      "deDE": "Prinz Taldaram"
+    },
+    "38332": {
+      "enGB": "Ball of Flame",
+      "deDE": "Flammenkugel"
+    },
+    "38369": {
+      "enGB": "Dark Nucleus",
+      "deDE": "Dunkler Kern"
+    },
+    "38451": {
+      "enGB": "Ball of Inferno Flame",
+      "deDE": "Infernoflammenkugel"
+    },
+    "38454": {
+      "enGB": "Kinetic Bomb",
+      "deDE": "Kinetische Bombe"
+    }
+  },
+  "texts": [
+    {
+      "creature": 37970,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16685,
+      "enGB": "Naxxanar was merely a setback! With the power of the orb, Valanar will have his vengeance!",
+      "deDE": "Naxxanar war nur ein Rückschlag! Mit der Macht der Kugel wird Valanar seine Rache bekommen!"
+    },
+    {
+      "creature": 37970,
+      "group": 1,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Invocation of Blood jumps to Prince Valanar!",
+      "deDE": "Der Zauber 'Herbeirufung des Bluts' springt auf Prinz Valanar über!"
+    },
+    {
+      "creature": 37970,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16686,
+      "enGB": "My cup runneth over.",
+      "deDE": "Mein Glück ist vollkommen."
+    },
+    {
+      "creature": 37970,
+      "group": 3,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s begins casting Empowered Shock Vortex!",
+      "deDE": "%s beginnt, 'Machterfüllter Schockvortex' zu wirken!"
+    },
+    {
+      "creature": 37970,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16681,
+      "enGB": "Dinner... is served.",
+      "deDE": "Es ist angerichtet."
+    },
+    {
+      "creature": 37970,
+      "group": 4,
+      "id": 1,
+      "type": 14,
+      "sound": 16682,
+      "enGB": "Do you see NOW the power of the Darkfallen?",
+      "deDE": "Erkennt Ihr JETZT die Macht der Sinistren?"
+    },
+    {
+      "creature": 37970,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 16684,
+      "enGB": "BOW DOWN BEFORE THE SAN'LAYN!",
+      "deDE": "VERBEUGT EUCH VOR DEN SAN'LAYN!"
+    },
+    {
+      "creature": 37972,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16727,
+      "enGB": "Such wondrous power! The Darkfallen Orb has made me INVINCIBLE!",
+      "deDE": "Solch erstaunliche Macht! Die Kugel der Sinistren macht mich UNBEZWINGBAR!"
+    },
+    {
+      "creature": 37972,
+      "group": 1,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Invocation of Blood jumps to Prince Keleseth!",
+      "deDE": "Der Zauber 'Herbeirufung des Bluts' springt auf Prinz Keleseth über!"
+    },
+    {
+      "creature": 37972,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16728,
+      "enGB": "Blood will flow.",
+      "deDE": "Blut wird fließen."
+    },
+    {
+      "creature": 37972,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 16723,
+      "enGB": "Were you ever a threat?",
+      "deDE": "Wart Ihr je eine Gefahr?"
+    },
+    {
+      "creature": 37972,
+      "group": 3,
+      "id": 1,
+      "type": 14,
+      "sound": 16724,
+      "enGB": "Truth is found in death.",
+      "deDE": "Wahrheit findet sich im Tode."
+    },
+    {
+      "creature": 37972,
+      "group": 4,
+      "id": 0,
+      "type": 16,
+      "sound": 16726,
+      "enGB": "%s cackles maniacally.\\n",
+      "deDE": "%s lacht höhnisch."
+    },
+    {
+      "creature": 37972,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 16725,
+      "enGB": "My queen, they... come.",
+      "deDE": "Meine Königin, sie... kommen."
+    },
+    {
+      "creature": 37973,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16857,
+      "enGB": "Tremble before Taldaram, mortals, for the power of the orb flows through me!",
+      "deDE": "Zittert vor Taldaram, Sterbliche, denn die Macht der Kugel durchströmt mich!"
+    },
+    {
+      "creature": 37973,
+      "group": 1,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Invocation of Blood jumps to Prince Taldaram!",
+      "deDE": "Der Zauber 'Herbeirufung des Bluts' springt auf Prinz Taldaram über!"
+    },
+    {
+      "creature": 37973,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16858,
+      "enGB": "Delight in the pain!",
+      "deDE": "Ergötzt Euch am Schmerz!"
+    },
+    {
+      "creature": 37973,
+      "group": 3,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Empowered Flames speed toward $n!",
+      "deDE": "Machtvolle Flammen rasen auf $n zu!"
+    },
+    {
+      "creature": 37973,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16853,
+      "enGB": "Worm food.",
+      "deDE": "Wurmfutter."
+    },
+    {
+      "creature": 37973,
+      "group": 4,
+      "id": 1,
+      "type": 14,
+      "sound": 16854,
+      "enGB": "Beg for mercy!",
+      "deDE": "Bettelt um Gnade!"
+    },
+    {
+      "creature": 37973,
+      "group": 5,
+      "id": 0,
+      "type": 16,
+      "sound": 16856,
+      "enGB": "%s laughs.",
+      "deDE": "%s lacht."
+    }
+  ]
+}

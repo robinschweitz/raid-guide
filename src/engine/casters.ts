@@ -19,7 +19,7 @@
 
 import { applyIccBuffToPet } from "./iccBuff.ts";
 import type { Unit, World } from "./types.ts";
-import { emit, inWorld } from "./world.ts";
+import { emit, inWorld, bossUnit } from "./world.ts";
 import { enableCaster, enablePet, type Decider } from "./spells/runner.ts";
 import { casterView, type CasterPart, type CasterView } from "./spells/view.ts";
 import { decide, evaluate, withJudgement, type Decision, type EntryTarget, type Hold, type ResolvedEntry, type ResolvedRotation, type ViewOf } from "./rotation.ts";
@@ -175,7 +175,7 @@ function decisionOf(world: World, unit: Unit, rotation: ResolvedRotation, aimed:
             : kind === "beaconed" ? beaconedTarget(world, unit)?.id ?? null
             : kind === "shield" ? shieldTarget(world, unit, { noTanks: entry?.noTanks === true })?.id ?? null
               // 17 Dec 2026: the fight's boss, alive (a healer's Shadowfiend; rotation.ts EntryTarget).
-              : kind === "boss" ? inWorld(world).find((u) => u.kind === "boss" && u.alive)?.id ?? null
+              : kind === "boss" ? [bossUnit(world)].find((u) => u?.alive)?.id ?? null
                 : healTarget(world, unit)?.id ?? null;
   const areas = areaSpells(rotation.spells);
   // The pool's health for the count condition, once per decision and only for a rotation that reads it.

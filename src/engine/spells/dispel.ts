@@ -11,7 +11,7 @@ import { EFFECT, hasAttr, isModuleCast, isModuleSpell, moduleCastOf, moduleSpell
 import { applyModF, auraSum, OP, type CastContext } from "./mods.ts";
 import { isPositiveSpell } from "./procs.ts";
 import { castTriggered, forwardAssistThreat, isAreaEffect } from "./cast.ts";
-import { calcValue, effectValue } from "./damage.ts";
+import { allEffectsMechanics, calcValue, effectValue } from "./damage.ts";
 import { DISPEL_CASTS } from "./scripts/casts.ts";
 import { isInRaidWith } from "./friendly.ts";
 import { reduceStacks } from "./auras.ts";
@@ -28,9 +28,9 @@ const DISPEL_REMOVES_CHARGES = { ex: 7, bit: 0x00000400 }, NO_IMMUNITIES = { ex:
 
 /**
  * The modules' magic auras (Dispel 1) whose positivity is built: a Cult Fanatic's Vampiric Might on himself; the slows of Lady Deathwhisper's
- * Frostbolt Volley and Frostbolt on the raid (23 Dec 2026).
+ * Frostbolt Volley and Frostbolt on the raid (23 Dec 2026); Prince Taldaram's Glittering Sparks (24 Dec 2026).
  */
-const MODULE_MAGIC_AURAS: readonly number[] = [70674, 72905, 71420];
+const MODULE_MAGIC_AURAS: readonly number[] = [70674, 72905, 71420, 71807];
 
 /** SpellInfo::GetDispelMask(type) (SI l.1980–1987). */
 export const dispelMaskOf = (type: number): number => (type === DISPEL_ALL ? DISPEL_ALL_MASK : (1 << type) >>> 0);
@@ -157,6 +157,28 @@ export function effectDispel(world: World, caster: Unit, target: Unit, spell: Sp
     }
   }
   if (success.length) devourMagicHeal(world, caster, spell, rng, at);
+}
+
+/**
+ * Spell::EffectDispelMechanic (SE l.5433–5481) at HIT_TARGET (24 Dec 2026: Tremor Totem's 8146 on charm, fear and sleep): every aura the target owns
+ * whose spell or effect has the effect's mechanic (its misc; GetAllEffectsMechanicMask), each with its dispel chance, goes with
+ * AURA_REMOVE_BY_ENEMY_SPELL; at a friend the assist threat 0. A base value of 1 stops after the first ("only removes 1 bleed effect"): the
+ * field BasePoints as SpellInfo holds it (Spell.dbc's, before the die), 0 for Tremor Totem.
+ */
+export function effectDispelMechanic(world: World, caster: Unit, target: Unit, spell: SpellInfo, e: EffectData, rng: Rng, at: number): void {
+  const friendly = isInRaidWith(caster, target);
+  const out: Aura[] = [];
+  for (const aura of target.auras) {
+    const record = recordOf(aura.spell);
+    if (dispelChance(world, aura, target, !friendly) <= range(rng, 0, 99) || !record || !allEffectsMechanics(record).has(e.misc)) continue;
+    out.push(aura);
+    if (e.points === 1) break;
+  }
+  for (const aura of out) {
+    emit(world, { e: "dispel", source: caster.id, unit: target.id, spell: spell.id, aura: aura.spell });
+    removeAuraEntry(world, target, aura, "enemySpell", at);
+  }
+  if (friendly) forwardAssistThreat(world, caster, target, 0, spell);
 }
 
 // ---- Devour Magic's heal (17 Dec 2026, the warlock's full kit) ----

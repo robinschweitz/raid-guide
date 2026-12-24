@@ -5,6 +5,7 @@
 //   node tools/boss-texts.ts <boss id> <creature entry> … > src/engine/bosses/<boss id>/texts.json
 //   node tools/boss-texts.ts marrowgar 36612 36619 > src/engine/bosses/marrowgar/texts.json
 //   node tools/boss-texts.ts saurfang 37813 38508 --skip 37813:3 > src/engine/bosses/saurfang/texts.json
+// A woman's yells stand in the FemaleText columns alone (Blood-Queen Lana'thel 37955).
 // --skip <entry>:<group> leaves out a group the boss's script never speaks (a narration row; the script
 // says so), which may have no deDE row.
 // A name or yell without its deDE row is an error: the texts would be half (decision 10).
@@ -34,7 +35,7 @@ const names: Record<number, { enGB: string; deDE: string }> = {};
 for (const [entry, name, german] of query(`SELECT t.entry, t.name, l.Name FROM creature_template t LEFT JOIN creature_template_locale l ON l.entry=t.entry AND l.locale="deDE" WHERE t.entry IN (${ids})`))
   names[Number(entry)] = { enGB: name!, deDE: need(german, `name of creature ${entry}`) };
 
-const texts = query(`SELECT c.CreatureID, c.GroupID, c.ID, c.Type, c.Sound, b.MaleText, l.MaleText FROM creature_text c
+const texts = query(`SELECT c.CreatureID, c.GroupID, c.ID, c.Type, c.Sound, IF(b.MaleText<>"",b.MaleText,b.FemaleText), IF(l.MaleText<>"",l.MaleText,l.FemaleText) FROM creature_text c
   LEFT JOIN broadcast_text b ON b.ID=c.BroadcastTextId LEFT JOIN broadcast_text_locale l ON l.ID=c.BroadcastTextId AND l.locale="deDE"
   WHERE c.CreatureID IN (${ids}) ORDER BY c.CreatureID, c.GroupID, c.ID`)
   .filter(([creature, group]) => !skips.has(`${creature}:${group}`))

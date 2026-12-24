@@ -187,6 +187,11 @@ export const ATTACKERS: { boss: string; kind: string; names: string[]; base: num
   { boss: "festergut", kind: "Festergut", names: ["Festergut", "Fauldarm"], base: 177.074, attackPower: 805, attackTime: 2000 },
   { boss: "rotface", kind: "Rotface", names: ["Rotface", "Modermiene"], base: 177.074, attackPower: 805, attackTime: 2000 },
   { boss: "professor-putricide", kind: "Putricide", names: ["Professor Putricide", "Professor Seuchenmord"], base: 177.074, attackPower: 805, attackTime: 1500 },
+  // The Blood Princes: the same class row, 2 s; Keleseth casts (council/script.ts).
+  { boss: "blood-prince-council", kind: "Valanar", names: ["Prince Valanar", "Prinz Valanar"], base: 177.074, attackPower: 805, attackTime: 2000 },
+  { boss: "blood-prince-council", kind: "Taldaram", names: ["Prince Taldaram", "Prinz Taldaram"], base: 177.074, attackPower: 805, attackTime: 2000 },
+  // Lana'thel: creature_classlevelstats level 83 class 2; BaseAttackTime 0 is 2 s.
+  { boss: "blood-queen-lanathel", kind: "Lana'thel", names: ["Blood-Queen Lana'thel", "Blutkönigin Lana'thel"], base: 177.438, attackPower: 783, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "Deathwhisper", names: ["Lady Deathwhisper", "Lady Todeswisper"], ...DEATHWHISPER.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "fanatic", names: ["Cult Fanatic", "Fanatischer Kultist"], ...CULTIST.fanatic!.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "deformedFanatic", names: ["Deformed Fanatic", "Deformierter Fanatiker"], ...CULTIST.deformedFanatic!.weapon, attackTime: 2000 },

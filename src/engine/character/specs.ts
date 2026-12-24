@@ -593,11 +593,12 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // + Restoration: Heroism 32182, Purge 8012, and the damage spells Lightning Bolt 49238, Chain Lightning 49271, Flame Shock 49233, Earth Shock
   // 49231, Frost Shock 49236 (clicked). Earthliving Weapon 51994 is SPECS' imbue; Reincarnation 21169 the death dialog's (spells/selfRes.ts).
   "shaman:healer": [61301, 55459, 49273, 49276, 49284, 16188, 55198, 51886, 57960, 57994, 32182, 8012, 49238, 49271, 49233, 49231, 49236, 2645,
-    58753, 58656, 58757, 3738, 58774, 16190, 51514],
+    // 24 Dec 2026: Tremor Totem 8143 (src/engine/totems.ts), against the Blood-Queen's fear.
+    58753, 58656, 58757, 3738, 58774, 16190, 51514, 8143],
   // + Elemental: Heroism 32182, Healing Wave 49273, Lesser Healing Wave 49276, Chain Heal 55459, Cure Toxins 526 (no Cleanse Spirit talent).
   // Flametongue Weapon 58790 is SPECS' imbue.
   "shaman:ranged": [49238, 49271, 49233, 60043, 49231, 49236, 16166, 57994, 8012, 57960, 49281, 32182, 49273, 49276, 55459, 526, 59159, 2645,
-    58753, 57722, 58774, 3738, 58704, 51514],
+    58753, 57722, 58774, 3738, 58704, 51514, 8143],
   // The Affliction Warlock's full kit (17 Dec 2026, the lists above), after the starter: Drain Life 47857, Immolate 47811, Incinerate 47838,
   // Searing Pain 47815, Soul Fire 47825, Rain of Fire 47820, Hellfire 47823; the Felhunter's Devour Magic 48011 is a pet button (actionBar.ts).
   "warlock:ranged": [47809, 47813, 47864, 47843, 57946, 59164, 47855, 47836, 47865, 11719, 50511, 47891, 29858, 47893, 47878, 47875, 47884, 47883, 48018, 48020, 47857, 47811, 47838, 47815, 47825, 47820, 47823, 47867, 61290, 6215],
@@ -731,7 +732,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // before the shaman, each autocasting Bash 58861 and Spirit Wolf Leap 58867, whose JUMP_DEST is spells/jump.ts): a cooldown of mod-playerbots' Enhancement default actions (PB
   // Ai/Class/Shaman/Strategy/EnhancementShamanStrategy.cpp l.42).
   "shaman:melee": [17364, 60103, 49231, 49233, 49236, 49238, 49271, 30823, 57994, 49281, 32182, 8012, 49273, 49276, 55459, 526, 2645,
-    58643, 58734, 58757, 8512, 61657, 51514, 51533],
+    58643, 58734, 58757, 8512, 61657, 51514, 51533, 8143],
   // The Balance Druid (manual starter, 11 Dec 2026; the premade's talents): Wrath 48461, Starfire 48465, Moonfire 48463, Insect Swarm 48468,
   // Starfall 53201, Faerie Fire 770, Innervate 29166, Barkskin 22812. Typhoon 61384 (24 Dec 2026: its trigger 53227 launched at the druid,
   // cast.ts isTrajectoryDummy; the press sends no point, clientTargets.ts). Hurricane 48467 (22 Dec 2026: a channel whose area holds MOD_DECREASE_SPEED and MOD_MELEE_HASTE, area.ts; its tick 48466). Force of
@@ -1088,7 +1089,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     waterShield: 57960, earthShield: 49284, naturesSwiftness: 16188, healingWave: 49273, riptide: 61301, tidalForce: 55198, chainHeal: 55459,
     lesserHealingWave: 49276,
     // 17 Dec 2026, its totems (src/engine/totems.ts).
-    stoneskinTotem: 58753, flametongueTotem: 58656, healingStreamTotem: 58757, wrathOfAirTotem: 3738, manaSpringTotem: 58774, manaTideTotem: 16190,
+    stoneskinTotem: 58753, flametongueTotem: 58656, healingStreamTotem: 58757, wrathOfAirTotem: 3738, manaSpringTotem: 58774, manaTideTotem: 16190, tremorTotem: 8143,
   },
   // The Elemental Shaman's bot (13 Dec 2026, server/rotations/elemental-shaman.json, Wowhead's guide): its casts and Flame Shock's DoT.
   "shaman:ranged": {
@@ -1096,7 +1097,7 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     // 22 Dec 2026, the area spell (mod-playerbots' GenericShamanStrategy.cpp l.161).
     chainLightning: 49271,
     // 17 Dec 2026, its totems (src/engine/totems.ts).
-    stoneskinTotem: 58753, totemOfWrath: 57722, manaSpringTotem: 58774, wrathOfAirTotem: 3738, searingTotem: 58704,
+    stoneskinTotem: 58753, totemOfWrath: 57722, manaSpringTotem: 58774, wrathOfAirTotem: 3738, searingTotem: 58704, tremorTotem: 8143,
   },
   // The Enhancement Shaman's bot (13 Dec 2026, server/rotations/enhancement-shaman.json, Wowhead's guide): its casts, Flame Shock's DoT and
   // Maelstrom Weapon's stacks 53817.

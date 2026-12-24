@@ -10,7 +10,7 @@
 import type { Mechanic, Playbook } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
-import { inWorld } from "./world.ts";
+import { inWorld, bossUnit } from "./world.ts";
 import { EXHAUSTION, HEROISM, SATED } from "./character/providers.ts";
 import { applyAura } from "./spells/auras.ts";
 import { spellInfo } from "./spells/data.ts";
@@ -43,7 +43,7 @@ function casterOf(world: World, rule: Mechanic): Unit | undefined {
 export function heroismRules(world: World): boolean {
   const run = world.run!, b = run.buffs!;
   if (world.combatStart === null) return false;
-  const boss = inWorld(world).find((u) => u.kind === "boss");
+  const boss = bossUnit(world);
   if (!boss?.alive) return false;
   const heroic = isHeroic(world);
   let changed = false;

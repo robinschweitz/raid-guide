@@ -4,7 +4,7 @@
 // boss's power when he has some (Saurfang's Blood Power, Deathwhisper's mana), and his auras of note.
 
 import type { Frame, FrameUnit } from "../engine/recording.ts";
-import type { BossModule } from "../engine/boss.ts";
+import { isLord, type BossModule } from "../engine/boss.ts";
 import { Icons } from "./Icons.ts";
 import { auraIconKey } from "./RaidFrames.ts";
 import { auraItems, type AuraShow } from "./auraIcons.ts";
@@ -38,8 +38,8 @@ export class BossFrames {
 
   show(frame: Frame | null, t: number): void {
     const units = this.#o.module.units;
-    const all = (frame?.units ?? []).filter((u) => u.alive && u.kind !== "player" && (u.kind === "boss" || units[u.kind]?.display !== undefined))
-      .sort((a, b) => (a.kind === "boss" ? 0 : 1) - (b.kind === "boss" ? 0 : 1) || a.id - b.id);
+    const all = (frame?.units ?? []).filter((u) => u.alive && u.kind !== "player" && (isLord(this.#o.module, u.kind) || units[u.kind]?.display !== undefined))
+      .sort((a, b) => (isLord(this.#o.module, a.kind) ? 0 : 1) - (isLord(this.#o.module, b.kind) ? 0 : 1) || a.id - b.id);
     const shown = all.slice(0, 1 + MAX_ADDS);
     const key = `${this.icons ? 1 : 0}|${all.length}|${shown.map((u) => `${u.id}:${Math.round((u.hp / u.maxHp) * 1000)}:${u.power ?? ""}:${auraItems(u, this.#o.auras).map((a) => `${a.spell}/${a.end === null ? "" : Math.ceil((a.end - t) / 1000)}`).join(",")}`).join(";")}`;
     if (key === this.#key) return;
@@ -57,7 +57,7 @@ export class BossFrames {
   #frame(u: FrameUnit, t: number, format: Intl.NumberFormat): HTMLElement {
     const def = this.#o.module.units[u.kind];
     const box = document.createElement("div");
-    box.className = `boss-frame${u.kind === "boss" ? " boss" : ""}`;
+    box.className = `boss-frame${isLord(this.#o.module, u.kind) ? " boss" : ""}`;
     const share = u.maxHp > 0 ? Math.max(0, Math.min(1, u.hp / u.maxHp)) : 0;
     const hp = document.createElement("div"); hp.className = "bar hp";
     hp.innerHTML = `<i style="width:${(share * 100).toFixed(1)}%"></i><span class="n"></span><span class="v"></span>`;

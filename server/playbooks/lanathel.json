@@ -1,0 +1,806 @@
+{
+  "version": 2,
+  "boss": "lanathel",
+  "title": "Blood-Queen Lana'thel",
+  "middle": [
+    4595.7,
+    2769.4
+  ],
+  "entrance": [
+    4561,
+    2769
+  ],
+  "sources": [
+    "https://warcraft.wiki.gg/wiki/Blood-Queen_Lana%27thel",
+    "https://www.warcrafttavern.com/wotlk/guides/blood-queen-lanathel/"
+  ],
+  "allow": [
+    "avoid aoe",
+    "set behind"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits inside the door, outside her aggro range; the main tank pulls at 0.",
+        "deDE": "Der Schlachtzug wartet hinter der Tür außerhalb ihrer Aggro-Reichweite; der Haupttank pullt bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Just outside her aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb ihrer Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4582,
+            2771
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4582,
+            2767
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4578,
+            2777
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            4576,
+            2769
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            4578,
+            2761
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            4576,
+            2773
+          ]
+        }
+      }
+    },
+    {
+      "id": "air",
+      "when": "air",
+      "label": {
+        "enGB": "In the air",
+        "deDE": "In der Luft"
+      },
+      "notes": {
+        "enGB": "She walks to the middle, fears everyone and shoots at all of them from the air: spread out, 7 yd from everybody.",
+        "deDE": "Sie geht in die Mitte, versetzt alle in Furcht und schießt aus der Luft auf jeden: verteilt euch, 7 m zu jedem."
+      },
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "melee": {
+          "mode": "each",
+          "spots": [
+            [
+              4605.7,
+              2769.4
+            ],
+            [
+              4597.4,
+              2779.2
+            ],
+            [
+              4600.7,
+              2760.7
+            ],
+            [
+              4603.4,
+              2775.8
+            ],
+            [
+              4605.1,
+              2766
+            ],
+            [
+              4590.7,
+              2778.1
+            ],
+            [
+              4594,
+              2759.6
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "At least 7 yd from the next one: a Twilight Bloodbolt hurts everyone within 6 yd of whom it hits. Leave the wall free for the Swarming Shadows.",
+            "deDE": "Mindestens 7 m zum Nächsten: Ein Zwielichtblutblitz verletzt jeden im Umkreis von 6 m um den Getroffenen. Lass die Wand frei für die Schwärmenden Schatten."
+          }
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "tank-healer": {
+          "mode": "same-phase",
+          "phase": "normal"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "when": "normal",
+      "label": {
+        "enGB": "Fight",
+        "deDE": "Kampf"
+      },
+      "notes": {
+        "enGB": "She is held in the middle of the room, both tanks on one spot; ranged and healers stand spread out in two rings around her.",
+        "deDE": "Sie wird in der Raummitte gehalten, beide Tanks auf einem Punkt; Fernkampf und Heiler stehen verteilt in zwei Ringen um sie."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4588.7,
+            2769.4
+          ],
+          "notes": {
+            "enGB": "Hold her in the middle of the room.",
+            "deDE": "Halte sie in der Mitte des Raums."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4588.9,
+            2770.3
+          ],
+          "tolerance": 0.5,
+          "notes": {
+            "enGB": "On the main tank, nearer to him than anybody: the Blood Mirror takes the nearest, who then bears what the tank takes.",
+            "deDE": "Auf dem Haupttank, näher als jeder andere: Der Blutspiegel nimmt den Nächsten, und der erleidet dann, was der Tank erleidet."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 5,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind her, away from the tanks.",
+            "deDE": "Hinter ihr, weg von den Tanks."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4602.2,
+              2793.5
+            ],
+            [
+              4602.2,
+              2745.3
+            ],
+            [
+              4619.8,
+              2775.9
+            ],
+            [
+              4619.8,
+              2762.9
+            ],
+            [
+              4589.2,
+              2793.5
+            ],
+            [
+              4589.2,
+              2745.3
+            ],
+            [
+              4613.4,
+              2787.1
+            ],
+            [
+              4613.4,
+              2751.7
+            ],
+            [
+              4578,
+              2787.1
+            ],
+            [
+              4578,
+              2751.7
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "At least 7 yd from the next one: a Twilight Bloodbolt hurts everyone within 6 yd of whom it hits. Leave the wall free for the Swarming Shadows.",
+            "deDE": "Mindestens 7 m zum Nächsten: Ein Zwielichtblutblitz verletzt jeden im Umkreis von 6 m um den Getroffenen. Lass die Wand frei für die Schwärmenden Schatten."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4595.7,
+              2786.4
+            ],
+            [
+              4595.7,
+              2752.4
+            ],
+            [
+              4612.7,
+              2769.4
+            ],
+            [
+              4607.7,
+              2781.4
+            ],
+            [
+              4607.7,
+              2757.4
+            ],
+            [
+              4583.7,
+              2781.4
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "At least 7 yd from the next one: a Twilight Bloodbolt hurts everyone within 6 yd of whom it hits. Leave the wall free for the Swarming Shadows.",
+            "deDE": "Mindestens 7 m zum Nächsten: Ein Zwielichtblutblitz verletzt jeden im Umkreis von 6 m um den Getroffenen. Lass die Wand frei für die Schwärmenden Schatten."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4571.6,
+              2762.9
+            ],
+            [
+              4571.6,
+              2775.9
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "At least 7 yd from the next one: a Twilight Bloodbolt hurts everyone within 6 yd of whom it hits. Leave the wall free for the Swarming Shadows.",
+            "deDE": "Mindestens 7 m zum Nächsten: Ein Zwielichtblutblitz verletzt jeden im Umkreis von 6 m um den Getroffenen. Lass die Wand frei für die Schwärmenden Schatten."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4583.7,
+              2757.4
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "At least 7 yd from the next one: a Twilight Bloodbolt hurts everyone within 6 yd of whom it hits. Leave the wall free for the Swarming Shadows.",
+            "deDE": "Mindestens 7 m zum Nächsten: Ein Zwielichtblutblitz verletzt jeden im Umkreis von 6 m um den Getroffenen. Lass die Wand frei für die Schwärmenden Schatten."
+          }
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "bite",
+      "kind": "bite",
+      "slots": [
+        "ranged",
+        "hunters",
+        "melee",
+        "healers",
+        "tank-healer",
+        "ot",
+        "mt"
+      ],
+      "label": {
+        "enGB": "Bite in this order",
+        "deDE": "Beißen in dieser Reihenfolge"
+      },
+      "notes": {
+        "enGB": "Once you thirst for blood, bite the next one: 15 s with 10 players, 10 s with 25. Who does not is hers for the rest of the fight.",
+        "deDE": "Sobald du Blutdurst hast, beiß den Nächsten: 15 s mit 10 Spielern, 10 s mit 25. Wer es nicht tut, gehört ihr bis zum Ende des Kampfes."
+      }
+    },
+    {
+      "id": "pact",
+      "kind": "pact",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Run together under the Pact",
+        "deDE": "Beim Pakt zusammenlaufen"
+      },
+      "notes": {
+        "enGB": "The bound ones hurt each other and everyone near them until all of them stand within 5 yd.",
+        "deDE": "Die Verbundenen verletzen einander und jeden in ihrer Nähe, bis alle im Umkreis von 5 m stehen."
+      }
+    },
+    {
+      "id": "shadows",
+      "kind": "shadows",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Lay the shadows along the wall",
+        "deDE": "Schatten an der Wand ablegen"
+      },
+      "notes": {
+        "enGB": "Run to the wall and along it: the ground burns behind you for a minute and a half.",
+        "deDE": "Lauf zur Wand und an ihr entlang: Der Boden brennt hinter dir anderthalb Minuten lang."
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Heroism",
+        "deDE": "Heldentum"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "off-tank-apart",
+      "label": {
+        "enGB": "The tanks apart once she takes off",
+        "deDE": "Die Tanks auseinander, sobald sie abhebt"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "airborne",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            4588,
+            2763
+          ]
+        }
+      }
+    },
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
+      "id": "tremor-totem",
+      "label": {
+        "enGB": "Tremor Totem before the fear",
+        "deDE": "Totem des Erdstoßes vor der Furcht"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "spreads",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer",
+        "melee"
+      ],
+      "do": {
+        "cast": 8143,
+        "at": "self"
+      },
+      "notes": {
+        "enGB": "It breaks the fear of your group within 30 yd every 3 s, so that they do not run far through the shadows.",
+        "deDE": "Es bricht die Furcht deiner Gruppe im Umkreis von 30 m alle 3 s, damit sie nicht weit durch die Schatten läuft."
+      }
+    },
+    {
+      "id": "tremor-stands",
+      "label": {
+        "enGB": "The Tremor Totem stays up in the air stage",
+        "deDE": "Das Totem des Erdstoßes bleibt in der Luftphase stehen"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "spreads",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer",
+        "melee"
+      ],
+      "do": {
+        "hold": 58753
+      }
+    },
+    {
+      "id": "fear-ward",
+      "label": {
+        "enGB": "The priests ward themselves against the fear",
+        "deDE": "Die Priester schützen sich selbst vor der Furcht"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "spreads",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer",
+        "melee"
+      ],
+      "do": {
+        "cast": 6346,
+        "at": "self"
+      },
+      "notes": {
+        "enGB": "Fear Ward on yourself before she takes off: then you can free the others at once.",
+        "deDE": "Furchtzauberschutz auf dich selbst, bevor sie abhebt: Dann kannst du die anderen sofort befreien."
+      }
+    },
+    {
+      "id": "dispel-fear",
+      "label": {
+        "enGB": "The priests dispel the fear",
+        "deDE": "Die Priester bannen die Furcht"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "inciteTerror",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer",
+        "melee"
+      ],
+      "do": {
+        "cast": 988,
+        "at": "aura:inciteTerror",
+        "again": true
+      },
+      "notes": {
+        "enGB": "Dispel Magic on one feared player after the other.",
+        "deDE": "Magiebannung auf einen Fliehenden nach dem anderen."
+      }
+    }
+  ]
+}

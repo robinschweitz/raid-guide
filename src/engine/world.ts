@@ -64,6 +64,11 @@ export function inWorld(world: World): Unit[] {
   return world.present.map((id) => world.units[id]!);
 }
 
+/** The boss whom the raid fights now (World.focus), else the unit of kind "boss". */
+export function bossUnit(world: World): Unit | undefined {
+  return world.focus === undefined ? inWorld(world).find((u) => u.kind === "boss") : world.units[world.focus];
+}
+
 /**
  * How the fight ended, or null while it goes on: he died, or every player did, or nobody he fights is left: a raised player (Reincarnation, a
  * Soulstone) is not on his threat list until he acts, so when only such are alive the boss has no victim and evades (Creature::SelectVictim,

@@ -16,7 +16,7 @@ const unit = (id: number, kind: string, name: string, cls?: string): FrameUnit =
 const recording = (events: StreamEvent[]): Recording => ({
   boss: "dummy", seconds: 60, events,
   summary: { over: null, bossOff: 0, deaths: [], stages: [], bossHp: 100, engaged: 0, checks: [] },
-  frames: [{ t: 0, stage: null, bossFrame: 0, orders: {}, marks: [], units: [unit(D, "boss", "Dummy"), unit(M, "player", "Mage", "mage"), unit(P, "player", "Priest", "priest")] }],
+  frames: [{ t: 0, stage: null, bossFrame: 0, focus: 0, orders: {}, marks: [], units: [unit(D, "boss", "Dummy"), unit(M, "player", "Mage", "mage"), unit(P, "player", "Priest", "priest")] }],
 });
 
 const events: StreamEvent[] = [

@@ -1177,6 +1177,14 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // of Gas Spore 69279, Inoculated 69291, Plague Sickness 70953, Ooze Variable 74118 and Gas Variable 74119; Tear Gas 71615's MOD_STUN at the area's
   // enemies; Mutated Plague 72451's PERIODIC_TRIGGER of 72454, a damage spell.
   69279, 69291, 70953, 71615, 72451, 74118, 74119,
+  // The Blood Prince Council's (24 Dec 2026), all negative: SCHOOL_DAMAGE of Shadow Lance 71405 and 71815, Flames 71393, Empowered Flare 71708, Kinetic
+  // Bomb 72052, Shock Vortex 71944, 72039 and 72038 and Shadow Prison 72999; PERIODIC_DAMAGE of Glittering Sparks 71807 and Shadow Resonance 71822;
+  // Shadow Prison 73001's aura 226 at the zone's players, whose script hurts them.
+  71405, 71815, 71393, 71708, 72052, 71944, 72039, 72038, 72999, 71807, 71822, 73001,
+  // Lana'thel's (24 Dec 2026), all negative: SCHOOL_DAMAGE of the Shroud 70985, both bites 71726 and 70946, the Pact 71341, the patches 71268 and
+  // the bolts 71818, 71447 and 71446; SHARE_DAMAGE_PCT 70821; WEAPON_PERCENT_DAMAGE and PERIODIC_DAMAGE of Delirious Slash 71623; her fear 73070
+  // (MOD_FEAR) and charm 70923 (AOE_CHARM).
+  70985, 71726, 70946, 71341, 71268, 71818, 71447, 71446, 70821, 71623, 73070, 70923,
   // The consumables (20 Dec 2026, character/consumables.ts): HEAL 43185, ENERGIZE 43186, the flasks' and Well Fed's attack power 99 and 124,
   // MOD_DAMAGE_DONE 13, MOD_HEALING_DONE 135, MOD_STAT 29 and health 34, Indestructible's armour 22, Speed's and Wild Magic's ratings 189, every
   // value above 0 at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row: positive.
@@ -1342,6 +1350,8 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // (SCHOOL_DAMAGE alone).
   58643, 58753, 8512, 3738, 58656, 58774, 57722, 58704, 58734, 16190, 58757, 8515, 2895, 57663, 58646, 58655, 58754, 58777, 16191, 58736,
   58765, 39610, 39609, 58761, 52042, 63283, 61657, 30708, 58702, 61654, 58735,
+  // Tremor Totem (24 Dec 2026): the summon 8143, its periodic trigger 8145 on itself, and the pulse 8146 (DISPEL_MECHANIC at the raid's allies): positive.
+  8143, 8145, 8146,
   // The Retribution and Holy Paladins (11 Dec 2026), by _IsPositiveEffect's targets (SI l.3274–3295). Harmful: Crusader Strike 35395,
   // Divine Storm 53385 (its weapon damage at the caster's area 22/15), Righteous Vengeance's DoT 61840, Holy Shock 48825 and its damage
   // 48823, the Tiny Abomination's Manifest Anger 71433 and the Anger Capacitor's 18350. Helpful on the caster 1, a friend 21, the raid 56/57

@@ -1,0 +1,1143 @@
+{
+  "version": 2,
+  "boss": "council",
+  "title": "Blood Prince Council",
+  "middle": [
+    4652,
+    2764
+  ],
+  "entrance": [
+    4594,
+    2769
+  ],
+  "sources": [
+    "https://www.warcrafttavern.com/wotlk/guides/blood-prince-council/",
+    "https://www.warcrafttavern.com/wotlk/guides/blood-prince-council-10/",
+    "https://warcraft.wiki.gg/wiki/Blood_Prince_Council"
+  ],
+  "allow": [
+    "avoid aoe",
+    "set behind"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "unit": "keleseth",
+      "slots": [
+        "ot"
+      ]
+    },
+    {
+      "unit": "boss",
+      "slots": [
+        "mt"
+      ]
+    },
+    {
+      "unit": "taldaram",
+      "slots": [
+        "mt"
+      ]
+    },
+    {
+      "unit": "kineticBomb",
+      "slots": [
+        "hunters",
+        "ranged"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits in the hall, outside the princes' aggro range; the main tank pulls at 0.",
+        "deDE": "Der Schlachtzug wartet in der Halle außerhalb der Aggro-Reichweite der Prinzen; der Haupttank pullt bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Just outside their aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb ihrer Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4655,
+            2772
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4650,
+            2764
+          ]
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "tank-healer": {
+          "mode": "same-phase",
+          "phase": "normal"
+        }
+      }
+    },
+    {
+      "id": "vortex",
+      "when": "vortex",
+      "label": {
+        "enGB": "Empowered Shock Vortex",
+        "deDE": "Machterfüllter Schockvortex"
+      },
+      "notes": {
+        "enGB": "Prince Valanar is about to cast the empowered Shock Vortex: the melee spread out, 12 yd from everybody.",
+        "deDE": "Prinz Valanar wirkt gleich den machterfüllten Schockvortex: Der Nahkampf verteilt sich, 12 m zu jedem."
+      },
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "melee": {
+          "mode": "each",
+          "spots": [
+            [
+              4651.1,
+              2765
+            ],
+            [
+              4663.3,
+              2758
+            ],
+            [
+              4639.4,
+              2757.8
+            ],
+            [
+              4646.3,
+              2738
+            ],
+            [
+              4659,
+              2736.9
+            ],
+            [
+              4633.2,
+              2732.1
+            ],
+            [
+              4653.8,
+              2725.3
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "Away from him and 12 yd from everybody until it has gone off, then back.",
+            "deDE": "Weg von ihm und 12 m zu jedem, bis er vorbei ist, dann zurück."
+          }
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "tank-healer": {
+          "mode": "same-phase",
+          "phase": "normal"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "when": "normal",
+      "label": {
+        "enGB": "Fight",
+        "deDE": "Kampf"
+      },
+      "notes": {
+        "enGB": "The main tank holds Valanar and Taldaram in the south of the hall, the off tank Keleseth in the middle. Everyone hits the prince with the Blood Orb.",
+        "deDE": "Der Haupttank hält Valanar und Taldaram im Süden der Halle, der Offtank Keleseth in der Mitte. Alle schlagen den Prinzen mit der Blutkugel."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4652,
+            2752.5
+          ],
+          "notes": {
+            "enGB": "Hold Valanar and Taldaram on you and face them to the wall: Glittering Sparks fly past you.",
+            "deDE": "Halte Valanar und Taldaram auf dir, mit dem Gesicht zur Wand: Die Glitzerfunken fliegen über dich hinaus."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4652,
+            2778
+          ],
+          "notes": {
+            "enGB": "Hold Keleseth. Draw the Dark Nuclei onto you, up to six: each takes 35 % off his Shadow Lances.",
+            "deDE": "Halte Keleseth. Zieh die Dunklen Nuklei auf dich, bis zu sechs: Jeder nimmt seinen Schattenlanzen 35 %."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Behind the prince with the Blood Orb.",
+            "deDE": "Hinter dem Prinzen mit der Blutkugel."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4632.4,
+              2769
+            ],
+            [
+              4670.8,
+              2769
+            ],
+            [
+              4677.2,
+              2757.9
+            ],
+            [
+              4626,
+              2757.9
+            ],
+            [
+              4677.2,
+              2780.1
+            ],
+            [
+              4626,
+              2780.1
+            ],
+            [
+              4619.6,
+              2769
+            ],
+            [
+              4683.6,
+              2769
+            ],
+            [
+              4621,
+              2775
+            ],
+            [
+              4682,
+              2776
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "At least 12 yd from the next one: the empowered Shock Vortex hurts everyone within 12 yd of each player it hits. In heroic mode move as little as you can (Shadow Prison).",
+            "deDE": "Mindestens 12 m zum Nächsten: Der machterfüllte Schockvortex verletzt jeden im Umkreis von 12 m um jeden Getroffenen. Im heroischen Modus so wenig wie möglich bewegen (Schattengefängnis)."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4638.8,
+              2780.1
+            ],
+            [
+              4664,
+              2780
+            ],
+            [
+              4645.2,
+              2791.2
+            ],
+            [
+              4658,
+              2791.2
+            ],
+            [
+              4652,
+              2789
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "At least 12 yd from the next one: the empowered Shock Vortex hurts everyone within 12 yd of each player it hits. In heroic mode move as little as you can (Shadow Prison).",
+            "deDE": "Mindestens 12 m zum Nächsten: Der machterfüllte Schockvortex verletzt jeden im Umkreis von 12 m um jeden Getroffenen. Im heroischen Modus so wenig wie möglich bewegen (Schattengefängnis)."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4632.4,
+              2746.8
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "At least 12 yd from the next one: the empowered Shock Vortex hurts everyone within 12 yd of each player it hits. In heroic mode move as little as you can (Shadow Prison).",
+            "deDE": "Mindestens 12 m zum Nächsten: Der machterfüllte Schockvortex verletzt jeden im Umkreis von 12 m um jeden Getroffenen. Im heroischen Modus so wenig wie möglich bewegen (Schattengefängnis)."
+          }
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4670,
+              2747
+            ]
+          ],
+          "tolerance": 1.5,
+          "notes": {
+            "enGB": "At least 12 yd from the next one: the empowered Shock Vortex hurts everyone within 12 yd of each player it hits. In heroic mode move as little as you can (Shadow Prison).",
+            "deDE": "Mindestens 12 m zum Nächsten: Der machterfüllte Schockvortex verletzt jeden im Umkreis von 12 m um jeden Getroffenen. Im heroischen Modus so wenig wie möglich bewegen (Schattengefängnis)."
+          }
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "ball",
+      "kind": "lure-ball",
+      "slots": [
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Lead the inferno ball away",
+        "deDE": "Die Infernokugel wegführen"
+      },
+      "notes": {
+        "enGB": "Whom the great ball is after leads it past the raid and is away from the others when it reaches him.",
+        "deDE": "Wen die große Kugel verfolgt, der führt sie am Schlachtzug vorbei und steht weg von den anderen, wenn sie ihn erreicht."
+      }
+    },
+    {
+      "id": "collect",
+      "kind": "collect-nuclei",
+      "slots": [
+        "ot"
+      ],
+      "stacks": 6,
+      "label": {
+        "enGB": "Collect the Dark Nuclei",
+        "deDE": "Dunkle Nuklei sammeln"
+      },
+      "notes": {
+        "enGB": "Hit each Dark Nucleus once; it follows whoever hit it last. Not more than six.",
+        "deDE": "Triff jeden Dunklen Nukleus einmal; er folgt dem, der ihn zuletzt traf. Nicht mehr als sechs."
+      }
+    },
+    {
+      "id": "bombs",
+      "kind": "reach-bomb",
+      "slots": [
+        "hunters",
+        "ranged"
+      ],
+      "label": {
+        "enGB": "Keep the Kinetic Bombs up",
+        "deDE": "Kinetische Bomben oben halten"
+      },
+      "notes": {
+        "enGB": "The two nearest hit a bomb as it comes down; every hit sends it up again.",
+        "deDE": "Die beiden Nächsten treffen eine Bombe, wenn sie herunterkommt; jeder Treffer schickt sie wieder hoch."
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Heroism",
+        "deDE": "Heldentum"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "loose-taldaram-reckoning",
+      "label": {
+        "enGB": "Take back a prince who left the tanks",
+        "deDE": "Einen Prinzen zurückholen, der die Tanks verlassen hat"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "taldaram"
+        },
+        {
+          "if": "fightTime",
+          "from": 1
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:taldaram",
+        "again": true
+      }
+    },
+    {
+      "id": "loose-taldaram-dark-command",
+      "label": {
+        "enGB": "Take back a prince who left the tanks",
+        "deDE": "Einen Prinzen zurückholen, der die Tanks verlassen hat"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "taldaram"
+        },
+        {
+          "if": "fightTime",
+          "from": 1
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 56222,
+        "at": "loose:taldaram",
+        "again": true
+      }
+    },
+    {
+      "id": "loose-valanar-dark-command",
+      "label": {
+        "enGB": "Take back a prince who left the tanks",
+        "deDE": "Einen Prinzen zurückholen, der die Tanks verlassen hat"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "boss"
+        },
+        {
+          "if": "fightTime",
+          "from": 1
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 56222,
+        "at": "loose:boss",
+        "again": true
+      }
+    },
+    {
+      "id": "nucleus-reckoning",
+      "label": {
+        "enGB": "Draw a Dark Nucleus onto Keleseth's tank",
+        "deDE": "Dunklen Nukleus auf Keleseths Tank ziehen"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:darkNucleus",
+        "again": true
+      }
+    },
+    {
+      "id": "nucleus-avengers-shield",
+      "label": {
+        "enGB": "Draw a Dark Nucleus onto Keleseth's tank",
+        "deDE": "Dunklen Nukleus auf Keleseths Tank ziehen"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 48827,
+        "at": "loose:darkNucleus",
+        "again": true
+      }
+    },
+    {
+      "id": "nucleus-exorcism",
+      "label": {
+        "enGB": "Draw a Dark Nucleus onto Keleseth's tank",
+        "deDE": "Dunklen Nukleus auf Keleseths Tank ziehen"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 48801,
+        "at": "loose:darkNucleus",
+        "again": true
+      }
+    },
+    {
+      "id": "nucleus-icy-touch",
+      "label": {
+        "enGB": "Draw a Dark Nucleus onto Keleseth's tank",
+        "deDE": "Dunklen Nukleus auf Keleseths Tank ziehen"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 49909,
+        "at": "loose:darkNucleus",
+        "again": true
+      }
+    },
+    {
+      "id": "nucleus-death-coil",
+      "label": {
+        "enGB": "Draw a Dark Nucleus onto Keleseth's tank",
+        "deDE": "Dunklen Nukleus auf Keleseths Tank ziehen"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 49895,
+        "at": "loose:darkNucleus",
+        "again": true
+      }
+    },
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
+      "id": "spare-cleave",
+      "label": {
+        "enGB": "Nothing that hits a Dark Nucleus too",
+        "deDE": "Nichts, was einen Dunklen Nukleus mittrifft"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus",
+          "within": 15
+        }
+      ],
+      "slots": [
+        "mt",
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "hold": 47520
+      }
+    },
+    {
+      "id": "spare-death-and-decay",
+      "label": {
+        "enGB": "Nothing that hits a Dark Nucleus too",
+        "deDE": "Nichts, was einen Dunklen Nukleus mittrifft"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus"
+        }
+      ],
+      "slots": [
+        "mt",
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "hold": 49938
+      }
+    },
+    {
+      "id": "spare-multi-shot",
+      "label": {
+        "enGB": "Nothing that hits a Dark Nucleus too",
+        "deDE": "Nichts, was einen Dunklen Nukleus mittrifft"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus",
+          "within": 45
+        }
+      ],
+      "slots": [
+        "mt",
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "hold": 49048
+      }
+    },
+    {
+      "id": "spare-chain-lightning",
+      "label": {
+        "enGB": "Nothing that hits a Dark Nucleus too",
+        "deDE": "Nichts, was einen Dunklen Nukleus mittrifft"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus",
+          "within": 45
+        }
+      ],
+      "slots": [
+        "mt",
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "hold": 49271
+      }
+    },
+    {
+      "id": "spare-blade-flurry",
+      "label": {
+        "enGB": "Nothing that hits a Dark Nucleus too",
+        "deDE": "Nichts, was einen Dunklen Nukleus mittrifft"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "darkNucleus",
+          "within": 15
+        }
+      ],
+      "slots": [
+        "mt",
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "hold": 13877
+      }
+    }
+  ],
+  "raid": [
+    {
+      "name": "Durgur",
+      "role": "tank",
+      "cls": "paladin"
+    },
+    {
+      "name": "Valdris",
+      "role": "tank",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Stalorent",
+      "role": "healer",
+      "cls": "priest"
+    },
+    {
+      "name": "Khaonan",
+      "role": "healer",
+      "cls": "druid"
+    },
+    {
+      "name": "Almaamanar",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Ocnan",
+      "role": "hunter",
+      "cls": "hunter"
+    },
+    {
+      "name": "Teresa",
+      "role": "melee",
+      "cls": "rogue"
+    },
+    {
+      "name": "Naraya",
+      "role": "ranged",
+      "cls": "shaman"
+    },
+    {
+      "name": "Kalexand",
+      "role": "melee",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Yegos",
+      "role": "ranged",
+      "cls": "druid"
+    }
+  ],
+  "raid25": [
+    {
+      "name": "Durgur",
+      "role": "tank",
+      "cls": "paladin"
+    },
+    {
+      "name": "Valdris",
+      "role": "tank",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Stalorent",
+      "role": "healer",
+      "cls": "priest"
+    },
+    {
+      "name": "Khaonan",
+      "role": "healer",
+      "cls": "druid"
+    },
+    {
+      "name": "Almaamanar",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Ocnan",
+      "role": "hunter",
+      "cls": "hunter"
+    },
+    {
+      "name": "Teresa",
+      "role": "melee",
+      "cls": "rogue"
+    },
+    {
+      "name": "Naraya",
+      "role": "ranged",
+      "cls": "shaman"
+    },
+    {
+      "name": "Kalexand",
+      "role": "melee",
+      "cls": "deathknight"
+    },
+    {
+      "name": "Yegos",
+      "role": "ranged",
+      "cls": "druid"
+    },
+    {
+      "name": "Brisella",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Galdrin",
+      "role": "healer",
+      "cls": "paladin"
+    },
+    {
+      "name": "Nimrael",
+      "role": "healer",
+      "cls": "shaman"
+    },
+    {
+      "name": "Hesparo",
+      "role": "healer",
+      "cls": "shaman"
+    },
+    {
+      "name": "Aldrevan",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Corvenn",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Morthen",
+      "role": "melee",
+      "cls": "warrior"
+    },
+    {
+      "name": "Jorundel",
+      "role": "melee",
+      "cls": "paladin"
+    },
+    {
+      "name": "Dunmara",
+      "role": "melee",
+      "cls": "deathknight",
+      "spec": "unholy"
+    },
+    {
+      "name": "Ilvaine",
+      "role": "ranged",
+      "cls": "mage"
+    },
+    {
+      "name": "Lunvarra",
+      "role": "ranged",
+      "cls": "druid"
+    },
+    {
+      "name": "Edrith",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Kesmira",
+      "role": "ranged",
+      "cls": "priest"
+    },
+    {
+      "name": "Fenwyck",
+      "role": "ranged",
+      "cls": "warlock",
+      "spec": "demonology"
+    },
+    {
+      "name": "Orsolde",
+      "role": "ranged",
+      "cls": "warlock"
+    }
+  ]
+}

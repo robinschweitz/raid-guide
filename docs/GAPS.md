@@ -2857,3 +2857,34 @@ src/engine/bosses/putricide, from boss_professor_putricide.cpp; timers and damag
 - **Choking Gas's −75 % chance to hit** (71278, 71279, aura 54) is not applied; the damage is.
 - **Our own distances [I]:** sharing the eruption, running from the cloud, handing on the plague (oozes.ts); working places between puddles (withinRange.ts); how far places lie apart (apart.ts).
 - No AzerothCore reference run.
+
+## The Blood Prince Council (24 Dec 2026)
+
+src/engine/bosses/council, from boss_blood_prince_council.cpp; timers and damage of Rising Gods from 12 kills (tests/fixtures/uwu/blood-prince-council).
+- **Two death lines are missing:** Valanar's and Taldaram's last texts have no BroadcastTextId and so no German text in AzerothCore's database; they are left out in both languages.
+- **Our own figures [I]:** from where the tank on Keleseth draws the Dark Nuclei and when he stands still under Shadow Prison (collect.ts); how a player leads the Ball of Inferno
+  Flame past the raid (lure.ts); when and by how many the Kinetic Bombs are hit; that the sparks' path may be crossed as the raid spreads for the Empowered Shock Vortex; that the ball's
+  prey is healed first.
+- **The tanks changed places** in this playbook: the paladin holds Valanar and Taldaram, the death knight Keleseth, as in five of the six heroic kills.
+- **Rules of ours in the playbook [I]:** the tanks take Taldaram and Valanar back with Hand of Reckoning and Dark Command when one runs loose (`loose-…`), and the death knight keeps
+  Death and Decay to himself where it would pull a prince off the other tank.
+- **Not built:** the intro with Blood-Queen Lana'thel, and the trash before them.
+- A chaser that stopped a rounding error short of its target went on "moving" for good (movement.ts, 24 Dec 2026). It is corrected for every boss; twelve of the 36 Marrowgar reference
+  runs changed by it, each first in his stop 50 ms earlier.
+- No AzerothCore reference run.
+
+## Blood-Queen Lana'thel (24 Dec 2026)
+
+src/engine/bosses/lanathel, from boss_blood_queen_lana_thel.cpp; timers and damage of Rising Gods from 12 kills (tests/fixtures/uwu/blood-queen-lanathel).
+- **Our own figures [I]:** whom the bots bite and how long they look for him, the way round the burning shadows to him, where the Pact's bearers meet, how the shadows are led along the
+  wall (blood.ts). A vampire's damage to whom he bites counts as the queen's.
+- **Tremor Totem (8143)** is new for every shaman: its pulse as it is placed and every 3 s (8145, 8146), the fear of his own party within 30 yd. In the playbook the shamans place it as
+  she is about to take off. AzerothCore's data and code only, no reference run. A shaman who is feared himself cannot place it, and two of the five groups have no shaman.
+- **The priests against the fear** (the owner, 24 Dec 2026): each wards himself with Fear Ward as she is about to take off, and then dispels one feared player after the other
+  (playbook rules `fear-ward`, `dispel-fear`). A player's immunity to a mechanic (Fear Ward, Berserker Rage) now holds against the hostile spells that ask for it (spells/immunity.ts
+  mechanicWard); her fear uses the ward up. Seen in one fight per size, not measured. Mass Dispel 32375 is not built, and Berserker Rage is not used against the fear.
+- **Not tested when committed:** the whole test suite stopped after a third of its files (210 passed, none failed); the Council and the older bosses were not measured again after the
+  last shared changes (a rule's cast on oneself during another cast; a ward against a mechanic).
+- A playbook rule "cast on yourself" is now asked for while another cast runs: a caster without a pause never got to it (ownRules.ts). It holds for every boss.
+- **Not built:** Minchar's quest (Blood Quickening, Blood Infusion).
+- No AzerothCore reference run.

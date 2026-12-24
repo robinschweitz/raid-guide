@@ -20,16 +20,18 @@ import { casterState } from "./state.ts";
 import { readingAuras } from "./mods.ts";
 import { totemSlotHeld } from "./summonData.ts";
 import { isImmuneToSpell } from "./immunity.ts";
-import { inWorld } from "../world.ts";
+import { bossUnit, inWorld } from "../world.ts";
+import { bossOf } from "../bosses/index.ts";
 import { isAttackable } from "../units.ts";
 
 /** AoeTrigger's range (PB GenericTriggers.h l.295–307: light, medium and high aoe at 8 yd). */
 const AOE_RANGE = 8;
-/** CasterView.enemiesNear's count. */
-const enemiesNear = (world: World, on: Unit): number => attackersWithin(world, on.pos, AOE_RANGE);
+/** CasterView.enemiesNear's count: those this unit can hurt now (BossModule.harmless: Dark Nuclei, a prince without the Blood Orb). */
+const enemiesNear = (world: World, unit: Unit, on: Unit): number => attackersWithin(world, on.pos, AOE_RANGE, unit);
 /** HasEnoughAoeTargets' count (CasterView.enemiesNear): the raid's attackers whose edge is within `range` of a point. */
-export function attackersWithin(world: World, at: { x: number; y: number }, range: number): number {
-  return inWorld(world).filter((u) => u.alive && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
+export function attackersWithin(world: World, at: { x: number; y: number }, range: number, by?: Unit): number {
+  const module = by && world.boss !== undefined ? bossOf(world.boss) : undefined;
+  return inWorld(world).filter((u) => u.alive && !(by && module?.harmless?.(by, u)) && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
     && Math.hypot(u.pos.x - at.x, u.pos.y - at.y) - u.combatReach <= range).length;
 }
 
@@ -233,9 +235,9 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
     return isImmuneToSpell(world, on ?? unit, spellInfo(spell)) ? "immune" : null;
   };
   const view: CasterView = { ...part, target, targetHp: on ? (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null,
-    targetBoss: on ? on.kind === "boss" : null, debuffs, pending, castable,
+    targetBoss: on ? on.id === bossUnit(world)?.id : null, debuffs, pending, castable,
     lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
-    enemiesNear: () => (on ? enemiesNear(world, on) : null),
+    enemiesNear: () => (on ? enemiesNear(world, unit, on) : null),
     targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []),
     totemUp: (spell) => totemSlotHeld(world, unit, spell) };
   if (opts.lazy) view.ask = (spell) => (spells.includes(spell) ? readingAuras(unit, () => ask(spell)) : undefined);

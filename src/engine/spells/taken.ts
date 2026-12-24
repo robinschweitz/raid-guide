@@ -25,7 +25,7 @@ import { controlledByPlayer } from "../pet.ts";
 import { damageTaken } from "./damage.ts";
 import { creatureRangedSpellHit, creatureSpellHit, meleeDamageTaken } from "./melee.ts";
 import { absorbDamage, type DamageKind } from "./absorb.ts";
-import { modelHealingTaken } from "./heal.ts";
+import { healingTaken, modelHealingTaken } from "./heal.ts";
 import { procModelMelee, procModuleHit } from "./procs.ts";
 import type { HitOpts } from "./hooks.ts";
 import { AURA, auraEffectsOf } from "./mods.ts";
@@ -149,14 +149,20 @@ export function moduleDamage(world: World, source: Unit, victim: Unit, spell: nu
   else if (ab.damage > 0 || ab.absorbed) procModelMelee(world, source, victim, { damage: ab.damage, absorbed: ab.absorbed, crit }, world.time, opts);
 }
 
+/**
+ * Heals of the boss modules on a player: their amount is set by the script, without a crit and the healer's bonuses. Lana'thel's Essence of the
+ * Blood Queen 70872 (10 % of the damage dealt; Rising Gods' logs: 10.6 % under the druids' +6 % healing taken, whatever the vampire's class).
+ */
+const MODULE_HEALS: ReadonlySet<number> = new Set([70872]);
+
 /** A model's heal (spell 0, bots.ts) on a runner unit: SpellHealingBonusTaken's part that needs no spell (heal.ts modelHealingTaken). */
 export function modelHeal(world: World, source: Unit, victim: Unit, spell: number, amount: number): void {
-  if (spell !== 0) throw new Error(`${source.name}'s heal ${spell} on the runner unit ${victim.name}: a module's heal on a player is not built`);
+  if (spell !== 0 && !MODULE_HEALS.has(spell)) throw new Error(`${source.name}'s heal ${spell} on the runner unit ${victim.name}: a module's heal on a player is not built`);
   if (!victim.alive) return;
   const base = Math.round(amount);
   if (base <= 0) return;
-  const healed = Math.min(victim.maxHp - victim.hp, modelHealingTaken(victim, base));
+  const healed = Math.min(victim.maxHp - victim.hp, spell === 0 ? modelHealingTaken(victim, base) : healingTaken(source, victim, moduleSpellInfo(spell), base));
   if (healed <= 0) return;
   victim.hp += healed;
-  emit(world, { e: "heal", source: source.id, unit: victim.id, spell: 0, amount: healed });
+  emit(world, { e: "heal", source: source.id, unit: victim.id, spell, amount: healed });
 }

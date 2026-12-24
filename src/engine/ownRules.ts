@@ -14,7 +14,7 @@ import type { OwnRule, Playbook, RuleCondition } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import { hasAura, threatValue } from "./combat.ts";
-import { inWorld } from "./world.ts";
+import { inWorld, bossUnit } from "./world.ts";
 import { bossOf, incapacitated } from "./bosses/index.ts";
 import { sizeOf } from "./raid.ts";
 import { KITS, SPECS, STANCE_SPELLS, specKeyOf } from "./character/specs.ts";
@@ -153,7 +153,7 @@ export function heldByRules(world: World, unit: Unit): number[] {
   let boss: Unit | undefined;
   for (const rule of world.playbook?.rules ?? []) {
     if (!("hold" in rule.do) || !rule.slots.includes(world.run?.slotOf[unit.id] ?? "")) continue;
-    boss ??= inWorld(world).find((u) => u.kind === "boss" && u.alive);
+    boss ??= [bossUnit(world)].find((u) => u?.alive);
     if (boss && ruleHolds(world, rule, unit, boss)) out.push(rule.do.hold);
   }
   return out;
@@ -208,7 +208,9 @@ function auraHolder(world: World, aura: number, caster: Unit, spell: number): Un
   const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && hasAura(u, aura)
     && !u.auras.some((a) => a.spell === aura && waits?.(world, u, a)));
   if (isSingleTarget(spellInfo(spell)) && holders.some((u) => u.auras.some((a) => a.spell === spell && a.source === caster.id))) return undefined;
-  return holders.filter((u) => !u.auras.some((a) => a.spell === spell)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
+  // Two priests free two of the feared, not the same one: whom another's asked cast of the spell goes at is left to him.
+  const taken = new Set(inWorld(world).flatMap((u) => (u === caster ? [] : (casterState(u)?.requests ?? []).flatMap((r) => (r.kind === "cast" && r.intent.spell === spell ? [r.intent.target] : [])))));
+  return holders.filter((u) => !taken.has(u.id) && !u.auras.some((a) => a.spell === spell)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
 }
 
 /** The cast rule's target for this caster; at a unit of a kind, none of `done`; at an aura's holders, for `spell`. */
@@ -255,6 +257,13 @@ const AREA_TURN = 2000;
 /** How long a druid stays out of his form for the cast that needs it, at most [I]: a global cooldown, Rebirth's 2 s, and a step or two. */
 const REFORM_AFTER = 5000;
 
+/** Whether the caster cast the spell at or after `since`: the stream's spell event. */
+const castSince = (world: World, caster: Unit, spell: number, since: number): boolean => {
+  const events = world.events as { e: string; t: number; unit?: number; spell?: number }[];
+  for (let i = events.length - 1; i >= 0 && events[i]!.t >= since; i--) { const e = events[i]!; if (e.e === "spell" && e.unit === caster.id && e.spell === spell) return true; }
+  return false;
+};
+
 /**
  * The cast rules at this step. A rule arms for a caster when its conditions begin to hold and fires once while they hold: the caster asks
  * for the cast at its next decision, before its rotation; a refused ask is asked again while none is pending, until its cast launched (its
@@ -263,7 +272,7 @@ const REFORM_AFTER = 5000;
  */
 export function ownCastRules(world: World): void {
   const run = world.run;
-  const boss = inWorld(world).find((u) => u.kind === "boss");
+  const boss = bossUnit(world);
   if (!run || !boss?.alive || world.combatStart === null) return;
   const state = (run.ownRules ??= {}), picked = (run.ownRuleTargets ??= {});
   for (const rule of world.playbook?.rules ?? []) {
@@ -308,7 +317,8 @@ export function ownCastRules(world: World): void {
       }
       const asked = state[key];
       // Spent this activation: its cast launched at or after the first ask.
-      if (asked === -1 || (asked !== undefined && casterState(caster)!.log.some((l) => l.spell === act.cast && l.launched >= asked))) {
+      // A cast that hits no unit (a totem's) is not in the log: the stream's spell event says it.
+      if (asked === -1 || (asked !== undefined && (casterState(caster)!.log.some((l) => l.spell === act.cast && l.launched >= asked) || castSince(world, caster, act.cast, asked)))) {
         // `again`: armed at once for the next time the spell is ready (canCast refuses it on its cooldown).
         if (act.again) delete state[key]; else state[key] = -1;
         firstDone = true;
@@ -319,7 +329,9 @@ export function ownCastRules(world: World): void {
       if (!target) continue;
       const intent = { spell: act.cast, target: target.id };
       if (act.at === "fallen" && canCast(world, caster, intent, world.time) === "shapeshift") leaveForm(world, caster);
-      if (![null, "gcd"].includes(canCast(world, caster, intent, world.time))) continue;
+      // A cast at himself is asked for during another cast too: a caster who goes from one cast to the next is never seen free at a step
+      // (24 Dec 2026: the Elemental Shaman's Tremor Totem).
+      if (![null, "gcd", ...(act.at === "self" ? ["casting"] : [])].includes(canCast(world, caster, intent, world.time))) continue;
       const cs = casterState(caster)!;
       if (!cs.requests.some((r) => r.kind === "cast" && r.intent.spell === act.cast)) requestCast(caster, intent, Math.max(world.time, cs.readyAt), { first: true });
       state[key] ??= world.time;

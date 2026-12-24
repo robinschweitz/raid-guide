@@ -9,7 +9,7 @@
 // shows the client's targeting cursor. The human's pet (18 Dec 2026, petBar.ts): its frame under the player's and its bar above the action bar,
 // for any pet kind.
 
-import { inWorld } from "../engine/world.ts";
+import { bossUnit, inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import { eventsOf } from "../engine/stream.ts";
@@ -28,6 +28,8 @@ import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
 import { unitDef } from "../engine/units.ts";
+import { bossOf } from "../engine/bosses/index.ts";
+import { biting } from "./inputs.ts";
 import { LABELS as TACTICS_LABELS } from "../tactics/labels.ts";
 import { HINT_WORDS, hintLine, shownDecision } from "./adviceWords.ts";
 import { fillNames } from "../engine/names.ts";
@@ -139,6 +141,8 @@ const CSS = `
 #hud .action .key { position: absolute; top: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud .offer { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); padding: 12px 18px; text-align: center; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; }
 #hud .offer button { font: 14px system-ui, sans-serif; margin: 10px 6px 0; padding: 6px 16px; background: #2a2418; color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
+#hud .bite { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
+#hud .bite button { font: 16px system-ui, sans-serif; padding: 10px 20px; background: rgba(60,8,12,.9); color: #ffd6d6; border: 1px solid #c03040; border-radius: 6px; cursor: pointer; }
 #hud .selfres { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
 #hud .selfres button { font: 14px system-ui, sans-serif; padding: 8px 18px; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
 #hud .action .count { position: absolute; bottom: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -357,6 +361,13 @@ export class Hud {
     selfRes.append(useStone);
     selfRes.hidden = true;
     this.#els.selfres = selfRes;
+    // The bite a thirsty vampire has to give (inputs.ts biting): the first button's place while the thirst lasts.
+    const bite = el("bite interactive");
+    const biteButton = document.createElement("button");
+    biteButton.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onAction?.(1); });
+    bite.append(biteButton);
+    bite.hidden = true;
+    this.#els.bite = bite;
     // Another's resurrection (FrameXML StaticPopup RESURRECT_NO_SICKNESS: RESURRECT_REQUEST_NO_SICKNESS with the caster's name, ACCEPT and
     // DECLINE), shown while the dead player has the offer (Unit.resRequest, spells/resurrect.ts). Its 60 s timeout is not built.
     const offer = el("offer interactive");
@@ -588,7 +599,7 @@ export class Hud {
   pressed(n: number, now: number): void { this.#flash.set(n, now + 150); }
 
   update(world: World, me: Unit | undefined, now: number): void {
-    const boss = world.units.find((u) => u.kind === "boss")!;
+    const boss = bossUnit(world)!;
     const bar = (frame: HTMLElement, selector: string, value: number, max: number, text: string) => {
       const b = frame.querySelector(selector) as HTMLElement;
       (b.firstElementChild as HTMLElement).style.width = `${max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0}%`;
@@ -617,6 +628,15 @@ export class Hud {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
       this.#els.selfres!.hidden = me.alive || me.selfRes === undefined;
+      const bites = biting(world, me);
+      this.#els.bite!.hidden = !bites;
+      if (bites) {
+        const spell = this.#spells.get(bossOf(world.boss!).bites!.spell)?.name, whom = world.run?.orders[me.id]?.bite;
+        if (spell === undefined) throw new Error("the bite's Spell.dbc record is not loaded (its module's show.hud)");
+        // Whom the plan has him bite: click that raid frame, go there, press 1.
+        const text = `[1] ${spell}${whom === undefined ? "" : `: ${world.units[whom]!.name}`}`, button = this.#els.bite!.querySelector("button")!;
+        if (button.textContent !== text) button.textContent = text;
+      }
       this.#els.offer!.hidden = me.alive || me.resRequest === undefined;
       if (me.resRequest && !me.alive) {
         const text = errorText(this.#options.strings, "RESURRECT_REQUEST_NO_SICKNESS").replace("%s", world.units[me.resRequest.by]?.name ?? "");

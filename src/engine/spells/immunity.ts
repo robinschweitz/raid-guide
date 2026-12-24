@@ -51,10 +51,16 @@ export function templateOf(world: World, unit: Unit): CreatureImmunity | null {
   const def = unitDef(world, unit);
   if (!def) return null;
   const t = creatureImmunityOf(def.entry, DIFFICULTY[world.difficulty]);
-  if (t.school || t.immuneAoE || t.immuneChain) throw new Error(`${unit.name} (${def.entry}): a template school, AoE or chain immunity is not built`);
+  if (t.school || t.immuneChain) throw new Error(`${unit.name} (${def.entry}): a template school or chain immunity is not built`);
   if (holdsAuraType(unit, OTHER_IMMUNITY_AURAS)) throw new Error(`${unit.name}: an immunity granted by a held aura is not built`);
   return t;
 }
+
+/**
+ * Whether an area search leaves the unit out: creature_immunities' ImmuneAoE of its template (WorldObjectSpellAreaTargetCheck, S l.9529–9545;
+ * the Dark Nucleus 38369, 24 Dec 2026). A spell at the unit itself hits it.
+ */
+export const outOfAreas = (world: World, unit: Unit): boolean => unit.kind !== "player" && templateOf(world, unit)?.immuneAoE === true;
 
 /** SPELL_AURA_SCHOOL_IMMUNITY 39, SPELL_AURA_DAMAGE_IMMUNITY 40 (SAD). */
 const SCHOOL_IMMUNITY = 39, DAMAGE_IMMUNITY = 40;
@@ -310,6 +316,15 @@ export function isImmuneToEffect(world: World, unit: Unit, spell: SpellInfo, e: 
   return t !== null && immuneEffect(unit, t, spell, e);
 }
 
+/** SPELL_AURA_MECHANIC_IMMUNITY (SAD l.140). */
+const MECHANIC_IMMUNITY_AURA = 77;
+/** The aura that makes a player immune to a spell of this mechanic (U l.9845–9853): Fear Ward, Berserker Rage; the one with a charge last. */
+export function mechanicWard(unit: Unit, mechanic: number | undefined): Aura | undefined {
+  if (!mechanic) return undefined;
+  const wards = unit.auras.filter((a) => a.since !== undefined && recordOf(a.spell)?.effects.some((e) => e.aura === MECHANIC_IMMUNITY_AURA && e.misc === mechanic));
+  return wards.find((a) => a.charges === undefined) ?? wards[0];
+}
+
 /**
  * SpellHitResult's immunity (O l.3750–3772) for a hostile spell: Creature::IsImmunedToSpell (CR l.2308–2336: the spell's Mechanic,
  * every effect immune, then Unit::IsImmunedToSpell U l.9816–9885: the dispel type after NO_IMMUNITIES), then Unit::IsImmunedToSpell
@@ -321,6 +336,7 @@ export function isImmuneToSpell(world: World, unit: Unit, spell: SpellInfo, cast
   // A player (no template; U l.9816–9885): no ID, dispel, mechanic or effect immunity; SPELL_ATTR0_NO_IMMUNITIES hits unless he holds a
   // SPIRIT_OF_REDEMPTION aura (l.9835–9836; Spirit of Redemption's 27795, 17 Dec 2026); then, without SPELL_ATTR2_NO_SCHOOL_IMMUNITIES,
   // HasSchoolImmunityForMask with the spell's school mask (l.9876–9880). SpellHitResult's caster is the casting unit (U l.9893).
+  if (!t && !hasAttr(spell, NO_IMMUNITIES) && mechanicWard(unit, spell.mechanic)) return true;
   if (!t) return auraImmune(unit) && (!hasAttr(spell, NO_IMMUNITIES) || holdsAuraType(unit, [SPIRIT_OF_REDEMPTION_AURA])) && !hasAttr(spell, NO_SCHOOL_IMMUNITIES) && hasSchoolImmunityForMask(world, unit, spell.school, caster, spell);
   if (holdsMechanic(t, spell.mechanic)) return true;
   if (spell.effects.every((e) => immuneEffect(unit, t, spell, e))) return true;
