@@ -7874,3 +7874,18 @@ die meisten Spieler kennen. Mach aber erstmal das 10H fertig".
 - No AzerothCore reference run of Typhoon, the knockback or the bots' new behaviour. Typhoon not pressed by hand in the browser; the button tests press it.
 - Lady Deathwhisper and Marrowgar in the normal modes (heroic, 10 and 25 players: 10 of 10 each, seeds 1–10).
 - The bots do all this every time: with players in the raid 25H is harder than this number says.
+
+## The 264 gear in 10H (24 Dec 2026)
+
+The owner: "Ja ist okay", to the bots wearing item level 264 in 10H as in 25H.
+
+**Result, 10H, each on its own seeds:** Saurfang 100 of 100 (1721–1820, unused before; 86 of 100 in item level 251), Lady Deathwhisper 20 of 20 (1–20), Marrowgar 10 of 10 (1–10).
+
+**Built:** training/Gear.ts gearTierOf gives the 264 tier in both heroic modes, for bots and the human. Nothing else changed: no playbook, no boss.
+
+**Checked:** tests/engine-gear264.test.ts (all four modes). The suite in three parts: one failed, an expectation of before (the Protection Paladin's Avenger's Shield now jumps to a
+spike in that fight, a splash and no choice of target); corrected, it passes. golden: only the nine 10H runs changed, by the gear alone; rewritten, then all 36 identical. tsc.
+
+**Gaps:** docs/GAPS.md, "The 264 gear of the heroic modes": three weapons are our own choice.
+
+**Not verified:** no AzerothCore reference run of the heroic trinkets; the 10H character sheet not opened in the browser (the 25H one was on 22 Dec).

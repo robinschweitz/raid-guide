@@ -1,5 +1,5 @@
-// The 25-player heroic mode's gear (training/Gear.ts GearTier "264"; the owner, 22 Dec 2026): each premade's items in their versions at item
-// level 264, in that mode only, for every spec.
+// The heroic modes' gear (training/Gear.ts GearTier "264"; the owner, 22 Dec 2026 for 25H, 24 Dec 2026 for 10H): each premade's items in their versions at item
+// level 264, in those modes only, for every spec.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -37,11 +37,11 @@ test("no spec keeps a visible 251 item; its slots stay its slots", () => {
   }
 });
 
-test("only the 25-player heroic mode wears it", () => {
-  assert.deepEqual((["10n", "10h", "25n", "25h"] as const).map(gearTierOf), [undefined, undefined, undefined, "264"]);
-  for (const [difficulty, tier] of [["25n", undefined], ["25h", "264"]] as const) {
+test("only the heroic modes wear it", () => {
+  assert.deepEqual((["10n", "10h", "25n", "25h"] as const).map(gearTierOf), [undefined, "264", undefined, "264"]);
+  for (const [difficulty, tier] of [["10n", undefined], ["10h", "264"], ["25n", undefined], ["25h", "264"]] as const) {
     const players = build(difficulty).world.units.filter((u) => u.kind === "player");
-    assert.equal(players.length, 25);
+    assert.equal(players.length, difficulty.startsWith("25") ? 25 : 10);
     assert.ok(players.every((p) => p.sheet!.input.gear === tier), difficulty);
   }
 });

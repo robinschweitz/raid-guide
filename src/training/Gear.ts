@@ -2,7 +2,7 @@ import enhancements from "./enhancements.json" with { type: "json" };
 import versions264 from "./gear264.json" with { type: "json" };
 import { specKey } from "../engine/character/specs.ts";
 
-// The characters' gear (25-player heroic: at item level 264, GearTier below): each class's ICC tier set (T10, item level 251, AzerothCore's item_template)
+// The characters' gear (both heroic modes: at item level 264, GearTier below): each class's ICC tier set (T10, item level 251, AzerothCore's item_template)
 // with matching belt, boots, bracers and weapons of the same level and each spec's cloak (CLOAKS), as a raid in the owner's
 // video would wear it. Entries by visible slot (1 head, 3 shoulders, 5 chest, 6 waist, 7 legs, 8 feet,
 // 9 wrists, 10 hands, 15 back, 16 main hand, 17 off hand, 18 ranged); their looks come from the
@@ -189,11 +189,12 @@ export function gearFor(cls: string, role: string, spec?: string, tier?: GearTie
 }
 
 /**
- * The better gear of the 25-player heroic mode (the owner, 22 Dec 2026: "ja 264 ausrüstung"): each premade's own items at item level 264,
- * for the bots and the human alike. The other modes keep the tables as they are.
+ * The better gear of the heroic modes: each premade's own items at item level 264, for the bots and the human alike. In 25H since 22 Dec 2026
+ * (the owner: "ja 264 ausrüstung"), in 10H since 24 Dec 2026 (the owner's yes; the 10-player heroic bosses drop 264 themselves). The normal
+ * modes keep the tables as they are.
  */
 export type GearTier = "264";
-export const gearTierOf = (difficulty: "10n" | "10h" | "25n" | "25h"): GearTier | undefined => (difficulty === "25h" ? "264" : undefined);
+export const gearTierOf = (difficulty: "10n" | "10h" | "25n" | "25h"): GearTier | undefined => (difficulty === "25h" || difficulty === "10h" ? "264" : undefined);
 
 /**
  * gear264.json: a worn item below 264 → its own highest version up to 264 in AzerothCore's item_template (the same name, slot and item set;

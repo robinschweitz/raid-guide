@@ -127,7 +127,8 @@ test("the playbook's kill order wins over the module's: only its slots hit the u
   // Kalexand's Howling Blast (51411, an area of 10 yd around his aim) since the Frost DK's bot rotation (13 Dec 2026), and his Pestilence's
   // diseases as Valdris's (seed 1 at 27 s and 33 s).
   // Ocnan's Multi-Shot (49048, ChainTarget 3 around his aim) since the bots' area spells (be31a7b; seed 1 at 46 s).
-  const SPLASH = new Set([55362, 12654, 55078, 55095, 53595, 31803, 51411, 49048]);
+  // Durgur's Avenger's Shield (48827, ChainTarget 3 from Marrowgar) since 10H wears item level 264 (24 Dec 2026; seed 1 at 31 s).
+  const SPLASH = new Set([55362, 12654, 55078, 55095, 53595, 31803, 51411, 49048, 48827]);
   const hitters = new Set(eventsOf(r.events, "damage").filter((e) => spikes.has(e.unit) && !SPLASH.has(e.spell)).map((e) => slotOf.get(e.source)));
   assert.ok(hitters.size > 0, "someone hits the spikes");
   assert.deepEqual([...hitters], ["ranged"]);

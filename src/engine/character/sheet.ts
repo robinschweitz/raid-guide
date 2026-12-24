@@ -76,7 +76,7 @@ export interface CharacterInput {
   buffMasks?: Readonly<Record<number, number>>;
   /** With the guide's gems and enchants (default); the parity check's reference character has none. */
   enhancements?: boolean;
-  /** Better gear than the premade's own (Gear.ts GearTier: the 25-player heroic mode's); absent: its own. */
+  /** Better gear than the premade's own (Gear.ts GearTier: the heroic modes'); absent: its own. */
   gear?: GearTier;
   /**
    * Spells the character does not hold although the premade would give them (default none): a reference character the server could

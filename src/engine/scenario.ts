@@ -163,7 +163,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const players: Unit[] = raidOf(book, { tank: module.lab !== true }, sizeOf(options.difficulty)).map((r, index) => {
     // The member's spec (raid.ts RaidMember.spec) goes to the unit and its sheet only when given: absent, the pair's default.
     const spec = r.spec !== undefined ? { spec: r.spec } : {};
-    // The mode's gear (training/Gear.ts gearTierOf: item level 264 in 25-player heroic; absent, the premade's own).
+    // The mode's gear (training/Gear.ts gearTierOf: item level 264 in the heroic modes; absent, the premade's own).
     const sheet = sheetMemo(receivedInput({ cls: r.cls, role: r.role, ...spec, race: lookFor(r.name, r.cls).race, icc: module.room.map === 631, ...(gear ? { gear } : {}) }, []));
     const unit = addUnit(world, { kind: "player", name: r.name, role: r.role, cls: r.cls, ...spec, level: sheet.level, pos: gate, maxHp: sheet.maxHealth, sheet });
     unit.group = Math.floor(index / 5) + 1;

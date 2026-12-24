@@ -2651,18 +2651,18 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
       Then **100 of 100** on seeds 2201–2300, 0.6 deaths a fight. 10N and 25N 10 of 10 each (2101–2110).
     - **In 10H Typhoon does harm** (26 of 40 against 36, seeds 1621–1660: the two beasts live longer), so the rule is for 25 players.
     - **[I], our own values:** the spots measured off the picture, 28 yd, 3 beasts, 2 s between two druids' casts.
-  - **Saurfang 10H: 86 of 100, not solved** (seeds 1621–1720; 73 of 80 on other seeds). New for 10 players: the tanks' cooldowns below 33 % of his health, Heroism at 32 %, Divine
+  - **Saurfang 10H: 100 of 100 with the 264 gear** (seeds 1721–1820, 24 Dec 2026); in item level 251 86 of 100 (seeds 1621–1720; 73 of 80 on other seeds). New for 10 players: the tanks' cooldowns below 33 % of his health, Heroism at 32 %, Divine
     Sacrifice at 29 %, Hand of Sacrifice for both tanks. Before: about 84 % with the old playbook, on other seeds. The losses: a tank dies in his Frenzy after about 170–230 s, most often after early marks.
     - **Tried, not taken:** Nourish and Innervate rules (73 of 80 either way), a Holy Paladin in place of the Discipline Priest (10 of 40 at best), a third healer.
-    - **With item level 264, as 10H drops itself, 80 of 80** (a test copy, seeds 1541–1580, two playbooks). The bots wear 251 there; the gear is the owner's decision.
-- **The 264 gear of the 25-player heroic mode** — built 22 Dec 2026 (the owner: "ja 264 ausrüstung") — training/Gear.ts GearTier, gearTierOf,
+    - **With item level 264, as 10H drops itself, 80 of 80** (a test copy, seeds 1541–1580, two playbooks); the owner decided on 24 Dec 2026 that 10H wears it.
+- **The 264 gear of the heroic modes** — built 22 Dec 2026 for 25H (the owner: "ja 264 ausrüstung"), for 10H too since 24 Dec 2026 ("Ja ist okay") — training/Gear.ts GearTier, gearTierOf,
   gear264.json; tests/engine-gear264.test.ts — each premade's own items in their highest version up to item level 264 (T10's Sanctified pieces, the
   10-player heroic belts, boots, bracers, weapons and trinkets; Trial of the Crusader's heroic trinkets 258, the Ashen Verdict rings' second tier
-  259), for bots and the human, in 25H only. Items at 264 and above stay. It adds 4–8 % to most damage dealers' values. The heroic trinkets' spells are
+  259), for bots and the human, in 10H and 25H. Items at 264 and above stay. It adds 4–8 % to most damage dealers' values. The heroic trinkets' spells are
   their normal versions' scripts and rows with their own amounts.
   - **[I], no guide's choice:** the weapons without a 264 version: Bonebreaker Scepter 51937 (the shield tanks), Lockjaw 51875 (the Holy
     Paladin, the Restoration Shaman), Citadel Enforcer's Claymore 51936 (the Blood Death Knight, the Retribution Paladin).
-  - **Open in the other modes: the Holy Paladin's and the Restoration Shaman's mace** is Cudgel of Furious Justice 50050, an agility mace without
+  - **Open in the normal modes: the Holy Paladin's and the Restoration Shaman's mace** is Cudgel of Furious Justice 50050, an agility mace without
     spell power (paladin 1858 spell power in place of about 2600). Lockjaw has a 251 version, 51004. Not changed: every mode's fights would move.
   - **Measured, 25H, the commit before | now, same seeds:** Marrowgar (1–20) 16 | 20 of 20; Saurfang (1–10) 0 | 5 of 10, the healers' maces
     not needed for it (5 of 10 with the old ones); Lady Deathwhisper (1–20) 0 | 0, her barrier breaks after 189 | 155 s in the median (18 of
