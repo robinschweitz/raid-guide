@@ -61,6 +61,9 @@ export interface Phase {
   places: Record<string, Placement>;
 }
 
+/** One group of a gather rule: its place and its slots. */
+export interface GatherGroup { at: [number, number]; slots: string[]; label?: Words }
+
 /**
  * A mechanic rule (docs/TRAINING-DESIGN.md §3.1): it applies on top of any stage while its condition
  * holds, and wins over the stage's order (§2.4). `kind` names one of the boss module's rules
@@ -89,6 +92,11 @@ export interface Mechanic {
   lead?: number;
   /** taunt-near: how close (yd) a unit comes to its target before a tank taunts it. */
   distance?: number;
+  /**
+   * gather: the groups and where each gathers. A slot in several groups is shared out among them in raid order (its first members to the
+   * first). Who holds the aura goes to a group without a holder when his own has another; a tank never does (gather.ts).
+   */
+  groups?: GatherGroup[];
   /** defensive-at-power: from this much of the boss's power on, his tank uses a defensive cooldown. */
   power?: number;
   /** heroism, divine-sacrifice, power-infusion, pain-suppression: the stage at whose first moment it is cast; absent: the pull. */
@@ -281,6 +289,7 @@ export function missingWords(book: Playbook): string[] {
   for (const rule of book.mechanics ?? []) {
     check(rule.label, `mechanics.${rule.id}.label`);
     check(rule.notes, `mechanics.${rule.id}.notes`);
+    for (const [i, group] of (rule.groups ?? []).entries()) check(group.label, `mechanics.${rule.id}.groups.${i}.label`);
   }
   for (const rule of book.rules ?? []) {
     check(rule.label, `rules.${rule.id}.label`);

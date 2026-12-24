@@ -596,12 +596,42 @@ export class Inspector {
     this.#field(box, l.own.size, this.#select([["", l.own.bothSizes], ["10", l.own.size10], ["25", l.own.size25]], rule.size === undefined ? "" : String(rule.size),
       (v) => { if (v) rule.size = Number(v) as 10 | 25; else delete rule.size; }));
     if (def.rule === "taunt-at-stacks")
-      this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(5, Math.round(v ?? 3))); }, 1));
+      this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(20, Math.round(v ?? 3))); }, 1));
     // crowd-control: the class that controls first (bots.ts crowdControl); the classes with a control (bots.ts CROWD_CONTROL) in the raid.
     if (def.rule === "crowd-control") {
       const classes = [...new Set(e.raid().map((m) => m.cls))].filter((cls) => CROWD_CONTROL[cls] !== undefined);
       this.#field(box, l.ruleFirstClass, this.#select([["", l.anyClass], ...classes.map((cls): [string, string] => [cls, e.names.className(cls)])], rule.firstClass ?? "",
         (v) => { if (v) rule.firstClass = v; else delete rule.firstClass; }));
+    }
+    // gather: each group's place and its slots (gather.ts).
+    if (def.rule === "gather") {
+      const groups = rule.groups ??= [];
+      groups.forEach((group, i) => {
+        const head = document.createElement("div"); head.className = "why";
+        const title = document.createElement("b"); title.textContent = group.label?.[e.locale] || `${l.gather.group} ${i + 1}`; head.append(title);
+        box.append(head);
+        this.#field(box, "x", this.#number(group.at[0], (v) => { if (v !== undefined) group.at[0] = v; }));
+        this.#field(box, "y", this.#number(group.at[1], (v) => { if (v !== undefined) group.at[1] = v; }));
+        const members = document.createElement("div"); members.className = "checks-list";
+        for (const slot of e.book.slots.filter((s) => rule.slots.includes(s.id))) {
+          const label = document.createElement("label");
+          const check = document.createElement("input"); check.type = "checkbox"; check.checked = group.slots.includes(slot.id);
+          check.addEventListener("change", () => e.edit(() => { group.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : group.slots.includes(id))); }));
+          label.append(check, ` ${e.slotLabel(slot.id)}`);
+          members.append(label);
+        }
+        this.#field(box, l.gather.members, members);
+        if (groups.length > 1) {
+          const drop = document.createElement("button"); drop.textContent = l.gather.remove;
+          drop.addEventListener("click", () => e.edit(() => { groups.splice(i, 1); }));
+          box.append(drop);
+        }
+      });
+      const add = document.createElement("button"); add.textContent = l.gather.add;
+      add.addEventListener("click", () => e.edit(() => { groups.push({ at: [...e.book.middle], slots: [] }); }));
+      box.append(add);
+      const shared = document.createElement("div"); shared.className = "hint"; shared.textContent = l.gather.hint;
+      box.append(shared);
     }
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
     if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));

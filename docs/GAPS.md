@@ -339,8 +339,8 @@ checked:
   Retribution are manual starters now (below).
 - **The guide's Hands before the rotation and the Indestructible Potion before the pull** — not modelled (rotation notes
   only) — spec S6 "Not in S6", "The rotation's guide".
-- **Divine Sacrifice's split of a magic school's damage** — not modelled (needs player resistances; the rule is refused at
-  the build in Marrowgar and Deathwhisper) — divineSacrifice.ts — RT S6a; plan S6c1 "Results" (U l.2357).
+- **Divine Sacrifice's split of a magic school's damage** — simplified since 24 Dec 2026 (the paladin's part ignores his resistances, as every
+  boss's spell does; until then a rule was refused in a fight with magic damage) — divineSacrifice.ts, absorb.ts — RT S6a; plan S6c1 (U l.2357).
 - **Divine Sacrifice's group size** — simplified (players in a group [I]) — RT S6a.
 - **Righteous Defense's attackers in unit id order** — simplified [I] (AzerothCore's std::set by pointer) — RT S6a; NR S6b.
 - **Blood Draining's heal twice under 35 %** — not checked against Rising Gods; not captured (no GM command for the
@@ -2655,6 +2655,14 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     Sacrifice at 29 %, Hand of Sacrifice for both tanks. Before: about 84 % with the old playbook, on other seeds. The losses: a tank dies in his Frenzy after about 170–230 s, most often after early marks.
     - **Tried, not taken:** Nourish and Innervate rules (73 of 80 either way), a Holy Paladin in place of the Discipline Priest (10 of 40 at best), a third healer.
     - **With item level 264, as 10H drops itself, 80 of 80** (a test copy, seeds 1541–1580, two playbooks); the owner decided on 24 Dec 2026 that 10H wears it.
+- **Festergut** (24 Dec 2026; src/engine/bosses/festergut, server/playbooks/festergut.json, tests/engine-festergut.test.ts) — the fourth boss, all four modes, from
+  AzerothCore's boss_festergut.cpp with Rising Gods' timers from 11 kills (script.ts RISING_GODS).
+  - **Measured, bots only, profile "rising-gods":** 25H 100 of 100 and 10H 100 of 100 (seeds 1101–1200), 25N and 10N 20 of 20 each (1101–1120). Median win after
+    251, 195, 183 and 130 s; Rising Gods' kills 206–237, 151–168, 179–190 and 134–202 s: our 25H and 10H take a little longer. The damage a spell does agrees with the logs within a few percent.
+  - **The tactic** is the guides' (playbook "sources"): groups at the spores, each with a holder, so that everybody has three Inoculated before Pungent Blight; the tanks
+    swap at nine Gastric Bloats; 8 yd apart for Vile Gas; out of the Malleable Goo together. Its places and the way spare holders are shared out are ours [I].
+  - **Not built:** Stinky and the trash; Professor Putricide's body on the balcony and his lines (he is no unit); the gas in the room is not drawn as a fog.
+  - **Not checked:** no AzerothCore reference run of the fight, of Malleable Goo's cast and attack slow (mods.ts moduleCombatSpeed) or of Gastric Bloat's +10 % damage (hooks.ts doneHooks).
 - **The 264 gear of the heroic modes** — built 22 Dec 2026 for 25H (the owner: "ja 264 ausrüstung"), for 10H too since 24 Dec 2026 ("Ja ist okay") — training/Gear.ts GearTier, gearTierOf,
   gear264.json; tests/engine-gear264.test.ts — each premade's own items in their highest version up to item level 264 (T10's Sanctified pieces, the
   10-player heroic belts, boots, bracers, weapons and trinkets; Trial of the Crusader's heroic trinkets 258, the Ashen Verdict rings' second tier

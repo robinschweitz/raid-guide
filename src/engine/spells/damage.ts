@@ -13,7 +13,7 @@
 import type { ServerProfile, Unit, World } from "../types.ts";
 import { range, type Rng } from "../rng.ts";
 import { ATTR, AURA_EFFECTS, bonusOf, DISPEL, DMG_CLASS, effectPoints, formAttackSpeedOf, hasAttr, plainValue, POWER, rankOf, recordHasAttr, recordOf, threatPctOf, type EffectData, type SpellInfo, type SpellRecord } from "./data.ts";
-import { addPct, applyModF, AURA, auraEffectsOf, auraModsOf, auraProductF, auraSum, heldAmount, isAffected, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
+import { addPct, applyModF, AURA, auraEffectsOf, auraModsOf, auraProductF, auraSum, heldAmount, isAffected, moduleCombatSpeed, OP, schoolThreatFactor, spellMod, type AuraEffectView, type CastContext } from "./mods.ts";
 import { comboPointsOf } from "./combo.ts";
 import { defensiveOfAura } from "../defensiveTable.ts";
 import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
@@ -64,6 +64,7 @@ export function castSpeedOf(unit: Unit): number {
     if (v >= 1000) throw new Error(`aura ${spell}: instant casting (SetInstantCast) is not built`);
     speed = v > 0 ? f(speed * f(100 / f(100 + v))) : f(speed * f(f(100 - v) / 100));
   }
+  for (const aura of unit.auras) { const v = moduleCombatSpeed(aura); if (v < 0) speed = f(speed * f(f(100 - v) / 100)); }
   return speed;
 }
 

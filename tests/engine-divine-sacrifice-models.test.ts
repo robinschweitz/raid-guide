@@ -4,8 +4,8 @@
 // 2. the split on a model victim: 30 % of its damage after its own taken step goes to the paladin through his real taken path (absorb.ts
 //    splitDamage: his absorbs, the damage event of 64205 from the attacker), with spell_pal_divine_sacrifice's caps (PAL l.629–637);
 // 3. the school of a model hit is data: a module spell's record (bosses/casts.ts MODULE_DAMAGE), the white swing's physical; checked at the
-//    build. The split's caster part of a magic school needs his partial resist (CalcAbsorbResist U l.2357), not built: a rule in a fight
-//    whose module deals a magic school is refused at the build, never at the hit;
+//    build. The split's part on the paladin ignores his resistances in a magic school too, as every boss's spell does (24 Dec 2026: until
+//    then a rule in a fight with magic damage was refused; docs/GAPS.md);
 // 4. the model's absorbs: absorb.ts absorbDamage, one function (S7a1 Task 2 [Fable, 6 Dec 2026, Q1]; tests/engine-pri-model-absorb.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -89,15 +89,20 @@ test("the caps hold on a model's splits: the script's remaining amount falls, an
   assert.equal(own(), undefined, "removed once the remaining amount is used up (PAL l.633–636)");
 });
 
-test("the build: a rule in a fight whose module deals a magic school is refused (the split's partial resist on the paladin is not built)", () => {
+test("a rule in a fight with magic damage (Marrowgar's Coldflame, Lady Deathwhisper) builds, and a magic hit on a model splits onto the paladin", () => {
   const book = (boss: string) => {
     const playbook = JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
     playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id) }];
     return playbook;
   };
-  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("marrowgar") }), /69146.*school 16.*partial resist/);
-  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("deathwhisper") }), /partial resist/);
-  assert.doesNotThrow(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book("saurfang") }));
+  for (const boss of ["marrowgar", "deathwhisper", "saurfang"])
+    assert.doesNotThrow(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook: book(boss) }), boss);
+  // The lab's model under his Divine Sacrifice takes Marrowgar's Coldflame 69146 (frost, 16).
+  const l = lab();
+  untilSacrificed(l);
+  const from = l.world.events.length;
+  dealDamage(l.world, l.dummy, l.teresa, 69146, 10_000);
+  assert.ok(eventsOf(l.world.events.slice(from), "damage").some((e) => e.unit === l.durgur.id && e.spell === DIVINE_SACRIFICE), "his part of the frost hit");
 });
 
 test("Saurfang 10N with the default raid (models and runners) and the rule at the pull: 70940 on models, their splits on Durgur, no throw", () => {

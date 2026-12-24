@@ -12,6 +12,8 @@ export const MODULE_ENTRIES: readonly number[] = [
   36855, 37890, 38135, 38009, 37949, 38136, 38010, 38222,
   // Saurfang: Deathbringer Saurfang, Blood Beast.
   37813, 38508,
+  // Festergut.
+  36626,
   // The rotation lab's Heroic Training Dummy.
   31146,
 ];

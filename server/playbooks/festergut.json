@@ -1,0 +1,856 @@
+{
+  "version": 2,
+  "boss": "festergut",
+  "title": "Festergut",
+  "middle": [
+    4267.9,
+    3137.3
+  ],
+  "entrance": [
+    4268,
+    3075
+  ],
+  "sources": [
+    "https://www.warcrafttavern.com/wotlk/guides/festergut/",
+    "https://www.warcrafttavern.com/wotlk/guides/festergut-10/",
+    "https://www.mythictrap.com/en/icc/festergut/hardMode",
+    "https://www.engadget.com/2010-06-03-wow-coms-guide-to-festergut.html"
+  ],
+  "allow": [
+    "avoid aoe",
+    "set behind"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits at the door, outside his aggro range; the main tank pulls him at 0.",
+        "deDE": "Der Schlachtzug wartet an der Tür außerhalb seiner Aggro-Reichweite; der Haupttank pullt ihn bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Just outside his aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb seiner Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4264.9,
+            3095.3
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4270.9,
+            3095.3
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4267.9,
+            3093.3
+          ]
+        },
+        "healers": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "hunters": {
+          "mode": "same",
+          "as": "ranged"
+        },
+        "tank-healer": {
+          "mode": "same",
+          "as": "ranged"
+        }
+      }
+    },
+    {
+      "id": "pungent",
+      "when": "pungent",
+      "label": {
+        "enGB": "Pungent Blight",
+        "deDE": "Stechende Seuche"
+      },
+      "notes": {
+        "enGB": "Everyone has three Inoculated now; raid cooldowns.",
+        "deDE": "Jeder hat jetzt dreimal Geimpft; Schlachtzug-Cooldowns."
+      },
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "melee": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "ranged": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "healers": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "hunters": {
+          "mode": "same-phase",
+          "phase": "normal"
+        },
+        "tank-healer": {
+          "mode": "same-phase",
+          "phase": "normal"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "when": "normal",
+      "label": {
+        "enGB": "Fight",
+        "deDE": "Kampf"
+      },
+      "notes": {
+        "enGB": "He stands in the middle of the room, the tanks and the melee under him; the ranged and the healers more than 8 yd from each other around him because of Vile Gas.",
+        "deDE": "Er steht in der Mitte des Raums, Tanks und Nahkampf unter ihm; Fernkampf und Heiler wegen des Ekelgases mehr als 8 m auseinander um ihn herum."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4267.9,
+            3134.3
+          ],
+          "holdBoss": true,
+          "holdOff": 5,
+          "notes": {
+            "enGB": "Under him, close to the melee, so that a spore on one of you reaches all of you. At nine Gastric Bloats the other tank takes him.",
+            "deDE": "Unter ihm, nah beim Nahkampf, damit eine Spore bei einem von euch alle erreicht. Bei neunmal Magenblähung übernimmt der andere Tank."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4269.4,
+            3134.8
+          ],
+          "notes": {
+            "enGB": "Beside the main tank; taunt him when the main tank has nine Gastric Bloats: the tenth kills him.",
+            "deDE": "Neben dem Haupttank; spotte ihn, wenn der Haupttank neunmal Magenblähung hat: Die zehnte tötet ihn."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 3,
+          "angle": 180,
+          "notes": {
+            "enGB": "Under him, behind his back, close together.",
+            "deDE": "Unter ihm, in seinem Rücken, eng zusammen."
+          }
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              4248.6,
+              3142.5
+            ],
+            [
+              4262.7,
+              3156.6
+            ],
+            [
+              4282,
+              3151.4
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "More than 8 yd from everyone: Vile Gas hits everyone within 8 yd of its target.",
+            "deDE": "Mehr als 8 m Abstand zu allen: Das Ekelgas trifft alle im Umkreis von 8 m um sein Ziel."
+          }
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              4253.8,
+              3151.4
+            ],
+            [
+              4273.1,
+              3156.6
+            ]
+          ],
+          "tolerance": 1,
+          "notes": {
+            "enGB": "More than 8 yd from everyone: Vile Gas hits everyone within 8 yd of its target.",
+            "deDE": "Mehr als 8 m Abstand zu allen: Das Ekelgas trifft alle im Umkreis von 8 m um sein Ziel."
+          }
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              4287.2,
+              3142.5
+            ]
+          ],
+          "tolerance": 1
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              4287.2,
+              3142.5
+            ]
+          ],
+          "tolerance": 1
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "swap",
+      "kind": "swap-bloat",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "stacks": 9,
+      "label": {
+        "enGB": "Tank swap at nine Gastric Bloats",
+        "deDE": "Tankwechsel bei neunmal Magenblähung"
+      },
+      "notes": {
+        "enGB": "When the other tank has nine Gastric Bloats, taunt him at once: the tenth explodes.",
+        "deDE": "Wenn der andere Tank neunmal Magenblähung hat, spotte ihn sofort: Die zehnte explodiert."
+      }
+    },
+    {
+      "id": "spores-10",
+      "kind": "gather-spores",
+      "size": 10,
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Gather for the Gas Spores (10 players)",
+        "deDE": "Bei Gassporen sammeln (10 Spieler)"
+      },
+      "notes": {
+        "enGB": "Gas Spores: stand with your group until they burst, then spread again. Three Inoculated before every Pungent Blight.",
+        "deDE": "Gassporen: Steh bei deiner Gruppe, bis sie platzen, dann wieder verteilen. Dreimal Geimpft vor jeder Stechenden Seuche."
+      },
+      "groups": [
+        {
+          "at": [
+            4267.9,
+            3137.3
+          ],
+          "slots": [
+            "mt",
+            "ot",
+            "melee"
+          ],
+          "label": {
+            "enGB": "Under him",
+            "deDE": "Unter ihm"
+          }
+        },
+        {
+          "at": [
+            4267.9,
+            3154.3
+          ],
+          "slots": [
+            "ranged",
+            "healers",
+            "hunters"
+          ],
+          "label": {
+            "enGB": "Ranged",
+            "deDE": "Fernkampf"
+          }
+        }
+      ]
+    },
+    {
+      "id": "spores-25",
+      "kind": "gather-spores",
+      "size": 25,
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Gather for the Gas Spores (25 players)",
+        "deDE": "Bei Gassporen sammeln (25 Spieler)"
+      },
+      "notes": {
+        "enGB": "Gas Spores: stand with your group until they burst, then spread again. Three Inoculated before every Pungent Blight.",
+        "deDE": "Gassporen: Steh bei deiner Gruppe, bis sie platzen, dann wieder verteilen. Dreimal Geimpft vor jeder Stechenden Seuche."
+      },
+      "groups": [
+        {
+          "at": [
+            4267.9,
+            3137.3
+          ],
+          "slots": [
+            "mt",
+            "ot",
+            "melee"
+          ],
+          "label": {
+            "enGB": "Under him",
+            "deDE": "Unter ihm"
+          }
+        },
+        {
+          "at": [
+            4284.9,
+            3137.3
+          ],
+          "slots": [
+            "ranged",
+            "healers"
+          ],
+          "label": {
+            "enGB": "Ranged 1",
+            "deDE": "Fernkampf 1"
+          }
+        },
+        {
+          "at": [
+            4250.9,
+            3137.3
+          ],
+          "slots": [
+            "ranged",
+            "healers",
+            "hunters",
+            "tank-healer"
+          ],
+          "label": {
+            "enGB": "Ranged 2",
+            "deDE": "Fernkampf 2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sacrifice",
+      "kind": "divine-sacrifice",
+      "slots": [
+        "ot",
+        "healers"
+      ],
+      "stage": "pungent",
+      "label": {
+        "enGB": "Divine Sacrifice at Pungent Blight",
+        "deDE": "Heilige Opferung bei der Stechenden Seuche"
+      },
+      "notes": {
+        "enGB": "Paladin: Divine Sacrifice as he casts Pungent Blight, as the raids on Rising Gods do.",
+        "deDE": "Paladin: Heilige Opferung, wenn er die Stechende Seuche wirkt, wie die Raids auf Rising Gods."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "notes": {
+        "enGB": "The tanks die to five or six swings in 6 s in heroic (our 25H main tank: 102k in 6 s at 56 s; Rising Gods tanks live through 104-163k). With these rules 25H ends at 45 % boss health left instead of 52 %, 10H stays 5 of 10, the normal modes are unchanged (seeds 1-10, 22 Dec 2026).",
+        "deDE": "Im heroischen Modus sterben die Tanks an fünf oder sechs Schlägen in 6 s (unser 25H-Haupttank: 102k in 6 s nach 56 s; die Tanks von Rising Gods überleben 104–163k). Mit diesen Regeln endet 25H bei 45 % statt 52 % Bossleben, 10H bleibt bei 5 von 10, die normalen Modi sind unverändert (Seeds 1–10, 22. Dez. 2026)."
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    },
+    {
+      "id": "spread-ranged-25",
+      "size": 25,
+      "when": [
+        {
+          "if": "counter",
+          "counter": "sporeHolders",
+          "below": 1
+        },
+        {
+          "if": "fightTime",
+          "from": 0
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "tolerance": 1,
+          "spots": [
+            [
+              4272.6,
+              3113.8
+            ],
+            [
+              4287.9,
+              3124
+            ],
+            [
+              4291.4,
+              3142
+            ],
+            [
+              4281.2,
+              3157.3
+            ],
+            [
+              4272.6,
+              3160.8
+            ],
+            [
+              4263.2,
+              3113.8
+            ],
+            [
+              4247.9,
+              3124
+            ],
+            [
+              4244.4,
+              3142
+            ],
+            [
+              4254.6,
+              3157.3
+            ]
+          ]
+        }
+      },
+      "label": {
+        "enGB": "Own places, 25 players (Ranged)",
+        "deDE": "Eigene Plätze, 25 Spieler (Fernkampf)"
+      },
+      "notes": {
+        "enGB": "Eight on each side of him, more than 8 yd apart because of Vile Gas.",
+        "deDE": "Acht auf jeder Seite von ihm, wegen des Ekelgases mehr als 8 m auseinander."
+      }
+    },
+    {
+      "id": "spread-healers-25",
+      "size": 25,
+      "when": [
+        {
+          "if": "counter",
+          "counter": "sporeHolders",
+          "below": 1
+        },
+        {
+          "if": "fightTime",
+          "from": 0
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "tolerance": 1,
+          "spots": [
+            [
+              4281.2,
+              3117.3
+            ],
+            [
+              4291.4,
+              3132.6
+            ],
+            [
+              4287.9,
+              3150.6
+            ],
+            [
+              4254.6,
+              3117.3
+            ],
+            [
+              4247.9,
+              3150.6
+            ]
+          ]
+        }
+      },
+      "label": {
+        "enGB": "Own places, 25 players (Healers)",
+        "deDE": "Eigene Plätze, 25 Spieler (Heiler)"
+      },
+      "notes": {
+        "enGB": "Eight on each side of him, more than 8 yd apart because of Vile Gas.",
+        "deDE": "Acht auf jeder Seite von ihm, wegen des Ekelgases mehr als 8 m auseinander."
+      }
+    },
+    {
+      "id": "spread-hunters-25",
+      "size": 25,
+      "when": [
+        {
+          "if": "counter",
+          "counter": "sporeHolders",
+          "below": 1
+        },
+        {
+          "if": "fightTime",
+          "from": 0
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "tolerance": 1,
+          "spots": [
+            [
+              4263.2,
+              3160.8
+            ]
+          ]
+        }
+      },
+      "label": {
+        "enGB": "Own places, 25 players (Hunters)",
+        "deDE": "Eigene Plätze, 25 Spieler (Jäger)"
+      },
+      "notes": {
+        "enGB": "Eight on each side of him, more than 8 yd apart because of Vile Gas.",
+        "deDE": "Acht auf jeder Seite von ihm, wegen des Ekelgases mehr als 8 m auseinander."
+      }
+    },
+    {
+      "id": "spread-tank-healer-25",
+      "size": 25,
+      "when": [
+        {
+          "if": "counter",
+          "counter": "sporeHolders",
+          "below": 1
+        },
+        {
+          "if": "fightTime",
+          "from": 0
+        }
+      ],
+      "slots": [
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "tolerance": 1,
+          "spots": [
+            [
+              4244.4,
+              3132.6
+            ]
+          ]
+        }
+      },
+      "label": {
+        "enGB": "Own places, 25 players (Tank healer)",
+        "deDE": "Eigene Plätze, 25 Spieler (Tankheiler)"
+      },
+      "notes": {
+        "enGB": "Eight on each side of him, more than 8 yd apart because of Vile Gas.",
+        "deDE": "Acht auf jeder Seite von ihm, wegen des Ekelgases mehr als 8 m auseinander."
+      }
+    }
+  ]
+}

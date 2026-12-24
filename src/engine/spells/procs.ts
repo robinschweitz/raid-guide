@@ -1163,6 +1163,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // Blood 72409). None has SPELL_ATTR0_AURA_IS_DEBUFF or Mechanic IMMUNE_SHIELD; the spell_custom_attr rows of 69146 (0x20000000) and 72255
   // (0x8000) set no positivity.
   67767, 69055, 69062, 69065, 69075, 69146, 70594, 70659, 70670, 70903, 70906, 71001, 71236, 71254, 71420, 71544, 72255, 72380, 72385, 72409, 72905,
+  // Festergut's (24 Dec 2026), all negative: SCHOOL_DAMAGE of Pungent Blight 69195, Gaseous Blight 69159, Gastric Bloat 72219, Gastric Explosion 72227 and
+  // Malleable Goo 72297; PERIODIC_DAMAGE of Blighted Spores 69290 and Vile Gas 69240; Vile Gas 69244's SCHOOL_DAMAGE at the allies around its caster.
+  69195, 69159, 69290, 69240, 69244, 72219, 72227, 72297,
   // The consumables (20 Dec 2026, character/consumables.ts): HEAL 43185, ENERGIZE 43186, the flasks' and Well Fed's attack power 99 and 124,
   // MOD_DAMAGE_DONE 13, MOD_HEALING_DONE 135, MOD_STAT 29 and health 34, Indestructible's armour 22, Speed's and Wild Magic's ratings 189, every
   // value above 0 at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no Mechanic, no spell_custom_attr row: positive.

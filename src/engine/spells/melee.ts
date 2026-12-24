@@ -23,6 +23,7 @@ import { MODEL_DEFENSIVES } from "../defensiveModels.ts";
 import { totalAttackPower, weaponDamageRange, type Sheet, type Weapon } from "../character/sheet.ts";
 import { ATTR, creatureCombatOf, DMG_CLASS, EFFECT, effectPoints, hasAttr, moduleSpellInfo, recordOf, WEAPON_EFFECTS, type SpellInfo } from "./data.ts";
 import { DIFFICULTY, isImmuneToSchoolMask, isImmuneToSpell } from "./immunity.ts";
+import { doneHooks } from "../hooks.ts";
 import { addPct, applyModF, AURA, auraEffectsOf, auraEffectsOfType, auraProductF, auraSum, controlStateOf, heldAmount, heldSum, isAffected, isControlled, OP, schoolThreatFactor, type CastContext } from "./mods.ts";
 import { allEffectsMechanics, calcValue, classScript7277, RAGE_OF_RIVENDARE, rageOfRivendare, DIRTY_DEEDS_MELEE, dirtyDeeds, diseasesByCaster, dkDummyAmount, effectValue, validateAttribute6 } from "./damage.ts";
 import { addComboPointGain } from "./combo.ts";
@@ -957,6 +958,8 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
   const rng = unitRng(world, attacker);
   let r = calculateSwing(world, attacker, victim, hand, rng);
   const school = weaponOfHand(attacker, hand).school;
+  const done = world.boss === undefined ? undefined : doneHooks[world.boss];
+  if (done && r.damage > 0) r = { ...r, damage: Math.round(r.damage * done(attacker)) };
   // CalcAbsorbResist (U l.1977–1997, l.2344–2389): a non-physical swing's partial resist first (l.2356–2385; rolls.ts rollSpellResist), then
   // the absorbs.
   let resisted = 0;

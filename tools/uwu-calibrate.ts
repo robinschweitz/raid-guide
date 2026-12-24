@@ -182,6 +182,10 @@ export const ATTACKERS: { boss: string; kind: string; names: string[]; base: num
   { boss: "lord-marrowgar", kind: "Marrowgar", names: ["Lord Marrowgar", "Lord Mark'gar"], base: 177.074, attackPower: 805, attackTime: 1000 },
   // Saurfang's (script.ts l.335): the same class row, 1 s; his swings carry Blood Power.
   { boss: "deathbringer-saurfang", kind: "Saurfang", names: ["Deathbringer Saurfang", "Todesbringer Saurfang"], base: 177.074, attackPower: 805, attackTime: 1000 },
+  // Festergut and Rotface (creature_classlevelstats level 83 class 1: the same damage and attack power; BaseAttackTime 0, so 2 s,
+  // ObjectMgr.cpp l.1133). Festergut's swings carry Inhaled Blight (inhaledAt).
+  { boss: "festergut", kind: "Festergut", names: ["Festergut", "Fauldarm"], base: 177.074, attackPower: 805, attackTime: 2000 },
+  { boss: "rotface", kind: "Rotface", names: ["Rotface", "Modermiene"], base: 177.074, attackPower: 805, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "Deathwhisper", names: ["Lady Deathwhisper", "Lady Todeswisper"], ...DEATHWHISPER.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "fanatic", names: ["Cult Fanatic", "Fanatischer Kultist"], ...CULTIST.fanatic!.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "deformedFanatic", names: ["Deformed Fanatic", "Deformierter Fanatiker"], ...CULTIST.deformedFanatic!.weapon, attackTime: 2000 },
@@ -243,6 +247,7 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
     const cd = onCooldown(f);
     const power = f.source.boss === "deathbringer-saurfang" ? bloodPower(f) : null;
     const powerAt = power ? atTime(power.at) : null;
+    const inhaled = f.source.boss === "festergut" ? inhaledAt(f) : null;
     const states = new Map((f.creatures ?? []).map((c) => [c, creatureState(c)] as const));
     for (const c of f.creatures ?? []) for (const e of c.events) {
       if (e[0] < 0 || e[4] !== 1 || !/^SWING_/.test(e[1])) continue;
@@ -254,7 +259,8 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
       if (!state) continue;
       const raw = rawHit(e);
       if (raw === null) continue;
-      const bonus = powerAt ? 1 + powerAt(e[0]) / 100 : 1;
+      const bonus = powerAt ? 1 + powerAt(e[0]) / 100 : inhaled ? inhaled(e[0]) : 1;
+      if (bonus === null) continue;
       const key = `${a.boss}|${a.kind}|${f.source.mode}`;
       const s = xs.get(key) ?? { values: [] as number[], tanks: new Map<string, number[]>(), info: new Map<string, { share: number; n: number; cls: string }>() };
       const v = raw / tank.share / bonus / state.factor / unit(a.base, a.attackPower + state.attackPowerOff, a.attackTime), who = `${stamp(f)} ${e[3]}`;
@@ -265,6 +271,23 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
     }
   }
   return estimates(xs);
+}
+
+/** Pungent Blight's hit (69195, 71219, 73031, 73032); Inhaled Blight +25 % a stack, with 25 players +30 % (69166, 71912). */
+const PUNGENT = new Set([69195, 71219, 73031, 73032]);
+/**
+ * Festergut's own damage bonus at a time of the fight: an Inhaled Blight stack at 33.5, 67.5 and 101.5 s of each cycle (Inhale Blight at 30 s
+ * and every 34 s, 3.5 s cast: festergut/script.ts RISING_GODS), none again once Pungent Blight lands (from the log); null within 1 s of a change.
+ */
+function inhaledAt(f: Fixture): (t: number) => number | null {
+  const step = size(f) === 25 ? 0.3 : 0.25;
+  const ends = [...new Set(f.events.filter((e) => PUNGENT.has(e[4]) && e[0] >= 0).map((e) => e[0]))].filter((t, i, all) => i === 0 || t - all[i - 1]! > 5000);
+  return (t) => {
+    const last = ends.filter((x) => x <= t).at(-1), from = last === undefined ? 0 : last + 1000; // the next inhale 31 s after it lands: 30 + 1
+    const stacks = [33500, 67500, 101500];
+    if ([...stacks.map((x) => from + x), ...ends].some((x) => Math.abs(t - x) < 1000)) return null;
+    return 1 + step * stacks.filter((x) => t > from + x).length;
+  };
 }
 
 type Samples = Map<string, { values: number[]; tanks: Map<string, number[]>; info: Map<string, { share: number; n: number; cls: string }> }>;

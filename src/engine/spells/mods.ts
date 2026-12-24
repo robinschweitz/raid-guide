@@ -4,7 +4,7 @@
 // holds in the fight (Unit.auras, each effect at its base points or the amount its cast gave).
 
 import type { Aura, Unit } from "../types.ts";
-import { ATTR, AURA_EFFECTS, dataGeneration, hasAttr, recordOf, scriptNamesOf, type SpellInfo, type SpellRecord } from "./data.ts";
+import { ATTR, AURA_EFFECTS, dataGeneration, hasAttr, isModuleSpell, moduleSpellInfo, recordOf, scriptNamesOf, type SpellInfo, type SpellRecord } from "./data.ts";
 import { auraScripts, inScript } from "./hooks.ts";
 import { totalModifier, totalMultiplier } from "./stacking.ts";
 import { registeredOwner } from "../petOwners.ts";
@@ -358,6 +358,15 @@ export function spellModsOfOp(unit: Unit, op: number): readonly AuraEffectView[]
  * by other code, its base points (the cast's own amounts, U l.4447–4454, else the DBC's) times its stacks.
  */
 export const heldAmount = (aura: Aura, e: { i: number; points: number }): number => aura.amounts?.[e.i] ?? (aura.base?.[e.i] ?? e.points) * (aura.stacks ?? 1);
+
+/** SPELL_AURA_MOD_COMBAT_SPEED_PCT (SpellAuraDefines.h). */
+const MOD_COMBAT_SPEED_PCT = 252;
+/**
+ * The amount of a boss module's aura that changes its holder's cast and attack speed (HandleModCombatSpeedPct SAE l.4806–4828: every cast and all
+ * three attack times), or 0: Putricide's Malleable Goo 72297 at Festergut (−250). Module auras have no record in the runner's store.
+ */
+export const moduleCombatSpeed = (aura: Aura): number =>
+  aura.since === undefined && isModuleSpell(aura.spell) ? moduleSpellInfo(aura.spell).effects.reduce((sum, e) => sum + (e.aura === MOD_COMBAT_SPEED_PCT ? e.points : 0), 0) : 0;
 
 /** MOD_CONFUSE 5, MOD_FEAR 7, MOD_STUN 12 (SAD): UNIT_STATE_CONFUSED, _FLEEING, _STUNNED, which make UNIT_STATE_CONTROLLED (UnitDefines.h l.218). */
 const CONTROL_AURAS: readonly number[] = [5, 7, 12];

@@ -39,3 +39,11 @@ export const deathHooks: Record<string, DeathHook> = {};
  * ThreatReference::ShouldBeOffline): what the registry holds, read without importing it.
  */
 export const charmTables: Record<string, Pick<BossModule, "charms" | "units">> = {};
+
+/**
+ * By boss module: the factor on a player's own damage from an aura the module put on him (Festergut's Gastric Bloat 72219, MOD_DAMAGE_PERCENT_DONE
+ * 79 of 10 a stack on every school). The module's auras have no record in the runner's store, so its aura readers do not see them; spells/cast.ts
+ * strike and spells/melee.ts's swing multiply by it, before the threat.
+ */
+export type DoneHook = (unit: Unit) => number;
+export const doneHooks: Record<string, DoneHook> = {};

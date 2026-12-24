@@ -22,18 +22,16 @@ const KEYS: RuleKeys = { spent: "divineSacrifice", asked: "divineSacrificeAsked"
 export const DIVINE_SACRIFICE_RULE = "divine-sacrifice";
 
 /**
- * Throws on a divine-sacrifice rule that cannot fire as written (buildScenario): a stage the playbook lacks, a health outside 1–99; and a
- * fight whose module deals a magic school (`schools`, combat.ts moduleDamageSchools): the split's part on the paladin takes his partial
- * resist of a non-physical school (CalcAbsorbResist(…, true) U l.2666, the resist U l.2357), which needs a player's resistances: not
- * built (absorb.ts splitDamage), refused here rather than at a hit [Fable, 6 Dec 2026, Q2's fallback].
+ * Throws on a divine-sacrifice rule that cannot fire as written (buildScenario): a stage the playbook lacks, a health outside 1–99. A fight
+ * with magic damage was refused until 24 Dec 2026, for the split's partial resist on the paladin (CalcAbsorbResist(…, true) U l.2666, l.2357);
+ * his part now ignores his resistances, as every boss's spell does at every player (absorb.ts splitDamage, docs/GAPS.md). Rising Gods' raids
+ * cast it as Festergut's Pungent Blight comes.
  */
-export function checkDivineSacrificeRules(book: Playbook, schools: ReadonlyMap<number, number> = new Map()): void {
+export function checkDivineSacrificeRules(book: Playbook): void {
   for (const rule of book.mechanics ?? []) {
     if (rule.kind !== DIVINE_SACRIFICE_RULE) continue;
     if (rule.stage !== undefined && !book.phases.some((p) => p.id === rule.stage)) throw new Error(`the playbook "${book.boss}": divine-sacrifice rule ${rule.id}: no stage "${rule.stage}"`);
     if (rule.health !== undefined && !(rule.health >= 1 && rule.health <= 99)) throw new Error(`the playbook "${book.boss}": divine-sacrifice rule ${rule.id}: health must be 1–99`);
-    for (const [spell, school] of schools)
-      if (school & ~1) throw new Error(`the playbook "${book.boss}": divine-sacrifice rule ${rule.id}: the fight deals spell ${spell} of school ${school}; the split's partial resist of a magic school on the paladin (CalcAbsorbResist U l.2357) is not built`);
   }
 }
 

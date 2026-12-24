@@ -17,6 +17,7 @@ import { holds, trackEnded } from "./conditions.ts";
 import { timeUntil, type Timer } from "./timers.ts";
 import { ruleHolds } from "./ownRules.ts";
 import { clearPlace, inFront } from "./fronts.ts";
+import { GATHER_LEASH, gatherPlace, gatherSpot } from "./gather.ts";
 
 const TICK = 200;
 /** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
@@ -318,6 +319,16 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       if (run.trapped[unit.id] === cycle || world.time < ((unit.ai.trapReady as number | undefined) ?? 0)) continue;
       const spot = offset(b.pos, angleTo(b.pos, order.spot), b.combatReach + 1);
       return { ...order, mode: "mechanic", rule: rule.id, cycle, spot, leash: 1, why: { kind: "rule", rule: rule.id, unit: "boss" } };
+    }
+    if (def.rule === "gather") {
+      const aura = module.spells[def.aura];
+      if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
+      const at = gatherPlace(world, run, rule, aura, unit);
+      if (!at || !b) continue;
+      const why: Why = { kind: "rule", rule: rule.id, unit: "boss" };
+      const together = gatherSpot(at, module.zones(world), b.pos);
+      const { spot, leash } = besideBurning(world, module, b, unit, { mode: "fixed" }, together, GATHER_LEASH, why);
+      return { ...order, mode: "mechanic", rule: rule.id, spot, leash, why };
     }
     if (def.rule !== "reach") continue;
     const far = inWorld(world)

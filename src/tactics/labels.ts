@@ -128,6 +128,10 @@ const enGB = {
   ruleLead: "Seconds before",
   ruleDistance: "When this close to its target (yd)",
   rulePower: "From the boss's power",
+  gather: {
+    group: "Group", members: "Who gathers here", add: "+ New gathering place", remove: "Remove this place",
+    hint: "A group chosen at several places is shared out among them. If a place has nobody with the debuff, someone goes there from a place with two.",
+  },
   moves: {
     heading: "The bots' own moves",
     names: { "avoid aoe": "Out of area damage", "set behind": "Melee step behind their target" },
@@ -527,6 +531,10 @@ const deDE: Labels = {
   ruleLead: "Sekunden vorher",
   ruleDistance: "Wenn sie so nah an ihrem Ziel ist (m)",
   rulePower: "Ab Macht des Bosses",
+  gather: {
+    group: "Gruppe", members: "Wer sich hier sammelt", add: "+ Neuer Sammelplatz", remove: "Diesen Platz entfernen",
+    hint: "Eine Gruppe, die an mehreren Plätzen gewählt ist, teilt sich auf. Hat an einem Platz niemand den Effekt, kommt jemand von einem Platz mit zweien.",
+  },
   moves: {
     heading: "Eigene Bewegungen der Bots",
     names: { "avoid aoe": "Aus Flächenschaden gehen", "set behind": "Nahkampf geht hinter sein Ziel" },

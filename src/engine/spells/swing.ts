@@ -9,7 +9,7 @@
 import type { Aura, Unit, World } from "../types.ts";
 import { isMeleeSpec as meleeSpec } from "../character/specs.ts";
 import { ATTR, AURA_EFFECTS, hasAttr, recordOf, spellInfo, type SpellInfo } from "./data.ts";
-import { auraEffectsOf, hasteFactor, heldAmount, holdsControl, isAffected, type CastContext } from "./mods.ts";
+import { auraEffectsOf, hasteFactor, heldAmount, holdsControl, isAffected, moduleCombatSpeed, type CastContext } from "./mods.ts";
 import { auraHooks } from "./hooks.ts";
 import type { CasterState } from "./state.ts";
 import { checkHeldMeleeStats, checkHeldRangedStats, creatureOf, hasInArc, swing, weaponOfHand, withinMeleeRange, type AttackType, type Hand } from "./melee.ts";
@@ -189,6 +189,10 @@ export function attackSpeedOf(unit: Unit, hand: AttackType, without?: Aura, extr
     if (!applied.has(e)) continue;
     const by = hasteFactor(e.amount);
     field = f(field * by); pct = f(pct * by);
+  }
+  for (const aura of extra ? [...unit.auras, extra] : unit.auras) {
+    const v = aura === without ? 0 : moduleCombatSpeed(aura);
+    if (v !== 0) { const by = hasteFactor(v); field = f(field * by); pct = f(pct * by); }
   }
   return { field, pct };
 }

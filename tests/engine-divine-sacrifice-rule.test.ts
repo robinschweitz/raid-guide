@@ -57,13 +57,13 @@ test("a rule at the pull (the lab): one Divine Sacrifice from Durgur through the
     || valdris.auras.some((a) => a.spell === DIVINE_GUARDIAN), "Divine Guardian's 70940 on Valdris");
 });
 
-test("a rule with model members in the raid (Saurfang, physical damage): it fires at the pull; in Marrowgar's fight (Coldflame, fire) it is refused at the build", () => {
+test("a rule with model members in the raid (Saurfang, physical damage): it fires at the pull; in Marrowgar's fight (Coldflame, a magic school) it builds too", () => {
   const { world, casts } = saurfang({}, 30_000);
   assert.equal(casts.length, 1);
   assert.equal(casts[0]!.launched, world.combatStart!);
   const playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8")) as Playbook;
   playbook.mechanics = [...(playbook.mechanics ?? []), { id: "ds", kind: "divine-sacrifice", slots: playbook.slots.map((s) => s.id) }];
-  assert.throws(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook }), /spell 69146 of school 16.*partial resist/);
+  assert.doesNotThrow(() => buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook }));
 });
 
 test("a rule at a boss health: not before the boss is at or below it", () => {

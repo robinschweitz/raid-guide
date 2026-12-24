@@ -42,6 +42,7 @@ import { addItem, CREATE_ITEM, isPotionSpell, itemCooldownOf, potionUsed, takeIt
 /** SPELL_EFFECT_MODIFY_THREAT_PERCENT (SharedDefines.h). */
 const MODIFY_THREAT_PERCENT = 125;
 import { isPositiveSpell, itemProcsOfSpell, procCast, procFinish, procFlagsOf, procHit, procPeriodic } from "./procs.ts";
+import { doneHooks } from "../hooks.ts";
 import { auraHooks, auraScripts, castHooks, castProvisions, checkScriptCast, inScript, outsideScripts, provisionHooks } from "./hooks.ts";
 import { diminishHit, drHitOf, registerDiminished } from "./diminishing.ts";
 import { casterState, missilesOf, type CasterState, type Missile, type Queued } from "./state.ts";
@@ -3377,6 +3378,8 @@ export function strike(world: World, caster: Unit, target: Unit, spell: SpellInf
   // A hit an absorb took whole still logs its damage event (SendSpellNonMeleeDamageLog with the absorb, U l.1662–1680); no
   // threat for it here (no damage dealt).
   if (damage <= 0 && !extra.absorbed) return;
+  const done = world.boss === undefined ? undefined : doneHooks[world.boss];
+  if (done) damage = Math.round(damage * done(caster));
   // The damage after damageTaken (or melee.ts's taken step) and the absorbs: applyDamage, no second taken step (Task 1 of S2a1).
   applyDamage(world, caster, target, spell.id, Math.max(0, damage), extra);
   if (damage <= 0) return;

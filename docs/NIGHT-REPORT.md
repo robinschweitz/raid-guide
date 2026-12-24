@@ -7889,3 +7889,22 @@ spike in that fight, a splash and no choice of target); corrected, it passes. go
 **Gaps:** docs/GAPS.md, "The 264 gear of the heroic modes": three weapons are our own choice.
 
 **Not verified:** no AzerothCore reference run of the heroic trinkets; the 10H character sheet not opened in the browser (the 25H one was on 22 Dec).
+
+## Festergut (24 Dec 2026)
+
+The owner: "Baue danach bitte alle anderen bosse". The first of them.
+
+**Result, bots only, seeds no run had used before:** 25H 100 of 100, 10H 100 of 100, 25N 20 of 20, 10N 20 of 20.
+
+**Built:**
+- His fight in all four modes (src/engine/bosses/festergut), his texts and spells in enGB and deDE, his room, his checks and timeline.
+- The gather rule (gather.ts): groups meet at their places while players hold an aura, each group with a holder. In the tactics editor its places and groups can be changed.
+- Two effects of boss auras on players the engine did not have: slower casts and swings (Malleable Goo), more damage done (Gastric Bloat).
+- A Divine Sacrifice rule may stand in a fight with magic damage.
+
+**Checked:** the whole suite in three parts: 3571 passed, 3 skipped, 0 failed (tests/engine-festergut.test.ts is new; the two Divine Sacrifice tests that expected the refusal were changed).
+golden: all 36 runs identical. tsc. Every spec presses every button in his room. The tactics editor opens him (deDE, 10N) without errors: the room, the spore groups at 30 s, the gather rule's places and members.
+
+**Gaps:** docs/GAPS.md, "Festergut".
+
+**Not verified:** no AzerothCore reference run; a fight with a human player in the training page was not played.

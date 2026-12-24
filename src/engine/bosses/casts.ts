@@ -10,6 +10,8 @@ export const MODULE_CASTS: readonly number[] = [
   71254, 71420, 71236, 70903, 70900, 70901, 70594, 70906, 71237,
   // Saurfang: Blood Nova's cast, Mark of the Fallen Champion.
   72378, 72293,
+  // Festergut: Inhale Blight, Pungent Blight.
+  69165, 69195,
 ];
 
 /**
@@ -44,6 +46,8 @@ export const MODULE_DAMAGE: readonly number[] = [
   72905, 71544, 71254, 71420, 71001, 71236, 70903, 70594, 70906, 70659, 70670, 67767,
   // Saurfang: Blood Nova, Rune of Blood's leech, Boiling Blood, Mark of the Fallen Champion's damage.
   72380, 72409, 72385, 72255,
+  // Festergut: Pungent Blight, Gaseous Blight, Blighted Spores, Vile Gas and what its victims spew, Gastric Bloat and Explosion, Malleable Goo.
+  69195, 69159, 69290, 69240, 69244, 72219, 72227, 72297,
 ];
 
 /**

@@ -1,0 +1,92 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36626": {
+      "enGB": "Festergut",
+      "deDE": "Fauldarm"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36626,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16907,
+      "enGB": "No! You killed Stinky! You Pay!",
+      "deDE": "Nein! Ihr tötet Stinki! Ihr jetzt dran!"
+    },
+    {
+      "creature": 36626,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16901,
+      "enGB": "Fun time?",
+      "deDE": "Zeit für Spaß?"
+    },
+    {
+      "creature": 36626,
+      "group": 3,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s releases Gas Spores!",
+      "deDE": "%s lässt die Gassporen frei!"
+    },
+    {
+      "creature": 36626,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16906,
+      "enGB": "I not feel so good...",
+      "deDE": "Ich fühl mich nicht gut..."
+    },
+    {
+      "creature": 36626,
+      "group": 5,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s begins to cast |cFFFF7F00Pungent Blight!|r",
+      "deDE": "%s beginnt, |cFFFF7F00'Stechende Seuche'|r zu wirken!"
+    },
+    {
+      "creature": 36626,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 16902,
+      "enGB": "Daddy, I did it!",
+      "deDE": "Papi, das war ich!"
+    },
+    {
+      "creature": 36626,
+      "group": 7,
+      "id": 1,
+      "type": 14,
+      "sound": 16903,
+      "enGB": "Dead, dead, dead!",
+      "deDE": "Tot, tot, tot!"
+    },
+    {
+      "creature": 36626,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 16905,
+      "enGB": "Fun time over!",
+      "deDE": "Kein Spaß mehr!"
+    },
+    {
+      "creature": 36626,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 16904,
+      "enGB": "Da ... Ddy...",
+      "deDE": "Pa... pi..."
+    }
+  ]
+}
