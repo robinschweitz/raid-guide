@@ -516,6 +516,7 @@ function removeNoStackAuras(world: World, caster: Unit, target: Unit, spell: Spe
 
 /** SPELL_ATTR5_LIMIT_N (SharedDefines.h l.560): SpellInfo::IsSingleTarget (SI l.1397–1404). */
 const LIMIT_N = { ex: 5, bit: 0x00000020 };
+export const isSingleTarget = (spell: SpellInfo): boolean => hasAttr(spell, LIMIT_N);
 /** SPELL_AURA_CONTROL_VEHICLE 236 (SAD): a single-target aura too (U l.4488); not built. */
 const CONTROL_VEHICLE = 236;
 const singleTargetSpecific = (id: number): number | null => {

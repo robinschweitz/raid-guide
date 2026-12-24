@@ -12,7 +12,9 @@
   ],
   "sources": [
     "https://www.youtube.com/watch?v=VV0O787IMDk",
-    "https://www.warcrafttavern.com/wotlk/guides/deathbringer-saurfang-10/"
+    "https://www.warcrafttavern.com/wotlk/guides/deathbringer-saurfang-10/",
+    "https://www.warcrafttavern.com/wotlk/guides/deathbringer-saurfang/",
+    "https://www.engadget.com/2010-05-02-the-light-and-how-to-swing-it-healing-through-heroic-deathbring.html"
   ],
   "allow": [
     "avoid aoe",
@@ -380,6 +382,38 @@
         "enGB": "From 70 Blood Power on he hits 70 % harder: while you hold him, use your next defensive cooldown (Death Knight: Vampiric Blood, then Icebound Fortitude; Paladin: Divine Protection).",
         "deDE": "Ab 70 Blutmacht schlägt er 70 % härter: Solange du ihn hältst, zieh deinen nächsten Defensiv-Cooldown (Todesritter: Vampirblut, dann Eisige Gegenwehr; Paladin: Göttlicher Schutz)."
       }
+    },
+    {
+      "id": "sacrifice-first",
+      "kind": "divine-sacrifice",
+      "slots": [
+        "healers"
+      ],
+      "health": 28,
+      "label": {
+        "enGB": "Divine Sacrifice below 28 %",
+        "deDE": "Heilige Opferung unter 28 %"
+      },
+      "notes": {
+        "enGB": "In the last phase his swings and the marks hurt most: the raid's paladin healer takes 30 % of his group's damage and the raid takes less. Rising Gods' raids cast it in all six 25H kills, mostly near the end.",
+        "deDE": "In der Schlussphase tun seine Schläge und die Male am meisten weh: der Paladinheiler für den Schlachtzug nimmt 30 % des Schadens seiner Gruppe auf sich, und der Schlachtzug erleidet weniger. Auf Rising Gods wirken die Raids es in allen sechs 25H-Kills, meist gegen Ende."
+      }
+    },
+    {
+      "id": "sacrifice-second",
+      "kind": "divine-sacrifice",
+      "slots": [
+        "tank-healer"
+      ],
+      "health": 18,
+      "label": {
+        "enGB": "Divine Sacrifice below 18 %",
+        "deDE": "Heilige Opferung unter 18 %"
+      },
+      "notes": {
+        "enGB": "In the last phase his swings and the marks hurt most: the tank healer takes 30 % of his group's damage and the raid takes less. Rising Gods' raids cast it in all six 25H kills, mostly near the end.",
+        "deDE": "In der Schlussphase tun seine Schläge und die Male am meisten weh: der Tankheiler nimmt 30 % des Schadens seiner Gruppe auf sich, und der Schlachtzug erleidet weniger. Auf Rising Gods wirken die Raids es in allen sechs 25H-Kills, meist gegen Ende."
+      }
     }
   ],
   "targets": [
@@ -399,6 +433,221 @@
     }
   ],
   "rules": [
+    {
+      "id": "marked-to-middle",
+      "label": {
+        "enGB": "25 players: marked players go to the middle",
+        "deDE": "25 Spieler: Gezeichnete gehen in die Mitte"
+      },
+      "notes": {
+        "enGB": "With the Mark of the Fallen Champion: go to him and stay there. All healers reach you in the middle (three of six do not reach the outer places), and Blood Nova picks nobody within 12 yd of him. Measured (24 Dec 2026, 25H, him hitting 12 % harder, seeds 1141-1190): 50 of 50 won, without the rule 46.",
+        "deDE": "Mit dem Mal des gefallenen Champions: Geh zu ihm und bleib dort. In der Mitte erreichen dich alle Heiler (die äußeren Plätze erreichen drei von sechs nicht), und die Blutnova wählt niemanden im Umkreis von 12 m um ihn. Gemessen (24. Dez. 2026, 25H, er schlägt 12 % härter zu, Seeds 1141-1190): 50 von 50 gewonnen, ohne die Regel 46."
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "markOfTheFallenChampion"
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer",
+        "hunters"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -498.5,
+            2212
+          ],
+          "react": "flee-beast",
+          "reactDistance": 12
+        }
+      }
+    },
+    {
+      "id": "spread-tank-healer",
+      "label": {
+        "enGB": "25 players: the tank healer 15 yd from him",
+        "deDE": "25 Spieler: Der Tankheiler steht 15 m von ihm"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "tank-healer"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -510.9,
+            2210.3
+          ],
+          "react": "flee-beast",
+          "reactDistance": 12
+        }
+      },
+      "notes": {
+        "enGB": "In reach of both tanks and more than 12 yd from everyone else: Blood Nova hits everyone within 12 yd of its target. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
+        "deDE": "In Reichweite beider Tanks und über 12 m von allen anderen: Die Blutnova trifft alle im Umkreis von 12 m um ihr Ziel. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
+      }
+    },
+    {
+      "id": "spread-healers",
+      "label": {
+        "enGB": "25 players: each healer has his own place",
+        "deDE": "25 Spieler: Jeder Heiler hat seinen eigenen Platz"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "spots": [
+            [
+              -488,
+              2223.7
+            ],
+            [
+              -487.4,
+              2200.6
+            ],
+            [
+              -509.7,
+              2197
+            ],
+            [
+              -512.5,
+              2223.6
+            ],
+            [
+              -500.5,
+              2229.8
+            ]
+          ],
+          "react": "flee-beast",
+          "reactDistance": 12
+        }
+      },
+      "notes": {
+        "enGB": "In the inner ring, more than 12 yd from everyone (Blood Nova), so that at least two of you reach every place. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
+        "deDE": "Im inneren Ring, über 12 m von allen (Blutnova), sodass jeden Platz mindestens zwei von euch erreichen. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
+      }
+    },
+    {
+      "id": "spread-ranged",
+      "label": {
+        "enGB": "25 players: each ranged player has his own place",
+        "deDE": "25 Spieler: Jeder Fernkämpfer hat seinen eigenen Platz"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "move": {
+          "mode": "each",
+          "spots": [
+            [
+              -519.6,
+              2188
+            ],
+            [
+              -522.5,
+              2201.2
+            ],
+            [
+              -529.3,
+              2212.8
+            ],
+            [
+              -526,
+              2225.8
+            ],
+            [
+              -517.5,
+              2236.3
+            ],
+            [
+              -505.4,
+              2242.6
+            ],
+            [
+              -492,
+              2244
+            ],
+            [
+              -497.4,
+              2191.7
+            ],
+            [
+              -492.7,
+              2178.9
+            ]
+          ],
+          "react": "flee-beast",
+          "reactDistance": 12
+        }
+      },
+      "notes": {
+        "enGB": "More than 12 yd from everyone: Blood Nova hits everyone within 12 yd of its target. Kill the Blood Beasts first. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
+        "deDE": "Über 12 m von allen: Die Blutnova trifft alle im Umkreis von 12 m um ihr Ziel. Töte zuerst die Blutbestien. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
+      }
+    },
+    {
+      "id": "spread-hunters",
+      "label": {
+        "enGB": "25 players: the hunter apart from the ranged",
+        "deDE": "25 Spieler: Der Jäger abseits der Fernkämpfer"
+      },
+      "size": 25,
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            -506.1,
+            2179.8
+          ],
+          "react": "flee-beast",
+          "reactDistance": 12
+        }
+      },
+      "notes": {
+        "enGB": "More than 12 yd from everyone. Kill the Blood Beasts first. Run from a Blood Beast that is after you: each of its hits gives him 6 Blood Power.",
+        "deDE": "Über 12 m von allen. Töte zuerst die Blutbestien. Lauf vor einer Blutbestie weg, die dich jagt: Jeder ihrer Schläge gibt ihm 6 Blutmacht."
+      }
+    },
     {
       "id": "dk-vampiric-blood",
       "label": {
@@ -530,6 +779,67 @@
         "cast": 48788,
         "at": "bossTarget",
         "casters": "first"
+      }
+    },
+    {
+      "id": "beacon-marks",
+      "label": {
+        "enGB": "Beacon of Light on a marked player",
+        "deDE": "Flamme des Glaubens auf einen Gezeichneten"
+      },
+      "notes": {
+        "enGB": "The raid's paladin healers keep their Beacon on a player with the Mark of the Fallen Champion: every heal of theirs on another heals him too.",
+        "deDE": "Die Paladinheiler für den Schlachtzug halten ihre Flamme auf einem Spieler mit dem Mal des gefallenen Champions: Jede ihrer Heilungen auf andere heilt ihn mit."
+      },
+      "when": [],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "cast": 53563,
+        "at": "aura:markOfTheFallenChampion",
+        "again": true
+      }
+    },
+    {
+      "id": "beacon-not-tank",
+      "label": {
+        "enGB": "Beacon of Light not on the tank while a mark is out",
+        "deDE": "Flamme des Glaubens nicht auf den Tank, solange es ein Mal gibt"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "markOfTheFallenChampion"
+        }
+      ],
+      "slots": [
+        "healers"
+      ],
+      "do": {
+        "hold": 53563
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
       }
     }
   ]

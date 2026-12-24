@@ -67,8 +67,11 @@ export type MechanicDef =
   | { rule: "reach"; units: readonly string[]; label: Words }
   /** Its slots interrupt these casts of the boss (the module's spell names) with their class interrupt. */
   | { rule: "interrupt"; spells: readonly string[]; icon: string; label: Words }
-  /** A tank of its slots taunts the boss off the other tank once that one holds the playbook's `stacks` of this aura. */
-  | { rule: "taunt-at-stacks"; aura: string; icon: string; label: Words }
+  /**
+   * A tank of its slots taunts the boss off the other tank once that one holds the playbook's `stacks` of this aura. `timer`: the boss's
+   * timer that puts the aura on the holder; the tank who will have to taunt then keeps his taunt for it (bots.ts keepsTaunt).
+   */
+  | { rule: "taunt-at-stacks"; aura: string; timer?: string; icon: string; label: Words }
   /** Its slots crowd-control a player under one of these charm auras (the module's spell names) with their class crowd control. */
   | { rule: "crowd-control"; auras: readonly string[]; icon: string; label: Words }
   /**

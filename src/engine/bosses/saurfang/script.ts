@@ -176,9 +176,12 @@ function gainPower(boss: Unit, amount: number): void {
  *   Blood window or while a beast held Vindication). The tanks' shares come from his level-83 Blood Nova, the beasts are level 82, whose
  *   swings armour takes slightly more of (Unit::CalcArmorReducedDamage's 467.5 × level − 22167.5: 16167.5 against 16635), so the
  *   values read about 2 % low for a tank's 20000–35000 armour (as Deathwhisper's level-82 cultists).
+ * - the Blood Beasts stand 2.75 s before they move or swing (23 Dec 2026): in 24 kills, 6 a mode (the players' answers of uwu-logs), the
+ *   first swing of a wave comes 2.77 s after its summon at the earliest, 2.77-2.99 s in 15 waves, in every mode; none of some 230 swings
+ *   in a wave's first 11 s is earlier (AzerothCore roots them 1.5 s, l.1919).
  */
 export const RISING_GODS = {
-  firstBoilingBlood: 15000, boilingBlood: 16000, bloodNova: 20000, runeOfBlood: 21000, firstBeasts: 40000,
+  firstBoilingBlood: 15000, boilingBlood: 16000, bloodNova: 20000, runeOfBlood: 21000, firstBeasts: 40000, beastRoot: 2750,
   damageModifier: { "10n": 150.5, "25n": 212.7, "10h": 223.5, "25h": 320.9 },
   beastDamageModifier: { "10n": 40.7, "25n": 47.7, "25h": 102.5 } as Partial<Record<World["difficulty"], number>>,
   heroicGains: { boilingBlood: 2, bloodNova: 3, runeOfBlood: 1, runeLeech: 2, beast: 6 },
@@ -265,7 +268,7 @@ function novaTarget(world: World, boss: Unit): Unit | null {
 }
 
 /**
- * The Blood Beasts (72172, 72173): two near him (radius 7), rooted 1.5 s, each at a random non-tank (JustSummoned l.421–428).
+ * The Blood Beasts (72172, 72173): two near him (radius 7), rooted 1.5 s (Rising Gods: RISING_GODS.beastRoot), each at a random non-tank (JustSummoned l.421–428).
  * They are in his summons (l.461), so his death despawns them (his `died`).
  */
 function summonBeasts(world: World, boss: Unit): void {
@@ -277,7 +280,7 @@ function summonBeasts(world: World, boss: Unit): void {
     const beast = addUnit(world, {
       kind: "beast", name: "Blood Beast", level: 82, pos: at, z: floor(at.x, at.y, boss.z ?? SAURFANG.z), facing: boss.facing,
       combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health[world.difficulty], summoner: boss.id,
-      ai: { script: "beast", rootedUntil: world.time + 1500 },
+      ai: { script: "beast", rootedUntil: world.time + (risingGods(world) ? RISING_GODS.beastRoot : 1500) },
     });
     addAura(world, beast, S.resistantSkin, Infinity, beast);
     for (const p of zoneUnits(world)) addThreat(beast, p, 0); // DoZoneInCombat (CAI l.142–158)
@@ -302,6 +305,12 @@ function scentOfBlood(world: World, boss: Unit): void {
     emit(world, { e: "spell", unit: beast.id, spell: S.scentOfBlood, target: beast.id });
     addAura(world, beast, S.scentOfBloodBuff, 10000, beast);
   }
+}
+
+/** The Blood Beasts past their root and whom each is after, for the bots' "flee" reaction: a hit of theirs gives him Blood Power. */
+export function beastPursuits(world: World): { key: number; source: number; target: number }[] {
+  return inWorld(world).filter((u) => u.kind === "beast" && u.alive && u.target !== null && !isControlled(u) && (u.ai as { rootedUntil?: number }).rootedUntil! <= world.time)
+    .map((u) => ({ key: u.id, source: u.id, target: u.target! }));
 }
 
 function execute(world: World, boss: Unit, event: number): void {
@@ -477,7 +486,7 @@ export const saurfangAI: System = (world) => {
 };
 
 /**
- * The Blood Beasts (npc_icc_blood_beast, l.1909–1950): rooted 1.5 s, then they chase and swing on the
+ * The Blood Beasts (npc_icc_blood_beast, l.1909–1950): rooted 1.5 s (Rising Gods 2.75 s), then they chase and swing on the
  * attack table (combat.ts strikeHit), and each hit not nullified gives him 3 Blood Power (Rising Gods' heroic 6): 72176's proc
  * (spell_proc HitMask 0: the default, creature.ts procsOnDoneHit) wants a hit that was not missed, dodged, parried or wholly blocked; a wholly
  * absorbed one counts (PROC_HIT_ABSORB). Their weapon takes beastModifier; heroic Scent of Blood's 72771 makes a swing four times

@@ -64,12 +64,20 @@ export function inWorld(world: World): Unit[] {
   return world.present.map((id) => world.units[id]!);
 }
 
-/** How the fight ended, or null while it goes on: he died, or every player did. */
+/**
+ * How the fight ended, or null while it goes on: he died, or every player did, or nobody he fights is left: a raised player (Reincarnation, a
+ * Soulstone) is not on his threat list until he acts, so when only such are alive the boss has no victim and evades (Creature::SelectVictim,
+ * EnterEvadeMode), the raid's loss. Here he would stand for good (the evade itself is not built).
+ */
 export function fightOver(world: World): "boss" | "raid" | null {
   const units = inWorld(world);
-  if (units.some((u) => u.kind === "boss" && !u.alive)) return "boss";
+  const bosses = units.filter((u) => u.kind === "boss");
+  if (bosses.some((u) => !u.alive)) return "boss";
   const players = units.filter((u) => u.kind === "player");
-  return players.length && players.every((u) => !u.alive) ? "raid" : null;
+  if (!players.length) return null;
+  if (players.every((u) => !u.alive)) return "raid";
+  const fought = (boss: Unit): boolean => units.some((u) => u.alive && u.kind !== "boss" && boss.threat[u.id] !== undefined);
+  return world.combatStart !== null && bosses.length > 0 && players.some((u) => !u.alive) && !bosses.some(fought) ? "raid" : null;
 }
 
 /** A unit leaves the world for good (it stays in `units` under its id, gone, and out of `present`). */

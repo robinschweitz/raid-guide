@@ -125,6 +125,8 @@ export type RuleCondition =
   | { if: "alive"; unit: string; atLeast?: number }
   /** The bot itself holds this aura (a debuff the boss gives, a mark). */
   | { if: "selfAura"; spell: string }
+  /** At least this many living players hold this aura (default 1). */
+  | { if: "raidAura"; spell: string; atLeast?: number }
   /** The bot's own health is below this percent. */
   | { if: "selfHp"; below: number }
   /** The health of the boss's target (the player he attacks: after a tank swap the other tank) is below this percent; never without one. */
@@ -152,7 +154,7 @@ export type RuleAction =
    * unit it picks. `first`: only the first who can; absent: each of them. `again`: as long as the conditions hold it casts each time the spell
    * is ready (not at a unit of a kind, which comes again by itself).
    */
-  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "fallen" | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
+  | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true }
   /** The rule's slots leave this spell of their rotation out while it holds, before the pull too (23 Dec 2026). A cast rule's cast stays. */
   | { hold: number };
 

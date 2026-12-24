@@ -389,7 +389,7 @@ export class Inspector {
     if (!rule.when.length) hint(o.noConditions);
     const fresh = (kind: RuleConditionKind): RuleCondition => {
       switch (kind) {
-        case "bossCasting": case "bossAura": case "selfAura": return { if: kind, spell: spells[0]?.[0] ?? "" };
+        case "bossCasting": case "bossAura": case "selfAura": case "raidAura": return { if: kind, spell: spells[0]?.[0] ?? "" };
         case "bossHp": case "bossPower": return { if: kind, below: 50 };
         case "timer": return { if: "timer", timer: Object.keys(module.timers)[0] ?? "", within: 5 };
         case "alive": return { if: "alive", unit: units[0]?.[0] ?? "" };
@@ -403,7 +403,7 @@ export class Inspector {
     };
     // The kinds this boss can name (a timer, unit or counter kind only where the module declares one).
     const kinds = RULE_CONDITIONS.filter((k) => (k !== "timer" || Object.keys(module.timers).length) && (k !== "alive" || units.length) && (k !== "counter" || Object.keys(module.counters).length)
-      && (!["bossCasting", "bossAura", "selfAura"].includes(k) || spells.length));
+      && (!["bossCasting", "bossAura", "selfAura", "raidAura"].includes(k) || spells.length));
     rule.when.forEach((c, i) => {
       const row = document.createElement("div"); row.className = "pair rule-condition";
       row.append(select(kinds.map((k): [string, string] => [k, o.kinds[k]]), c.if, (v) => { rule.when[i] = fresh(v as RuleConditionKind); }));
@@ -413,6 +413,10 @@ export class Inspector {
       switch (c.if) {
         case "bossCasting": case "bossAura": case "selfAura":
           row.append(select(spells, c.spell, (v) => { c.spell = v; })); break;
+        case "raidAura":
+          row.append(select(spells, c.spell, (v) => { c.spell = v; }));
+          bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
+          break;
         case "bossHp": case "bossPower": case "counter":
           if (c.if === "counter") row.append(select(Object.keys(module.counters).map((k): [string, string] => [k, labelOf("counters", k)]), c.counter, (v) => { c.counter = v; }));
           bound(() => c.atLeast, (v) => { if (v === undefined) delete c.atLeast; else c.atLeast = v; }, o.atLeast);
@@ -513,6 +517,7 @@ export class Inspector {
     if ("hold" in act) hint(o.holdHint);
     if ("cast" in act) {
       const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
+        ...spells.map(([name, label]): [string, string] => [`aura:${name}`, o.castAtAura.replace("{spell}", label)]),
         ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
         ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];
       this.#field(box, o.castAt, select(at, act.at, (v) => { act.at = v as typeof act.at; }));

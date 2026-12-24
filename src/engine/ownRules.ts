@@ -22,10 +22,11 @@ import { canCast, requestCast } from "./spells/runner.ts";
 import { isResurrection, raisable } from "./spells/resurrect.ts";
 import { serverCancelAura } from "./spells/spellQueue.ts";
 import { spellInfo } from "./spells/data.ts";
+import { isSingleTarget } from "./spells/auras.ts";
 import { heldForm } from "./spells/stealth.ts";
 
 /** The condition kinds, in the editor's order. */
-export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "selfHp", "bossTargetHp", "bossTarget", "fightTime", "stage", "counter"] as const;
+export const RULE_CONDITIONS = ["bossCasting", "bossAura", "bossHp", "bossPower", "timer", "alive", "selfAura", "raidAura", "selfHp", "bossTargetHp", "bossTarget", "fightTime", "stage", "counter"] as const;
 export type RuleConditionKind = (typeof RULE_CONDITIONS)[number];
 /** Whom a "bossTarget" condition may name, in the editor's order. */
 export const RULE_VICTIMS = ["tank", "noTank", "self"] as const;
@@ -50,7 +51,7 @@ export function checkOwnRules(book: Playbook): void {
     for (const slot of rule.slots) if (!book.slots.some((s) => s.id === slot)) throw new Error(`${where}: no slot "${slot}"`);
     for (const c of rule.when) {
       switch (c.if) {
-        case "bossCasting": case "bossAura": case "selfAura": spellOf(module, c.spell, where); break;
+        case "bossCasting": case "bossAura": case "selfAura": case "raidAura": spellOf(module, c.spell, where); break;
         case "timer": if (module.timers[c.timer] === undefined) throw new Error(`${where}: boss module "${module.id}" has no timer "${c.timer}"`); break;
         case "alive": if (!module.units[c.unit]) throw new Error(`${where}: boss module "${module.id}" has no unit "${c.unit}"`); break;
         case "counter": if (!module.counters[c.counter]) throw new Error(`${where}: boss module "${module.id}" has no counter "${c.counter}"`); break;
@@ -66,7 +67,8 @@ export function checkOwnRules(book: Playbook): void {
     if ("cast" in act && (act.at.startsWith("unit:") || act.at.startsWith("loose:"))) {
       const kind = act.at.slice(act.at.indexOf(":") + 1);
       if (!module.units[kind]?.attackable) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
-    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"].includes(act.at) && !act.at.startsWith("slot:")) throw new Error(`${where}: no cast target "${act.at}"`);
+    } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank", "fallen"].includes(act.at) && !act.at.startsWith("slot:") && !act.at.startsWith("aura:")) throw new Error(`${where}: no cast target "${act.at}"`);
+    if ("cast" in act && act.at.startsWith("aura:")) spellOf(module, act.at.slice(5), where);
     if ("hold" in act && !(Number.isInteger(act.hold) && act.hold >= 0)) throw new Error(`${where}: a spell to leave out is a spell id, not ${JSON.stringify(act.hold)}`);
     if ("move" in act && !["fixed", "boss", "spread", "each", "stay"].includes(act.move.mode)) throw new Error(`${where}: a move of mode "${act.move.mode}" is not a rule's`);
   }
@@ -95,6 +97,7 @@ export function conditionHolds(world: World, c: RuleCondition, unit: Unit, boss:
     }
     case "alive": return inWorld(world).filter((u) => u.kind === c.unit && u.alive).length >= (c.atLeast ?? 1);
     case "selfAura": return hasAura(unit, module.spells[c.spell]!);
+    case "raidAura": return inWorld(world).filter((u) => u.kind === "player" && u.alive && hasAura(u, module.spells[c.spell]!)).length >= (c.atLeast ?? 1);
     case "selfHp": return percent(unit.hp, unit.maxHp) < c.below;
     case "bossTargetHp": {
       const victim = boss.target === null ? undefined : world.units[boss.target];
@@ -169,8 +172,19 @@ export function mayComeBack(world: World, unit: Unit): boolean {
       && (casterState(u)?.cooldowns[(rule.do as { cast: number }).cast] ?? 0) <= world.time));
 }
 
-/** The cast rule's target for this caster; at a unit of a kind, none of `done`. */
-export function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: readonly number[] = []): Unit | undefined {
+/**
+ * Whom a cast rule at the holders of a boss's aura goes at (a Mark's bearers): the living holder with the least health who has nobody's
+ * aura of the cast spell yet, so two paladins' Beacons go to two marks. None while a holder has the caster's own and the spell keeps one
+ * target (Beacon of Light, SPELL_ATTR5_LIMIT_N): it would hop from one to the other.
+ */
+function auraHolder(world: World, aura: number, caster: Unit, spell: number): Unit | undefined {
+  const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && hasAura(u, aura));
+  if (isSingleTarget(spellInfo(spell)) && holders.some((u) => u.auras.some((a) => a.spell === spell && a.source === caster.id))) return undefined;
+  return holders.filter((u) => !u.auras.some((a) => a.spell === spell)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id)[0];
+}
+
+/** The cast rule's target for this caster; at a unit of a kind, none of `done`; at an aura's holders, for `spell`. */
+export function castTarget(world: World, at: string, caster: Unit, boss: Unit, done: readonly number[] = [], spell = 0): Unit | undefined {
   const run = world.run!;
   const alive = (u: Unit | undefined) => (u?.alive ? u : undefined);
   if (at === "self") return caster;
@@ -193,6 +207,7 @@ export function castTarget(world: World, at: string, caster: Unit, boss: Unit, d
     return best;
   }
   const slot = at.slice(5);
+  if (at.startsWith("aura:")) return auraHolder(world, bossOf(world.boss!).spells[slot]!, caster, spell);
   return inWorld(world).find((u) => u.kind === "player" && u.alive && run.slotOf[u.id] === slot);
 }
 
@@ -264,7 +279,7 @@ export function ownCastRules(world: World): void {
         continue;
       }
       if (act.casters === "first" && (firstDone || casters.some((o) => o !== caster && state[`${rule.id}:${o.id}`] !== undefined))) continue;
-      const target = act.at === "fallen" ? fallen(world, caster, act.cast) : castTarget(world, act.at, caster, boss);
+      const target = act.at === "fallen" ? fallen(world, caster, act.cast) : castTarget(world, act.at, caster, boss, [], act.cast);
       if (!target) continue;
       const intent = { spell: act.cast, target: target.id };
       if (act.at === "fallen" && canCast(world, caster, intent, world.time) === "shapeshift") leaveForm(world, caster);

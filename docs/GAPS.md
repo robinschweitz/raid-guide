@@ -2617,6 +2617,24 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     - **Open:** the raid does 104 thousand a second on her in the first 50 s, Rising Gods' cached players 200. Fireball lands 11 against 18 a minute, partly
       because our mages also cast Flamestrike and Living Bomb at the adds; the melee do half of Rising Gods' damage (warriors 6.4 against 15.9 on her).
     In phase 2 she still kills a ranged player in most fights in the first 20 s: areas and damage over time under way as the barrier breaks.
+  - **Saurfang's lost fights at 25H** (23–24 Dec 2026, the owner: every loss to its cause, until 100 of 100; tests/engine-saurfang-25.test.ts). Before: 23 of 40
+    (seeds 801–840). His damage, his health and the raid's gear are unchanged. The causes, in the order found:
+    - **The Blood Beasts swung too soon:** 1.5 s after their summon. In 24 Rising Gods kills none swings before 2.77 s (script.ts RISING_GODS.beastRoot 2.75 s;
+      AzerothCore's profile keeps 1.5 s). 37 of 40.
+    - **The free tank had spent his taunt** on a beast just before the Rune of Blood, and the swap came 3–8 s late (bots.ts keepsTaunt). With a place for every ranged
+      player and healer (Blood Nova hit 6.6 players on the 10-player places): 38 and 36 of 40 (801–840, 841–880).
+    - **Nobody ran from the beasts:** each hit gives 6 Blood Power. Ranged, healers and hunter run from the one after them (`flee-beast`), as the guides have it:
+      39 and 40 of 40 (841–880, 881–920), 5.1 marks a fight. The melee and the tank running too was worse (36).
+    - **Beacon of Light on a marked player** and Rebirth: 40 of 40 (881–920), then 94 of 100 on seeds 1001–1100.
+    - **Three of the six healers did not reach the two southern places** (44–51 yd): the first to die there in 68 of 300 fights. Marked players go to the middle now
+      (`marked-to-middle`), inside the 12 yd in which Blood Nova picks nobody. With him hitting 12 % harder 50 of 50 (1141–1190), without it 46; 0.4 dead a win, was 3.3.
+    - **Divine Sacrifice** near the end, as in all six Rising Gods kills at 25H (once or more each, mostly 165–246 s): 76 of 80 with it, 70 of 80 without (him
+      8 % harder, 1101–1140; may be chance).
+    - **Tried, not taken:** healers who heal ahead of the marks' damage (31 of 40, with the tank's too 25, against 36: the healing only moves), the tanks' cooldowns kept
+      for the last phase (73 of 80 either way).
+    - **[I], our own values:** all places, the middle (-498.5, 2212), 12 yd to run from a beast, 28 % and 18 % for Divine Sacrifice.
+    - **Not built:** Scent of Blood's 80 % slow on players (72769). A hit on an immune player still gives Blood Power here; not checked against AzerothCore.
+    - **More than a real raid:** the bots do all this every time. Their win rate is not a measure for players.
 - **The 264 gear of the 25-player heroic mode** — built 22 Dec 2026 (the owner: "ja 264 ausrüstung") — training/Gear.ts GearTier, gearTierOf,
   gear264.json; tests/engine-gear264.test.ts — each premade's own items in their highest version up to item level 264 (T10's Sanctified pieces, the
   10-player heroic belts, boots, bracers, weapons and trinkets; Trial of the Crusader's heroic trinkets 258, the Ashen Verdict rings' second tier
@@ -2631,7 +2649,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     24 fights both), 10.2 | 12.4 live 100 s later, 7.6 | 6.3 deaths a fight in the first 60 s. Her own swings still kill the most (45 of 113).
 - **The win rates of 22 Dec 2026** (seeds 1–10 unless said): Marrowgar 10H 10, 25N 10; **25H 20 of 20 with the 264 gear (seeds 1–20); before it 16 of 20 (seeds 11–30), and before that stage 16 of the
   same 20: the "10 of 10" above was those ten seeds' luck**; Lady Deathwhisper 10N 10, 10H 14 of 20 (13 of 20 before the phase 2 stage and before the
-  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 and then 100 of 100 on 23 Dec); Saurfang 10H 8, 25N 10, 25H 5 with the 264 gear, before it 0
+  tanks' target choice; 19 of 20 since the tank swap), 25N 10, 25H 0 (7 of 40 since the tank swap, 12 of 40 since the melee's ways; 42 of 100 and then 100 of 100 on 23 Dec); Saurfang 10H 8 (31 of 40 on 24 Dec), 25N 10, 25H 5 with the 264 gear, before it 0 (100 of 100 on 24 Dec)
   with 39 % of his health left. Marrowgar 10N and Saurfang 10N were not measured again.
 - **A fear on a pet or guardian** — built 22 Dec 2026 (cast.ts fearHeld, movement.ts startFleeing; tests/engine-pet-fear.test.ts): it flees
   and goes back to its chase or follow at the end. Reached in the product: a mind-controlled priest's Psychic Scream at the Army of the

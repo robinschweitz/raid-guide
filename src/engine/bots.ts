@@ -102,6 +102,23 @@ function ignoresTaunt(world: World, bot: Unit, b: Unit): boolean {
 }
 
 /**
+ * Whether this tank keeps his taunt for the coming swap: a taunt-at-stacks rule of his slot names the boss's timer that puts its aura on the
+ * holder, another tank holds him, and the timer comes before a taunt used now is ready again. Without it a taunt spent on a Blood Beast
+ * delayed the swap on Saurfang's Rune of Blood by 3-8 s, in which he leeched the tank, healed himself twentyfold and often killed him
+ * (measured 23 Dec 2026, 25H: every late swap of three fights had one).
+ */
+function keepsTaunt(world: World, module: BossModule, run: RunState, bot: Unit, b: Unit): boolean {
+  if (!b.alive || b.target === null || b.target === bot.id || world.units[b.target]?.role !== "tank") return false;
+  return rulesOf(world, module).some(({ rule, def }) => {
+    if (def.rule !== "taunt-at-stacks" || def.timer === undefined || !rule.slots.includes(run.slotOf[bot.id] ?? "")) return false;
+    const id = module.timers[def.timer];
+    if (id === undefined) throw new Error(`boss module "${module.id}" has no timer "${def.timer}"`);
+    const at = b.ai.timers?.find((each) => each.id === id)?.at;
+    return at !== undefined && at - world.time <= TAUNT_COOLDOWN + 500;
+  });
+}
+
+/**
  * mod-playerbots' LoseAggroTrigger on the bot's current target (PB Ai/Base/Trigger/GenericTriggers.cpp l.109–115): never at a
  * player (no threat list), else !HasAggroValue (PB Ai/Base/Value/AttackerCountValues.cpp l.13–32). HasAggro holds without a
  * victim (Marrowgar's Bone Storm: nothing fires), when the victim is the bot, and, for a bot that is not the explicit main tank
@@ -881,7 +898,7 @@ export const bots: System = (world) => {
     }
     // The playbook's taunt-near rule: a tank of its slots taunts a unit of the rule's kinds that has come
     // within the rule's distance of a player it runs at who is not a tank (about to reach the ranged).
-    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0) && !keepsTaunt(world, module, run, bot, b)) {
       for (const { rule, def } of rulesOf(world, module)) {
         if (def.rule !== "taunt-near" || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
         const near = rule.distance ?? 8;
@@ -899,7 +916,7 @@ export const bots: System = (world) => {
     // A tank takes a unit of its kill order that attacks someone who is not a tank: its class taunt
     // within 30 yd, every 8 s (mod-playerbots' tank strategy, "taunt"). The boss is not one of them:
     // the main tank holds him from the pull.
-    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0)) {
+    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0) && !keepsTaunt(world, module, run, bot, b)) {
       const loose = pools.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units)
         .filter((u) => u.alive && u.target !== null && world.units[u.target]?.role !== "tank" && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach)
         .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];

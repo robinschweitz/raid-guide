@@ -11,7 +11,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { EVENT_SUMMON_BLOOD_BEAST, SAURFANG, beastsAI, damageTaken, died, engage, saurfangAI, spawnSaurfang } from "./script.ts";
+import { EVENT_RUNE_OF_BLOOD, EVENT_SUMMON_BLOOD_BEAST, SAURFANG, beastPursuits, beastsAI, damageTaken, died, engage, saurfangAI, spawnSaurfang } from "./script.ts";
 
 const S = SAURFANG.spells;
 const players = (world: World) => new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id));
@@ -82,8 +82,9 @@ export const saurfang: BossModule = {
     beast: { entry: 38508, display: 31107, attackable: true, staysDead: false },
   },
   // His Blood Beasts' timer, for the hunters' trap and the playbook's triggers.
-  timers: { beasts: EVENT_SUMMON_BLOOD_BEAST },
-  conditionLabels: { timers: { beasts: { enGB: "{spell:72172}", deDE: "{spell:72172}" } }, counters: {} },
+  // and his Rune of Blood's, for the tank swap (the free tank keeps his taunt for it).
+  timers: { beasts: EVENT_SUMMON_BLOOD_BEAST, rune: EVENT_RUNE_OF_BLOOD },
+  conditionLabels: { timers: { beasts: { enGB: "{spell:72172}", deDE: "{spell:72172}" }, rune: { enGB: "{spell:72410}", deDE: "{spell:72410}" } }, counters: {} },
   counters: {},
   spawn: (world, at, facing) => spawnSaurfang(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
@@ -95,7 +96,7 @@ export const saurfang: BossModule = {
   ],
   zones: () => [],
   marks: () => [],
-  pursuits: () => [],
+  pursuits: beastPursuits,
   incapacitating: [],
   charms: [],
   // The default kill order: the Blood Beasts before him, the ranged and hunters first; the melee only
@@ -131,13 +132,15 @@ export const saurfang: BossModule = {
       },
     },
     "swap-rune": {
-      rule: "taunt-at-stacks", aura: "runeOfBlood", icon: "rune",
+      rule: "taunt-at-stacks", aura: "runeOfBlood", timer: "rune", icon: "rune",
       label: {
         enGB: "{spell:72410} on the tank who holds him: at this many stacks (1: at once) the other tank of these slots taunts him off.",
         deDE: "{spell:72410} auf dem Tank, der ihn hält: Ab so vielen Stapeln (1: sofort) spottet ihn der andere Tank dieser Gruppen ab.",
       },
     },
   },
-  reactions: {},
+  reactions: {
+    "flee-beast": { capability: "flee", on: "pursuit", label: { enGB: "Run from the {unit:38508}", deDE: "Vor der {unit:38508} weglaufen" } },
+  },
   starts: [],
 };

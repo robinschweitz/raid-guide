@@ -7806,3 +7806,38 @@ he can come back (ownRules.ts mayComeBack), the review counts his time alive aft
 **Not verified:**
 - No AzerothCore reference run of Rebirth or of the bots' new moves.
 - The bots react alike every time (0.5 s to a Shade, 1.5 s to a death): with players in the raid 25H is harder than this number says.
+
+## Deathbringer Saurfang 25H: 100 of 100 (24 Dec 2026)
+
+The owner: "Ja bitte" (go at Saurfang 25H the same way: every loss to its cause, until 100 of 100). His damage, his health and the raid's gear are unchanged.
+
+**Result:** 100 of 100 on seeds 1201–1300, which no run had used before; 23 of 40 at the last commit (seeds 801–840). 0.3 deaths a fight. A first hundred
+(1001–1100) had given 94, and its six losses led to the last cause.
+
+**Causes fixed, in the order found:** docs/GAPS.md "Saurfang's lost fights at 25H".
+- The Blood Beasts swing 2.75 s after their summon (Rising Gods' logs), not 1.5 s.
+- The free tank keeps his taunt when the Rune of Blood is near (bots.ts keepsTaunt).
+- Whom a Blood Beast is after runs from it (the reaction `flee-beast`).
+- Three of six healers did not reach the two southern places, which were our own: marked players go to the middle, where all healers reach them.
+
+**Playbook (Saurfang), changed:**
+- 25 players: a place of his own for every ranged player and healer; marked players go to the middle.
+- All modes: Beacon of Light on a marked player, Divine Sacrifice at 28 % and 18 % of his health, Rebirth. The owner's own rules stay, the tanks' taunt on a beast too.
+- New in the tactics editor: the condition "players who have" an aura, and the cast target "a player who has" an aura.
+
+**Also:** the attempt ends when only players are left whom he does not know any more (they raised themselves; world.ts fightOver).
+
+**Measured, bots only:** Saurfang 10N and 25N 20 of 20 each; 10H 31 of 40, with the old playbook 24 of 40 on the same seeds (that run had the beasts' later
+swing already). Going to the middle changes nothing in 10H (31 of 40), so the rule is for 25 players. Lady
+Deathwhisper and Marrowgar 10 of 10 in all four modes.
+
+**Checked:**
+- The suite in three parts: 3517 passed, 3 skipped, one failed: a Death Knight killed by the test was raised by the new Rebirth rule and cast his Horn again. The
+  test leaves the rule out now, and its file passes. golden: all 36 runs identical. tsc.
+- In the browser (deDE, tactics editor, 25H, seed 1201): the new rules, the new cast target, and a moment at 176 s with the marked players beside him.
+
+**Gaps:** docs/GAPS.md, the same entry: Scent of Blood's slow on players, Blood Power from a hit on an immune player. 10H still loses about a quarter.
+
+**Not verified:**
+- No AzerothCore reference run of the new behaviour. The places, the 12 yd and the 28 and 18 % are our own values.
+- The bots do all this every time: with players in the raid 25H is harder than this number says.

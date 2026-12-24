@@ -22,6 +22,8 @@ const HORN = 57623;
 function raid(opts: { raid?: Playbook["raid"] } = {}) {
   const playbook = JSON.parse(readFileSync("server/playbooks/saurfang.json", "utf8")) as Playbook;
   if (opts.raid) playbook.raid = opts.raid;
+  // Without Rebirth (the playbook's since 24 Dec 2026): a raised Kalexand would cast it anew.
+  playbook.rules = (playbook.rules ?? []).filter((r) => r.id !== "rebirth");
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 1, start: "pull", difficulty: "10n", playbook });
   return { world, systems, unit: (name: string) => inWorld(world).find((u) => u.name === name) };
 }
