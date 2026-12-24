@@ -48,6 +48,7 @@
 // - Death cancels it in either state (Unit::setDeathState → InterruptNonMeleeSpells U l.11200–11201, before
 //   RemoveAllAurasOnDeath l.11205): combat.ts kill calls cast.ts cancelCast through spells/hooks.ts castHooks.
 
+import { dueAuras } from "./auraDue.ts";
 import { takenRage } from "./rage.ts";
 import "./scripts/index.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
@@ -1181,8 +1182,12 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
       if (timer.next <= held.until && more && offer(timer.next, TICK, unit.id, seq)) { what = W_TICK; on = unit; ref = held; p = timer; }
     };
     let events = 0;
+    dueAuras.all = true;
+    dueAuras.units.clear();
     for (;;) {
       found = false;
+      const everyone = dueAuras.all, touched = dueAuras.units;
+      dueAuras.all = false;
       for (const id of world.present) {
         const unit = world.units[id]!;
         // Each periodic effect on its own timer (AuraEffect::Update SAE l.926–954), effect by effect; no tick past the
@@ -1190,14 +1195,20 @@ export function spellRunner(decide: Decider, offGcd?: Decider, advise?: Advise):
         // The runner's auras go at their exact ms, after the last tick of that ms (U l.3780–3790; expireAuras
         // takes the others at the step's end). One pass offers both: a tick and an expiry differ in kind, so their order of offering
         // decides no tie.
-        const auras = unit.auras, alive = unit.alive;
-        for (let seq = 0; seq < auras.length; seq++) {
-          const held = auras[seq]!;
-          if (alive) {
-            if (held.periodic) offerTick(unit, held, held.periodic, seq);
-            if (held.periodicAlso) for (const q of held.periodicAlso) offerTick(unit, held, q, seq);
+        // After the step's first pass only where one is due or was touched (auraDue.ts).
+        if (everyone || touched.has(unit)) {
+          const auras = unit.auras, alive = unit.alive;
+          let due = false;
+          for (let seq = 0; seq < auras.length; seq++) {
+            const held = auras[seq]!, timer = held.periodic;
+            if (timer) {
+              if (!(timer.every > 0) || timer.next <= now) { due = true; if (alive) offerTick(unit, held, timer, seq); }
+              const also = held.periodicAlso;
+              if (also) for (const q of also) if (!(q.every > 0) || q.next <= now) { due = true; if (alive) offerTick(unit, held, q, seq); }
+            }
+            if (held.until <= now && held.since !== undefined) { due = true; if (offer(held.until, EXPIRE, unit.id, seq)) { what = W_EXPIRE; on = unit; ref = held; } }
           }
-          if (held.since !== undefined && held.until <= now && offer(held.until, EXPIRE, unit.id, seq)) { what = W_EXPIRE; on = unit; ref = held; }
+          if (due) touched.add(unit); else touched.delete(unit);
         }
         const state = casterState(unit);
         if (!state) {

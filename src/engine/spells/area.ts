@@ -19,6 +19,7 @@
 // For such an area the target map asks the units' immunities (Aura::UpdateTargetMap SA l.618–623, l.677–684: an immune effect leaves the
 // unit's mask, an empty mask or IsImmunedToSpell keeps the unit out); the areas of one effect keep the old rule (no immunity asked).
 
+import { touchAuras } from "./auraDue.ts";
 import type { Unit, World } from "../types.ts";
 import type { Point } from "../geometry.ts";
 import { emit, inWorld } from "../world.ts";
@@ -196,6 +197,7 @@ export function updateTargets(world: World, caster: Unit, area: AreaAura, at: nu
     for (const [i, v] of Object.entries(area.heldAmounts ?? {})) if (mask & (1 << Number(i))) amounts[Number(i)] = v;
     const entry = { spell: area.spell, until: area.until, source: caster.id, since: at, dynamic: true as const, effects: mask & area.held, amounts };
     unit.auras.push(entry);
+    touchAuras(unit);
     emit(world, { e: "aura", unit: id, spell: area.spell, on: true, source: caster.id });
     auraHooks.changed(world, unit, entry, true, at);
   }

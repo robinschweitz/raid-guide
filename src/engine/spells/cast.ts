@@ -15,6 +15,7 @@
 // Not modelled: Player::m_spellModTakingSpell (P l.10102–10104) beyond the cast's own context: a triggered cast
 // during an outer cast registers its spell mods in its own context, not the outer one's.
 
+import { touchAllAuras, touchAuras } from "./auraDue.ts";
 import { guardianScriptOf } from "../guardianScripts.ts";
 import type { Aura, Periodic, Unit, World } from "../types.ts";
 import { CHARGE_EFFECT, chargeTo } from "./charge.ts";
@@ -3079,6 +3080,7 @@ function doTriggersOnSpellHit(world: World, caster: Unit, target: Unit, spell: S
     }
     const d = Math.max(durationLeft(triggered, at), ownDuration);
     triggered.until = d === -1 ? Infinity : at + d;
+    touchAuras(target);
   }
   // The hit links last (S l.3411–3424, data.ts hitLinksOf): Repentance 20066 takes Righteous Vengeance 61840 off the hit unit.
   for (const id of hitLinksOf(spell.id)) {
@@ -4131,7 +4133,7 @@ function failTriggered(caster: Unit, opts: TriggerOptions, at: number): void {
   // A persistent area aura's SetDuration(0): the area ends at this ms (area.ts removeArea through the runner's expiry).
   if (area) { if (area.until > at) area.until = at; return; }
   if (!held) return;
-  if (held.until > at) held.until = at;
+  if (held.until > at) { held.until = at; touchAllAuras(); }
 }
 
 /** Two effects: ADD_COMBO_POINTS at an explicit target and an APPLY_AURA at the caster (TARGET_UNIT_CASTER 1), no channel, no speed. */

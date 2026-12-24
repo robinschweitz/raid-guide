@@ -2,6 +2,7 @@
 // names into hooks.ts: those the raid's model rogues reach (stage S5a4: the boss debuffs from the composition, raidBuffs.ts) and the Combat
 // Rogue's on the runner (11 Dec 2026, character/specs.ts KITS). Combo points are spells/combo.ts.
 
+import { touchAuras } from "../auraDue.ts";
 import type { Unit, World } from "../../types.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { casterState } from "../state.ts";
@@ -122,7 +123,7 @@ auraScripts["spell_rog_savage_combat"] = {
     0: ({ caster, holder, held, at }) => {
       if (!casterState(caster)) return;
       if (holder.auras.some((a) => a.source === held.source && recordOf(a.spell)?.dispel === DISPEL.POISON)) return;
-      if (held.until > at) held.until = at;
+      if (held.until > at) { held.until = at; touchAuras(holder); }
     },
   },
 };

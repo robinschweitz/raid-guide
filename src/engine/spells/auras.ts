@@ -3,6 +3,7 @@
 // an aura's charges (Aura::CalcMaxCharges SA l.1014–1024, ModCharges l.1026–1046); a cast's applied mods taken
 // at its end (Player::RemoveSpellMods P l.10226–10262). Removal is combat.ts removeAuraEntry.
 
+import { touchAuras } from "./auraDue.ts";
 import { guardianScriptOf } from "../guardianScripts.ts";
 import { increaseHealthMax, reapplyMaxHealth2 } from "./stamina.ts";
 import { unitDef } from "../units.ts";
@@ -274,6 +275,7 @@ export function applyAura(world: World, caster: Unit, target: Unit, spell: Spell
   // A refresh with another effect mask (TryRefreshStackOrCreate's refresh of an aura whose effects differ) is not built.
   if (held.effects !== effectMask) throw new Error(`spell ${spell.id}: a refresh on ${target.name} with effect mask ${effectMask} over ${held.effects} is not built`);
   held.until = at + duration;
+  touchAuras(target);
   held.max = maxDuration;
   // The cast's amounts become the aura's base points, on a refresh too (U l.4447–4454: a refresh without them takes the DBC's).
   if (amounts) held.base = { ...amounts }; else delete held.base;

@@ -2889,6 +2889,12 @@ src/engine/bosses/lanathel, from boss_blood_queen_lana_thel.cpp; timers and dama
 - **Not built:** Minchar's quest (Blood Quickening, Blood Infusion).
 - No AzerothCore reference run.
 
+## The engine's speed (24 Dec 2026)
+
+- Within a step the spell runner looks at every aura once, then only at units with one due or touched (src/engine/spells/auraDue.ts). A place that brings an aura's end or tick forward must call `touchAuras`, or it runs one step late. All places found by a search of the source do; no test guards a new one.
+- The event streams of nine fights (one per boss, 200 s) are the same as before; one fight each took 7–32 % less time. Lady Deathwhisper 25H runs at about 12 times real time on this computer when alone.
+- The full test suite was not run after it.
+
 ## Valithria Dreamwalker (24 Dec 2026)
 
 Built: the healed boss (Unit.raidUnit: no target, heal pool "boss", `over` when she is whole), phases (phase.ts), the dream and its flight (dream.ts, the

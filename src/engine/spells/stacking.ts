@@ -116,12 +116,14 @@ const targetsArea = (effects: readonly EffectData[], i: number): boolean => { co
  */
 export function canStackWith(next: StackAura, existing: StackAura): boolean {
   // A pure function of the spells, whether the casters are the same, and the area flags (the fixed data): kept.
-  const key = `${next.spell}:${existing.spell}:${next.caster === existing.caster ? 1 : 0}:${next.area ? 1 : 0}`;
-  let hit = STACK_MEMO.get(key);
-  if (hit === undefined) { hit = canStackWithUncached(next, existing); STACK_MEMO.set(key, hit); }
+  let row = STACK_MEMO.get(next.spell);
+  if (!row) STACK_MEMO.set(next.spell, (row = new Map()));
+  const key = existing.spell * 4 + (next.caster === existing.caster ? 2 : 0) + (next.area ? 1 : 0);
+  let hit = row.get(key);
+  if (hit === undefined) { hit = canStackWithUncached(next, existing); row.set(key, hit); }
   return hit;
 }
-const STACK_MEMO = new Map<string, boolean>();
+const STACK_MEMO = new Map<number, Map<number, boolean>>();
 function canStackWithUncached(next: StackAura, existing: StackAura): boolean {
   const a = recordFor(next.spell), b = recordFor(existing.spell);
   const sameCaster = next.caster === existing.caster;

@@ -18,6 +18,7 @@
 // effect (mods.ts appliedEffects). Its amount changes (spell_warl_demonic_knowledge's RecalculateAmount) reach the application (changeAreaAmounts).
 // Not built: the BANISHED state (SA l.2942), vehicles (GN l.1040), an area aura of a creature, a RADIUS spell mod on one.
 
+import { touchAuras } from "./auraDue.ts";
 import type { Aura, Unit, World } from "../types.ts";
 import { emit, inWorld } from "../world.ts";
 import { removeAuraEntry } from "../combat.ts";
@@ -99,6 +100,7 @@ export function updateAreaTargets(world: World, owner: Unit, area: OwnedArea, at
     if (inside && !held) {
       const application = { spell: area.spell, until: area.until, source: owner.id, since: at, area: owner.id, amounts: { ...area.amounts } };
       u.auras.push(application);
+      touchAuras(u);
       emit(world, { e: "aura", unit: u.id, spell: area.spell, on: true, source: owner.id });
       auraHooks.changed(world, u, application, true, at);
     } else if (!inside && held) removeAuraEntry(world, u, held, "default", at);

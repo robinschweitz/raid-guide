@@ -1,4 +1,5 @@
 // The Elemental Shaman's AzerothCore scripts (spell_shaman.cpp, "SHA" below), the manual starter's kit and its premade's talents.
+import { touchAllAuras } from "../auraDue.ts";
 import { auraScripts, spellScripts } from "../hooks.ts";
 import { castTriggered } from "../cast.ts";
 import { chainOf, rankOf, recordOf, spellInfo } from "../data.ts";
@@ -143,6 +144,7 @@ auraScripts.spell_sha_t10_elemental_4p_bonus = {
       if (!flameShock || flameShock.max === undefined || flameShock.until === Infinity) return "prevent";
       const newUntil = flameShock.until + c.amount(0) * 1000;
       flameShock.until = newUntil;
+      touchAllAuras();
       const newDuration = newUntil - c.ev.at;
       if (newDuration > flameShock.max) {
         flameShock.max = newDuration;
