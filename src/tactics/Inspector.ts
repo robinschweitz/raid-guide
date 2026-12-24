@@ -412,8 +412,12 @@ export class Inspector {
         const span = document.createElement("span"); span.textContent = ` ${word} `; row.append(span, number(get(), set));
       };
       switch (c.if) {
-        case "bossCasting": case "bossAura": case "selfAura":
+        case "bossCasting": case "bossAura":
           row.append(select(spells, c.spell, (v) => { c.spell = v; })); break;
+        case "selfAura":
+          row.append(select(spells, c.spell, (v) => { c.spell = v; }));
+          bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.stacksAtLeast);
+          break;
         case "raidAura":
           row.append(select(spells, c.spell, (v) => { c.spell = v; }));
           bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
@@ -599,6 +603,7 @@ export class Inspector {
       (v) => { if (v) rule.size = Number(v) as 10 | 25; else delete rule.size; }));
     if (def.rule === "taunt-at-stacks")
       this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(20, Math.round(v ?? 3))); }, 1));
+    if (def.rule === "shelter") this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 2, (v) => { rule.stacks = Math.max(1, Math.min(20, Math.round(v ?? 2))); }, 1));
     // crowd-control: the class that controls first (bots.ts crowdControl); the classes with a control (bots.ts CROWD_CONTROL) in the raid.
     if (def.rule === "crowd-control") {
       const classes = [...new Set(e.raid().map((m) => m.cls))].filter((cls) => CROWD_CONTROL[cls] !== undefined);
@@ -606,7 +611,7 @@ export class Inspector {
         (v) => { if (v) rule.firstClass = v; else delete rule.firstClass; }));
     }
     // gather: each group's place and its slots (gather.ts).
-    if (def.rule === "gather") {
+    if (def.rule === "gather" || def.rule === "stand") {
       const groups = rule.groups ??= [];
       groups.forEach((group, i) => {
         const head = document.createElement("div"); head.className = "why";
@@ -622,7 +627,7 @@ export class Inspector {
           label.append(check, ` ${e.slotLabel(slot.id)}`);
           members.append(label);
         }
-        this.#field(box, l.gather.members, members);
+        if (def.rule === "gather") this.#field(box, l.gather.members, members);
         if (groups.length > 1) {
           const drop = document.createElement("button"); drop.textContent = l.gather.remove;
           drop.addEventListener("click", () => e.edit(() => { groups.splice(i, 1); }));
@@ -632,7 +637,7 @@ export class Inspector {
       const add = document.createElement("button"); add.textContent = l.gather.add;
       add.addEventListener("click", () => e.edit(() => { groups.push({ at: [...e.book.middle], slots: [] }); }));
       box.append(add);
-      const shared = document.createElement("div"); shared.className = "hint"; shared.textContent = l.gather.hint;
+      const shared = document.createElement("div"); shared.className = "hint"; shared.textContent = def.rule === "gather" ? l.gather.hint : l.standHint;
       box.append(shared);
     }
     if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));

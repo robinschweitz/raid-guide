@@ -9,6 +9,7 @@
 // time (S l.3688–3698). The minimum range (CheckRange S l.7413–7421, cast.ts tooClose) after the maximum (S8a1 Task 5).
 // Not built, as in the runner: line of sight, facing.
 
+import { sightHooks } from "../hooks.ts";
 import type { Unit, World } from "../types.ts";
 import { comboPointsOf, needsComboPoints } from "./combo.ts";
 import { unitDef } from "../units.ts";
@@ -53,7 +54,7 @@ export interface Intent { spell: number; target: number; dest?: Vec }
  * SPELL_FAILED_NO_POWER (CheckRuneCost S l.5658–5659, CheckPower S l.7486–7488); the client words it by the spell's power
  * type (ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER, ERR_OUT_OF_MANA, GlobalStrings.lua), and our codes follow that split.
  */
-export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "items" | "range" | "tooClose" | "runes" | "runicPower" | "rage" | "energy" | "combo" | "power" | "health" | "dispel" | "moving" | "facing" | "behind";
+export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift" | "aura" | "target" | "items" | "range" | "tooClose" | "runes" | "runicPower" | "rage" | "energy" | "combo" | "power" | "health" | "dispel" | "moving" | "facing" | "behind" | "sight";
 
 /**
  * The runners' spells with SPELL_ATTR0_CU_REQ_CASTER_BEHIND_TARGET 0x00020000 (SpellInfo.h l.194) in spell_custom_attr (read 11 Dec 2026; the
@@ -63,6 +64,8 @@ export type CastRefusal = "casting" | "dead" | "cooldown" | "gcd" | "shapeshift"
 const REQ_CASTER_BEHIND_TARGET: ReadonlySet<number> = new Set([48572,
   // The Combat Rogue's (spell_custom_attr 0x20000, read 17 Dec 2026): Backstab 48657, Garrote 48676, Ambush 48691.
   48657, 48676, 48691]);
+/** Whether nothing the boss module knows of stands between the two (BossModule.inSight). */
+const inSight = (world: World, a: Unit, b: Unit): boolean => a === b || world.boss === undefined || (sightHooks[world.boss]?.(world, a, b) ?? true);
 /** SPELL_AURA_ALLOW_ONLY_ABILITY (SpellAuraDefines.h l.326). */
 const ALLOW_ONLY_ABILITY = 263;
 /**
@@ -333,6 +336,8 @@ export function planCast(world: World, caster: Unit, intent: Intent, at: number,
   if (items) return said(detail, "items", items);
   const ctx: CastContext = { spell: spell.id, applied: [] };
   if (unitTarget && !inRange(caster, target, spell, true, ctx)) return "range";
+  // SPELL_FAILED_LINE_OF_SIGHT (S l.5999–6003), where a boss module has something that blocks it.
+  if (unitTarget && !inSight(world, caster, target)) return "sight";
   // CheckRange's minimum after the maximum (S l.7413–7421: SPELL_FAILED_TOO_CLOSE; S8a1 Task 5).
   if (unitTarget && tooClose(caster, target, spell)) return "tooClose";
   // A finishing move needs combo points, on its unit target when it takes one (S l.7073–7090: SPELL_FAILED_NO_COMBO_POINTS; combo.ts), unless a
@@ -478,6 +483,7 @@ export function checkAutoRepeat(world: World, caster: Unit, spellId: number, tar
   if (!caster.alive) return "dead";
   if (!target?.alive || !targetFits(world, caster, spell, target)) return "target";
   if (!inRange(caster, target, spell, true)) return "range";
+  if (!inSight(world, caster, target)) return "sight";
   if (tooClose(caster, target, spell)) return "tooClose";
   // CheckCasterAuras (S l.6269–6273, l.7220–7225): Auto Shot's PreventionType PACIFY fails while pacified (Deterrence; S8a2 Task 14); the held
   // spell stays and checks again (U l.3858–3866).

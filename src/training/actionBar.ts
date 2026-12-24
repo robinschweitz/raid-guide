@@ -406,7 +406,7 @@ export const SERVER_ERROR: Readonly<Record<CastRefusal, string>> = {
   runes: "ERR_OUT_OF_RUNES", runicPower: "ERR_OUT_OF_RUNIC_POWER", rage: "ERR_OUT_OF_RAGE", energy: "ERR_OUT_OF_ENERGY", power: "ERR_OUT_OF_MANA", facing: "SPELL_FAILED_UNIT_NOT_INFRONT",
   combo: "SPELL_FAILED_NO_COMBO_POINTS",
   health: "SPELL_FAILED_CASTER_AURASTATE", moving: "SPELL_FAILED_MOVING", shapeshift: "SPELL_FAILED_NOT_SHAPESHIFT",
-  dispel: "SPELL_FAILED_NOTHING_TO_DISPEL", behind: "SPELL_FAILED_NOT_BEHIND",
+  dispel: "SPELL_FAILED_NOTHING_TO_DISPEL", behind: "SPELL_FAILED_NOT_BEHIND", sight: "SPELL_FAILED_LINE_OF_SIGHT",
 };
 
 /**

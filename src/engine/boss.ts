@@ -3,6 +3,7 @@
 // so the world stays plain data. It holds what the scenario and the director need; the reflexes,
 // units, room and texts follow in plans B and C.
 
+import type { Cover, Shelter } from "./shelter.ts";
 import type { System } from "./world.ts";
 import type { Aura, Role, Unit, World } from "./types.ts";
 import type { Vec } from "./geometry.ts";
@@ -127,6 +128,16 @@ export type MechanicDef =
   | { rule: "meet"; aura: string; icon: string; label: Words }
   /** Each player of the slots takes a portal of his own (BossModule.portals), and on the other side the nearest goal, one after the other (portals.ts). */
   | { rule: "portal"; icon: string; label: Words }
+  /**
+   * Who holds this aura goes to a place of the rule's (Mechanic.groups), each holder to his own (shelter.ts standPlace): Sindragosa's Frost
+   * Beacon and, in heroic, her Unchained Magic.
+   */
+  | { rule: "stand"; aura: string; icon: string; label: Words }
+  /**
+   * Its slots hide behind what blocks the sight (BossModule.shelter; shelter.ts): from Sindragosa's Frost Bombs, and in her last phase from
+   * her, from the rule's `stacks` of `aura` on until it has run out.
+   */
+  | { rule: "shelter"; aura: string; icon: string; label: Words }
   /** Who holds this aura runs along the ring of `radius` yd round the room's middle, past what burns there (blood.ts): her Swarming Shadows. */
   | { rule: "trail"; aura: string; radius: number; icon: string; label: Words }
   /** A tank of its slots taunts a unit of these kinds once it is within the playbook's `distance` of a player it runs at who is not a tank. */
@@ -416,11 +427,17 @@ export interface BossModule {
   /** The unit kinds that are bosses beside him, shown as he is (the Blood Princes); whom the raid fights now is World.focus. */
   lords?: readonly string[];
   /** Whether this player cannot hurt this creature now, so that his bot leaves it alone (Putricide's Ooze and Gas Variable); absent: he always can. */
-  harmless?(unit: Unit, target: Unit): boolean;
+  harmless?(unit: Unit, target: Unit, world: World): boolean;
   /** Units about to appear, with their place, as the raid knows from the room (Putricide's Volatile Ooze): a reach rule sends its slots there already. */
   arriving?(world: World): { kind: string; pos: Vec; combatReach: number; shun?: true }[];
   /** A bite players have to give each other (rule "bite"). */
   bites?: BiteDef;
+  /** What blocks the sight now (Sindragosa's Ice Tombs); absent: nothing in the room does. */
+  covers?(world: World): readonly Cover[];
+  /** Whether a spell of the one reaches the other past what blocks the sight (Spell::CheckCast's IsWithinLOSInMap, SPELL_FAILED_LINE_OF_SIGHT). */
+  inSight?(world: World, a: Unit, b: Unit): boolean;
+  /** What this player hides from now, and behind what (rule "shelter", with the rule's stacks); null: from nothing. */
+  shelter?(world: World, unit: Unit, stacks: number): Shelter | null;
   /** Portals players step through (rule "portal"). */
   portals?: PortalDef;
   /** How the fight ended where it is not the boss's death (Valithria, healed to full); absent: world.ts fightOver's own answer. */

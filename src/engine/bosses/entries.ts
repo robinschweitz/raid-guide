@@ -22,6 +22,8 @@ export const MODULE_ENTRIES: readonly number[] = [
   37955,
   // Valithria Dreamwalker, Blazing Skeleton, Suppresser, Risen Archmage, Gluttonous Abomination, Rot Worm, Blistering Zombie, Dream Portal.
   36789, 36791, 37863, 37868, 37886, 37907, 37934, 37945,
+  // Sindragosa, Ice Tomb.
+  36853, 36980,
   // Professor Putricide, Volatile Ooze, Gas Cloud, Mutated Abomination.
   36678, 37697, 37562, 37672,
   // The rotation lab's Heroic Training Dummy.

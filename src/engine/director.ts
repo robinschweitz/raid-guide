@@ -4,6 +4,7 @@
 // once; any other switch must hold for two ticks after the old stage lasted a second). Bots read their
 // order from world.run.orders; nobody else decides where a bot stands.
 
+import { shelterSpot, standPlace } from "./shelter.ts";
 import { clearRound, withinRange } from "./withinRange.ts";
 import type { Order, RunState, Unit, Why, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
@@ -426,6 +427,14 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, urgent: true, kites: true, why };
       continue;
     }
+    if (def.rule === "stand" || def.rule === "shelter") {
+      const aura = module.spells[def.aura];
+      if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
+      const hides = def.rule === "shelter" ? module.shelter?.(world, unit, rule.stacks ?? 2) : undefined;
+      const spot = def.rule === "stand" ? standPlace(world, unit, rule, aura, module.covers?.(world) ?? []) : hides ? shelterSpot(unit, hides, module.room.ground, module.room.floor) : null;
+      if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, urgent: true, why: { kind: "rule", rule: rule.id, unit: "boss" } };
+      continue;
+    }
     if (def.rule === "collect") {
       const at = collectSpot(world, unit, order.spot, def, rule.stacks ?? 6, def.burden === undefined ? undefined : module.spells[def.burden]);
       if (!at) continue;
@@ -433,7 +442,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     }
     if (def.rule !== "reach") continue;
     const far = inWorld(world)
-      .filter((u) => def.units.includes(u.kind) && u.alive && !module.harmless?.(unit, u) && !inReach(unit, u, order.spot))
+      .filter((u) => def.units.includes(u.kind) && u.alive && !module.harmless?.(unit, u, world) && !inReach(unit, u, order.spot))
       .sort((x, y) => (def.inOrder ? def.units.indexOf(x.kind) - def.units.indexOf(y.kind) : 0) || dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
     if (!far) {
       const next = (module.arriving?.(world) ?? []).find((u) => def.units.includes(u.kind) && !u.shun);

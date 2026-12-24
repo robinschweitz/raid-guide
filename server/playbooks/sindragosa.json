@@ -1,0 +1,838 @@
+{
+  "version": 2,
+  "boss": "sindragosa",
+  "title": "Sindragosa",
+  "middle": [
+    4419.2,
+    2484.6
+  ],
+  "entrance": [
+    4358,
+    2486
+  ],
+  "sources": [
+    "https://warcraft.wiki.gg/wiki/Sindragosa",
+    "https://www.warcrafttavern.com/wotlk/guides/sindragosa/",
+    "https://github.com/mod-playerbots/mod-playerbots"
+  ],
+  "allow": [
+    "avoid aoe"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits at the foot of the stairs, outside her aggro range; the main tank pulls at 0.",
+        "deDE": "Der Schlachtzug wartet am Fuß der Treppe außerhalb ihrer Aggro-Reichweite; der Haupttank pullt bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Just outside her aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb ihrer Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4366,
+            2492
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4364,
+            2487
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4362,
+            2482
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            4361,
+            2490
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            4363,
+            2478
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            4362,
+            2494
+          ]
+        }
+      }
+    },
+    {
+      "id": "air",
+      "when": "air",
+      "label": {
+        "enGB": "In the air",
+        "deDE": "In der Luft"
+      },
+      "notes": {
+        "enGB": "The marked ones go to their places and freeze there. Everyone hides behind their tombs from each of the four Frost Bombs; free them after the last one.",
+        "deDE": "Die Markierten gehen auf ihre Plätze und frieren dort ein. Alle verstecken sich hinter den Gräbern vor jeder der vier Frostbomben; befreit sie nach der letzten."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            4453.9,
+            2485.5
+          ],
+          "notes": {
+            "enGB": "Wait east of the tombs, at least 10 yd from the marked ones; then behind a tomb.",
+            "deDE": "Warte östlich der Gräber, mindestens 10 m von den Markierten; danach hinter ein Grab."
+          }
+        }
+      }
+    },
+    {
+      "id": "last",
+      "when": "last",
+      "label": {
+        "enGB": "Last phase",
+        "deDE": "Letzte Phase"
+      },
+      "notes": {
+        "enGB": "One after another is marked. Hide behind the tomb until your Mystic Buffet is gone, then break it. The tanks take turns.",
+        "deDE": "Einer nach dem anderen wird markiert. Versteckt euch hinter dem Grab, bis euer Mystischer Puffer weg ist, dann zerstört es. Die Tanks wechseln sich ab."
+      },
+      "places": {
+        "mt": {
+          "mode": "same-phase",
+          "phase": "ground"
+        },
+        "ot": {
+          "mode": "same-phase",
+          "phase": "ground"
+        },
+        "melee": {
+          "mode": "same-phase",
+          "phase": "ground"
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4450,
+            2485.5
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            4450,
+            2487.5
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            4450,
+            2483.5
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            4448,
+            2487.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "ground",
+      "when": "normal",
+      "label": {
+        "enGB": "On the ground",
+        "deDE": "Am Boden"
+      },
+      "notes": {
+        "enGB": "She faces north. Nobody but the tanks stands before her, nobody behind her: the melee and the ranged at her east side.",
+        "deDE": "Sie schaut nach Norden. Vor ihr stehen nur die Tanks, hinter ihr niemand: Nahkampf und Fernkampf an ihrer Ostseite."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            4410.6,
+            2502.6
+          ],
+          "notes": {
+            "enGB": "Hold her facing north, away from the raid.",
+            "deDE": "Halte sie mit dem Kopf nach Norden, weg vom Schlachtzug."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            4412.5,
+            2503.4
+          ],
+          "notes": {
+            "enGB": "Beside the main tank: her Cleave is shared out between you.",
+            "deDE": "Neben dem Haupttank: Ihr teilt euch ihr Spalten."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            4432,
+            2486.7
+          ],
+          "notes": {
+            "enGB": "At her side, neither before nor behind her.",
+            "deDE": "An ihrer Seite, weder vor noch hinter ihr."
+          }
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            4441.6,
+            2484.5
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            4441.6,
+            2487
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            4443,
+            2482
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            4438,
+            2492
+          ]
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "beacon",
+      "kind": "beacon",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Marked: to your own place",
+        "deDE": "Markiert: auf den eigenen Platz"
+      },
+      "groups": [
+        {
+          "at": [
+            4433.6,
+            2469.4
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            4436.1,
+            2501.5
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            4434.1,
+            2486.2
+          ],
+          "slots": []
+        }
+      ],
+      "notes": {
+        "enGB": "You and everyone within 10 yd of you freeze after 7 s. Go to your place, away from the others.",
+        "deDE": "Nach 7 s frierst du und jeder im Umkreis von 10 m ein. Geh auf deinen Platz, weg von den anderen."
+      }
+    },
+    {
+      "id": "shelter",
+      "kind": "shelter",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "stacks": 3,
+      "label": {
+        "enGB": "Hide behind the tombs",
+        "deDE": "Hinter den Gräbern verstecken"
+      },
+      "notes": {
+        "enGB": "The tomb has to stand between you and the bomb, in the last phase between you and her.",
+        "deDE": "Das Grab muss zwischen dir und der Bombe stehen, in der letzten Phase zwischen dir und ihr."
+      }
+    },
+    {
+      "id": "unchained",
+      "kind": "unchained",
+      "slots": [
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "difficulty": "heroic",
+      "label": {
+        "enGB": "Unchained Magic: away from the others",
+        "deDE": "Entfesselte Magie: weg von den anderen"
+      },
+      "groups": [
+        {
+          "at": [
+            4445,
+            2455.7
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            4442.3,
+            2512.5
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            4461.4,
+            2463.6
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            4459.9,
+            2507.4
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            4473.7,
+            2484.8
+          ],
+          "slots": []
+        }
+      ],
+      "notes": {
+        "enGB": "In heroic the Backlash hurts everyone within 20 yd of you.",
+        "deDE": "Im heroischen Modus verletzt der Rückschlag jeden im Umkreis von 20 m um dich."
+      }
+    },
+    {
+      "id": "swap",
+      "kind": "swap",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "stacks": 4,
+      "label": {
+        "enGB": "Tank swap in the last phase",
+        "deDE": "Tankwechsel in der letzten Phase"
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Heroism",
+        "deDE": "Heldentum"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "break-tombs",
+      "label": {
+        "enGB": "Break the tombs",
+        "deDE": "Die Gräber zerstören"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "tomb"
+        }
+      ],
+      "slots": [
+        "melee",
+        "ranged",
+        "hunters"
+      ],
+      "do": {
+        "target": [
+          "tomb"
+        ]
+      },
+      "notes": {
+        "enGB": "In the air phase two tombs stay up until the last bomb.",
+        "deDE": "In der Luftphase bleiben zwei Gräber bis zur letzten Bombe stehen."
+      }
+    },
+    {
+      "id": "instability",
+      "label": {
+        "enGB": "Stop casting at 4 Instability",
+        "deDE": "Ab 4 Instabilität nicht mehr zaubern"
+      },
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "instability",
+          "atLeast": 4
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "rest": true,
+        "all": true
+      },
+      "notes": {
+        "enGB": "Each spell adds a stack; after 5 s without one they all hit you at once.",
+        "deDE": "Jeder Zauber gibt einen Stapel; nach 5 s ohne Zauber treffen dich alle auf einmal."
+      }
+    },
+    {
+      "id": "instability-hidden",
+      "label": {
+        "enGB": "Cast nothing behind the tombs with Unchained Magic",
+        "deDE": "Mit Entfesselter Magie hinter den Gräbern nicht zaubern"
+      },
+      "difficulty": "heroic",
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "unchainedMagic"
+        },
+        {
+          "if": "counter",
+          "counter": "airborne",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "rest": true,
+        "all": true
+      },
+      "notes": {
+        "enGB": "In heroic your Backlash would hit everyone who hides with you.",
+        "deDE": "Im heroischen Modus träfe dein Rückschlag alle, die sich mit dir verstecken."
+      }
+    },
+    {
+      "id": "chilled",
+      "label": {
+        "enGB": "Stop attacking at 6 Chilled to the Bone",
+        "deDE": "Ab 6 Stapeln der Kälte nicht mehr angreifen"
+      },
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "chilled",
+          "atLeast": 6
+        }
+      ],
+      "slots": [
+        "melee",
+        "hunters"
+      ],
+      "do": {
+        "rest": true
+      },
+      "notes": {
+        "enGB": "It runs out after 8 s without a new stack.",
+        "deDE": "Sie läuft nach 8 s ohne neuen Stapel aus."
+      }
+    },
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    }
+  ]
+}

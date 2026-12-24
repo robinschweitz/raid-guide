@@ -584,6 +584,13 @@ const LANDS_WAIT = 400;
 /** What each player within reach costs a place to step to, in yards of walk [I]. */
 const CROWDED = 2.5;
 
+/** Whether the bot is still on its way to a place of its own for an aura (rule "stand", shelter.ts standPlace): more than 3 yd to go [I]. */
+function settles(world: World, module: BossModule, bot: Unit): boolean {
+  const order = world.run?.orders[bot.id];
+  if (!order?.rule || !order.spot || dist(order.spot, bot.pos) <= 3) return false;
+  return rulesOf(world, module).some(({ rule, def }) => rule.id === order.rule && def.rule === "stand");
+}
+
 /**
  * Where a bot standing in a burning zone steps out to. Like mod-playerbots' flee
  * (MovementActions.cpp BestPositionFor…ToFlee: left, right, ahead or away, radius + 1 from the
@@ -892,6 +899,10 @@ export const bots: System = (world) => {
     // chooser's pick inside the slot's pool among them (healTarget.ts). It faces the pick, as the healer model faces whom it heals.
     // The playbook moves it: PB's "reach party member to heal" (PB Ai/Class/Druid/Strategy/RestoDruidStrategy.cpp l.22–24) is not
     // followed (AGENTS.md: during a run only the plan moves a bot). A charmed runner plays the charm AI above (charmAi.ts).
+    // On the way to a place of his own for an aura (rule "stand": Unchained Magic) he casts nothing: it would build up among the others.
+    const settling = settles(world, module, bot);
+    if (spells && settling && bot.role !== "tank" && bot.role !== "melee") { setAim(bot, { hold: "busy" }); continue; }
+    if (spells && bot.role === "healer" && restsByRules(world, bot, b)) { setAim(bot, { hold: "busy" }); continue; }
     if (spells && bot.role === "healer") {
       const pick = healTarget(world, bot);
       if (pick && pick !== bot) faceTo(bot, pick);
@@ -985,7 +996,7 @@ export const bots: System = (world) => {
     const firstOf = (list: typeof pools): Unit | undefined => {
       for (const { rule, units: all } of list) {
         if (!rule.applies(bot)) continue;
-        const units = module.harmless ? all.filter((u) => !module.harmless!(bot, u)) : all;
+        const units = module.harmless ? all.filter((u) => !module.harmless!(bot, u, world)) : all;
         const sign = rule.farthest ? -1 : 1;
         // His own of the wave (RuleAction.each), by his place among his slot's members; 0: any.
         const own = rule.each?.[(run.members[run.slotOf[bot.id] ?? ""] ?? []).indexOf(bot.id)] ?? 0;
@@ -1005,13 +1016,13 @@ export const bots: System = (world) => {
     const kills = pools.slice(ownTargets.length);
     if (!chosen && bot.role === "tank" && spells) {
       const stays = world.focus === undefined && bot.id === run.mainTank && b.alive && bot.target === b.id && inReach(bot, b);
-      chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => !module.harmless?.(bot, u)));
+      chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => !module.harmless?.(bot, u, world)));
     }
     if (!waits) chosen ??= firstOf(kills);
     // Of several bosses a tank goes on with his own when none is in his reach, not with the one the raid fights: another tank holds that one, and
     // the main tank took it back with his taunt (losesAggro; the Blood Prince Council, 24 Dec 2026).
     if (!chosen && bot.role === "tank" && world.focus !== undefined) {
-      chosen = kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => u.alive && !module.harmless?.(bot, u)).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
+      chosen = kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => u.alive && !module.harmless?.(bot, u, world)).sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
     }
     const target: Unit = chosen ?? b;
     // A boss nobody can hit (Valithria): without an enemy in reach he waits.
@@ -1020,7 +1031,7 @@ export const bots: System = (world) => {
       continue;
     }
     // A rest rule (ownRules.ts): off the boss while it holds; his cast under way goes on, his swing and his next cast wait.
-    if (fighting && target === b && bot.role !== "tank" && restsByRules(world, bot, b)) {
+    if (fighting && bot.role !== "tank" && restsByRules(world, bot, b, target !== b)) {
       if (spells) { setAim(bot, { hold: "busy" }); stopAttack(bot); }
       continue;
     }

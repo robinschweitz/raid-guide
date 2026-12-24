@@ -31,7 +31,7 @@ const enemiesNear = (world: World, unit: Unit, on: Unit): number => attackersWit
 /** HasEnoughAoeTargets' count (CasterView.enemiesNear): the raid's attackers whose edge is within `range` of a point. */
 export function attackersWithin(world: World, at: { x: number; y: number }, range: number, by?: Unit): number {
   const module = by && world.boss !== undefined ? bossOf(world.boss) : undefined;
-  return inWorld(world).filter((u) => u.alive && !(by && module?.harmless?.(by, u)) && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
+  return inWorld(world).filter((u) => u.alive && !(by && module?.harmless?.(by, u, world)) && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
     && Math.hypot(u.pos.x - at.x, u.pos.y - at.y) - u.combatReach <= range).length;
 }
 

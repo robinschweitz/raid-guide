@@ -2908,3 +2908,16 @@ One fight per mode so far (the owner, 24 Dec 2026: implement first, test later):
 - Under Heroism she keeps her size (scale.ts, raidUnit).
 - Not verified: no AzerothCore reference run; the flight, the portal button and her HUD bar not looked at in the browser; golden and the suite not run
   since the shared changes (friendly.ts, combat.ts, healTarget.ts, view.ts, world.ts, bots.ts, director.ts); the boss lists of the tests lack her.
+
+## Sindragosa (25 Dec 2026)
+
+Built: src/engine/bosses/sindragosa from boss_sindragosa.cpp, Rising Gods' timers and damage from 11 kills; the ice as cover (shelter.ts: whoever stands
+behind a tomb is out of sight, for bombs, for Mystic Buffet and for every cast), the rules "stand" and "shelter", rest rules that stop everything (`all`).
+A few fights per mode so far: 10N won 4 of 4, 25N 3 of 4 (seed 3, the code changing in between), **10H and 25H lost each time** (she keeps 25–65 %).
+
+- **Heroic is lost**: tanks in the second ground phase, Backlash beside the raid, bombs on whoever has just been freed; not tuned yet (the owner, 24 Dec 2026: implement first).
+- **Our own figures [I]:** a tomb's cover of 3 yd, the places of the marked and of Unchained Magic's bearers, which tombs the raid keeps for the bombs (the place of the last one
+  frozen) and for how long in the last phase, Tail Smash's cone.
+- **Not built:** Frost Breath's −50 % attack speed on the tank (only its slow), Rimefang, Spinestalker and her flight in.
+- The tombs have no threat list, so the bots do not count them as enemies for their area spells.
+- Not verified: the test suite and golden not run since; the boss lists of the tests lack her; not looked at in the browser; no AzerothCore reference run.

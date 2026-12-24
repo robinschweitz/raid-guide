@@ -20,6 +20,8 @@ export const MODULE_CASTS: readonly number[] = [
   71405, 71815, 71718, 72040, 72053, 72037, 72039,
   // Valithria's scourge: Frostbolt Volley, Fireball, Suppression, Acid Burst.
   70759, 70754, 70588, 70744,
+  // Sindragosa: Frost Breath (both), Tail Smash, Blistering Cold.
+  69649, 73061, 71077, 70123,
 ];
 
 /**
@@ -45,7 +47,9 @@ export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71
   // Lana'thel (24 Dec 2026): both essences, the thirst, Blood Mirror (both), Delirious Slash, the Pact, Swarming Shadows.
   70867, 70879, 70877, 70838, 70821, 71623, 71340, 71264,
   // Valithria's scourge: Corrosion, Flesh Rot.
-  70751, 72963];
+  70751, 72963,
+  // Sindragosa: Chilled to the Bone, Unchained Magic, Instability, Frost Beacon, Ice Tomb, Asphyxiation, Mystic Buffet.
+  70106, 69762, 69766, 70126, 70157, 71665, 70127];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
@@ -76,6 +80,9 @@ export const MODULE_DAMAGE: readonly number[] = [
   70985, 71726, 70946, 70821, 71623, 71341, 71268, 71818, 71447, 71446, 70872,
   // Valithria's scourge: Frostbolt Volley, Mana Void's burn, Column of Frost, Fireball, Lay Waste, Acid Burst, Corrosion, Gut Spray, Flesh Rot.
   70759, 71086, 70702, 70754, 69326, 70744, 70751, 70633, 72963,
+  // Sindragosa: Frost Aura, Chilled to the Bone, Cleave (a melee spell, strike), Tail Smash, Frost Breath (both), Backlash, Blistering Cold,
+  // Ice Tomb, Asphyxiation, Frost Bomb.
+  70084, 70106, 19983, 71077, 69649, 73061, 69770, 70123, 70157, 71665, 69845,
 ];
 
 /**

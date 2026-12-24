@@ -1,0 +1,141 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36853": {
+      "enGB": "Sindragosa",
+      "deDE": "Sindragosa"
+    },
+    "36980": {
+      "enGB": "Ice Tomb",
+      "deDE": "Eisgrab"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36853,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17007,
+      "enGB": "You are fools to have come to this place. The icy winds of Northrend will consume your souls!",
+      "deDE": "Ihr seid Narren, euch hierher zu wagen. Der eisige Wind Nordends wird eure Seelen verschlingen!"
+    },
+    {
+      "creature": 36853,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17014,
+      "enGB": "Suffer, mortals, as your pathetic magic betrays you!",
+      "deDE": "Eure lächerliche Magie hintergeht euch, Sterbliche. Leidet!"
+    },
+    {
+      "creature": 36853,
+      "group": 2,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s prepares to unleash a wave of blistering cold!",
+      "deDE": "%s bereitet sich darauf vor, eine Welle mörderischer Kälte zu entfesseln."
+    },
+    {
+      "creature": 36853,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17013,
+      "enGB": "Can you feel the cold hand of death upon your heart?",
+      "deDE": "Fühlt ihr die kalte Hand des Todes auf euren Herzen?"
+    },
+    {
+      "creature": 36853,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17015,
+      "enGB": "Aaagh! It burns! What sorcery is this!?",
+      "deDE": "Aaaagh! Es brennt! Welch Hexerei ist das!?"
+    },
+    {
+      "creature": 36853,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 17012,
+      "enGB": "Your incursion ends here! None shall survive!",
+      "deDE": "Euer Vormarsch endet hier! Keiner wird überleben!"
+    },
+    {
+      "creature": 36853,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17016,
+      "enGB": "Now, feel my master's limitless power and despair!",
+      "deDE": "Fühlt die grenzenlose Macht meines Meisters, und verzweifelt!"
+    },
+    {
+      "creature": 36853,
+      "group": 7,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s fires a frozen orb towards $n!",
+      "deDE": "%s feuert eine gefrorene Kugel auf $n!"
+    },
+    {
+      "creature": 36853,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 17008,
+      "enGB": "Perish!",
+      "deDE": "Sterbt!"
+    },
+    {
+      "creature": 36853,
+      "group": 8,
+      "id": 1,
+      "type": 14,
+      "sound": 17009,
+      "enGB": "The flaw of mortality....",
+      "deDE": "Der Schwachpunkt der Sterblichkeit..."
+    },
+    {
+      "creature": 36853,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 17011,
+      "enGB": "Enough! I tire of these games!",
+      "deDE": "Genug! Ich bin diese Spielchen leid!"
+    },
+    {
+      "creature": 36853,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 17010,
+      "enGB": "Free... at last....",
+      "deDE": "Endlich... frei..."
+    },
+    {
+      "creature": 36853,
+      "group": 11,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s goes into a berserker rage!",
+      "deDE": "%s wird zum Berserker!"
+    },
+    {
+      "creature": 36853,
+      "group": 101,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s appears to be weakening!",
+      "deDE": "%s scheint schwächer zu werden!"
+    }
+  ]
+}

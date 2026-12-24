@@ -133,6 +133,7 @@ const enGB = {
     group: "Group", members: "Who gathers here", add: "+ New gathering place", remove: "Remove this place",
     hint: "A group chosen at several places is shared out among them. If a place has nobody with the debuff, someone goes there from a place with two.",
   },
+  standHint: "Each player with the debuff takes a place of his own, in this order; with more players than places from the first again.",
   moves: {
     heading: "The bots' own moves",
     names: { "avoid aoe": "Out of area damage", "set behind": "Melee step behind their target" },
@@ -199,6 +200,7 @@ const enGB = {
     to: "until",
     seconds: "seconds",
     countAtLeast: "how many, at least",
+    stacksAtLeast: "stacks, at least",
     within: "within how many yards of the player (empty: anywhere)",
     ownOfWave: "Each player his own of the wave",
     ownOfWaveHint: "While it stands out of reach the player hits the boss. Once it is dead, the next rule or the kill order takes over.",
@@ -399,7 +401,7 @@ const enGB = {
     /** An entry's healing profile (rotation.ts Entry.profile; a healer slot's pool implies one, healTarget.ts healProfileOf). */
     profiles: { both: "both profiles", raid: "raid healing", tank: "tank healing" } satisfies Record<HealProfile | "both", string>,
     compares: { up: "is up", down: "is not up", remainsBelow: "missing or ends within (s)", stacksAtLeast: "stacks at least", stacksBelow: "fewer stacks than", after: "came after", ready: "is ready", below: "below (%)", atLeast: "at least (%)", yes: "yes", no: "no", pointsAtLeast: "at least", pointsBelow: "below", secondsAtLeast: "at least (s)" },
-    refusals: { casting: "a cast is under way", dead: "dead", cooldown: "on cooldown", gcd: "global cooldown", shapeshift: "not in this form", aura: "a required aura is missing", target: "no valid target", items: "an item is missing", range: "out of range", tooClose: "too close", runes: "not enough runes", runicPower: "not enough runic power", rage: "not enough rage", energy: "not enough energy", combo: "no combo points", power: "not enough mana", health: "not enough health", dispel: "nothing to dispel", moving: "moving", facing: "not facing the target", behind: "not behind the target", immune: "the target is immune" } satisfies Record<ViewRefusal, string>,
+    refusals: { casting: "a cast is under way", dead: "dead", cooldown: "on cooldown", gcd: "global cooldown", shapeshift: "not in this form", aura: "a required aura is missing", target: "no valid target", items: "an item is missing", range: "out of range", tooClose: "too close", runes: "not enough runes", runicPower: "not enough runic power", rage: "not enough rage", energy: "not enough energy", combo: "no combo points", power: "not enough mana", health: "not enough health", dispel: "nothing to dispel", moving: "moving", facing: "not facing the target", behind: "not behind the target", sight: "not in line of sight", immune: "the target is immune" } satisfies Record<ViewRefusal, string>,
     holds: { fight: "waits for the fight", busy: "busy with another order (crowd control, trap, flight)", charmed: "charmed", incapacitated: "cannot act", target: "no living target", threat: "holds back: its threat is close to the tank's", pull: "waits for the pull" } satisfies Record<Hold, string>,
     problems: {
       shape: "not a rotation's structure", spec: "no spells for this class and role", source: "the guide it follows is missing",
@@ -538,6 +540,7 @@ const deDE: Labels = {
     group: "Gruppe", members: "Wer sich hier sammelt", add: "+ Neuer Sammelplatz", remove: "Diesen Platz entfernen",
     hint: "Eine Gruppe, die an mehreren Plätzen gewählt ist, teilt sich auf. Hat an einem Platz niemand den Effekt, kommt jemand von einem Platz mit zweien.",
   },
+  standHint: "Jeder Spieler mit dem Effekt nimmt einen eigenen Platz, in dieser Reihenfolge; bei mehr Spielern als Plätzen wieder von vorn.",
   moves: {
     heading: "Eigene Bewegungen der Bots",
     names: { "avoid aoe": "Aus Flächenschaden gehen", "set behind": "Nahkampf geht hinter sein Ziel" },
@@ -604,6 +607,7 @@ const deDE: Labels = {
     to: "bis",
     seconds: "Sekunden",
     countAtLeast: "wie viele, mindestens",
+    stacksAtLeast: "Stapel, mindestens",
     within: "höchstens so viele Meter vom Spieler (leer: überall)",
     ownOfWave: "Jedem Spieler seine eigene der Welle",
     ownOfWaveHint: "Steht sie außer Reichweite, schlägt der Spieler den Boss. Ist sie tot, gilt die nächste Regel oder die Tötungsreihenfolge.",
@@ -791,7 +795,7 @@ const deDE: Labels = {
     at: "auf {target}",
     profiles: { both: "beide Profile", raid: "Schlachtzugsheilung", tank: "Tankheilung" },
     compares: { up: "ist aktiv", down: "ist nicht aktiv", remainsBelow: "fehlt oder endet in unter (s)", stacksAtLeast: "Stapel mindestens", stacksBelow: "weniger Stapel als", after: "kam nach", ready: "ist bereit", below: "unter (%)", atLeast: "mindestens (%)", yes: "ja", no: "nein", pointsAtLeast: "mindestens", pointsBelow: "unter", secondsAtLeast: "mindestens (s)" },
-    refusals: { casting: "ein Zauber läuft", dead: "tot", cooldown: "Abklingzeit", gcd: "globale Abklingzeit", shapeshift: "nicht in dieser Gestalt", aura: "eine benötigte Aura fehlt", target: "kein gültiges Ziel", items: "ein Gegenstand fehlt", range: "außer Reichweite", tooClose: "zu nah", runes: "nicht genug Runen", runicPower: "nicht genug Runenmacht", rage: "nicht genug Wut", energy: "nicht genug Energie", combo: "keine Combopunkte", power: "nicht genug Mana", health: "nicht genug Gesundheit", dispel: "nichts zu bannen", moving: "in Bewegung", facing: "Ziel nicht vor dir", behind: "nicht hinter dem Ziel", immune: "das Ziel ist immun" },
+    refusals: { casting: "ein Zauber läuft", dead: "tot", cooldown: "Abklingzeit", gcd: "globale Abklingzeit", shapeshift: "nicht in dieser Gestalt", aura: "eine benötigte Aura fehlt", target: "kein gültiges Ziel", items: "ein Gegenstand fehlt", range: "außer Reichweite", tooClose: "zu nah", runes: "nicht genug Runen", runicPower: "nicht genug Runenmacht", rage: "nicht genug Wut", energy: "nicht genug Energie", combo: "keine Combopunkte", power: "nicht genug Mana", health: "nicht genug Gesundheit", dispel: "nichts zu bannen", moving: "in Bewegung", facing: "Ziel nicht vor dir", behind: "nicht hinter dem Ziel", sight: "nicht in Sichtlinie", immune: "das Ziel ist immun" },
     holds: { fight: "wartet auf den Kampf", busy: "mit einer anderen Anweisung beschäftigt (Kontrolle, Falle, Flucht)", charmed: "beherrscht", incapacitated: "handlungsunfähig", target: "kein lebendes Ziel", threat: "hält sich zurück: seine Bedrohung ist nahe der des Tanks", pull: "wartet auf den Pull" },
     problems: {
       shape: "keine Rotationsstruktur", spec: "keine Zauber für diese Klasse und Rolle", source: "der Leitfaden, dem sie folgt, fehlt",

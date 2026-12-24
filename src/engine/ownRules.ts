@@ -13,7 +13,7 @@ import type { BossModule } from "./boss.ts";
 import type { OwnRule, Playbook, RuleCondition } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
-import { hasAura, threatValue } from "./combat.ts";
+import { hasAura, stacksOf, threatValue } from "./combat.ts";
 import { inWorld, bossUnit } from "./world.ts";
 import { bossOf, incapacitated } from "./bosses/index.ts";
 import { sizeOf } from "./raid.ts";
@@ -112,7 +112,7 @@ export function conditionHolds(world: World, c: RuleCondition, unit: Unit, boss:
       return !!timer && Math.max(0, timer.at - world.time) <= c.within * 1000;
     }
     case "alive": return inWorld(world).filter((u) => u.kind === c.unit && u.alive && (c.within === undefined || Math.hypot(u.pos.x - unit.pos.x, u.pos.y - unit.pos.y) <= c.within)).length >= (c.atLeast ?? 1);
-    case "selfAura": return hasAura(unit, module.spells[c.spell]!);
+    case "selfAura": return c.atLeast === undefined ? hasAura(unit, module.spells[c.spell]!) : stacksOf(unit, module.spells[c.spell]!) >= c.atLeast;
     case "raidAura": return inWorld(world).filter((u) => u.kind === "player" && u.alive && hasAura(u, module.spells[c.spell]!)).length >= (c.atLeast ?? 1);
     case "selfHp": return percent(unit.hp, unit.maxHp) < c.below;
     case "bossTargetHp": {
@@ -142,9 +142,9 @@ export function ruleHolds(world: World, rule: OwnRule, unit: Unit, boss: Unit): 
   return rule.match === "any" ? rule.when.some((c) => conditionHolds(world, c, unit, boss, module)) : rule.when.every((c) => conditionHolds(world, c, unit, boss, module));
 }
 
-/** Whether one of the playbook's rest rules keeps this bot off the boss now. */
-export function restsByRules(world: World, unit: Unit, boss: Unit): boolean {
-  return (world.playbook?.rules ?? []).some((rule) => "rest" in rule.do && rule.slots.includes(world.run?.slotOf[unit.id] ?? "") && ruleHolds(world, rule, unit, boss));
+/** Whether one of the playbook's rest rules keeps this bot off the boss now; `all`: off everything (its `all`). */
+export function restsByRules(world: World, unit: Unit, boss: Unit, all = false): boolean {
+  return (world.playbook?.rules ?? []).some((rule) => "rest" in rule.do && (!all || rule.do.all === true) && rule.slots.includes(world.run?.slotOf[unit.id] ?? "") && ruleHolds(world, rule, unit, boss));
 }
 
 /** The spells the playbook's hold rules keep this bot from now. */

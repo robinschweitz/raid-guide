@@ -106,11 +106,13 @@ export function healTarget(world: World, healer: Unit): Unit | null {
   const charms = charmsOf(world);
   // Ours [I] (24 Dec 2026): whom the boss module names is counted lower than he is (BossModule.healFirst).
   const first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
+  const sight = world.boss === undefined ? undefined : bossOf(world.boss).inSight;
   let best: Unit | null = null, min = 100;
   // The healed boss before everyone.
   const healed = healedBoss(world, healer);
   if (healed) return healed;
-  const check = (u: Unit): boolean => samePhase(u, healer) && !charms.some((spell) => hasAura(u, spell)) && distance2d(u, healer) < HEAL_DISTANCE * 2;
+  const check = (u: Unit): boolean => samePhase(u, healer) && !charms.some((spell) => hasAura(u, spell)) && distance2d(u, healer) < HEAL_DISTANCE * 2
+    && (sight === undefined || sight(world, healer, u));
   for (const u of inWorld(world)) {
     if (u.kind !== "player" || !inPool(world, u, pool)) continue;
     if (u.alive) {

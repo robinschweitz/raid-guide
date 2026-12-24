@@ -82,7 +82,7 @@ export interface Mechanic {
   difficulty?: "normal" | "heroic";
   /** Only in raids of this size (as an own rule's `size`); absent: both. scenario.ts leaves the others out of the run's playbook. */
   size?: 10 | 25;
-  /** taunt-at-stacks: at this many stacks the other tank taunts. */
+  /** taunt-at-stacks: at this many stacks the other tank taunts. shelter: from this many stacks on its slots hide. */
   stacks?: number;
   /**
    * crowd-control: the class whose members of the rule's slots control first (the owner's, 20 Dec 2026: the druids' Cyclone at Lady
@@ -134,8 +134,8 @@ export type RuleCondition =
   | { if: "timer"; timer: string; within: number }
   /** At least this many units of this kind stand (default 1); `within`: only those at most this many yards from the bot. */
   | { if: "alive"; unit: string; atLeast?: number; within?: number }
-  /** The bot itself holds this aura (a debuff the boss gives, a mark). */
-  | { if: "selfAura"; spell: string }
+  /** The bot itself holds this aura (a debuff the boss gives, a mark); `atLeast`: this many stacks of it. */
+  | { if: "selfAura"; spell: string; atLeast?: number }
   /** At least this many living players hold this aura (default 1). */
   | { if: "raidAura"; spell: string; atLeast?: number }
   /** The bot's own health is below this percent. */
@@ -175,8 +175,11 @@ export type RuleAction =
   | { cast: number; at: "self" | "boss" | "bossTarget" | "mainTank" | "nextTank" | "healerMana" | "fallen" | `aura:${string}` | `slot:${string}` | `unit:${string}` | `loose:${string}`; casters?: "first" | "each"; again?: true; lacking?: true }
   /** The rule's slots leave this spell of their rotation out while it holds, before the pull too (23 Dec 2026). A cast rule's cast stays. */
   | { hold: number }
-  /** The rule's slots stop attacking the boss while it holds; other units they go on fighting (24 Dec 2026: before a phase change). */
-  | { rest: true };
+  /**
+   * The rule's slots stop attacking the boss while it holds; other units they go on fighting (24 Dec 2026: before a phase change). A healer casts
+   * nothing at all (25 Dec 2026: Sindragosa's Unchained Magic); `all`: neither does a damage dealer, at anybody.
+   */
+  | { rest: true; all?: true };
 
 /** The owner's own rule (ownRules.ts): its conditions, its slots and what it does. */
 export interface OwnRule {
