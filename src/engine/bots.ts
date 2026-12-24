@@ -18,7 +18,8 @@ import { CHARMED_STRIKE, MODELS, inReach } from "./models.ts";
 import { isMoving, withinMeleeRange } from "./spells/reach.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, normalize as normalizeAngle, stopMoving } from "./movement.ts";
-import { planMove, waitsForChannel } from "./channelGuard.ts";
+import { planMove as planned, waitsForChannel } from "./channelGuard.ts";
+import { samePhase } from "./phase.ts";
 import { interruptCastEffect, interruptModuleCast, isSilenced, moduleCastRefusal, startCast } from "./creature.ts";
 import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
 import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
@@ -453,6 +454,24 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
   }
 }
 
+/** The places with a floor under them now (BossModule.footing, else the room's own). */
+const freeFloor = (world: World, module: BossModule): ((p: Vec) => boolean) => {
+  const ground = module.room.ground;
+  return module.footing ? (p) => module.footing!(world, p) : (p) => !ground || ground(p.x, p.y, module.room.probe) !== undefined;
+};
+/**
+ * A bot's move (channelGuard.ts planMove), never past the edge where the floor can fall away (BossModule.footing): then to the last place with
+ * a floor on the way from there to the raid's middle.
+ */
+function planMove(world: World, bot: Unit, kind: Parameters<typeof planned>[2], to: Vec, speed: number, id: number): boolean {
+  const module = bossOf(world.boss!);
+  if (module.footing && !module.footing(world, to)) {
+    const middle = { x: world.playbook?.middle[0] ?? bot.pos.x, y: world.playbook?.middle[1] ?? bot.pos.y }, way = angleTo(to, middle), length = dist(to, middle);
+    for (let d = 1; d <= length; d++) { const p = offset(to, way, d); if (module.footing(world, p)) { to = offset(to, way, Math.min(length, d + 1)); break; } }
+  }
+  return planned(world, bot, kind, to, speed, id);
+}
+
 /**
  * Where a bot runs from a unit hunting it: 12 yd on, in one of eight directions that takes it at least
  * 9 yd farther from where the hunter is now (as far as a Shade comes while the bot runs 12) and lands on the room's floor (any in a flat room); of those, the one
@@ -460,15 +479,15 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
  * tanks) instead of crossing the room. With none (a wall at its back), the way along the floor that ends farthest from the hunter: until
  * 22 Dec 2026 it ran straight on, through the wall and out of the room. Only off the floor altogether is it straight away from the hunter.
  */
-function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null, pursuit: number): Vec {
+function fleePoint(world: World, module: BossModule, bot: Unit, from: Unit, spot: Vec | null, pursuit: number): Vec {
   const away = angleTo(from.pos, bot.pos);
-  const ground = module.room.ground;
+  const free = freeFloor(world, module);
   const now = dist(bot.pos, from.pos);
   const points = Array.from({ length: 8 }, (_, i) => offset(bot.pos, away + (i * Math.PI) / 4, 12))
-    .filter((p) => dist(p, from.pos) >= now + 9 && (!ground || ground(p.x, p.y, module.room.probe) !== undefined));
+    .filter((p) => dist(p, from.pos) >= now + 9 && free(p));
   if (!points.length) {
     const along = [12, 6].flatMap((leg) => Array.from({ length: 16 }, (_, i) => offset(bot.pos, away + (i * Math.PI) / 8, leg)))
-      .filter((p) => !ground || ground(p.x, p.y, module.room.probe) !== undefined);
+      .filter(free);
     return along.reduce<Vec | null>((a, p) => (a && dist(a, from.pos) >= dist(p, from.pos) ? a : p), null) ?? offset(bot.pos, away, 12);
   }
   if (!spot) return points[0]!;
@@ -487,8 +506,8 @@ function fleePoint(module: BossModule, bot: Unit, from: Unit, spot: Vec | null, 
  * turned on the spot as now this one, now that one was the nearer): the leg of 12 yd along the floor on which the nearest of them, each
  * coming straight at it, stays farthest off; of legs as good to half a yard the one that ends nearest its spot [I].
  */
-function fleeFromAll(module: BossModule, bot: Unit, hunters: readonly Unit[], spot: Vec | null): Vec {
-  const ground = module.room.ground, free = (p: Vec) => !ground || ground(p.x, p.y, module.room.probe) !== undefined;
+function fleeFromAll(world: World, module: BossModule, bot: Unit, hunters: readonly Unit[], spot: Vec | null): Vec {
+  const free = freeFloor(world, module);
   const STEP = 0.25, LEG = 12;
   let best: { p: Vec; near: number } | null = null;
   for (let i = 0; i < 16; i++) {
@@ -505,7 +524,7 @@ function fleeFromAll(module: BossModule, bot: Unit, hunters: readonly Unit[], sp
     }
     if (!best || near > best.near + 0.5 || (near > best.near - 0.5 && spot && dist(p, spot) < dist(best.p, spot))) best = { p, near };
   }
-  return best?.p ?? fleePoint(module, bot, hunters[0]!, spot, hunters[0]!.id);
+  return best?.p ?? fleePoint(world, module, bot, hunters[0]!, spot, hunters[0]!.id);
 }
 
 /** Disengage's cooldown (Spell.dbc 781: RecoveryTime 25000). */
@@ -826,8 +845,8 @@ export const bots: System = (world) => {
           // From several hunters a leg is run to its end, until another joins them.
           const hunters = mine.map((p) => p.key).sort((a, c) => a - c).join();
           if (mine.length > 1) {
-            if (!heading || bot.ai.fleeFrom !== hunters) planMove(world, bot, "flee", fleeFromAll(module, bot, mine.map((p) => world.units[p.source]!), order.spot), RUN, 3);
-          } else if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(module, bot, source, order.spot, pursuit.key), RUN, 3);
+            if (!heading || bot.ai.fleeFrom !== hunters) planMove(world, bot, "flee", fleeFromAll(world, module, bot, mine.map((p) => world.units[p.source]!), order.spot), RUN, 3);
+          } else if (!heading || dist(heading, source.pos) < dist(bot.pos, source.pos) + 2) planMove(world, bot, "flee", fleePoint(world, module, bot, source, order.spot, pursuit.key), RUN, 3);
           bot.ai.fleeFrom = hunters;
           // A runner healer goes on with what he can cast in the run (his instants; castable.ts refuses a cast time to a mover): above all
           // a Dispel Magic or Cleanse of his own slow or another hunted player's (23 Dec 2026: the one priest who dispels stood out his flights).
@@ -1026,7 +1045,7 @@ export const bots: System = (world) => {
     }
     const target: Unit = chosen ?? b;
     // A boss nobody can hit (Valithria): without an enemy in reach he waits.
-    if (!chosen && !isAttackable(world, b)) {
+    if (!chosen && (!isAttackable(world, b) || !samePhase(bot, b))) {
       if (spells) { setAim(bot, { hold: "target" }); stopAttack(bot); }
       continue;
     }

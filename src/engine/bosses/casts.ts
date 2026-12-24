@@ -22,6 +22,8 @@ export const MODULE_CASTS: readonly number[] = [
   70759, 70754, 70588, 70744,
   // Sindragosa: Frost Breath (both), Tail Smash, Blistering Cold.
   69649, 73061, 71077, 70123,
+  // The Lich King: Infest, Remorseless Winter, Quake, Pain and Suffering, Defile, Vile Spirits; Soul Shriek, Shockwave, Enrage, Life Siphon, Soul Rip.
+  70541, 68981, 72262, 72133, 72762, 70498, 69242, 72149, 72143, 73488, 69397,
 ];
 
 /**
@@ -49,7 +51,9 @@ export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71
   // Valithria's scourge: Corrosion, Flesh Rot.
   70751, 72963,
   // Sindragosa: Chilled to the Bone, Unchained Magic, Instability, Frost Beacon, Ice Tomb, Asphyxiation, Mystic Buffet.
-  70106, 69762, 69766, 70126, 70157, 71665, 70127];
+  70106, 69762, 69766, 70126, 70157, 71665, 70127,
+  // The Lich King: Necrotic Plague, Soul Reaper, Harvest Soul (both), the Val'kyr's grip.
+  70337, 69409, 68980, 73654, 68985];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
@@ -83,6 +87,9 @@ export const MODULE_DAMAGE: readonly number[] = [
   // Sindragosa: Frost Aura, Chilled to the Bone, Cleave (a melee spell, strike), Tail Smash, Frost Breath (both), Backlash, Blistering Cold,
   // Ice Tomb, Asphyxiation, Frost Bomb.
   70084, 70106, 19983, 71077, 69649, 73061, 69770, 70123, 70157, 71665, 69845,
+  // The Lich King: Infest, Remorseless Winter, Pain and Suffering, Soul Shriek, Ice Pulse, Ice Burst, Defile, Soul Reaper (a melee spell and its end),
+  // Shadow Trap, Life Siphon, Spirit Burst, Harvest Soul (both), Explosion, Necrotic Plague, Shockwave (a melee spell), Soul Rip.
+  70541, 68983, 72133, 69242, 69099, 69108, 72754, 69409, 73529, 73488, 70503, 68980, 73654, 73576, 70337, 72149, 69397,
 ];
 
 /**

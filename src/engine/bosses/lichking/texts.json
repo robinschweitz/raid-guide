@@ -1,0 +1,281 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36597": {
+      "enGB": "The Lich King",
+      "deDE": "Der Lichkönig"
+    },
+    "36609": {
+      "enGB": "Val'kyr Shadowguard",
+      "deDE": "Schattenwächterin der Val'kyr"
+    },
+    "36633": {
+      "enGB": "Ice Sphere",
+      "deDE": "Eissphäre"
+    },
+    "36701": {
+      "enGB": "Raging Spirit",
+      "deDE": "Tobender Geist"
+    },
+    "36823": {
+      "enGB": "Terenas Menethil",
+      "deDE": "Terenas Menethil"
+    },
+    "36824": {
+      "enGB": "Spirit Warden",
+      "deDE": "Geisteraufseher"
+    },
+    "37695": {
+      "enGB": "Drudge Ghoul",
+      "deDE": "Ghulsklave"
+    },
+    "37698": {
+      "enGB": "Shambling Horror",
+      "deDE": "Torkelnder Schrecken"
+    },
+    "37799": {
+      "enGB": "Vile Spirit",
+      "deDE": "Widerwärtiger Geist"
+    },
+    "39190": {
+      "enGB": "Wicked Spirit",
+      "deDE": "Boshafter Geist"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36597,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17349,
+      "enGB": "So the Light's vaunted justice has finally arrived? Shall I lay down Frostmourne and throw myself at your mercy, Fordring?",
+      "deDE": "Der vielgerühmte Streiter des Lichts ist endlich hier? Soll ich Frostgram niederlegen und mich Eurer Gnade ausliefern, Fordring?"
+    },
+    {
+      "creature": 36597,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17350,
+      "enGB": "You'll learn of that first hand. When my work is complete, you will beg for mercy -- and I will deny you. Your anguished cries will be testament to my unbridled power...",
+      "deDE": "Ihr werdet ihre Qualen bald am eigenen Leib erfahren. Ihr werdet um Gnade BETTELN - vergebens! Eure Schmerzensschreie werden meine grenzenlose Macht bezeugen!"
+    },
+    {
+      "creature": 36597,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17351,
+      "enGB": "I'll keep you alive to witness the end, Fordring. I would not want the Light's greatest champion to miss seeing this wretched world remade in my image.",
+      "deDE": "Ihr bleibt bis zum Ende am Leben, Fordring. Ich möchte nicht, dass der größte Champion des Lichts verpasst, wie ich diese elende Welt neu gestalte."
+    },
+    {
+      "creature": 36597,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 0,
+      "enGB": "Come then, champions. Feed me your rage!",
+      "deDE": "So kommt, Champions. Gebt mir Euren Zorn!"
+    },
+    {
+      "creature": 36597,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17369,
+      "enGB": "I will freeze you from within until all that remains is an icy husk.",
+      "deDE": "Ich lasse Euch von innen erstarren, bis nur noch eine eisige Hülle bleibt."
+    },
+    {
+      "creature": 36597,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 17370,
+      "enGB": "Watch as the world around you collapses!",
+      "deDE": "Seht, wie die Welt um Euch herum zusammenbricht!"
+    },
+    {
+      "creature": 36597,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17373,
+      "enGB": "Val'kyr, your master calls!",
+      "deDE": "Val'kyr, Euer Meister ruft Euch!"
+    },
+    {
+      "creature": 36597,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 17366,
+      "enGB": "Frostmourne hungers...",
+      "deDE": "Frostgram hungert..."
+    },
+    {
+      "creature": 36597,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 17367,
+      "enGB": "Frostmourne, OBEY ME!",
+      "deDE": "Frostgram, GEHORCHE MIR!"
+    },
+    {
+      "creature": 36597,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 17368,
+      "enGB": "Frostmourne feeds on the soul of your fallen ally!",
+      "deDE": "Frostgram nährt sich an der Seele Eures gefallenen Freundes!"
+    },
+    {
+      "creature": 36597,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 17363,
+      "enGB": "Hope wanes...",
+      "deDE": "Die Hoffnung schwindet..."
+    },
+    {
+      "creature": 36597,
+      "group": 10,
+      "id": 1,
+      "type": 14,
+      "sound": 17364,
+      "enGB": "The end has come!",
+      "deDE": "Das Ende ist gekommen!"
+    },
+    {
+      "creature": 36597,
+      "group": 11,
+      "id": 0,
+      "type": 14,
+      "sound": 17365,
+      "enGB": "Face now your tragic end.",
+      "deDE": "Jetzt stellt Euch dem Unausweichlichen."
+    },
+    {
+      "creature": 36597,
+      "group": 12,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s begins to cast Defile!",
+      "deDE": "%s beginnt, 'Entweihen' zu wirken!"
+    },
+    {
+      "creature": 36597,
+      "group": 13,
+      "id": 0,
+      "type": 42,
+      "sound": 0,
+      "enGB": " |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t You have been infected by |cFFBC05FFNecrotic Plague|r! |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t",
+      "deDE": " |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t Ihr wurdet von der |cFFBC05FFnekrotischen Seuche|r infiziert! |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t"
+    },
+    {
+      "creature": 36597,
+      "group": 14,
+      "id": 0,
+      "type": 14,
+      "sound": 17353,
+      "enGB": "No questions remain unanswered. No doubts linger. You ARE Azeroth's greatest champions. You overcame every challenge I laid before you. My mightiest servants have fallen before your relentless onslaught... your unbridled fury... ",
+      "deDE": "Keine Fragen, keine Zweifel mehr - Ihr SEID Azeroths größte Champions. Ihr habt jede meiner Herausforderungen gemeistert. Meine mächtigsten Diener fielen unter Eurem unnachgiebigen Ansturm... Eurer grenzenlosen Wut..."
+    },
+    {
+      "creature": 36597,
+      "group": 15,
+      "id": 0,
+      "type": 14,
+      "sound": 17354,
+      "enGB": "Is it truly righteousness that drives you? I wonder...",
+      "deDE": "Ist es wirklich Rechtschaffenheit, die Euch treibt? Ich bin mir nicht sicher…"
+    },
+    {
+      "creature": 36597,
+      "group": 16,
+      "id": 0,
+      "type": 14,
+      "sound": 17355,
+      "enGB": "You trained them well, Fordring. You delivered the greatest fighting force this world has ever known... right into my hands - exactly as I intended! You shall be rewarded for your unwitting sacrifice.",
+      "deDE": "Ihr habt sie gut ausgebildet, Fordring. Die größten Kämpfer, die diese Welt je kannte... in meinen Händen - genau, wie ich es geplant habe! Für Euer unwissentliches Opfer sollt Ihr belohnt werden."
+    },
+    {
+      "creature": 36597,
+      "group": 17,
+      "id": 0,
+      "type": 14,
+      "sound": 17356,
+      "enGB": "Watch now as I raise them from the dead to become masters of the Scourge. They will shroud this world in chaos and destruction. Azeroth's fall will come at their hands -- and you will be the first to die.",
+      "deDE": "Seht her, wie ich sie zu Anführern der Geißel wiedererwecke. Sie werden die Welt mit Chaos und Zerstörung überziehen. Azeroth wird durch sie fallen - und Ihr sterbt als Erster."
+    },
+    {
+      "creature": 36597,
+      "group": 18,
+      "id": 0,
+      "type": 14,
+      "sound": 17357,
+      "enGB": "I delight in the irony.",
+      "deDE": "Welch köstliche Ironie."
+    },
+    {
+      "creature": 36597,
+      "group": 19,
+      "id": 0,
+      "type": 14,
+      "sound": 17358,
+      "enGB": "Impossible...",
+      "deDE": "Unmöglich..."
+    },
+    {
+      "creature": 36597,
+      "group": 20,
+      "id": 0,
+      "type": 14,
+      "sound": 17361,
+      "enGB": "Now I stand, the lion before the lambs... and they do not fear.",
+      "deDE": "So stehe ich hier, als Löwe unter Lämmern, und sie haben keine Furcht."
+    },
+    {
+      "creature": 36597,
+      "group": 21,
+      "id": 0,
+      "type": 14,
+      "sound": 17362,
+      "enGB": "They cannot fear...",
+      "deDE": "Sie kennen keine Furcht."
+    },
+    {
+      "creature": 36823,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17394,
+      "enGB": "You have come to bring Arthas to justice? To see the Lich King destroyed?",
+      "deDE": "Seid Ihr gekommen, Arthas zu richten? Um den Lichkönig zu zerstören?"
+    },
+    {
+      "creature": 36823,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17395,
+      "enGB": "First, you must escape Frostmourne's hold, or be damned as I am; trapped within this cursed blade for all eternity. ",
+      "deDE": "Ihr müsst dem Griff Frostgrams entkommen - oder Ihr seid verdammt wie ich; auf ewig gefangen in dieser verfluchten Klinge."
+    },
+    {
+      "creature": 36823,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17396,
+      "enGB": "Aid me in destroying these tortured souls! Together we will loosen Frostmourne's hold and weaken the Lich King from within!",
+      "deDE": "Helft mir, diese gequälten Seelen zu vernichten! Gemeinsam lösen wir den Griff Frostgrams und schwächen den Lichkönig von innen heraus!"
+    }
+  ]
+}

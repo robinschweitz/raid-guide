@@ -24,6 +24,8 @@ export const MODULE_ENTRIES: readonly number[] = [
   36789, 36791, 37863, 37868, 37886, 37907, 37934, 37945,
   // Sindragosa, Ice Tomb.
   36853, 36980,
+  // The Lich King, Shambling Horror, Drudge Ghoul, Raging Spirit, Ice Sphere, Val'kyr Shadowguard, Vile Spirit, Wicked Spirit, Spirit Warden, Terenas Menethil.
+  36597, 37698, 37695, 36701, 36633, 36609, 37799, 39190, 36824, 36823,
   // Professor Putricide, Volatile Ooze, Gas Cloud, Mutated Abomination.
   36678, 37697, 37562, 37672,
   // The rotation lab's Heroic Training Dummy.

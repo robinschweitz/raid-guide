@@ -93,14 +93,14 @@ const LEAD_RING = 25;
  * player waits at the edge and the other comes. Null: he bears nothing.
  */
 export function leadSpot(world: World, unit: Unit, aura: number, hunters: readonly string[], to: readonly string[], busy: number | undefined,
-  middle: Vec, zones: readonly Zone[], soon: readonly Zone[]): { spot: Vec; at: Unit | null } | null {
+  middle: Vec, zones: readonly Zone[], soon: readonly Zone[], near = LEAD_WAIT): { spot: Vec; at: Unit | null } | null {
   const all = inWorld(world), hunter = all.find((u) => u.alive && hunters.includes(u.kind) && u.target === unit.id);
   if (!hunter && !hasAura(unit, aura)) { delete unit.ai.lead; return null; }
   const goal = to.map((kind) => all.filter((u) => u.kind === kind && u.alive && u !== hunter && u.target !== unit.id && (busy === undefined || u.cast?.spell !== busy))
     .sort((a, b) => dist(a.pos, unit.pos) - dist(b.pos, unit.pos) || a.id - b.id)[0]).find((u) => u !== undefined);
   if (goal && !(hunter && hunter.kind === goal.kind && hunter.id < goal.id)) {
     // Without his creature on the clear side of the goal nearest to him; with it just past the goal, so that it runs through.
-    const away = hunter ? LEAD_JOIN : LEAD_WAIT, own = hunter ? angleTo(hunter.pos, goal.pos) : angleTo(goal.pos, unit.pos);
+    const away = hunter ? LEAD_JOIN : near, own = hunter ? angleTo(hunter.pos, goal.pos) : angleTo(goal.pos, unit.pos);
     const turns = Array.from({ length: 24 }, (_, i) => ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 12);
     const places = turns.map((turn) => offset(goal.pos, own + turn, away));
     return { spot: places.find((p) => !burns(p, zones)) ?? places[0]!, at: goal };

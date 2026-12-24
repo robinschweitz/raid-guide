@@ -40,10 +40,14 @@ const CLEAR = 12;
  * Where who holds `aura` goes: each holder to a place of the rule's, one after the other in raid order, from the first again when there are more;
  * a single one to the first where nothing stands. He keeps it until the aura ends.
  */
-export function standPlace(world: World, unit: Unit, rule: Mechanic, aura: number, covers: readonly Cover[]): Vec | null {
+export function standPlace(world: World, unit: Unit, rule: Mechanic, aura: number, covers: readonly Cover[], nearest = false): Vec | null {
   const places = rule.groups ?? [], own = unit.ai.stands as Record<string, number> | undefined;
   if (!hasAura(unit, aura) || !places.length) { if (own?.[rule.id] !== undefined) delete own[rule.id]; return null; }
   const held = ((unit.ai.stands ??= {}) as Record<string, number>);
+  if (held[rule.id] === undefined && nearest) {
+    const far = (i: number) => dist(unit.pos, { x: places[i]!.at[0], y: places[i]!.at[1] });
+    held[rule.id] = places.reduce((best, _, i) => (far(i) < far(best) ? i : best), 0);
+  }
   if (held[rule.id] === undefined) {
     const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && hasAura(u, aura));
     const clear = places.findIndex((p) => !covers.some((c) => dist(c.pos, { x: p.at[0], y: p.at[1] }) < CLEAR));

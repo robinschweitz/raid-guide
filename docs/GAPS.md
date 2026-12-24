@@ -2913,7 +2913,7 @@ One fight per mode so far (the owner, 24 Dec 2026: implement first, test later):
 
 Built: src/engine/bosses/sindragosa from boss_sindragosa.cpp, Rising Gods' timers and damage from 11 kills; the ice as cover (shelter.ts: whoever stands
 behind a tomb is out of sight, for bombs, for Mystic Buffet and for every cast), the rules "stand" and "shelter", rest rules that stop everything (`all`).
-A few fights per mode so far: 10N won 4 of 4, 25N 3 of 4 (seed 3, the code changing in between), **10H and 25H lost each time** (she keeps 25–65 %).
+A few fights per mode so far: 10N won 3 of 4, 25N 2 of 4 (seed 3, the code changing in between), **10H and 25H lost each time** (she keeps 25–65 %).
 
 - **Heroic is lost**: tanks in the second ground phase, Backlash beside the raid, bombs on whoever has just been freed; not tuned yet (the owner, 24 Dec 2026: implement first).
 - **Our own figures [I]:** a tomb's cover of 3 yd, the places of the marked and of Unchained Magic's bearers, which tombs the raid keeps for the bombs (the place of the last one
@@ -2921,3 +2921,17 @@ A few fights per mode so far: 10N won 4 of 4, 25N 3 of 4 (seed 3, the code chang
 - **Not built:** Frost Breath's −50 % attack speed on the tank (only its slow), Rimefang, Spinestalker and her flight in.
 - The tombs have no threat list, so the bots do not count them as enemies for their area spells.
 - Not verified: the test suite and golden not run since; the boss lists of the tests lack her; not looked at in the browser; no AzerothCore reference run.
+
+## The Lich King (25 Dec 2026)
+
+Built: src/engine/bosses/lichking from boss_the_lich_king.cpp, all three phases, both transitions, the falling outer ring, the Val'kyrs' grip, Necrotic Plague's jumps, Defile, Frostmourne's
+room in normal (Terenas and the Spirit Warden) and heroic (bombs and spirits). He is won at 10 %: his outro is not played. Rising Gods' 13 kills (10H, 10N, 25N; their last three minutes)
+gave one override, the Raging Spirits' 18 s in the second transition.
+
+- **The bots win no mode yet.** Seed 3: 10N dies in the second transition (39 %), 25N in phase 2 (48 %), 10H and 25H in phase 1 (87–89 %: Infest and the horrors). Not tuned (the owner, 24 Dec 2026: implement first).
+- **Phase 3 and Frostmourne ran only in a forced test:** the players' health held or multiplied by ten, his health set to each threshold. All four modes then ran to the win without an error.
+- **Our own figures [I]:** one aura id for the plague and its jumps, 1.5 s from the edge to the death, where Harvest Soul sets the players down again, the Val'kyr's way straight outward to 66 yd,
+  Terenas' share of the warden's hate, 0.25 s before an Ice Sphere moves, whom a horror attacks first (the nearest), the gap in the ring's west counted as floor, every place in the playbook.
+- **Not built:** Fury of Frostmourne and the outro, his intro, the immunity of Terenas' and the warden's blows to dodge and parry, the raid's debuffs in the plague's damage on his own adds.
+- The deDE rows lack Terenas Menethil's name; it is the same in both languages (tools/boss-texts.ts --same).
+- Not verified: no test of his own, the test suite and golden not run since; not looked at in the browser; no AzerothCore reference run.

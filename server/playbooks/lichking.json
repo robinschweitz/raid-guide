@@ -1,0 +1,1201 @@
+{
+  "version": 2,
+  "boss": "lichking",
+  "title": "The Lich King",
+  "middle": [
+    503.63,
+    -2124.66
+  ],
+  "entrance": [
+    529,
+    -2124.7
+  ],
+  "sources": [
+    "https://warcraft.wiki.gg/wiki/The_Lich_King_(tactics)",
+    "https://www.warcrafttavern.com/wotlk/guides/the-lich-king/",
+    "https://github.com/mod-playerbots/mod-playerbots"
+  ],
+  "allow": [
+    "avoid aoe"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits in the east; the main tank pulls at 0.",
+        "deDE": "Der Schlachtzug wartet im Osten; der Haupttank pullt bei 0."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull",
+          "notes": {
+            "enGB": "Just outside his aggro range; run in at 0.",
+            "deDE": "Knapp außerhalb seiner Aggro-Reichweite; lauf bei 0 hinein."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            512,
+            -2112
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            518,
+            -2120
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            516,
+            -2100
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            520,
+            -2102
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            512,
+            -2098
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            522,
+            -2106
+          ]
+        }
+      }
+    },
+    {
+      "id": "outside",
+      "when": "outside",
+      "label": {
+        "enGB": "Remorseless Winter: outside",
+        "deDE": "Unbarmherziger Winter: außen"
+      },
+      "notes": {
+        "enGB": "Everyone stands on the outer ring, more than 45 yd from him. When he casts Quake, run back inside: the ring falls.",
+        "deDE": "Alle stehen auf dem äußeren Ring, mehr als 45 m von ihm entfernt. Wirkt er Beben, lauft nach innen: Der Ring bricht weg."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            475.01,
+            -2078.87
+          ],
+          "notes": {
+            "enGB": "Take a Raging Spirit and turn it away from the raid.",
+            "deDE": "Nimm einen Tobenden Geist und dreh ihn vom Schlachtzug weg."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            532.25,
+            -2078.87
+          ],
+          "notes": {
+            "enGB": "Take a Raging Spirit and turn it away from the raid.",
+            "deDE": "Nimm einen Tobenden Geist und dreh ihn vom Schlachtzug weg."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            486.94,
+            -2073.3
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            501.75,
+            -2070.69
+          ],
+          "notes": {
+            "enGB": "Kill the Ice Spheres before they reach anyone.",
+            "deDE": "Tötet die Eissphären, bevor sie jemanden erreichen."
+          }
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            509.27,
+            -2070.96
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            516.69,
+            -2072.26
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            496.11,
+            -2071.19
+          ]
+        }
+      }
+    },
+    {
+      "id": "edge",
+      "when": "edge",
+      "label": {
+        "enGB": "Remorseless Winter: the ring is not back yet",
+        "deDE": "Unbarmherziger Winter: Der Ring ist noch nicht zurück"
+      },
+      "notes": {
+        "enGB": "Wait at the edge of the platform and run out as soon as the ring is back.",
+        "deDE": "Wartet am Rand der Plattform und lauft hinaus, sobald der Ring zurück ist."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            480.58,
+            -2087.77
+          ],
+          "notes": {
+            "enGB": "Take a Raging Spirit and turn it away from the raid.",
+            "deDE": "Nimm einen Tobenden Geist und dreh ihn vom Schlachtzug weg."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            526.68,
+            -2087.77
+          ],
+          "notes": {
+            "enGB": "Take a Raging Spirit and turn it away from the raid.",
+            "deDE": "Nimm einen Tobenden Geist und dreh ihn vom Schlachtzug weg."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            490.19,
+            -2083.29
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            502.11,
+            -2081.19
+          ],
+          "notes": {
+            "enGB": "Kill the Ice Spheres before they reach anyone.",
+            "deDE": "Tötet die Eissphären, bevor sie jemanden erreichen."
+          }
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            508.18,
+            -2081.4
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            514.15,
+            -2082.45
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            497.58,
+            -2081.58
+          ]
+        }
+      }
+    },
+    {
+      "id": "defile-soon",
+      "when": "defile-soon",
+      "lead": 6,
+      "label": {
+        "enGB": "Defile comes",
+        "deDE": "Entweihen kommt"
+      },
+      "notes": {
+        "enGB": "Spread out, at least 10 yd from each other. Whom he casts it at runs to the edge.",
+        "deDE": "Verteilt euch, mindestens 10 m voneinander. Auf wen er es wirkt, der läuft an den Rand."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2132.66
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle; the other tank taunts at Soul Reaper.",
+            "deDE": "Halte ihn in der Mitte; bei Seelenernter spottet der andere Tank."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            506.37,
+            -2132.18
+          ],
+          "notes": {
+            "enGB": "Taunt him when the main tank has Soul Reaper.",
+            "deDE": "Spotte ihn, wenn der Haupttank Seelenernter hat."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2119.66
+          ]
+        },
+        "ranged": {
+          "mode": "each",
+          "spots": [
+            [
+              503.63,
+              -2097.66
+            ],
+            [
+              515.04,
+              -2100.19
+            ],
+            [
+              492.22,
+              -2100.19
+            ],
+            [
+              524.31,
+              -2107.3
+            ],
+            [
+              482.95,
+              -2107.3
+            ],
+            [
+              529.71,
+              -2117.67
+            ],
+            [
+              477.55,
+              -2117.67
+            ],
+            [
+              530.22,
+              -2129.35
+            ],
+            [
+              477.04,
+              -2129.35
+            ]
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "healers": {
+          "mode": "each",
+          "spots": [
+            [
+              503.63,
+              -2109.66
+            ],
+            [
+              514.24,
+              -2114.05
+            ],
+            [
+              493.02,
+              -2114.05
+            ],
+            [
+              518.63,
+              -2124.66
+            ],
+            [
+              488.63,
+              -2124.66
+            ],
+            [
+              509.49,
+              -2110.85
+            ]
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "hunters": {
+          "mode": "each",
+          "spots": [
+            [
+              511.53,
+              -2087.49
+            ],
+            [
+              495.73,
+              -2087.49
+            ],
+            [
+              525.43,
+              -2093.53
+            ]
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "tank-healer": {
+          "mode": "each",
+          "spots": [
+            [
+              519.6,
+              -2118.85
+            ],
+            [
+              487.66,
+              -2118.85
+            ]
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        }
+      }
+    },
+    {
+      "id": "phase-three",
+      "when": "phase-three",
+      "label": {
+        "enGB": "Phase 3",
+        "deDE": "Phase 3"
+      },
+      "notes": {
+        "enGB": "Kill the Vile Spirits from afar and run from the one that hunts you. Drop Defile at the edge.",
+        "deDE": "Tötet die Widerwärtigen Geister aus der Ferne und lauft vor dem weg, der euch jagt. Legt Entweihen am Rand ab."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2132.66
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle; the other tank taunts at Soul Reaper.",
+            "deDE": "Halte ihn in der Mitte; bei Seelenernter spottet der andere Tank."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            506.37,
+            -2132.18
+          ],
+          "notes": {
+            "enGB": "Taunt him when the main tank has Soul Reaper.",
+            "deDE": "Spotte ihn, wenn der Haupttank Seelenernter hat."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2119.66
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2110.66
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            507.25,
+            -2111.14
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            500.01,
+            -2111.14
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            510.13,
+            -2113.4
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        }
+      }
+    },
+    {
+      "id": "phase-two",
+      "when": "phase-two",
+      "label": {
+        "enGB": "Phase 2",
+        "deDE": "Phase 2"
+      },
+      "notes": {
+        "enGB": "Stand in the middle when the Val'kyrs come, so that they have a long way to the edge. Run out with Defile.",
+        "deDE": "Steht in der Mitte, wenn die Val'kyr kommen, damit sie einen langen Weg zum Rand haben. Lauft mit Entweihen hinaus."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2132.66
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle; the other tank taunts at Soul Reaper.",
+            "deDE": "Halte ihn in der Mitte; bei Seelenernter spottet der andere Tank."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            506.37,
+            -2132.18
+          ],
+          "notes": {
+            "enGB": "Taunt him when the main tank has Soul Reaper.",
+            "deDE": "Spotte ihn, wenn der Haupttank Seelenernter hat."
+          }
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2119.66
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            503.63,
+            -2110.66
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            507.25,
+            -2111.14
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            500.01,
+            -2111.14
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            510.13,
+            -2113.4
+          ],
+          "react": "flee-spirit",
+          "reactDistance": 9
+        }
+      }
+    },
+    {
+      "id": "one",
+      "when": "normal",
+      "label": {
+        "enGB": "Phase 1",
+        "deDE": "Phase 1"
+      },
+      "notes": {
+        "enGB": "The main tank holds him, the off tank the Shambling Horrors with their backs to the raid.",
+        "deDE": "Der Haupttank hält ihn, der Offtank die Torkelnden Schrecken mit dem Rücken zum Schlachtzug."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            506,
+            -2119
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle, facing east.",
+            "deDE": "Halte ihn in der Mitte mit Blick nach Osten."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            483.5,
+            -2118
+          ],
+          "notes": {
+            "enGB": "Take the horrors and ghouls, turned away from the raid.",
+            "deDE": "Nimm die Schrecken und Ghule, vom Schlachtzug weggedreht."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 4,
+          "angle": 80
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            506,
+            -2091
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            497,
+            -2090
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            514,
+            -2093
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            498,
+            -2094
+          ]
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "plague",
+      "kind": "plague",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Necrotic Plague: to the horror",
+        "deDE": "Nekrotische Seuche: zum Schrecken"
+      },
+      "notes": {
+        "enGB": "Stand by the Shambling Horror; there a healer dispels it and it jumps over.",
+        "deDE": "Stell dich zum Torkelnden Schrecken; dort entfernt sie ein Heiler und sie springt über."
+      }
+    },
+    {
+      "id": "defile",
+      "kind": "defile",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Defile: to the edge",
+        "deDE": "Entweihen: an den Rand"
+      },
+      "groups": [
+        {
+          "at": [
+            541.22,
+            -2110.98
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            529.34,
+            -2094.02
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            510.58,
+            -2085.27
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            489.95,
+            -2087.07
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            472.99,
+            -2098.95
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            464.24,
+            -2117.71
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            466.04,
+            -2138.34
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            477.92,
+            -2155.3
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            496.68,
+            -2164.05
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            517.31,
+            -2162.25
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            534.27,
+            -2150.37
+          ],
+          "slots": []
+        },
+        {
+          "at": [
+            543.02,
+            -2131.61
+          ],
+          "slots": []
+        }
+      ],
+      "notes": {
+        "enGB": "It lands where you stand after 2 s and grows with each one it hits.",
+        "deDE": "Es landet dort, wo du nach 2 s stehst, und wächst mit jedem, den es trifft."
+      }
+    },
+    {
+      "id": "swap",
+      "kind": "swap",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "stacks": 1,
+      "label": {
+        "enGB": "Tank swap at Soul Reaper",
+        "deDE": "Tankwechsel bei Seelenernter"
+      }
+    },
+    {
+      "id": "interrupt-rip",
+      "kind": "interrupt-rip",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Inside Frostmourne: interrupt Soul Rip",
+        "deDE": "In Frostgram: Seelenreißen unterbrechen"
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Heroism",
+        "deDE": "Heldentum"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "taunt-horror",
+      "label": {
+        "enGB": "Taunt the horrors",
+        "deDE": "Die Schrecken abspotten"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "horror"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:horror"
+      }
+    },
+    {
+      "id": "taunt-spirit",
+      "label": {
+        "enGB": "Taunt the Raging Spirits",
+        "deDE": "Die Tobenden Geister abspotten"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "ragingSpirit"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:ragingSpirit"
+      }
+    },
+    {
+      "id": "taunt-spirit-mt",
+      "label": {
+        "enGB": "Taunt the Raging Spirits (main tank)",
+        "deDE": "Die Tobenden Geister abspotten (Haupttank)"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "ragingSpirit"
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "cast": 56222,
+        "at": "loose:ragingSpirit"
+      }
+    },
+    {
+      "id": "slow-valkyr-dk",
+      "label": {
+        "enGB": "Slow the Val'kyr",
+        "deDE": "Die Val'kyr verlangsamen"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "valkyr"
+        }
+      ],
+      "slots": [
+        "melee",
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 45524,
+        "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "slow-valkyr-hunter",
+      "label": {
+        "enGB": "Slow the Val'kyr (hunters)",
+        "deDE": "Die Val'kyr verlangsamen (Jäger)"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "valkyr"
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "cast": 5116,
+        "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "slow-valkyr-shaman",
+      "label": {
+        "enGB": "Slow the Val'kyr (shamans)",
+        "deDE": "Die Val'kyr verlangsamen (Schamanen)"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "valkyr"
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 49236,
+        "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "stun-valkyr",
+      "label": {
+        "enGB": "Stun the Val'kyr",
+        "deDE": "Die Val'kyr betäuben"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "valkyr"
+        }
+      ],
+      "slots": [
+        "melee",
+        "ot"
+      ],
+      "do": {
+        "cast": 10308,
+        "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    }
+  ]
+}

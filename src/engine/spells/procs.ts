@@ -1164,6 +1164,9 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // (0x8000) set no positivity.
   // Sindragosa's (25 Dec 2026), all negative: SCHOOL_DAMAGE, an enemy target (22/15, 24, 53, 79) or SPELL_ATTR0_AURA_IS_DEBUFF (70106, 69766, 70126, 71665).
   70084, 70106, 19983, 71077, 69649, 73061, 69770, 70123, 70157, 71665, 69845, 69762, 69766, 70126, 70127,
+  // The Lich King's (25 Dec 2026), all negative: SCHOOL_DAMAGE, PERIODIC_DAMAGE or WEAPON_PERCENT_DAMAGE at an enemy; the grip 68985 (CONTROL_VEHICLE
+  // at an enemy target).
+  70541, 68983, 72133, 69242, 69099, 69108, 72754, 69409, 73529, 73488, 70503, 68980, 73654, 73576, 70337, 72149, 69397, 68985, 72143,
   67767, 69055, 69062, 69065, 69075, 69146, 70594, 70659, 70670, 70903, 70906, 71001, 71236, 71254, 71420, 71544, 72255, 72380, 72385, 72409, 72905,
   // Festergut's (24 Dec 2026), all negative: SCHOOL_DAMAGE of Pungent Blight 69195, Gaseous Blight 69159, Gastric Bloat 72219, Gastric Explosion 72227 and
   // Malleable Goo 72297; PERIODIC_DAMAGE of Blighted Spores 69290 and Vile Gas 69240; Vile Gas 69244's SCHOOL_DAMAGE at the allies around its caster.

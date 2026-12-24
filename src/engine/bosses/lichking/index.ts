@@ -1,0 +1,190 @@
+// The Lich King's boss module: what the engine reads about him. His fight is script.ts. The outer ring of his platform falls and comes back
+// (footing), and whoever Frostmourne takes is in a room of its own for a while (elsewhere).
+
+import type { BossModule } from "../../boss.ts";
+import type { World } from "../../types.ts";
+import { eventsOf } from "../../stream.ts";
+import texts from "./texts.json" with { type: "json" };
+import { ground } from "./ground.ts";
+import {
+  ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
+  EVENT_VILE, footing, hunts, LICH_KING, lichKingAI, over, phaseOf, plagued, plagueWaits, spared, spawnLichKing, swordOpen, winter,
+} from "./script.ts";
+
+const S = LICH_KING.spells;
+const players = (world: World) => new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id));
+const hits = (...spells: number[]) => (world: World) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => spells.includes(e.spell) && p.has(e.unit)).length; };
+
+export const lichkingModule: BossModule = {
+  id: "lichking",
+  room: {
+    map: 631,
+    facing: LICH_KING.facing,
+    // Where the teleporter sets the raid down, in the east.
+    entrance: { x: 529, y: -2124.7 },
+    floor: 840.9,
+    probe: 842,
+    cut: { top: 25, view: 60 },
+    lines: [],
+    castBarHeight: 14,
+    loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
+    ground,
+  },
+  // Berserk after 15 minutes.
+  cap: 960,
+  show: {
+    casts: [S.infest, S.winter, S.quake, S.pain, S.defile, S.vileSpirits, S.soulShriek, S.shockwave, S.enrage, S.lifeSiphon, S.soulRip],
+    swings: [S.soulReaper],
+    hud: [S.plague, S.infest, S.pain, S.soulReaper, S.defile, S.carry, S.harvestSoul, S.harvestSouls, S.soulRip, S.plagueSiphon, S.harvestedSoul],
+    timeline: [
+      { spell: S.winter, mark: "bar", color: "#5fb8ff" },
+      { spell: S.quake, mark: "icon", icon: "quake" },
+      { spell: S.plague, mark: "icon", icon: "plague" },
+      { spell: S.defile, mark: "icon", icon: "defile" },
+      { spell: S.valkyr, mark: "icon", icon: "valkyr" },
+      { spell: S.soulReaper, mark: "icon", icon: "reaper" },
+      { spell: S.vileSpirits, mark: "icon", icon: "vile" },
+      { spell: S.harvestSoul, mark: "icon", icon: "harvest" },
+      { spell: S.harvestSouls, mark: "icon", icon: "harvest" },
+    ],
+    icons: {
+      plague: S.plague, infest: S.infest, winter: S.winter, quake: S.quake, defile: S.defile, valkyr: S.valkyr, reaper: S.soulReaper, vile: S.vileSpirits, harvest: S.harvestSoul, trap: S.shadowTrap,
+      sphere: S.iceBurst, rip: S.soulRip,
+    },
+    zones: [S.defileHit, S.shadowTrap, S.explosion],
+  },
+  checks: [
+    {
+      id: "defileHits", show: "count", bad: 1, batch: "sum",
+      label: { enGB: "{spell:72762}: hits on players", deDE: "{spell:72762}: Treffer auf Spieler" },
+      measure: hits(S.defileHit),
+    },
+    {
+      id: "trapHits", show: "count", bad: 1, batch: "sum",
+      label: { enGB: "{spell:73539}: hits on players", deDE: "{spell:73539}: Treffer auf Spieler" },
+      measure: hits(S.shadowTrapHit),
+    },
+    {
+      id: "burstHits", show: "count", batch: "sum",
+      label: { enGB: "{spell:69108}: hits on players", deDE: "{spell:69108}: Treffer auf Spieler" },
+      measure: hits(S.iceBurst),
+    },
+    {
+      id: "spiritHits", show: "count", batch: "sum",
+      label: { enGB: "{spell:70503}: hits on players", deDE: "{spell:70503}: Treffer auf Spieler" },
+      measure: hits(S.spiritBurst),
+    },
+    {
+      id: "winterHits", show: "count", batch: "sum",
+      label: { enGB: "{spell:68981}: hits on players", deDE: "{spell:68981}: Treffer auf Spieler" },
+      measure: hits(S.winterHit),
+    },
+  ],
+  texts: { names: texts.names, yells: texts.texts },
+  spells: LICH_KING.spells,
+  units: {
+    boss: { entry: LICH_KING.entry, display: 30721, attackable: true, staysDead: true, faction: 974 },
+    horror: { entry: ADDS.horror.entry, display: 25297, attackable: true, staysDead: false, faction: 21, controlled: true },
+    ghoul: { entry: ADDS.ghoul.entry, display: 24999, attackable: true, staysDead: false, faction: 21, controlled: true },
+    ragingSpirit: { entry: ADDS.ragingSpirit.entry, display: 16946, attackable: true, staysDead: false, faction: 14, controlled: true },
+    sphere: { entry: ADDS.sphere.entry, display: 30243, attackable: true, staysDead: false, faction: 14, controlled: true },
+    valkyr: { entry: ADDS.valkyr.entry, display: 25452, attackable: true, staysDead: false, faction: 14, controlled: true },
+    vileSpirit: { entry: ADDS.vileSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
+    wickedSpirit: { entry: ADDS.wickedSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
+    warden: { entry: ADDS.warden.entry, display: 31471, attackable: true, staysDead: false, faction: 14, controlled: true },
+    terenas: { entry: ADDS.terenas.entry, display: 31021, attackable: false, staysDead: false, faction: 1665 },
+  },
+  timers: {
+    horror: EVENT_HORROR, ghouls: EVENT_GHOULS, infest: EVENT_INFEST, plague: EVENT_PLAGUE, trap: EVENT_TRAP, quake: EVENT_QUAKE, valkyr: EVENT_VALKYR, reaper: EVENT_REAPER, defile: EVENT_DEFILE,
+    vile: EVENT_VILE, harvest: EVENT_HARVEST,
+  },
+  conditionLabels: {
+    timers: {
+      horror: { enGB: "{unit:37698}", deDE: "{unit:37698}" },
+      ghouls: { enGB: "{unit:37695}", deDE: "{unit:37695}" },
+      infest: { enGB: "{spell:70541}", deDE: "{spell:70541}" },
+      plague: { enGB: "{spell:70337}", deDE: "{spell:70337}" },
+      trap: { enGB: "{spell:73539}", deDE: "{spell:73539}" },
+      quake: { enGB: "{spell:72262}", deDE: "{spell:72262}" },
+      valkyr: { enGB: "{unit:36609}", deDE: "{unit:36609}" },
+      reaper: { enGB: "{spell:69409}", deDE: "{spell:69409}" },
+      defile: { enGB: "{spell:72762}", deDE: "{spell:72762}" },
+      vile: { enGB: "{spell:70498}", deDE: "{spell:70498}" },
+      harvest: { enGB: "{spell:68980}", deDE: "{spell:68980}" },
+    },
+    counters: {
+      phase: { enGB: "His phase (1, 2 or 3)", deDE: "Seine Phase (1, 2 oder 3)" },
+      winter: { enGB: "{spell:68981}: none (0), the outer ring is missing (1), the outer ring stands (2)", deDE: "{spell:68981}: keiner (0), der äußere Ring fehlt (1), der äußere Ring steht (2)" },
+      plagued: { enGB: "Bearers of {spell:70337}", deDE: "Träger von {spell:70337}" },
+      defiling: { enGB: "He casts {spell:72762} (1) or not (0)", deDE: "Er wirkt {spell:72762} (1) oder nicht (0)" },
+      sword: { enGB: "Someone is inside Frostmourne (1) or not (0)", deDE: "Jemand ist in Frostgram (1) oder nicht (0)" },
+    },
+  },
+  counters: {
+    phase: (_world, boss) => phaseOf(boss),
+    winter: (_world, boss) => winter(boss),
+    plagued: (_world, boss) => plagued(boss),
+    defiling: (_world, boss) => Number(defiling(boss)),
+    sword: (_world, boss) => Number(swordOpen(boss)),
+  },
+  spawn: (world, at, facing) => spawnLichKing(world, at, facing),
+  engage: (world, boss, by) => engage(world, boss, by),
+  over,
+  systems: { ai: [lichKingAI], effects: [] },
+  hooks: { damage: damageLands, died },
+  triggers: [
+    { id: "outside", edge: true, label: { enGB: "{spell:68981}, the outer ring stands", deDE: "{spell:68981}, der äußere Ring steht" }, when: { counter: "winter", atLeast: 2 } },
+    { id: "edge", edge: true, label: { enGB: "{spell:68981}, the outer ring is missing", deDE: "{spell:68981}, der äußere Ring fehlt" }, when: { counter: "winter", atLeast: 1 } },
+    {
+      id: "defile-soon", label: { enGB: "The seconds before {spell:72762}", deDE: "Die Sekunden vor {spell:72762}" },
+      when: { all: [{ counter: "phase", atLeast: 2 }, { any: [{ timer: "defile", within: "lead" }, { counter: "defiling", atLeast: 1 }] }] },
+    },
+    { id: "phase-three", edge: true, label: { enGB: "Phase 3", deDE: "Phase 3" }, when: { counter: "phase", atLeast: 3 } },
+    { id: "phase-two", edge: true, label: { enGB: "Phase 2", deDE: "Phase 2" }, when: { counter: "phase", atLeast: 2 } },
+  ],
+  zones: (world) => burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell })),
+  marks: (world) => burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.spell === S.shadowTrap ? 3 : z.radius, spell: z.spell })),
+  footing,
+  elsewhere,
+  // A healer takes about a second and a half from the choice to the cure.
+  cureWaits: (world, unit, aura) => aura.spell === S.plague && plagueWaits(world, unit, 1800),
+  harmless: (bot, unit) => spared(bot, unit),
+  pursuits: (world) => hunts(world).map((h) => ({ key: h.unit.id, source: h.unit.id, target: h.prey })),
+  incapacitating: [S.carry, S.harvestSoul, S.harvestSouls],
+  charms: [],
+  targets: [
+    { unit: "warden", roles: ["melee", "ranged", "hunter", "tank"] },
+    { unit: "wickedSpirit", roles: ["ranged", "hunter"] },
+    { unit: "valkyr", roles: ["melee", "ranged", "hunter"] },
+    { unit: "sphere", roles: ["ranged", "hunter"] },
+    { unit: "vileSpirit", roles: ["ranged", "hunter"] },
+    { unit: "ragingSpirit", roles: ["tank", "melee", "ranged", "hunter"] },
+    { unit: "horror", roles: ["tank"] },
+    { unit: "ghoul", roles: ["tank", "melee"] },
+  ],
+  mechanics: {
+    "plague": {
+      rule: "lead", aura: "plague", hunters: [], to: ["horror", "ghoul"], near: 5, icon: "plague",
+      label: {
+        enGB: "Who has {spell:70337} brings it to {unit:37698}, else away from the others; there it is dispelled.",
+        deDE: "Wer {spell:70337} hat, bringt sie zu {unit:37698}, sonst weg von den anderen; dort wird sie entfernt.",
+      },
+    },
+    "defile": {
+      rule: "stand", aura: "defile", nearest: true, icon: "defile",
+      label: { enGB: "At whom he casts {spell:72762}, runs to the nearest of these places and drops it there.", deDE: "Auf wen er {spell:72762} wirkt, der läuft zum nächsten dieser Plätze und legt sie dort ab." },
+    },
+    "swap": {
+      rule: "taunt-at-stacks", aura: "soulReaper", timer: "reaper", icon: "reaper",
+      label: { enGB: "When the tank has {spell:69409}, the other tank taunts him.", deDE: "Hat der Tank {spell:69409}, spottet der andere Tank ihn ab." },
+    },
+    "interrupt-rip": {
+      rule: "interrupt", spells: ["soulRip"], icon: "rip",
+      label: { enGB: "Inside Frostmourne: interrupt {spell:69397}.", deDE: "In Frostgram: {spell:69397} unterbrechen." },
+    },
+  },
+  reactions: {
+    "flee-spirit": { capability: "flee", on: "pursuit", label: { enGB: "Run from the {unit:37799}", deDE: "Vor {unit:37799} weglaufen" } },
+  },
+  starts: [],
+};

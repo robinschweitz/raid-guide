@@ -286,6 +286,11 @@ export const director: System = (world) => {
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
     const order = unit.alive ? planFor(world, run, book, b, unit) : null;
+    const elsewhere = order && module.elsewhere?.(world, unit);
+    if (order && elsewhere) {
+      run.orders[unit.id] = { slot: order.slot, stage: order.stage, mode: "mechanic", ...elsewhere, why: { kind: "fixed", x: elsewhere.spot.x, y: elsewhere.spot.y } };
+      continue;
+    }
     // Beyond a portal nothing of this side moves him.
     if (order && module.portals?.travels(unit)) { run.orders[unit.id] = mechanics(world, run, book, unit, order); continue; }
     run.orders[unit.id] = order && outOfFronts(world, book, unit, inHealingReach(world, book, unit, inWorkingRange(world, unit, mechanics(world, run, book, unit, order))));
@@ -369,7 +374,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
         if (!kited || kiter !== unit) { delete unit.ai.kite; continue; }
         return { ...order, mode: "mechanic", rule: rule.id, spot: kiteSpot(unit, kited, middle, zones, soon), leash: 0.5, kites: true, why: { kind: "rule", rule: rule.id, unit: kited.kind } };
       }
-      const led = leadSpot(world, unit, named(def.aura), def.hunters, def.to, ending, middle, zones, soon);
+      const led = leadSpot(world, unit, named(def.aura), def.hunters, def.to, ending, middle, zones, soon, def.near);
       if (!led) continue;
       return { ...order, mode: "mechanic", rule: rule.id, spot: led.spot, leash: 1, why: { kind: "rule", rule: rule.id, unit: led.at?.kind ?? "boss" } };
     }
@@ -431,7 +436,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       const aura = module.spells[def.aura];
       if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
       const hides = def.rule === "shelter" ? module.shelter?.(world, unit, rule.stacks ?? 2) : undefined;
-      const spot = def.rule === "stand" ? standPlace(world, unit, rule, aura, module.covers?.(world) ?? []) : hides ? shelterSpot(unit, hides, module.room.ground, module.room.floor) : null;
+      const spot = def.rule === "stand" ? standPlace(world, unit, rule, aura, module.covers?.(world) ?? [], def.nearest) : hides ? shelterSpot(unit, hides, module.room.ground, module.room.floor) : null;
       if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, urgent: true, why: { kind: "rule", rule: rule.id, unit: "boss" } };
       continue;
     }

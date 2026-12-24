@@ -97,9 +97,9 @@ export type MechanicDef =
   | { rule: "kite"; units: readonly string[]; ending?: string; icon: string; label: Words }
   /**
    * Who holds this aura, or has one of these hunters after him, brings it to the nearest creature of `to` (the first kind that is there),
-   * else to a clear place at the outside (kite.ts): Rotface's Mutated Infection and its Little Ooze.
+   * else to a clear place at the outside (kite.ts): Rotface's Mutated Infection and its Little Ooze. `near`: how near he comes to it (yd).
    */
-  | { rule: "lead"; aura: string; hunters: readonly string[]; to: readonly string[]; ending?: string; icon: string; label: Words }
+  | { rule: "lead"; aura: string; hunters: readonly string[]; to: readonly string[]; ending?: string; near?: number; icon: string; label: Words }
   /** While a player holds this aura, its slots run to him and share what comes down on him (oozes.ts): Putricide's Volatile Ooze. */
   | { rule: "share"; aura: string; hunters: readonly string[]; icon: string; label: Words }
   /** Whom one of these creatures follows runs from it, over open floor (oozes.ts): Putricide's Gas Cloud. */
@@ -129,10 +129,10 @@ export type MechanicDef =
   /** Each player of the slots takes a portal of his own (BossModule.portals), and on the other side the nearest goal, one after the other (portals.ts). */
   | { rule: "portal"; icon: string; label: Words }
   /**
-   * Who holds this aura goes to a place of the rule's (Mechanic.groups), each holder to his own (shelter.ts standPlace): Sindragosa's Frost
+   * Who holds this aura goes to a place of the rule's (Mechanic.groups), each holder to his own, with `nearest` to the one nearest to him (shelter.ts standPlace): Sindragosa's Frost
    * Beacon and, in heroic, her Unchained Magic.
    */
-  | { rule: "stand"; aura: string; icon: string; label: Words }
+  | { rule: "stand"; aura: string; nearest?: true; icon: string; label: Words }
   /**
    * Its slots hide behind what blocks the sight (BossModule.shelter; shelter.ts): from Sindragosa's Frost Bombs, and in her last phase from
    * her, from the rule's `stacks` of `aura` on until it has run out.
@@ -442,6 +442,16 @@ export interface BossModule {
   portals?: PortalDef;
   /** How the fight ended where it is not the boss's death (Valithria, healed to full); absent: world.ts fightOver's own answer. */
   over?(world: World): "boss" | "raid" | null;
+  /**
+   * Whether there is a floor to stand on at this place now, where that changes during the fight (the Frozen Throne's outer ring falls); absent:
+   * room.ground alone says so. No bot walks or flees to a place without one.
+   */
+  footing?(world: World, at: Vec): boolean;
+  /**
+   * Where a player goes in place of his stage's order: who is out of the raid's room for now (inside Frostmourne) or has to leave where he
+   * stands at once (`urgent`: the ring that is about to fall; he breaks off a channel for it); null: neither.
+   */
+  elsewhere?(world: World, unit: Unit): { spot: Vec; leash: number; urgent?: true } | null;
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
   /** Auras that turn a player against the raid for their time (a charm: Dominate Mind). */
