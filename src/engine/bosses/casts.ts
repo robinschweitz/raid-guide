@@ -26,6 +26,8 @@ export const MODULE_CASTS: readonly number[] = [
   70541, 68981, 72262, 72133, 72762, 70498, 69242, 72149, 72143, 73488, 69397,
   // Halion: Flame Breath, Dark Breath, Twilight Phasing, Twilight Division.
   74525, 74806, 74808, 75063,
+  // The gunships: Hurl Axe, Rocket Artillery, Below Zero.
+  70161, 69679, 69705,
 ];
 
 /**
@@ -57,7 +59,9 @@ export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71
   // The Lich King: Necrotic Plague, Soul Reaper, Harvest Soul (both), the Val'kyr's grip.
   70337, 69409, 68980, 73654, 68985,
   // Halion: Fiery Combustion, Soul Consumption, their marks, Combustion's burning.
-  74562, 74792, 74567, 74795, 75883];
+  74562, 74792, 74567, 74795, 75883,
+  // The gunships: Wounding Strike, Rending Throw.
+  69651, 70309];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
@@ -97,6 +101,8 @@ export const MODULE_DAMAGE: readonly number[] = [
   // Halion: Cleave (a melee spell, strike), Tail Lash, both breaths, Meteor Strike with its fire and flames, Fiery Combustion and Soul Consumption with
   // their blasts, ground and burning, Dusk Shroud, Twilight Cutter, Twilight Pulse, Blazing Aura.
   74524, 74531, 74525, 74806, 74648, 74712, 74717, 74562, 74792, 74607, 74799, 74630, 74802, 75883, 75483, 74769, 78862, 75886,
+  // The gunships: both cannon blasts, Hurl Axe, the rockets' explosion, Wounding Strike and Bladestorm (melee spells), Saurfang's Cleave and Rending Throw.
+  69400, 69402, 70161, 69680, 69651, 69653, 15284, 70309,
 ];
 
 /**

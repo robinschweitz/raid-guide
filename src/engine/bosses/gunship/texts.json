@@ -1,0 +1,308 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "36838": {
+      "enGB": "Alliance Gunship Cannon",
+      "deDE": "Kanone des Allianzkanonenboots"
+    },
+    "36939": {
+      "enGB": "High Overlord Saurfang",
+      "deDE": "Hochfürst Saurfang"
+    },
+    "36948": {
+      "enGB": "Muradin Bronzebeard",
+      "deDE": "Muradin Bronzebart"
+    },
+    "36957": {
+      "enGB": "Kor'kron Reaver",
+      "deDE": "Häscher der Kor'kron"
+    },
+    "36960": {
+      "enGB": "Kor'kron Sergeant",
+      "deDE": "Unteroffizier der Kor'kron"
+    },
+    "36968": {
+      "enGB": "Kor'kron Axethrower",
+      "deDE": "Axtwerfer der Kor'kron"
+    },
+    "36982": {
+      "enGB": "Kor'kron Rocketeer",
+      "deDE": "Raketenschütze der Kor'kron"
+    },
+    "37117": {
+      "enGB": "Kor'kron Battle-Mage",
+      "deDE": "Kriegsmagier der Kor'kron"
+    },
+    "37215": {
+      "enGB": "Orgrim's Hammer",
+      "deDE": "Orgrims Hammer"
+    },
+    "37540": {
+      "enGB": "The Skybreaker",
+      "deDE": "Die Himmelsbrecher"
+    }
+  },
+  "texts": [
+    {
+      "creature": 36939,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17087,
+      "enGB": "Rise up, sons and daughters of the Horde! Today we battle a hated enemy of the Horde! LOK'TAR OGAR!",
+      "deDE": "Erhebt Euch, Söhne und Töchter der Horde! Wir ziehen gegen einen verhassten Feind in die Schlacht! LOK'TAR OGAR!"
+    },
+    {
+      "creature": 36939,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17088,
+      "enGB": "Kor'kron, take us out!",
+      "deDE": "Kor'kron, bringt uns hier raus!"
+    },
+    {
+      "creature": 36939,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17089,
+      "enGB": "What is that? Something approaching in the distance.",
+      "deDE": "Was ist das? Da nähert sich etwas aus der Ferne!"
+    },
+    {
+      "creature": 36939,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17090,
+      "enGB": "ALLIANCE GUNSHIP! ALL HANDS ON DECK!",
+      "deDE": "KANONENBOOT DER ALLIANZ! ALLE MANN AN DECK!"
+    },
+    {
+      "creature": 36939,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17091,
+      "enGB": "You answer to Saurfang now!",
+      "deDE": "Nun habt Ihr es mit Saurfang zu tun!"
+    },
+    {
+      "creature": 36939,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 17092,
+      "enGB": "You will know our business soon. Kor'kron, ANNIHILATE THEM!",
+      "deDE": "Was wir suchen, werdet ihr bald erfahren. Kor'kron, VERNICHTET SIE!"
+    },
+    {
+      "creature": 36939,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17083,
+      "enGB": "This is not your battle, dwarf. Back down or we will be forced to destroy your ship.",
+      "deDE": "Das ist nicht Euer Kampf, Zwerg. Zieht Euch zurück oder wir müssen Euer Schiff zerstören."
+    },
+    {
+      "creature": 36939,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 17083,
+      "enGB": "You DARE board my ship? Your death will come swiftly.",
+      "deDE": "Ihr WAGT es, mein Schiff zu betreten? Ihr werdet schnell sterben."
+    },
+    {
+      "creature": 36939,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 17081,
+      "enGB": "Reavers, Sergeants, attack!",
+      "deDE": "Häscher, Unteroffiziere, Angriff!"
+    },
+    {
+      "creature": 36939,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 17079,
+      "enGB": "Axethrowers, hurl faster!",
+      "deDE": "Axtwerfer, werft schneller!"
+    },
+    {
+      "creature": 36939,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 17080,
+      "enGB": "Rocketeers, reload!",
+      "deDE": "Raketenschützen, nachladen!"
+    },
+    {
+      "creature": 36939,
+      "group": 11,
+      "id": 0,
+      "type": 14,
+      "sound": 17082,
+      "enGB": "We're taking hull damage, get a battle-mage out here to shut down those cannons!",
+      "deDE": "Der Rumpf ist beschädigt! Holt einen Kampfmagier, der die Kanonen ausschaltet!"
+    },
+    {
+      "creature": 36939,
+      "group": 12,
+      "id": 0,
+      "type": 14,
+      "sound": 17084,
+      "enGB": "The Alliance falter. Onward to the Lich King!",
+      "deDE": "Die Allianz wankt. Vorwärts zum Lichkönig!"
+    },
+    {
+      "creature": 36939,
+      "group": 13,
+      "id": 0,
+      "type": 14,
+      "sound": 17085,
+      "enGB": "Damage control! Put those fires out. You haven't seen the last of the Horde!",
+      "deDE": "Schadenskontrolle! Löscht die Feuer. Ihr werdet es noch mal mit der Horde zu tun bekommen!"
+    },
+    {
+      "creature": 36948,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16962,
+      "enGB": "Fire up the engines! We got a meetin' with destiny, lads!",
+      "deDE": "Alle Maschinen auf Volldampf! Unser Schicksal erwartet uns!"
+    },
+    {
+      "creature": 36948,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16963,
+      "enGB": "Hold on to yer hats!",
+      "deDE": "Haltet Eure Mützen fest!"
+    },
+    {
+      "creature": 36948,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16964,
+      "enGB": "What in the world is that? Grab me spyglass, crewman!",
+      "deDE": "Was in aller Welt ist das? Mein Fernglas, Matrose!"
+    },
+    {
+      "creature": 36948,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 16965,
+      "enGB": "By me own beard! HORDE SAILIN' IN FAST 'N HOT!",
+      "deDE": "Bei meinem Barte! HORDE AUF KOLLISIONSKURS!"
+    },
+    {
+      "creature": 36948,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 16966,
+      "enGB": "EVASIVE ACTION! MAN THE GUNS!",
+      "deDE": "AUSWEICHEN! BESETZT DIE KANONEN!"
+    },
+    {
+      "creature": 36948,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 16967,
+      "enGB": "Cowardly dogs! Ye blindsided us!",
+      "deDE": "Feige Hunde! Welch heimtückischer Angriff!"
+    },
+    {
+      "creature": 36948,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 16968,
+      "enGB": "Not me battle? I dunnae who ye think ye are, mister, but I got a score to settle with Arthas and yer not gettin' in me way! FIRE ALL GUNS! FIRE! FIRE!",
+      "deDE": "Nicht mein Kampf? Ich weiß nicht, für wen Ihr Euch haltet, aber ich habe eine Rechnung mit Arthas offen und Ihr haltet mich nicht auf! FEUER FREI! FEUER! FEUER!"
+    },
+    {
+      "creature": 36948,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 16969,
+      "enGB": "Move yer jalopy or we'll blow it out of the sky, orc! The Horde's got no business here.",
+      "deDE": "Bewegt Eure Schrottkiste oder wir pusten sie vom Himmel! Die Horde hat hier nichts verloren."
+    },
+    {
+      "creature": 36948,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 16958,
+      "enGB": "What's this then?! Ye won't be takin' this son o' Ironforge's vessel without a fight!",
+      "deDE": "Was soll das?! Das Schiff von einem Sohn Eisenschmiedes bekommt Ihr nicht ohne Kampf!"
+    },
+    {
+      "creature": 36948,
+      "group": 9,
+      "id": 0,
+      "type": 14,
+      "sound": 16956,
+      "enGB": "Marines, Sergeants, attack!",
+      "deDE": "Soldaten! Zum Angriff!"
+    },
+    {
+      "creature": 36948,
+      "group": 10,
+      "id": 0,
+      "type": 14,
+      "sound": 16954,
+      "enGB": "Riflemen, shoot faster!",
+      "deDE": "Scharfschützen, schießt schneller!"
+    },
+    {
+      "creature": 36948,
+      "group": 11,
+      "id": 0,
+      "type": 14,
+      "sound": 16955,
+      "enGB": "Mortar team, reload!",
+      "deDE": "Mörsertrupp, nachladen!"
+    },
+    {
+      "creature": 36948,
+      "group": 12,
+      "id": 0,
+      "type": 14,
+      "sound": 16957,
+      "enGB": "We're taking hull damage, get a sorcerer out here to shut down those cannons!",
+      "deDE": "Die Außenhaut ist beschädigt! Holt einen Zauberer, der die Kanonen ausschaltet!"
+    },
+    {
+      "creature": 36948,
+      "group": 13,
+      "id": 0,
+      "type": 14,
+      "sound": 16959,
+      "enGB": "Don't say I didn't warn ya, scoundrels! Onward, brothers and sisters!",
+      "deDE": "Sagt nicht, ich hätte Euch nicht gewarnt, Ihr Schurken! Vorwärts, Brüder und Schwestern!"
+    },
+    {
+      "creature": 36948,
+      "group": 14,
+      "id": 0,
+      "type": 14,
+      "sound": 16960,
+      "enGB": "Captain Bartlett, get us out of here! We're taken too much damage to stay afloat!",
+      "deDE": "Hauptmann Bartlett, bringt uns hier raus! Wir haben zu viel Schaden genommen!"
+    }
+  ]
+}

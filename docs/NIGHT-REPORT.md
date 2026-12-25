@@ -7978,3 +7978,21 @@ Fresh seeds. The Blood-Queen's heroic series was stopped early (the owner: imple
 **Gaps:** docs/GAPS.md, "Halion".
 
 **Not verified:** golden and the test suite were not run (the owner: implement now, test later). No look in the browser, no AzerothCore reference run.
+
+# Stage: Icecrown Gunship Battle (25 Dec 2026)
+
+## Result
+
+One fight per mode, seed 1, Rising Gods profile: 10N won in 132 s, 25N in 106 s, 10H in 142 s, 25H in 175 s, each with everybody alive. One seed a mode says that the fight runs through, not how often it is won.
+
+## Built
+
+Both ships as buildings of the room, their decks as walkable floor; the crew, the boarders, the battle-mage who freezes the cannons, both captains, the cannons with their heat; the leap between the ships (PortalDef.side), the rule "man" for the cannons, and server/playbooks/gunship.json.
+
+## Checked
+
+The type-check; one Saurfang 10N fight (won) after the shared changes.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Icecrown Gunship Battle". Golden and the test suite were not run (the owner's word: implement first).

@@ -2950,3 +2950,11 @@ Built from AzerothCore's boss_halion.cpp, with Rising Gods' timers where its log
 - The dispels are playbook rules for every class that has one; the druid's stays off in his rotation, as the owner set it.
 - No AzerothCore reference run, no test of its own, no look in the browser.
 - The Ruby Sanctum's three mini bosses are not built.
+
+## Icecrown Gunship Battle (25 Dec 2026)
+
+Built from AzerothCore's boss_icecrown_gunship_battle.cpp, the Alliance's side only. Open:
+- **Not checked:** no AzerothCore reference run, no comparison with the Rising Gods kills (tests/fixtures/uwu/gunship; the 10-player logs hold a Horde raid and time before the fight), no look at a fight in the browser. No tests of its own, and the boss is not yet in the boss lists of the tests and of tools/uwu-*.ts. Golden and the suite were not run after the shared changes (bots.ts, director.ts, movement.ts, portals.ts).
+- **Player:** a cannon the human sits in fires by itself; there is no vehicle bar. The human's rocket pack works at the pads only and puts him over at once, without a flight.
+- **Not built:** the Horde's side, the intro, Burning Pitch, the rocket pack's landing damage and Rocket Burst, the fall between the ships.
+- **[I] values:** the pads' places, a cannon shot's 2 s of flight, one shot a second, Bladestorm's 8 yd, the bots' places on both decks, the rocketeers' first shot on arrival, Muradin drawing no boarder.

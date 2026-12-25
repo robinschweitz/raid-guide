@@ -317,6 +317,7 @@ async function boot(): Promise<void> {
   view.camera.pitch = watch ? 0.75 : 0.35;
   view.camera.yaw = me ? me.facing : Math.PI;
   view.place({ map: module.room.map, x: me?.pos.x ?? spot.x, y: me?.pos.y ?? spot.y, z: module.room.floor, facing: view.camera.yaw }, false);
+  if (module.room.buildings) view.setBuildings(module.room.buildings);
 
   // Playing: the Mover moves the character (Wow.exe's movement); the engine reads its place each step,
   // and the inputs (the bar's presses, Tab, Escape) are used in the step they fall in, so a run stays seed plus inputs.

@@ -803,6 +803,8 @@ export const bots: System = (world) => {
       if (flight?.z !== undefined && Math.hypot(dist(bot.pos, flight.spot), (bot.z ?? 0) - flight.z) > 0.5) flyTo(world, bot, flight.spot, flight.z);
       continue;
     }
+    // In the air between the gunships: nothing turns him round.
+    if (bot.move.kind === "point" && bot.move.over) continue;
     const gate = run.orders[bot.id]?.portal;
     if (fighting && gate !== undefined && module.portals?.enter(world, bot, world.units[gate]!)) continue;
     // A trap rule's order reached: the Frost Trap at its feet, then Disengage back towards its spot.

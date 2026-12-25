@@ -12,7 +12,7 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
-import { crossOrder, portalOrder } from "./portals.ts";
+import { acrossOrder, crossOrder, manOrder, portalOrder } from "./portals.ts";
 import { outwardSpot, wheelSpot } from "./wheel.ts";
 import { offLimits, zonesFor } from "./phase.ts";
 import { bossFor, bossUnit, emit, fightOver, inWorld, type System } from "./world.ts";
@@ -301,7 +301,8 @@ export const director: System = (world) => {
     }
     // Beyond a portal nothing of this side moves him.
     if (order && module.portals?.travels(unit)) { run.orders[unit.id] = mechanics(world, run, book, unit, order); continue; }
-    run.orders[unit.id] = order && outOfFronts(world, book, unit, inHealingReach(world, book, unit, inWorkingRange(world, unit, mechanics(world, run, book, unit, order))));
+    const placed = order && outOfFronts(world, book, unit, inHealingReach(world, book, unit, inWorkingRange(world, unit, mechanics(world, run, book, unit, order))));
+    run.orders[unit.id] = placed && module.portals?.side ? acrossOrder(world, run, module.portals, unit, placed) : placed;
   }
 };
 
@@ -319,8 +320,8 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
   // A portal opening, and the flight on its other side, go before every other move (portals.ts).
   if (slot && module.portals) for (const rule of book.mechanics ?? []) {
     const def = module.mechanics[rule.kind];
-    if ((def?.rule !== "portal" && def?.rule !== "cross") || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
-    const through = def.rule === "portal" ? portalOrder(world, run, module.portals, rule, unit, order)
+    if ((def?.rule !== "portal" && def?.rule !== "cross" && def?.rule !== "man") || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
+    const through = def.rule === "man" ? manOrder(world, run, module.portals, rule, unit, order) : def.rule === "portal" ? portalOrder(world, run, module.portals, rule, unit, order)
       : crossOrder(world, run, module.portals, rule, def.way, def.after ?? [], (book.mechanics ?? []).some((r) => {
         const other = module.mechanics[r.kind];
         return other?.rule === "cross" && other.way === "out" && r.slots.includes(slot);
@@ -345,7 +346,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
     // Heroism is cast by the raid buff system (heroism.ts); it moves nobody.
-    if (def.rule === "heroism" || def.rule === "portal" || def.rule === "cross") continue;
+    if (def.rule === "heroism" || def.rule === "portal" || def.rule === "cross" || def.rule === "man") continue;
     if (def.rule === "wheel") {
       const wheel = module.wheel?.(world, unit);
       if (!wheel) continue;

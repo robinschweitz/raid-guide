@@ -14,6 +14,7 @@ import { valithriaModule as valithria } from "./valithria/index.ts";
 import { sindragosaModule as sindragosa } from "./sindragosa/index.ts";
 import { lichkingModule as lichking } from "./lichking/index.ts";
 import { halionModule as halion } from "./halion/index.ts";
+import { gunshipModule as gunship } from "./gunship/index.ts";
 import { dummy } from "./dummy/index.ts";
 import { attackHooks, bossHooks, charmTables, damageHooks, deathHooks, doneHooks, overHooks, sightHooks } from "../hooks.ts";
 import { RAID_MECHANICS } from "../raidMechanics.ts";
@@ -27,7 +28,7 @@ const withRaidRules = (m: BossModule): BossModule => ({
   ...m, mechanics: { ...RAID_MECHANICS, ...m.mechanics },
   show: { ...m.show, icons: { heroism: HEROISM, divineSacrifice: DIVINE_SACRIFICE, powerInfusion: POWER_INFUSION, painSuppression: PAIN_SUPPRESSION, ...m.show.icons } },
 });
-export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, festergut, rotface, putricide, council, lanathel, valithria, sindragosa, lichking, halion, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
+export const BOSSES: Readonly<Record<string, BossModule>> = Object.fromEntries(Object.entries({ marrowgar, deathwhisper, saurfang, festergut, rotface, putricide, council, lanathel, valithria, sindragosa, lichking, halion, gunship, dummy }).map(([k, m]) => [k, withRaidRules(m)]));
 
 // Their hooks into the engine's rules (hooks.ts): set once, as the registry is loaded.
 for (const module of Object.values(BOSSES)) {

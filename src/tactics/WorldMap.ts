@@ -46,6 +46,7 @@ export class WorldMap {
     this.units.ground = (x, y) => view.groundAt(x, y, room.probe) ?? room.floor;
     // Tiles, buildings and doodads load around the boss's spot (the room fits in the tiles around it).
     view.place({ map: room.map, x: middle.x, y: middle.y, z: room.floor, facing: 0 });
+    if (room.buildings) view.setBuildings(room.buildings);
     if (import.meta.env.DEV) Object.assign(window, { tacticsWorld: this, tacticsBake: (boss: string, box: HeightFieldBox) => this.#bake(boss, box) });
     const tick = (now: number) => { this.#draw(now); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);

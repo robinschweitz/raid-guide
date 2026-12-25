@@ -138,7 +138,8 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
 export function portalAhead(world: World, me: Unit): { unit: Unit; opens: number } | null {
   const portals = world.boss === undefined ? undefined : bossOf(world.boss).portals;
   if (!portals || !me.alive || portals.travels(me)) return null;
-  return portals.now(world).filter((g) => samePhase(g.unit, me)).sort((a, b) => dist(a.unit.pos, me.pos) - dist(b.unit.pos, me.pos))[0] ?? null;
+  const seats = (portals.seats?.(world) ?? []).filter((s) => s.driver === null || s.driver === me.id).map((s) => ({ unit: s.unit, opens: 0 }));
+  return [...portals.now(world), ...seats].filter((g) => samePhase(g.unit, me) && portals.side?.(g.unit.pos) === portals.side?.(me.pos)).sort((a, b) => dist(a.unit.pos, me.pos) - dist(b.unit.pos, me.pos))[0] ?? null;
 }
 const portalAtHand = (world: World, me: Unit): Unit | null => portalAhead(world, me)?.unit ?? null;
 

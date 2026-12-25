@@ -28,6 +28,8 @@ export const MODULE_ENTRIES: readonly number[] = [
   36597, 37698, 37695, 36701, 36633, 36609, 37799, 39190, 36824, 36823,
   // Halion, his twilight self, Living Inferno, Living Ember.
   39863, 40142, 40681, 40683,
+  // Orgrim's Hammer, The Skybreaker, High Overlord Saurfang, Muradin, the cannon, Battle-Mage, Axethrower, Rocketeer, Reaver, Sergeant (the pads as Valithria's portal).
+  37215, 37540, 36939, 36948, 36838, 37117, 36968, 36982, 36957, 36960,
   // Professor Putricide, Volatile Ooze, Gas Cloud, Mutated Abomination.
   36678, 37697, 37562, 37672,
   // The rotation lab's Heroic Training Dummy.

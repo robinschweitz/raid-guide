@@ -106,6 +106,8 @@ export type Move =
     /** A player's knockback flight (Unit::JumpTo U l.15181–15201, movement.ts jumpTo) or a MoveJump (movement.ts moveJump): at its own speed, no
      * speed aura. */
     jump?: true;
+    /** Over a gap in the floor (the rocket pack between the gunships): the flight does not end where the floor does. */
+    over?: true;
     /** A creature's MoveJump (movement.ts moveJump): its active generator under the jump (MOTION_SLOT_ACTIVE under _CONTROLLED), which goes on
      * at the jump's end. */
     resume?: Move;
@@ -322,6 +324,8 @@ export interface Order {
   bite?: number;
   /** The portal it goes to and steps through once it is open (rule "portal"). */
   portal?: number;
+  /** The part of the room its place lies on, while it goes to the portal between the two (PortalDef.side). */
+  across?: string;
   /** In the dream: the height of `spot`, to which it flies. */
   z?: number;
   /** Its place was moved to clear ground in range (withinRange.ts). */

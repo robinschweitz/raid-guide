@@ -58,3 +58,36 @@ export function portalOrder(world: World, run: RunState, portals: PortalDef, rul
   if (mine.opens - world.time > (dist(unit.pos, mine.unit.pos) / 7) * 1000 + EARLY) return null;
   return { ...order, mode: "mechanic", rule: rule.id, spot: { ...mine.unit.pos }, leash: 1, portal: mine.unit.id, urgent: true, why };
 }
+
+/**
+ * A place on another part of the room (PortalDef.side: the other gunship): to the nearest portal of his own part and through it. The tank goes first:
+ * the others follow once one of those tanks whose place is there has arrived; on the way back he goes last.
+ */
+export function acrossOrder(world: World, run: RunState, portals: PortalDef, unit: Unit, order: Order): Order {
+  const side = portals.side, tank = unit.role === "tank";
+  if (!side || order.portal !== undefined) return order;
+  const here = side(unit.pos), there = side(order.spot);
+  if (here === there) return order;
+  const home = side(portals.now(world)[0]!.unit.pos);
+  const mates = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== unit), bound = (u: Unit) => { const o = run.orders[u.id]; return o ? side(o.spot) : side(u.pos); };
+  const waits = there === home ? tank && mates.some((u) => u.role !== "tank" && side(u.pos) === here)
+    : !tank && mates.some((u) => u.role === "tank" && side(u.pos) === here && (run.orders[u.id]?.across ?? bound(u)) === there);
+  const gate = portals.now(world).filter((g) => side(g.unit.pos) === here).sort((a, b) => dist(a.unit.pos, unit.pos) - dist(b.unit.pos, unit.pos))[0];
+  if (!gate) return { ...order, spot: { ...unit.pos } };
+  const { react: _, reactDistance: __, ...rest } = order;
+  return { ...rest, mode: "mechanic", across: there, spot: { ...gate.unit.pos }, leash: waits ? 5 : 1, ...(waits ? {} : { portal: gate.unit.id, urgent: true as const }) };
+}
+
+/** The rule "man": the living players of its slots in the rule's order, one to a seat; who sits keeps his. */
+export function manOrder(world: World, run: RunState, portals: PortalDef, rule: Mechanic, unit: Unit, order: Order): Order | null {
+  const seats = portals.seats?.(world) ?? [];
+  if (!seats.length) return null;
+  const why = { kind: "rule", rule: rule.id, unit: "boss" } as const;
+  const crew = rule.slots.flatMap((slot) => run.members[slot] ?? []).filter((id) => world.units[id]!.alive).slice(0, seats.length);
+  const own = seats.find((s) => s.driver === unit.id);
+  if (own) return { ...order, mode: "mechanic", rule: rule.id, spot: { ...own.unit.pos }, leash: 3, why };
+  if (!crew.includes(unit.id)) return null;
+  const free = seats.filter((s) => s.driver === null || !crew.includes(s.driver)), standing = crew.filter((id) => !seats.some((s) => s.driver === id));
+  const seat = free[standing.indexOf(unit.id)];
+  return seat ? { ...order, mode: "mechanic", rule: rule.id, spot: { ...seat.unit.pos }, leash: 2, portal: seat.unit.id, urgent: true, why } : null;
+}

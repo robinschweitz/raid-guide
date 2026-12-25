@@ -416,7 +416,7 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
       } else {
         const to = moveTowards(unit.pos, move.to, step);
         // A player's knockback flight (jumpTo) and a creature's (knockbackFrom) end where the room's floor does.
-        if (move.jump && (unit.kind === "player" || move.knock) && ground && unit.z !== undefined && ground(to.x, to.y, unit.z) === undefined) move.to = { ...unit.pos };
+        if (move.jump && !move.over && (unit.kind === "player" || move.knock) && ground && unit.z !== undefined && ground(to.x, to.y, unit.z) === undefined) move.to = { ...unit.pos };
         else unit.pos = to;
       }
       if (unit.pos.x === move.to.x && unit.pos.y === move.to.y && (!unit.fly || move.z === undefined || unit.z === move.z)) {

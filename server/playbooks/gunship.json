@@ -1,0 +1,598 @@
+{
+  "version": 2,
+  "boss": "gunship",
+  "title": "Icecrown Gunship Battle",
+  "middle": [
+    -385.76,
+    2067.03
+  ],
+  "entrance": [
+    -389.49,
+    2080.52
+  ],
+  "sources": [
+    "https://warcraft.wiki.gg/wiki/Icecrown_Gunship_Battle",
+    "https://github.com/mod-playerbots/mod-playerbots"
+  ],
+  "allow": [
+    "avoid aoe"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "gunner-hunter",
+      "label": {
+        "enGB": "Gunner (hunter)",
+        "deDE": "Kanonier (Jäger)"
+      },
+      "color": "#c8a040",
+      "who": {
+        "role": "hunter"
+      }
+    },
+    {
+      "id": "gunner-rogue",
+      "label": {
+        "enGB": "Gunner (rogue)",
+        "deDE": "Kanonier (Schurke)"
+      },
+      "color": "#d8b050",
+      "who": {
+        "class": "rogue",
+        "role": "melee"
+      }
+    },
+    {
+      "id": "gunner-warriors",
+      "label": {
+        "enGB": "Gunners (warriors)",
+        "deDE": "Kanoniere (Krieger)"
+      },
+      "color": "#e8c060",
+      "who": {
+        "class": "warrior",
+        "role": "melee"
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "The ships draw near",
+        "deDE": "Die Schiffe nähern sich"
+      },
+      "notes": {
+        "enGB": "Everybody has a rocket pack from Zafod. The gunners stand at their cannons.",
+        "deDE": "Alle haben ein Raketenpack von Zafod. Die Kanoniere stehen bei ihren Kanonen."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -389.82,
+            2074.21
+          ]
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -389.61,
+            2065.96
+          ]
+        },
+        "gunner-hunter": {
+          "mode": "fixed",
+          "at": [
+            -378.6,
+            2052.41
+          ]
+        },
+        "gunner-rogue": {
+          "mode": "fixed",
+          "at": [
+            -402.96,
+            2046.71
+          ]
+        },
+        "gunner-warriors": {
+          "mode": "fixed",
+          "at": [
+            -391.4,
+            2049.91
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            -385.96,
+            2075.27
+          ]
+        },
+        "ranged": {
+          "mode": "spread",
+          "at": [
+            -371.09,
+            2062.78
+          ],
+          "radius": 9,
+          "angle": 0
+        },
+        "healers": {
+          "mode": "spread",
+          "at": [
+            -381.7,
+            2059.85
+          ],
+          "radius": 6,
+          "angle": 45
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            -380.84,
+            2064.24
+          ]
+        }
+      }
+    },
+    {
+      "id": "frozen",
+      "when": "frozen",
+      "label": {
+        "enGB": "The cannons are frozen",
+        "deDE": "Die Kanonen sind eingefroren"
+      },
+      "notes": {
+        "enGB": "Main tank, melee and gunners fly over and kill the battle-mage. The main tank holds Saurfang at the rail, within the healers' reach. Then everybody flies back at once: he grows stronger with every hit.",
+        "deDE": "Haupttank, Nahkampf und Kanoniere fliegen hinüber und töten den Kriegsmagier. Der Haupttank hält Saurfang an der Reling, in Reichweite der Heiler. Danach fliegen alle sofort zurück: Er wird mit jedem Treffer stärker."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -374.43,
+            2013.09
+          ],
+          "notes": {
+            "enGB": "Hold Saurfang at the rail, his face away from the others.",
+            "deDE": "Halte Saurfang an der Reling, von den anderen weggedreht."
+          }
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -389.61,
+            2065.96
+          ],
+          "notes": {
+            "enGB": "Hold the boarders.",
+            "deDE": "Halte die Enterer."
+          }
+        },
+        "gunner-hunter": {
+          "mode": "fixed",
+          "at": [
+            -378.77,
+            1997.02
+          ]
+        },
+        "gunner-rogue": {
+          "mode": "fixed",
+          "at": [
+            -375,
+            1995.07
+          ]
+        },
+        "gunner-warriors": {
+          "mode": "fixed",
+          "at": [
+            -373.79,
+            1991.25
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            -371.58,
+            1990.91
+          ]
+        },
+        "ranged": {
+          "mode": "spread",
+          "at": [
+            -374.42,
+            2059.79
+          ],
+          "radius": 8,
+          "angle": 0
+        },
+        "healers": {
+          "mode": "spread",
+          "at": [
+            -367.73,
+            2054.37
+          ],
+          "radius": 3,
+          "angle": 45
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            -363.61,
+            2054.48
+          ]
+        }
+      }
+    },
+    {
+      "id": "one",
+      "when": "normal",
+      "label": {
+        "enGB": "Fire at the Hammer",
+        "deDE": "Feuer auf den Hammer"
+      },
+      "notes": {
+        "enGB": "The gunners fire until the heat stands at 90, then Incinerating Blast. The tanks hold the boarders in the middle of the deck, the ranged shoot the axethrowers. Out of the rockets' marks.",
+        "deDE": "Die Kanoniere schießen, bis die Hitze bei 90 steht, dann Verbrennungsschlag. Die Tanks halten die Enterer mitten auf dem Deck, der Fernkampf schießt auf die Axtwerfer. Raus aus den Markierungen der Raketen."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            -389.82,
+            2074.21
+          ]
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            -389.61,
+            2065.96
+          ]
+        },
+        "gunner-hunter": {
+          "mode": "fixed",
+          "at": [
+            -379.13,
+            2054.33
+          ]
+        },
+        "gunner-rogue": {
+          "mode": "fixed",
+          "at": [
+            -401.57,
+            2049.17
+          ]
+        },
+        "gunner-warriors": {
+          "mode": "fixed",
+          "at": [
+            -391.93,
+            2051.83
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            -388.05,
+            2071.58
+          ]
+        },
+        "ranged": {
+          "mode": "spread",
+          "at": [
+            -371.09,
+            2062.78
+          ],
+          "radius": 9,
+          "angle": 0
+        },
+        "healers": {
+          "mode": "spread",
+          "at": [
+            -381.7,
+            2059.85
+          ],
+          "radius": 6,
+          "angle": 45
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            -380.84,
+            2064.24
+          ]
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "man-cannons",
+      "kind": "man-cannons",
+      "slots": [
+        "gunner-hunter",
+        "gunner-rogue",
+        "gunner-warriors"
+      ],
+      "label": {
+        "enGB": "Man the cannons",
+        "deDE": "Die Kanonen besetzen"
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "gunner-hunter",
+        "gunner-rogue",
+        "gunner-warriors",
+        "melee",
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "stage": "frozen",
+      "label": {
+        "enGB": "Heroism",
+        "deDE": "Heldentum"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    }
+  ]
+}

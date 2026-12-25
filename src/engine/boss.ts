@@ -138,6 +138,8 @@ export type MechanicDef =
    * others, once none of `after` lives on this side; whoever also has an "out" rule does not go in again while portals lead out.
    */
   | { rule: "cross"; way: "in" | "out"; after?: readonly string[]; icon: string; label: Words }
+  /** The first living players of its slots take the seats there are now (PortalDef.seats), one each (portals.ts manOrder): the gunship's cannons. */
+  | { rule: "man"; icon: string; label: Words }
   /**
    * What turns (BossModule.wheel) passes nobody: each takes the nearest bearing no arm sweeps while they hurt (wheel.ts wheelSpot), from `lead` s before; the
    * one who holds the boss stands at `distance` from the middle on his own bearing, the group
@@ -208,6 +210,13 @@ export interface PortalDef {
   safe?(world: World, portal: Unit, ms: number): boolean;
   /** Which way this portal leads, for the rule "cross". */
   leads?(portal: Unit): "in" | "out";
+  /**
+   * Which of the room's parts a place belongs to, where no floor joins them (the two gunships): a bot whose place lies on another part goes to
+   * the nearest portal of his own and through it (portals.ts acrossOrder).
+   */
+  side?(at: Vec): string;
+  /** The seats players take now (rule "man"), each with who sits in it; `enter` puts a player into one within reach. */
+  seats?(world: World): readonly { unit: Unit; driver: number | null }[];
 }
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
@@ -387,6 +396,8 @@ export interface RoomDef {
    * Absent for a flat room: its units carry no height (decided 21 Nov 2026: a baked height field per room).
    */
   ground?: (x: number, y: number, nearZ: number) => number | undefined;
+  /** Buildings that stand here in this fight but not in the map's own files (the two gunships, transports): the model, its place and heading. */
+  buildings?: readonly { model: string; pos: readonly [number, number, number]; facing: number }[];
 }
 
 export interface BossModule {

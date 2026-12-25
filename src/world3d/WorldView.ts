@@ -487,6 +487,15 @@ export class WorldView {
     gl.disable(gl.CULL_FACE);
   }
 
+  /** Buildings a fight puts into the map (RoomDef.buildings): they stay whatever tiles come and go. */
+  setBuildings(buildings: readonly { model: string; pos: readonly [number, number, number]; facing: number }[]): void {
+    this.#wmos.removeTile("room");
+    this.#wmos.addTile("room", buildings.map((b, i) => ({
+      // placementMatrix turns by the file's rotation plus 180°.
+      model: b.model, position: [...b.pos], rotation: [0, (b.facing * 180) / Math.PI - 180, 0], uniqueId: -1 - i, scale: 1, flags: 0, doodadSet: 0,
+    })));
+  }
+
   /** Goes up as terrain tiles, buildings and doodads arrive (a top-down view redraws then). */
   get geometryVersion(): number { return this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry; }
 
