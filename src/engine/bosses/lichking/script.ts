@@ -3,11 +3,12 @@
 // Winter; at 10 % the raid has won (the outro's Fury of Frostmourne is not played). Figures marked [I] are inferred.
 
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
+import type { Front } from "../../boss.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { cancel, due, schedule, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle } from "../../rng.ts";
-import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
+import { angleTo, dist, moveTowards, offset, type Vec } from "../../geometry.ts";
 import {
   addAura, addStack, addThreat, aggroRange, applyDamage, armorReduction, dealDamage, ENGAGE, hasAura, isUnattackable, kill, meleeRange, removeAura, stacksOf, strike, strikeHit, victim,
   type DamageExtra,
@@ -16,7 +17,9 @@ import { creatureAttackPower, endCast, melee, moduleCastRefusal, rollWeapon, sta
 import { chase, movePoint, stopMoving, throwFrom } from "../../movement.ts";
 import { raidUnits } from "../../pet.ts";
 import { samePhase } from "../../phase.ts";
+import { reach } from "../../models.ts";
 import { CENTRE, ground } from "./ground.ts";
+import { formationFor, placeIn, stepAside, straightOut, TANK_SIDE, wayOut, winterFormation, type Circle, type Formation, type Goer } from "./defile.ts";
 
 type Mode = World["difficulty"];
 const by = <T>(n10: T, n25: T, h10: T, h25: T): Record<Mode, T> => ({ "10n": n10, "25n": n25, "10h": h10, "25h": h25 });
@@ -160,6 +163,8 @@ interface KingState {
   traps: { id: number; pos: Vec; armed: number; next: number; gone: number | null }[];
   defiles: { id: number; pos: Vec; scale: number; next: number; until: number }[];
   defileTarget: number | null;
+  /** How the raid's places are moved while a Defile lies there (defile.ts). */
+  formation: Formation | null;
   reapers: { target: number; at: number }[];
   /** Harvest Soul: whom he holds, its next tick, when he goes into the sword. */
   harvest: { target: number; next: number; at: number } | null;
@@ -191,7 +196,7 @@ interface SwordState {
   bombs: { id: number; x: number; y: number; at: number }[];
   bombNext: number; aimedNext: number; wakeNext: number; woken: number;
 }
-interface AddState { script: "lichkingAdd"; timers: Timer[]; wake: number; prey?: number; grabbed?: boolean; siphon?: boolean; pulse?: number; rising?: number; dropAt?: number; gone?: number; frenzy?: true; castFacing?: number }
+interface AddState { script: "lichkingAdd"; timers: Timer[]; wake: number; prey?: number; grabbed?: boolean; siphon?: boolean; nonAttackable?: boolean; pulse?: number; rising?: number; dropAt?: number; gone?: number; frenzy?: true; castFacing?: number }
 
 const his = (boss: Unit): KingState => boss.ai as unknown as KingState;
 const add = (unit: Unit): AddState => unit.ai as unknown as AddState;
@@ -223,7 +228,7 @@ export function spawnLichKing(world: World, at: Vec = LICH_KING.home, facing: nu
     maxHp: Math.ceil(LICH_KING.health[world.difficulty]),
     ai: {
       script: "lichking", engaged: false, timers: [], phase: 1, mode: "fight", castFacing: facing, winterUntil: 0, winterNext: 0, outer: true, shatterAt: null, rebuildAt: null,
-      ghoulsLeft: 0, ghoulNext: 0, valkyrsLeft: 0, valkyrNext: 0, vileLeft: 0, vileNext: 0, infest: [], pain: [], plagues: [], traps: [], defiles: [], defileTarget: null, reapers: [],
+      ghoulsLeft: 0, ghoulNext: 0, valkyrsLeft: 0, valkyrNext: 0, vileLeft: 0, vileNext: 0, infest: [], pain: [], plagues: [], traps: [], defiles: [], defileTarget: null, formation: null, reapers: [],
       harvest: null, harvestAll: null, sword: null, marked: {}, falling: {}, laid: 0, doneAt: null,
     } satisfies KingState as unknown as Record<string, unknown>,
   });
@@ -372,7 +377,8 @@ function floorStep(world: World, boss: Unit): void {
     if (t < d.next) continue;
     d.next += 1000;
     // spell_the_lich_king_defile (l.2346–2375): its circle and its damage grow with its scale, by a tenth for each one hit.
-    const hit = units(world).filter((p) => !carried(world, p) && dist(p.pos, d.pos) <= LICH_KING.defileRadius * d.scale);
+    // Players alone (Spell.dbc AttributesEx3 0x100, "only on players"): pets and Mirror Images neither feel it nor feed it.
+    const hit = players(world).filter((p) => !carried(world, p) && dist(p.pos, d.pos) <= LICH_KING.defileRadius * d.scale);
     for (const p of hit) { hurt(world, boss, p, S.defileHit, DEFILE[world.difficulty] * d.scale); d.scale = Math.min(6, d.scale + 0.1); }
   }
   ai.defiles = ai.defiles.filter((d) => t < d.until);
@@ -394,6 +400,47 @@ export function footing(world: World, p: Vec): boolean {
   // [I] The field has a gap in the ring's west (x 448–455, before the throne): while the ring stands it counts as floor.
   return fromCentre(p) <= (!boss || his(boss).outer ? 68 : LICH_KING.inner);
 }
+
+/** The Defiles with the yard and a half their edge reaches a player from. */
+const circles = (ai: KingState): Circle[] => ai.defiles.map((d) => ({ pos: d.pos, radius: LICH_KING.defileRadius * d.scale + 1.5 }));
+/** Where a stage's place lies now: moved with the raid's formation, off the Defiles. */
+export function placed(world: World, p: Vec): Vec {
+  const boss = king(world);
+  if (!boss) return p;
+  const ai = his(boss), c = circles(ai);
+  if (!c.length && !ai.formation) return p;
+  // In winter only the outer ring is safe.
+  return placeIn(ai.formation, p, LICH_KING.centre, c, (q) => footing(world, q) && (winter(boss) > 0 ? fromCentre(q) > LICH_KING.winterRadius + 1 : fromCentre(q) < LICH_KING.inner - 3));
+}
+
+/**
+ * In his winter the way from one side of the ring to the other goes round it (25 Dec 2026: a melee camp that had come out on the far side ran
+ * straight at the first Raging Spirit, was sent out of the winter again at once, and did so for the whole minute). The shorter way round, or the
+ * other when a Defile lies on it, a step of ROUTE_STEP at a time.
+ */
+export function route(world: World, unit: Unit, to: Vec): Vec | null {
+  const boss = king(world), centre = LICH_KING.centre, edge = LICH_KING.winterRadius + 1;
+  if (!boss || winter(boss) <= 0 || inSword(unit) || fromCentre(unit.pos) < edge) return null;
+  // Nobody has business inside it: a place in there is taken at its edge.
+  const goal = fromCentre(to) < edge ? offset(centre, angleTo(centre, to), edge + 0.5) : to;
+  const way = dist(unit.pos, goal), along = Array.from({ length: Math.floor(way / 2) }, (_, i) => moveTowards(unit.pos, goal, i * 2));
+  if (!along.some((p) => fromCentre(p) < edge)) return goal === to ? null : goal;
+  const own = angleTo(centre, unit.pos), turn = Math.atan2(Math.sin(angleTo(centre, goal) - own), Math.cos(angleTo(centre, goal) - own)), short = Math.abs(turn);
+  const burns = circles(his(boss)), side = turn < 0 ? -1 : 1;
+  // Past a Defile at the inner edge he goes further out.
+  const at = (a: number): Vec | undefined => ROUTE_RADII.map((r) => offset(centre, own + a, r)).find((p) => !burns.some((c) => dist(p, c.pos) < c.radius + 1));
+  const clear = (sign: number, far: number) => { for (let a = 0.1; a < far; a += 0.1) if (!at(sign * a)) return false; return true; };
+  // From the far side both ways are about as long: there he goes on the way he began, or he turned round at every other step.
+  const begun = unit.ai.ringWay as { sign: number; at: number } | undefined;
+  const sign = begun && world.time - begun.at < 1000 && short > BOTH_WAYS ? begun.sign : clear(side, short) || !clear(-side, 2 * Math.PI - short) ? side : -side;
+  unit.ai.ringWay = { sign, at: world.time };
+  const step = sign * Math.min(ROUTE_STEP, sign === side ? short : 2 * Math.PI - short);
+  return at(step) ?? offset(centre, own + step, ROUTE_RADII[0]!);
+}
+/** How far from the middle he walks, the first that is clear [I], and how far ahead he looks (radians): the chord stays clear of the winter. */
+const ROUTE_RADII = [53, 57, 61, 65], ROUTE_STEP = 0.5;
+/** Farther round than this he keeps the way he began [I]: 120 degrees. */
+const BOTH_WAYS = (2 * Math.PI) / 3;
 
 // ---- His phases ----
 
@@ -446,7 +493,8 @@ function phaseThree(world: World, boss: Unit): void {
 function finishCast(world: World, boss: Unit, spell: number): void {
   const ai = his(boss), t = world.time;
   if (spell === S.infest) {
-    for (const p of units(world)) {
+    // Players alone, as Defile (AttributesEx3 0x100).
+    for (const p of players(world)) {
       hurt(world, boss, p, S.infest, roll(world, "infest"));
       if (!p.alive) continue;
       addAura(world, p, S.infest, Infinity, boss);
@@ -655,6 +703,10 @@ function clear(at: Vec, within = 44): Vec {
   return r <= within && ground(at.x, at.y, LICH_KING.z + 1) !== undefined ? at : offset(LICH_KING.centre, angleTo(LICH_KING.centre, at), Math.min(r, within));
 }
 
+/** To which side of the raid a player's winter place lies: the main tank's to one end, the other tank's to the other (the playbook's places). */
+const sideOf = (world: World, p: Unit): number => (p.role !== "tank" ? 0 : p.id === world.run?.mainTank ? 0 : TANK_SIDE);
+const goers = (world: World): Goer[] => players(world).filter((p) => p.alive && !inSword(p)).map((p) => ({ pos: p.pos, side: sideOf(world, p), weight: p.role === "tank" ? 4 : 1 }));
+
 /** What runs on by itself. */
 function hazards(world: World, boss: Unit): void {
   const ai = his(boss), t = world.time;
@@ -666,6 +718,7 @@ function hazards(world: World, boss: Unit): void {
   plagueStep(world, boss);
   dotStep(world, boss);
   floorStep(world, boss);
+  ai.formation = ai.phase === 1 && ai.mode === "fight" ? null : winter(boss) > 0 ? winterFormation(ai.formation, LICH_KING.centre, circles(ai), goers(world)) : formationFor(ai.formation, LICH_KING.centre, circles(ai), LICH_KING.inner);
   while (ai.ghoulsLeft > 0 && t >= ai.ghoulNext) {
     ai.ghoulsLeft--;
     ai.ghoulNext += 1000;
@@ -677,6 +730,7 @@ function hazards(world: World, boss: Unit): void {
     ai.valkyrNext += 1000;
     const at = offset(boss.pos, next(world.rng) * 2 * Math.PI, 10), u = spawnAdd(world, boss, "valkyr", at, angleTo(at, boss.pos), 2500, LICH_KING.z + 15);
     u.fly = true;
+    add(u).nonAttackable = true;
   }
   while (ai.vileLeft > 0 && t >= ai.vileNext) {
     ai.vileNext += 500;
@@ -840,6 +894,8 @@ function valkyrStep(world: World, boss: Unit, unit: Unit): void {
   if (t < ai.wake) return;
   const edge = offset(LICH_KING.centre, angleTo(LICH_KING.centre, fromCentre(unit.pos) > 0.5 ? unit.pos : offset(LICH_KING.centre, 0, 1)), LICH_KING.drop);
   if (fromCentre(unit.pos) >= LICH_KING.drop - 1.5) { ai.dropAt = t; letGo(world, unit); return; }
+  // EVENT_MOVE_TO_DROP_POS, a second after the grab, takes UNIT_FLAG_NON_ATTACKABLE from her (l.2577; creature_template 36609 unit_flags 514).
+  delete ai.nonAttackable;
   if (unit.move.kind === "none") { unit.fly = true; movePoint(world, unit, edge, unit.runSpeed, 0, undefined, LICH_KING.z); }
   prey.pos = { ...unit.pos };
   prey.move = { kind: "none" };
@@ -855,6 +911,7 @@ function letGo(world: World, unit: Unit): void {
   if (!isHeroic(world)) { ai.gone = world.time + 1000; stopMoving(world, unit); return; }
   // GoSiphon: 5–15 yd from the middle on her side, 14–18 yd up, 80 % faster.
   ai.siphon = true;
+  delete ai.nonAttackable;
   unit.fly = true;
   const at = offset(LICH_KING.centre, angleTo(LICH_KING.centre, unit.pos), 5 + next(world.rng) * 10);
   movePoint(world, unit, at, unit.runSpeed * 1.8, 0, undefined, 855 + next(world.rng) * 4);
@@ -1110,6 +1167,17 @@ export const lichKingAI: System = (world) => {
 // ---- What the raid sees ----
 
 export const phaseOf = (boss: Unit): number => his(boss).phase;
+/**
+ * Val'kyrs are here, or come within 7 s: the raid stays on one point in the middle, so that all of them carry their prey the same, the longest
+ * way, one beside the other, and spreads for Defile only at the last moment [I].
+ */
+export function valkyrsNear(world: World, boss: Unit): boolean {
+  const ai = his(boss);
+  if (ai.phase !== 2) return false;
+  return ai.valkyrsLeft > 0 || ai.timers.some((t) => t.id === EVENT_VALKYR && t.at - world.time <= 7000)
+    || inWorld(world).some((u) => u.kind === "valkyr" && u.alive && add(u).siphon !== true && add(u).gone === undefined);
+}
+
 /** 0: no winter; 1: he walks to the middle or his winter blows and the outer ring is not there; 2: the outer ring stands, it is safe out there. */
 export function winter(boss: Unit): number {
   const ai = his(boss);
@@ -1117,6 +1185,13 @@ export function winter(boss: Unit): number {
   // From Quake's cast on it is time to go in: the outer ring falls five seconds after it.
   if (boss.cast?.spell === S.quake) return 0;
   return ai.outer ? 2 : 1;
+}
+/** The ms until his winter hurts: his walk to the middle, the 2.5 s cast, and its first tick a second later. */
+function winterLeft(world: World, boss: Unit): number {
+  const ai = his(boss);
+  if (ai.winterUntil > 0) return 0;
+  if (boss.cast?.spell === S.winter) return boss.cast.until - world.time + 1000;
+  return (fromCentre(boss.pos) / LICH_KING.runSpeed) * 1000 + 3500;
 }
 /** He begins Defile within the next seconds, or casts it now. */
 export const defiling = (boss: Unit): boolean => his(boss).defileTarget !== null;
@@ -1157,6 +1232,27 @@ export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number;
   // Quake: off the outer ring, whatever he is doing.
   if (boss && !inSword(unit) && (boss.cast?.spell === S.quake || his(boss).mode === "quake") && fromCentre(unit.pos) > 44)
     return { spot: offset(LICH_KING.centre, angleTo(LICH_KING.centre, unit.pos), 40), leash: 1, urgent: true };
+  // Defile: clear of where it lands, before it does. Whom it is cast at runs by the playbook's rule.
+  const marked = boss?.cast?.spell === S.defile && his(boss).defileTarget !== null ? world.units[his(boss).defileTarget!] : undefined;
+  if (boss && marked && marked !== unit && !inSword(unit) && !carried(world, unit)) {
+    const spot = stepAside(unit, marked, world.run?.orders[marked.id]?.spot ?? marked.pos, Math.max(0, boss.cast!.until - world.time), (p) => footing(world, p) && fromCentre(p) < LICH_KING.inner - 2);
+    if (spot) return { spot, leash: 1, urgent: true };
+  }
+  const cure = boss && !inSword(unit) ? toCure(world, unit) : null;
+  if (cure && footing(world, cure)) return { spot: cure, leash: 1, urgent: true };
+  // In one, or at its edge: straight out of it, not through it to his place on the other side.
+  if (boss && !inSword(unit) && !carried(world, unit)) {
+    const spot = straightOut(unit.pos, circles(his(boss)), (p) => footing(world, p));
+    if (spot) return { spot, leash: 0.5, urgent: true };
+  }
+  // His winter: off the inner platform, towards his place out there.
+  if (boss && winter(boss) > 0 && !inSword(unit) && !carried(world, unit) && fromCentre(unit.pos) < LICH_KING.winterRadius + 1)
+    return { spot: wayOut(unit, LICH_KING.centre, Math.PI / 2 + (his(boss).formation?.turn ?? 0) + sideOf(world, unit), LICH_KING.winterRadius + 2, winterLeft(world, boss), circles(his(boss))), leash: 0.5, urgent: true };
+  // The camp stands together until the Val'kyrs have seized their three; from then on who shoots stays where one is in his range (25 Dec 2026:
+  // the ranged walked 30 to 40 yd back from the Defile to the camp's place while the second three flew off).
+  if (boss && !inSword(unit) && his(boss).phase === 2 && winter(boss) === 0 && (unit.role === "ranged" || unit.role === "hunter") && !carried(world, unit)
+    && inWorld(world).some((u) => u.alive && u.kind === "valkyr" && add(u).grabbed && !spared(unit, u, world) && dist(u.pos, unit.pos) <= STAY_FROM))
+    return { spot: { ...unit.pos }, leash: 3 };
   if (!s || !inSword(unit)) return null;
   if (!s.heroic) {
     const warden = swordUnit(world, "warden");
@@ -1175,9 +1271,66 @@ export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number;
   return { spot: best, leash: 1 };
 }
 
+/**
+ * Whom the healers count lower than he is (BossModule.healFirst) [I: the amounts]: whose soul he harvests (7,500 a second for 6 s in 10N; he
+ * who dies feeds the king), whom Soul Reaper will hit in under 5 s, and whom Infest still eats until he is above 90 %.
+ */
+export function healFirst(unit: Unit): number {
+  if (hasAura(unit, S.harvestSoul)) return 60;
+  if (hasAura(unit, S.soulReaper)) return 35;
+  return hasAura(unit, S.infest) && unit.hp <= unit.maxHp * 0.9 ? 15 : 0;
+}
+
+/** Whether another tank near enough to come has fewer of the big adds on him than this one: the next is his. */
+function busier(world: World, tank: Unit): boolean {
+  const has = (t: Unit) => inWorld(world).filter((u) => u.alive && u.target === t.id && (u.kind === "horror" || u.kind === "ragingSpirit")).length;
+  const mine = has(tank);
+  return mine > 0 && inWorld(world).some((u) => u.kind === "player" && u.alive && u.role === "tank" && u !== tank && samePhase(u, tank) && !u.ai.controlled && has(u) < mine);
+}
+
+/** The classes whose healers cure a disease, from 30 yd. */
+const CURES = ["priest", "paladin", "shaman"], CURE_FROM = 24;
+/** A Val'kyr this near is in every caster's range, her combat reach of 8 not counted [I]. */
+const STAY_FROM = 33;
+/** Where a bearer of the plague goes with none of the adds to take it: into a curer's range. */
+function toCure(world: World, unit: Unit): Vec | null {
+  if (!hasAura(unit, S.plague) || unit.role === "tank" || inWorld(world).some((u) => u.alive && (u.kind === "horror" || u.kind === "ghoul"))) return null;
+  const by = players(world).filter((p) => p !== unit && p.role === "healer" && CURES.includes(p.cls ?? "") && !carried(world, p)).sort((a, b) => dist(a.pos, unit.pos) - dist(b.pos, unit.pos))[0];
+  return by && dist(by.pos, unit.pos) > CURE_FROM ? offset(by.pos, angleTo(by.pos, unit.pos), CURE_FROM - 2) : null;
+}
+
+/**
+ * The cones of the adds who fight someone: the Shambling Horror's Shockwave (90 degrees, 20 yd) and the Raging Spirit's Soul Shriek (60 degrees,
+ * 15 yd). Everybody but the tank keeps out of them.
+ */
+export function fronts(world: World): Front[] {
+  const out: Front[] = [];
+  for (const unit of inWorld(world)) {
+    if (!unit.alive || unit.target === null || (unit.kind !== "horror" && unit.kind !== "ragingSpirit")) continue;
+    const victim = world.units[unit.target]!, horror = unit.kind === "horror";
+    out.push({ id: unit.id, victim: victim.id, pos: unit.pos, facing: angleTo(unit.pos, victim.pos), half: horror ? Math.PI / 4 : Math.PI / 6, range: (horror ? 20 : 15) + 1.5, everyone: true });
+  }
+  return out;
+}
+
 /** Val'kyrs past half their health in heroic drain from the air: nobody turns to them; spirits high up are out of the melee's reach. */
-export function spared(unit: Unit, target: Unit): boolean {
+export function spared(unit: Unit, target: Unit, world?: World): boolean {
   if (!samePhase(unit, target)) return true;
+  // While his winter blows nobody goes in for an add that cannot be struck from the ring.
+  const boss = world && king(world);
+  if (boss && winter(boss) > 0 && unit.role === "melee" && fromCentre(target.pos) + reach(unit, target) < LICH_KING.winterRadius + 1) return true;
+  // A Raging Spirit is the tanks' first: it hits for more than a player has (25 Dec 2026: 9 of the 25-player raids' deaths in his first winter).
+  if (target.kind === "ragingSpirit" && world && unit.role === "tank") {
+    // Another tank's stays his, and once the winter is over the main tank goes to the Lich King.
+    const holder = target.target === null ? undefined : world.units[target.target];
+    return holder !== unit && (holder?.role === "tank" || (boss !== undefined && winter(boss) <= 0 && unit.id === world.run?.mainTank) || busier(world, unit));
+  }
+  // The horror is the damage dealers' in his winter only, when there is nobody else to strike [I]; before it the plague kills it.
+  if (target.kind === "horror" && world && unit.role !== "tank" && (!boss || winter(boss) <= 0 || target.target === null || world.units[target.target]?.role !== "tank")) return true;
+  if (target.kind === "ragingSpirit" && world) {
+    const holder = target.target === null ? undefined : world.units[target.target];
+    if (holder?.role !== "tank" && inWorld(world).some((u) => u.kind === "player" && u.alive && u.role === "tank" && samePhase(u, target))) return true;
+  }
   if (target.kind === "valkyr") return add(target).siphon === true || (add(target).grabbed !== true && add(target).gone === undefined) || add(target).gone !== undefined;
   if (target.kind === "sphere") return unit.role === "melee" || unit.role === "tank";
   if (target.kind === "vileSpirit" || target.kind === "wickedSpirit") return unit.role === "melee" || unit.role === "tank";

@@ -6,9 +6,9 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import {
+import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
-  EVENT_VILE, footing, hunts, LICH_KING, lichKingAI, over, phaseOf, plagued, plagueWaits, spared, spawnLichKing, swordOpen, winter,
+  EVENT_VILE, footing, healFirst, hunts, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, valkyrsNear, winter,
 } from "./script.ts";
 
 const S = LICH_KING.spells;
@@ -117,6 +117,7 @@ export const lichkingModule: BossModule = {
       winter: { enGB: "{spell:68981}: none (0), the outer ring is missing (1), the outer ring stands (2)", deDE: "{spell:68981}: keiner (0), der äußere Ring fehlt (1), der äußere Ring steht (2)" },
       plagued: { enGB: "Bearers of {spell:70337}", deDE: "Träger von {spell:70337}" },
       defiling: { enGB: "He casts {spell:72762} (1) or not (0)", deDE: "Er wirkt {spell:72762} (1) oder nicht (0)" },
+      noValkyrs: { enGB: "No {unit:36609} is here or comes in the next 7 s (1), else 0", deDE: "Keine {unit:36609} ist da oder kommt in den nächsten 7 s (1), sonst 0" },
       sword: { enGB: "Someone is inside Frostmourne (1) or not (0)", deDE: "Jemand ist in Frostgram (1) oder nicht (0)" },
     },
   },
@@ -125,6 +126,7 @@ export const lichkingModule: BossModule = {
     winter: (_world, boss) => winter(boss),
     plagued: (_world, boss) => plagued(boss),
     defiling: (_world, boss) => Number(defiling(boss)),
+    noValkyrs: (world, boss) => Number(!valkyrsNear(world, boss)),
     sword: (_world, boss) => Number(swordOpen(boss)),
   },
   spawn: (world, at, facing) => spawnLichKing(world, at, facing),
@@ -137,30 +139,36 @@ export const lichkingModule: BossModule = {
     { id: "edge", edge: true, label: { enGB: "{spell:68981}, the outer ring is missing", deDE: "{spell:68981}, der äußere Ring fehlt" }, when: { counter: "winter", atLeast: 1 } },
     {
       id: "defile-soon", label: { enGB: "The seconds before {spell:72762}", deDE: "Die Sekunden vor {spell:72762}" },
-      when: { all: [{ counter: "phase", atLeast: 2 }, { any: [{ timer: "defile", within: "lead" }, { counter: "defiling", atLeast: 1 }] }] },
+      // With Val'kyrs about the raid stays together longer [I: 3 s, enough for 20 yd]; a camp that is still on one point feeds the Defile up to
+      // its whole size in its first ticks.
+      when: { all: [{ counter: "phase", atLeast: 2 }, { any: [{ all: [{ timer: "defile", within: "lead" }, { counter: "noValkyrs", atLeast: 1 }] }, { timer: "defile", within: 3 }, { counter: "defiling", atLeast: 1 }] }] },
     },
     { id: "phase-three", edge: true, label: { enGB: "Phase 3", deDE: "Phase 3" }, when: { counter: "phase", atLeast: 3 } },
     { id: "phase-two", edge: true, label: { enGB: "Phase 2", deDE: "Phase 2" }, when: { counter: "phase", atLeast: 2 } },
   ],
-  zones: (world) => burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell })),
+  zones: (world) => burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell, ...(z.spell === S.defileHit ? { grows: true as const } : {}) })),
   marks: (world) => burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.spell === S.shadowTrap ? 3 : z.radius, spell: z.spell })),
   footing,
   elsewhere,
+  placed,
   // A healer takes about a second and a half from the choice to the cure.
   cureWaits: (world, unit, aura) => aura.spell === S.plague && plagueWaits(world, unit, 1800),
-  harmless: (bot, unit) => spared(bot, unit),
+  harmless: (bot, unit, world) => spared(bot, unit, world),
+  fronts,
+  route,
+  healFirst: (_world, unit) => healFirst(unit),
   pursuits: (world) => hunts(world).map((h) => ({ key: h.unit.id, source: h.unit.id, target: h.prey })),
   incapacitating: [S.carry, S.harvestSoul, S.harvestSouls],
   charms: [],
   targets: [
     { unit: "warden", roles: ["melee", "ranged", "hunter", "tank"] },
     { unit: "wickedSpirit", roles: ["ranged", "hunter"] },
-    { unit: "valkyr", roles: ["melee", "ranged", "hunter"] },
+    { unit: "valkyr", roles: ["melee", "ranged", "hunter"], shared: true },
     { unit: "sphere", roles: ["ranged", "hunter"] },
-    { unit: "vileSpirit", roles: ["ranged", "hunter"] },
-    { unit: "ragingSpirit", roles: ["tank", "melee", "ranged", "hunter"] },
-    { unit: "horror", roles: ["tank"] },
-    { unit: "ghoul", roles: ["tank", "melee"] },
+    { unit: "vileSpirit", roles: ["ranged", "hunter"], inTurn: 3 },
+    { unit: "ragingSpirit", roles: ["tank", "melee", "ranged", "hunter"], tanksOnly: true },
+    { unit: "horror", roles: ["tank", "melee", "ranged", "hunter"], offMain: true },
+    { unit: "ghoul", roles: ["tank", "melee"], untaunted: true },
   ],
   mechanics: {
     "plague": {
@@ -177,6 +185,21 @@ export const lichkingModule: BossModule = {
     "swap": {
       rule: "taunt-at-stacks", aura: "soulReaper", timer: "reaper", icon: "reaper",
       label: { enGB: "When the tank has {spell:69409}, the other tank taunts him.", deDE: "Hat der Tank {spell:69409}, spottet der andere Tank ihn ab." },
+    },
+    "reach-valkyrs": {
+      rule: "reach", units: ["valkyr"],
+      label: { enGB: "Follow {unit:36609} that fly out of range.", deDE: "{unit:36609} hinterherlaufen, die aus der Reichweite fliegen." },
+    },
+    "reach-adds": {
+      rule: "reach", units: ["valkyr", "ragingSpirit"], inOrder: true,
+      label: {
+        enGB: "Go to {unit:36609} and {unit:36701} that are out of reach.",
+        deDE: "Zu {unit:36609} und {unit:36701} laufen, die außer Reichweite sind.",
+      },
+    },
+    "reach-spirits": {
+      rule: "reach", units: ["ragingSpirit"], loose: true,
+      label: { enGB: "Go to a {unit:36701} that no tank has and bring it back to your place.", deDE: "Zu einem {unit:36701} gehen, den kein Tank hat, und ihn zum eigenen Platz holen." },
     },
     "interrupt-rip": {
       rule: "interrupt", spells: ["soulRip"], icon: "rip",

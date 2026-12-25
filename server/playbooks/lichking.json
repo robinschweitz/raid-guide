@@ -16,7 +16,8 @@
     "https://github.com/mod-playerbots/mod-playerbots"
   ],
   "allow": [
-    "avoid aoe"
+    "avoid aoe",
+    "set behind"
   ],
   "slots": [
     {
@@ -183,8 +184,8 @@
         "mt": {
           "mode": "fixed",
           "at": [
-            475.01,
-            -2078.87
+            503.63,
+            -2063.66
           ],
           "notes": {
             "enGB": "Take a Raging Spirit and turn it away from the raid.",
@@ -194,8 +195,8 @@
         "ot": {
           "mode": "fixed",
           "at": [
-            532.25,
-            -2078.87
+            469.53,
+            -2088.09
           ],
           "notes": {
             "enGB": "Take a Raging Spirit and turn it away from the raid.",
@@ -205,15 +206,49 @@
         "melee": {
           "mode": "fixed",
           "at": [
-            486.94,
-            -2073.3
+            501.01,
+            -2074.73
           ]
         },
         "ranged": {
-          "mode": "fixed",
-          "at": [
-            501.75,
-            -2070.69
+          "mode": "each",
+          "spots": [
+            [
+              508.86,
+              -2074.93
+            ],
+            [
+              491.53,
+              -2076.15
+            ],
+            [
+              516.57,
+              -2076.36
+            ],
+            [
+              496.67,
+              -2075.15
+            ],
+            [
+              513.17,
+              -2075.58
+            ],
+            [
+              484.9,
+              -2078.3
+            ],
+            [
+              522.36,
+              -2078.3
+            ],
+            [
+              488.18,
+              -2077.11
+            ],
+            [
+              519.08,
+              -2077.11
+            ]
           ],
           "notes": {
             "enGB": "Kill the Ice Spheres before they reach anyone.",
@@ -221,24 +256,62 @@
           }
         },
         "healers": {
-          "mode": "fixed",
-          "at": [
-            509.27,
-            -2070.96
+          "mode": "each",
+          "spots": [
+            [
+              501.01,
+              -2074.73
+            ],
+            [
+              506.25,
+              -2074.73
+            ],
+            [
+              494.09,
+              -2075.58
+            ],
+            [
+              511.45,
+              -2075.28
+            ],
+            [
+              497.54,
+              -2075.03
+            ],
+            [
+              514.88,
+              -2075.94
+            ]
           ]
         },
         "hunters": {
-          "mode": "fixed",
-          "at": [
-            516.69,
-            -2072.26
+          "mode": "each",
+          "spots": [
+            [
+              482.5,
+              -2079.34
+            ],
+            [
+              524.76,
+              -2079.34
+            ],
+            [
+              486.53,
+              -2077.68
+            ]
           ]
         },
         "tank-healer": {
-          "mode": "fixed",
-          "at": [
-            496.11,
-            -2071.19
+          "mode": "each",
+          "spots": [
+            [
+              503.63,
+              -2074.66
+            ],
+            [
+              499.27,
+              -2074.85
+            ]
           ]
         }
       }
@@ -258,8 +331,8 @@
         "mt": {
           "mode": "fixed",
           "at": [
-            480.58,
-            -2087.77
+            528.14,
+            -2086.92
           ],
           "notes": {
             "enGB": "Take a Raging Spirit and turn it away from the raid.",
@@ -269,8 +342,8 @@
         "ot": {
           "mode": "fixed",
           "at": [
-            526.68,
-            -2087.77
+            473.96,
+            -2092.85
           ],
           "notes": {
             "enGB": "Take a Raging Spirit and turn it away from the raid.",
@@ -280,15 +353,49 @@
         "melee": {
           "mode": "fixed",
           "at": [
-            490.19,
-            -2083.29
+            501.35,
+            -2081.22
           ]
         },
         "ranged": {
-          "mode": "fixed",
-          "at": [
-            502.11,
-            -2081.19
+          "mode": "each",
+          "spots": [
+            [
+              508.18,
+              -2081.4
+            ],
+            [
+              493.11,
+              -2082.45
+            ],
+            [
+              514.89,
+              -2082.64
+            ],
+            [
+              497.58,
+              -2081.58
+            ],
+            [
+              511.93,
+              -2081.96
+            ],
+            [
+              487.33,
+              -2084.33
+            ],
+            [
+              519.93,
+              -2084.33
+            ],
+            [
+              490.19,
+              -2083.29
+            ],
+            [
+              517.07,
+              -2083.29
+            ]
           ],
           "notes": {
             "enGB": "Kill the Ice Spheres before they reach anyone.",
@@ -296,24 +403,62 @@
           }
         },
         "healers": {
-          "mode": "fixed",
-          "at": [
-            508.18,
-            -2081.4
+          "mode": "each",
+          "spots": [
+            [
+              501.35,
+              -2081.22
+            ],
+            [
+              505.91,
+              -2081.22
+            ],
+            [
+              495.33,
+              -2081.96
+            ],
+            [
+              510.43,
+              -2081.7
+            ],
+            [
+              498.33,
+              -2081.48
+            ],
+            [
+              513.42,
+              -2082.27
+            ]
           ]
         },
         "hunters": {
-          "mode": "fixed",
-          "at": [
-            514.15,
-            -2082.45
+          "mode": "each",
+          "spots": [
+            [
+              485.25,
+              -2085.24
+            ],
+            [
+              522.01,
+              -2085.24
+            ],
+            [
+              488.75,
+              -2083.78
+            ]
           ]
         },
         "tank-healer": {
-          "mode": "fixed",
-          "at": [
-            497.58,
-            -2081.58
+          "mode": "each",
+          "spots": [
+            [
+              503.63,
+              -2081.16
+            ],
+            [
+              499.84,
+              -2081.33
+            ]
           ]
         }
       }
@@ -354,11 +499,9 @@
           }
         },
         "melee": {
-          "mode": "fixed",
-          "at": [
-            503.63,
-            -2119.66
-          ]
+          "mode": "spread",
+          "center": "boss",
+          "radius": 7
         },
         "ranged": {
           "mode": "each",
@@ -401,7 +544,7 @@
             ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "healers": {
           "mode": "each",
@@ -432,7 +575,7 @@
             ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "hunters": {
           "mode": "each",
@@ -451,7 +594,7 @@
             ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "tank-healer": {
           "mode": "each",
@@ -466,7 +609,7 @@
             ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         }
       }
     },
@@ -505,47 +648,117 @@
           }
         },
         "melee": {
-          "mode": "fixed",
-          "at": [
-            503.63,
-            -2119.66
-          ]
+          "mode": "spread",
+          "center": "boss",
+          "radius": 7
         },
         "ranged": {
-          "mode": "fixed",
-          "at": [
-            503.63,
-            -2110.66
+          "mode": "each",
+          "spots": [
+            [
+              503.63,
+              -2097.66
+            ],
+            [
+              515.04,
+              -2100.19
+            ],
+            [
+              492.22,
+              -2100.19
+            ],
+            [
+              524.31,
+              -2107.3
+            ],
+            [
+              482.95,
+              -2107.3
+            ],
+            [
+              529.71,
+              -2117.67
+            ],
+            [
+              477.55,
+              -2117.67
+            ],
+            [
+              530.22,
+              -2129.35
+            ],
+            [
+              477.04,
+              -2129.35
+            ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "healers": {
-          "mode": "fixed",
-          "at": [
-            507.25,
-            -2111.14
+          "mode": "each",
+          "spots": [
+            [
+              503.63,
+              -2109.66
+            ],
+            [
+              514.24,
+              -2114.05
+            ],
+            [
+              493.02,
+              -2114.05
+            ],
+            [
+              518.63,
+              -2124.66
+            ],
+            [
+              488.63,
+              -2124.66
+            ],
+            [
+              509.49,
+              -2110.85
+            ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "hunters": {
-          "mode": "fixed",
-          "at": [
-            500.01,
-            -2111.14
+          "mode": "each",
+          "spots": [
+            [
+              511.53,
+              -2087.49
+            ],
+            [
+              495.73,
+              -2087.49
+            ],
+            [
+              525.43,
+              -2093.53
+            ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "tank-healer": {
-          "mode": "fixed",
-          "at": [
-            510.13,
-            -2113.4
+          "mode": "each",
+          "spots": [
+            [
+              519.6,
+              -2118.85
+            ],
+            [
+              487.66,
+              -2118.85
+            ]
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         }
       }
     },
@@ -584,47 +797,45 @@
           }
         },
         "melee": {
-          "mode": "fixed",
-          "at": [
-            503.63,
-            -2119.66
-          ]
+          "mode": "boss",
+          "distance": 4,
+          "angle": 180
         },
         "ranged": {
           "mode": "fixed",
           "at": [
             503.63,
-            -2110.66
+            -2118.66
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "healers": {
           "mode": "fixed",
           "at": [
-            507.25,
-            -2111.14
+            504.63,
+            -2118.66
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "hunters": {
           "mode": "fixed",
           "at": [
-            500.01,
-            -2111.14
+            502.63,
+            -2118.66
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         },
         "tank-healer": {
           "mode": "fixed",
           "at": [
-            510.13,
-            -2113.4
+            505.4,
+            -2119.2
           ],
           "react": "flee-spirit",
-          "reactDistance": 9
+          "reactDistance": 11
         }
       }
     },
@@ -841,6 +1052,49 @@
       }
     },
     {
+      "id": "reach-valkyrs",
+      "kind": "reach-valkyrs",
+      "slots": [
+        "ranged",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "After the Val'kyrs",
+        "deDE": "Den Val'kyren nach"
+      },
+      "notes": {
+        "enGB": "Each Val'kyr has to die before she reaches the edge: share them out and stay in range.",
+        "deDE": "Jede Val'kyr muss sterben, bevor sie den Rand erreicht: Teilt euch auf und bleibt in Reichweite."
+      }
+    },
+    {
+      "id": "reach-adds",
+      "kind": "reach-adds",
+      "slots": [
+        "melee"
+      ],
+      "label": {
+        "enGB": "To the Val'kyrs and spirits",
+        "deDE": "Zu Val'kyren und Geistern"
+      },
+      "notes": {
+        "enGB": "The Lich King cannot be reached in his winter: kill the Raging Spirits, and later the Val'kyrs.",
+        "deDE": "In seinem Winter ist der Lichkönig nicht erreichbar: Tötet die Tobenden Geister, später die Val'kyren."
+      }
+    },
+    {
+      "id": "reach-spirits",
+      "kind": "reach-spirits",
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "label": {
+        "enGB": "To loose Raging Spirits",
+        "deDE": "Zu losen Tobenden Geistern"
+      }
+    },
+    {
       "id": "interrupt-rip",
       "kind": "interrupt-rip",
       "slots": [
@@ -893,7 +1147,33 @@
       ],
       "do": {
         "cast": 62124,
-        "at": "loose:horror"
+        "at": "loose:horror",
+        "again": true
+      }
+    },
+    {
+      "id": "calm-horror",
+      "label": {
+        "enGB": "Tranquilizing Shot on the horror's Enrage",
+        "deDE": "Einlullender Schuss auf die Raserei des Schreckens"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "horror"
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "cast": 19801,
+        "at": "unit:horror",
+        "again": true
+      },
+      "notes": {
+        "enGB": "Its Enrage triples its damage; one shot takes it off.",
+        "deDE": "Die Raserei verdreifacht seinen Schaden; ein Schuss entfernt sie."
       }
     },
     {
@@ -913,7 +1193,8 @@
       ],
       "do": {
         "cast": 62124,
-        "at": "loose:ragingSpirit"
+        "at": "loose:ragingSpirit",
+        "again": true
       }
     },
     {
@@ -933,7 +1214,8 @@
       ],
       "do": {
         "cast": 56222,
-        "at": "loose:ragingSpirit"
+        "at": "loose:ragingSpirit",
+        "again": true
       }
     },
     {
@@ -991,7 +1273,9 @@
         }
       ],
       "slots": [
-        "ranged"
+        "ranged",
+        "healers",
+        "tank-healer"
       ],
       "do": {
         "cast": 49236,
@@ -1012,11 +1296,134 @@
       ],
       "slots": [
         "melee",
-        "ot"
+        "mt",
+        "ot",
+        "healers",
+        "tank-healer"
       ],
       "do": {
         "cast": 10308,
         "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "stun-valkyr-rogue",
+      "label": {
+        "enGB": "Kidney Shot on a Val'kyr that carries somebody",
+        "deDE": "Nierenhieb auf eine Val'kyr, die jemanden trägt"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "valkyr"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "cast": 8643,
+        "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "stun-valkyr-warrior",
+      "label": {
+        "enGB": "Warriors charge a Val'kyr with Intercept",
+        "deDE": "Krieger fangen eine Val'kyr mit Abfangen ab"
+      },
+      "when": [
+        {
+          "if": "alive",
+          "unit": "valkyr"
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "cast": 20252,
+        "at": "unit:valkyr"
+      }
+    },
+    {
+      "id": "reaper-vampiric",
+      "label": {
+        "enGB": "Vampiric Blood under Soul Reaper",
+        "deDE": "Vampirblut unter Seelenernter"
+      },
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "soulReaper"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "reaper-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude under Soul Reaper",
+        "deDE": "Eisige Gegenwehr unter Seelenernter"
+      },
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "soulReaper"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "reaper-protection",
+      "label": {
+        "enGB": "Divine Protection under Soul Reaper",
+        "deDE": "Göttlicher Schutz unter Seelenernter"
+      },
+      "when": [
+        {
+          "if": "selfAura",
+          "spell": "soulReaper"
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "reaper-suppression",
+      "label": {
+        "enGB": "Pain Suppression on whom Soul Reaper will hit",
+        "deDE": "Schmerzunterdrückung auf das Opfer von Seelenernter"
+      },
+      "when": [],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "aura:soulReaper",
+        "casters": "first"
       }
     },
     {

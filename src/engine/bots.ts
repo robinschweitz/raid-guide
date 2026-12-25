@@ -25,6 +25,7 @@ import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
 import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
 import { bossFor, emit, inWorld, type System } from "./world.ts";
+import { hisShare } from "./sharing.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
@@ -598,6 +599,11 @@ export function around(from: Vec, spot: Vec, zones: readonly Zone[]): Vec {
   return zones.some((z) => dist(z.pos, point) <= inside(z)) ? spot : point;
 }
 
+/** Yards kept from a zone that grows (Zone.grows) when a bot walks past it [I]; less where he or his spot is nearer already. */
+const GROWS = 5;
+const widened = (z: Zone, from: Vec, spot: Vec): Zone =>
+  z.grows ? { ...z, radius: z.radius + Math.max(0, Math.min(GROWS, dist(z.pos, spot) - inside(z) - 0.1, dist(z.pos, from) - inside(z) - 0.1)) } : z;
+
 /** How long a bot in a missile's landing place waits for a place that does not burn: two of the director's ticks (200 ms) [I]. */
 const LANDS_WAIT = 400;
 /** What each player within reach costs a place to step to, in yards of walk [I]. */
@@ -732,10 +738,10 @@ export const bots: System = (world) => {
   // is skipped below, as before): the kill order's candidates, the pursuits, the burning ground.
   // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
   // The owner's own target rules (ownRules.ts) come first, each while it holds for the bot.
-  const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false, each: (r.do as { each?: number[] }).each,
+  const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false, untaunted: undefined as true | undefined, each: (r.do as { each?: number[] }).each,
     applies: (bot: Unit) => r.slots.includes(run.slotOf[bot.id] ?? "") && ruleHolds(world, r, bot, bossFor(world, bot) ?? fought) })) : []));
-  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", each: undefined, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
-    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, each: undefined, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
+  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", untaunted: undefined, each: undefined, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
+    ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, untaunted: t.untaunted, each: undefined, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
   const everywhere = module.zones(world);
@@ -881,13 +887,17 @@ export const bots: System = (world) => {
     const awaiting = !!fire?.lands && spotBurns && world.time - (bot.ai.landing as { at: number }).at < LANDS_WAIT;
     if (fire && avoiding && awaiting) {
       if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);
+    } else if (fire?.grows && avoiding && order?.urgent) {
+      if (bot.move.kind !== "point" || dist(bot.move.to, order.spot) > 1) planMove(world, bot, "avoid-aoe", order.spot, RUN, 2);
     } else if (fire && avoiding) {
       if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking || (fire.lands && order) ? order!.spot : null, kept,
         module.apart === undefined || bot.role === "melee" || bot.role === "tank" ? null
           : { places: inWorld(world).flatMap((u) => (u.kind === "player" && u.alive && u !== bot ? [u.move.kind === "point" ? u.move.to : u.pos] : [])), apart: module.apart }), RUN, 2);
     } else if (walking) {
       const beside = bot.role === "melee" && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind") ? clearWay(bot, order.spot, module.fronts?.(world) ?? []) : order.spot;
-      const to = order.kites ? order.spot : module.staysInRange ? wayRound(bot.pos, beside, kept, (p) => module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) : around(bot.pos, beside, zones);
+      const to = order.kites ? order.spot
+        : zones.some((z) => z.grows) ? wayRound(bot.pos, beside, kept.map((z) => widened(z, bot.pos, beside)), (p) => module.footing?.(world, p) ?? true)
+        : module.staysInRange ? wayRound(bot.pos, beside, kept, (p) => module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) : around(bot.pos, beside, zones);
       // A missile still to come down across the way: wait for it.
       if (!order.kites && zones.some((z) => z.lands && wayDistance(z.pos, bot.pos, to) <= inside(z))) {
         if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);
@@ -998,8 +1008,8 @@ export const bots: System = (world) => {
     // within 30 yd, every 8 s (mod-playerbots' tank strategy, "taunt"). The boss is not one of them:
     // the main tank holds him from the pull.
     if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0) && !keepsTaunt(world, module, run, bot, b)) {
-      const loose = pools.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units)
-        .filter((u) => u.alive && u.target !== null && world.units[u.target]?.role !== "tank" && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach)
+      const loose = pools.filter(({ rule }) => rule.applies(bot) && !rule.untaunted).flatMap(({ units }) => units)
+        .filter((u) => u.alive && !module.harmless?.(bot, u, world) && u.target !== null && world.units[u.target]?.role !== "tank" && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach)
         .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
       if (loose) tauntWith(world, bot, loose);
     }
@@ -1019,7 +1029,7 @@ export const bots: System = (world) => {
     const firstOf = (list: typeof pools): Unit | undefined => {
       for (const { rule, units: all } of list) {
         if (!rule.applies(bot)) continue;
-        const units = module.harmless ? all.filter((u) => !module.harmless!(bot, u, world)) : all;
+        const units = all.filter((u) => !module.harmless?.(bot, u, world) && hisShare(world, module, bot, u));
         const sign = rule.farthest ? -1 : 1;
         // His own of the wave (RuleAction.each), by his place among his slot's members; 0: any.
         const own = rule.each?.[(run.members[run.slotOf[bot.id] ?? ""] ?? []).indexOf(bot.id)] ?? 0;
@@ -1083,7 +1093,7 @@ export const bots: System = (world) => {
         if (!target.alive || restsWeapon(world, bot, target)) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);
       }
-      if (bot.role === "tank" && target.alive && runnerTaunts(bot) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
+      if (bot.role === "tank" && target.alive && runnerTaunts(bot) && !module.targets.some((t) => t.unit === target.kind && t.untaunted) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
       // A damage dealer its threat holds back, or that the target is on, drops its threat (threatDrops.ts).
       if (fighting && target.alive) dropThreat(world, bot, target);
       continue;

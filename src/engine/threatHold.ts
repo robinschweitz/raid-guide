@@ -191,6 +191,8 @@ export function overThreat(world: World, unit: Unit, target: Unit, aoe: boolean,
     // On a tank, too, the hit under way must not take a boss from him whom no taunt brings back.
     if (target.tauntImmune && unit.role !== "tank" && shareOfWalking(world, unit, target, extra, burst) === Infinity) return true;
     const mine = (target.tauntImmune && unit.role !== "tank" ? lastingThreat(target, unit) : threatValue(target, unit.id)) + extra, theirs = threatValue(target, holder.id);
+    if (burst && unit.role !== "tank" && world.boss && bossOf(world.boss).targets.some((t) => t.unit === target.kind && t.tanksOnly)
+      && mine + (unit.role === "melee" ? BURST.melee : BURST.other) > (unit.role === "melee" || withinMeleeRange(target, unit) ? 1.1 : 1.3) * theirs) return true;
     return mine > hold.share * theirs || (aoe && mine > hold.aoeShare * theirs);
   }
   // A tank never holds against the top tank: measured against the other tanks, the main tank itself would.

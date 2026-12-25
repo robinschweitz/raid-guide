@@ -662,13 +662,13 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
     43010, 43012, 42914, 42833, 42859, 12826],
   // The Blood tank's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/blood/tank-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Dk strategies the second source): + Strangulate 47476, the premade's talent Lichborne 49039, and the other presences Blood
-  // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524, Mark of Blood
+  // 48266 and Unholy 48265 (stance.ts). Not built (docs/GAPS.md): Death Grip 49576, Mark of Blood
   // 49005, Hysteria 49016; Death Pact 48743 (docs/GAPS.md). The ghouls (17 Dec 2026, src/engine/ghouls.ts): Army of the Dead 42650 and Raise
   // Dead 46584 (wowtbc.gg's "Blood Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/
   // blood-tank-death-knight: its opener "Use Army of the Dead 6 seconds before pull", its minor glyph Raise Dead, "Death Pact on the ghouls
   // from Army of the Dead or Raise Dead"; Wowhead's page renders by script and could not be read from here).
   "deathknight:tank": [49930, 48982, 49921, 49909, 55262, 49924, 49941, 49938, 56815, 56222, 55233, 48792, 47528, 45529, 47568, 50842, 49895,
-    47476, 49039, 48266, 48265, 42650, 46584, 48707],
+    47476, 49039, 48266, 48265, 42650, 46584, 48707, 45524],
   // The Restoration Druid's full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/druid/restoration/healer-rotation-cooldowns-abilities-pve,
   // mod-playerbots' Druid strategies the second source): + Rebirth 48477, Abolish Poison 2893, Cyclone 33786, Entangling Roots 53308, Faerie
   // Fire 770, Moonfire 48463, Wrath 48461 (out of Tree of Life: the client cancels the form, clientInput.ts autoUnshift) and Dire Bear Form 9634.
@@ -792,11 +792,11 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Task 10, 6 Dec 2026): the cast is the runner's, its buff the raid's cast lists (spells/hooks.ts castProvisions, raidBuffs.ts castProvisionFrom).
   // The full bar (all classes goal, 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/death-knight/overview, mod-playerbots' Dk
   // strategies the second source): + Death Strike 49924, Death Coil 49895, Blood Boil 49941, Dark Command 56222, Icebound Fortitude 48792,
-  // Strangulate 47476, and the presences Frost 48263 and Unholy 48265. Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524,
+  // Strangulate 47476, and the presences Frost 48263 and Unholy 48265. Not built (docs/GAPS.md): Death Grip 49576,
   // Anti-Magic Shell 48707. The ghouls (17 Dec 2026, src/engine/ghouls.ts): Army of the Dead 42650 and Raise Dead 46584 (wowtbc.gg's "Frost
   // Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/frost-death-knight/: its opener
   // "Use Army of the Dead 10 seconds before pull", step 19 "Use Raise Dead", its minor glyph Raise Dead; Wowhead's page renders by script).
-  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48263, 48265, 42650, 46584, 48707],
+  "deathknight:melee": [51425, 49909, 49921, 49930, 55268, 51411, 50842, 45529, 47568, 47528, 49938, 51271, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48263, 48265, 42650, 46584, 48707, 45524],
   // The Unholy Death Knight (17 Dec 2026; Wowhead's "Unholy Death Knight DPS Rotation, Cooldowns, and Abilities", Deance, updated 2023/01/19,
   // read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/death-knight/unholy/dps-rotation-cooldowns-abilities-pve, its "Abilities"
   // and "Cooldowns"; wowtbc.gg's "Unholy Death Knight PvE Guide - Wrath Classic (WOTLK)", read 17 Dec 2026, https://wowtbc.gg/wotlk/class-guides/
@@ -805,10 +805,10 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // 49206, Blood Tap 45529, Empower Rune Weapon 47568 on keys; Horn of Winter 57623, Mind Freeze 47528, Raise Dead 46584 (with Master of Ghouls
   // 52143 a pet), Army of the Dead 42650, Death Strike 49924, Dark Command 56222, Icebound Fortitude 48792, Strangulate 47476 and the presences
   // Frost 48263 and Unholy 48265 (Blood 48266 is the sheet's, SPECS) clicked: the Frost DK's shared kit without its Frost talents. Only the
-  // premade's spells (characters.json specs known and talents). Not built (docs/GAPS.md): Death Grip 49576, Chains of Ice 45524,
+  // premade's spells (characters.json specs known and talents). Not built (docs/GAPS.md): Death Grip 49576,
   // Death Pact 48743, Raise Ally 61999 (the guide's utility); Ghoul Frenzy 63560 and Corpse Explosion are not the premade's talents.
   "deathknight:melee:unholy": [49909, 49921, 49930, 55271, 49895, 49938, 50842, 49941, 49222, 49206, 45529, 47568, 57623, 47528, 46584, 42650, 49924,
-    56222, 48792, 47476, 48263, 48265, 48707],
+    56222, 48792, 47476, 48263, 48265, 48707, 45524],
   // The Marksmanship Hunter (S8a1, docs/superpowers/plans/2026-12-07-hunter-s8a1.md), grown task by task: Auto Shot 75 (Task 1), Aimed Shot 49050 (Task 3), Steady Shot 49052
   // (Task 4), Arcane Shot 49045, Multi-Shot 49048, Kill Shot 61006 (Task 6), Serpent Sting 49001 (Task 8), Hunter's Mark 53338 (Task 9),
   // Aspect of the Dragonhawk 61847 and Aspect of the Viper 34074 (Task 10), Rapid Fire 3045 and Readiness 23989 (Task 11), Chimera Shot

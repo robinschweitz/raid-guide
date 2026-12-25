@@ -373,6 +373,8 @@ export interface RunState {
   ownRuleTargets?: Record<string, { done: number[]; pending?: number; from?: number }>;
   /** When a rule's area cast (one without a unit target) last went off, by rule id (ownRules.ts AREA_TURN). */
   ownRuleAreas?: Record<string, number>;
+  /** The control a rule's cast is on its way with (ownRules.ts): by caster, the unit, the aura type (stun, slow, taunt) and until when it counts. */
+  ownRuleAims?: Record<number, { at: number; aura: number; until: number }>;
   /**
    * The hunters' traps (a trap rule): where, by whom, armed until; once an enemy comes within its
    * trigger it becomes an area (`until`) that slows the enemies in it.

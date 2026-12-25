@@ -8021,3 +8021,34 @@ bars, the boss modules, every button and Putricide pass; four expectations were 
 ## Gaps and not verified
 
 docs/GAPS.md, "Professor Putricide". The whole test suite was not run; no look in the browser; no AzerothCore reference run.
+
+# Stage: The Lich King, normal modes, first wins (25 Dec 2026)
+
+## Result
+
+| Mode | Won before | Won now | Seeds |
+| --- | --- | --- | --- |
+| 10N | 0 of 6 | 3 of 6 | 1–6 |
+| 25N | 2 of 6 | 2 of 6 | 1–6 |
+
+"Before" is the state just before the way round the ring. The bots were tuned on these same seeds, and six fights a mode say little; 10N won 1 of 6 in some earlier variants. The aim, winning normal reliably, is not reached. Heroic is not tuned.
+
+In the second winter of 25N 23 to 24 of 25 live at the end on all six seeds; before, single fights ended there with one or none.
+
+## Built
+
+- The bots: places in the raid's formation off the Defiles, the way out of a Defile, the way round the ring instead of through his winter, the melee relative to him, the ranged who stay and shoot while a Val'kyr carries somebody.
+- Teams that take the Vile Spirits in turn; Raging Spirits held by the tanks before the dealers open up; control spells shared out.
+- Chains of Ice 45524 for every Death Knight, also on the player's bar.
+- Playbook (lichking.json): the main tank behind the raid in the winter, the melee behind him in phase two and round him in phase three, the raid spread in phase three.
+
+## Checked
+
+Golden: all 36 runs identical. Two fights each of the twelve other bosses in one mode: 24 of 24 won. 70 test files of the shared code: 438 of 440 pass; the other two pinned the Death Knights' spell list without Chains of Ice and were brought up to date.
+
+Correction to the Putricide stage: it said the tests of the Death Knight's kit pass. The Frost kit's test (tests/engine-fdk-kit.test.ts) failed since that commit, because its list lacked Anti-Magic
+Shell 48707; it is right again now.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The Lich King". The whole suite was not run; no look in the browser; no AzerothCore reference run.

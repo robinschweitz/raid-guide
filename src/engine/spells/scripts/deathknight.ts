@@ -114,6 +114,27 @@ auraScripts["spell_dk_spell_deflection"] = {
   },
 };
 
+/** SPELL_DK_FROST_FEVER (DK enum l.34–110). */
+const CHAINS_FROST_FEVER = 55095;
+// 45524 Chains of Ice (DK l.418–463): AfterCast gives the target it hit Frost Fever; each second its effect 1 gives 10 % of the speed back
+// (SIC l.786–790 takes its effect 2 away).
+spellScripts["spell_dk_chains_of_ice"] = {
+  casts: SCRIPT_CASTS.spell_dk_chains_of_ice,
+  afterHit: (world, caster, target, _spell, _ctx, at) => castTriggered(world, caster, target, CHAINS_FROST_FEVER, at),
+};
+auraScripts["spell_dk_chains_of_ice"] = {
+  casts: SCRIPT_CASTS.spell_dk_chains_of_ice,
+  effectPeriodic: {
+    1: (c) => {
+      const held = c.held;
+      if (!held) throw new Error(`aura ${c.spell}: Chains of Ice's tick without its aura`);
+      const record = recordOf(c.spell)!, points = (i: number) => held.amounts?.[i] ?? record.effects.find((e) => e.i === i)!.points;
+      held.amounts = { ...held.amounts, 0: Math.min(0, points(0) + points(1)) };
+      return "prevent";
+    },
+  },
+};
+
 /** SPELL_DK_RUNIC_POWER_ENERGIZE (DK enum l.34–110). */
 const RUNIC_POWER_ENERGIZE = 49088;
 

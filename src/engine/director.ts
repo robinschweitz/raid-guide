@@ -18,6 +18,7 @@ import { outwardSpot, wheelSpot } from "./wheel.ts";
 import { offLimits, zonesFor } from "./phase.ts";
 import { bossFor, bossUnit, emit, fightOver, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
+import { hisShare } from "./sharing.ts";
 import type { BossModule, Front } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
 import { timeUntil, type Timer } from "./timers.ts";
@@ -248,6 +249,7 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
     spot = held; leash = 1.5; mode = "hold";
     why = { kind: "hold", off: bossOff };
   } else ({ spot, leash, mode, why } = placeSpot(world, run, book, b, unit, place, resolved.slot, slot, stage));
+  if (module.placed && (place.mode === "fixed" || place.mode === "each")) spot = module.placed(world, spot);
   if (place.tolerance && place.tolerance > 0 && mode !== "hold") leash = place.tolerance;
   // Burning ground by the spot (within a yard of where it hurts): the leash widens so stepping out of
   // it is not undone (the module's hazards).
@@ -305,7 +307,8 @@ export const director: System = (world) => {
     // Beyond a portal nothing of this side moves him.
     if (order && module.portals?.travels(unit)) { run.orders[unit.id] = mechanics(world, run, book, unit, order); continue; }
     const placed = order && outOfFronts(world, book, unit, inHealingReach(world, book, unit, inWorkingRange(world, unit, mechanics(world, run, book, unit, order))));
-    run.orders[unit.id] = placed && module.portals?.side ? acrossOrder(world, run, module.portals, unit, placed) : placed;
+    const via = placed && module.route?.(world, unit, placed.spot);
+    run.orders[unit.id] = placed && module.portals?.side ? acrossOrder(world, run, module.portals, unit, placed) : placed && via ? { ...placed, spot: via, leash: Math.min(placed.leash, 1) } : placed;
   }
 };
 
@@ -471,7 +474,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       const aura = module.spells[def.aura];
       if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
       const hides = def.rule === "shelter" ? module.shelter?.(world, unit, rule.stacks ?? 2) : undefined;
-      const spot = def.rule === "stand" ? standPlace(world, unit, rule, aura, module.covers?.(world) ?? [], def.nearest) : hides ? shelterSpot(unit, hides, module.room.ground, module.room.floor) : null;
+      const spot = def.rule === "stand" ? standPlace(world, unit, rule, aura, module.covers?.(world) ?? [], def.nearest, def.nearest ? module.zones(world) : []) : hides ? shelterSpot(unit, hides, module.room.ground, module.room.floor) : null;
       if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, urgent: true, why: { kind: "rule", rule: rule.id, unit: "boss" } };
       continue;
     }
@@ -482,7 +485,8 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     }
     if (def.rule !== "reach") continue;
     const far = inWorld(world)
-      .filter((u) => def.units.includes(u.kind) && u.alive && !module.harmless?.(unit, u, world) && !inReach(unit, u, order.spot))
+      .filter((u) => def.units.includes(u.kind) && u.alive && !module.harmless?.(unit, u, world) && hisShare(world, module, unit, u) && !inReach(unit, u, order.spot)
+        && !(def.loose && u.target !== null && world.units[u.target]?.role === "tank"))
       .sort((x, y) => (def.inOrder ? def.units.indexOf(x.kind) - def.units.indexOf(y.kind) : 0) || dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id)[0];
     if (!far) {
       const next = (module.arriving?.(world) ?? []).find((u) => def.units.includes(u.kind) && !u.shun);
@@ -536,8 +540,14 @@ function besideFront(world: World, unit: Unit, order: Order, front: Front): Orde
  * with a front.
  */
 export function outOfFronts(world: World, book: Playbook, unit: Unit, order: Order): Order {
-  const everyones = (bossOf(world.boss!).fronts?.(world) ?? []).find((f) => f.everyone);
-  if (everyones && !(unit.role === "melee" && (book.allow ?? []).includes("set behind"))) return besideFront(world, unit, order, everyones);
+  const everyones = (bossOf(world.boss!).fronts?.(world) ?? []).filter((f) => f.everyone);
+  if (everyones.length && !(unit.role === "melee" && (book.allow ?? []).includes("set behind"))) {
+    // A tank on his way to a unit goes through its cone: he has to have it (25 Dec 2026: each step into a Raging Spirit's sent the main tank back).
+    const fronts = everyones.filter((f) => f.id !== order.reach);
+    // The one his place lies in, else the one he stands in.
+    const one = fronts.find((f) => inFront(unit, order.spot, [f], 0.5)) ?? fronts.find((f) => inFront(unit, unit.pos, [f], 0.5));
+    return one ? besideFront(world, unit, order, one) : order;
+  }
   if (unit.role !== "melee" || !(book.allow ?? []).includes("set behind")) return order;
   const module = bossOf(world.boss!), fronts = module.fronts?.(world) ?? [];
   if (!fronts.length || (order.reach === undefined && !inFront(unit, order.spot, fronts, 0.5))) return order;

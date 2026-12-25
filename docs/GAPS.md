@@ -99,7 +99,7 @@ Unfinished:
   Raise Dead 46584 are built since 17 Dec 2026 on both DK kits and bars (src/engine/ghouls.ts; what is left: "The full-kits merge",
   Guardians). Dancing Rune Weapon 49028, Bone
   Shield 49222, Hungering Cold 49203 and Anti-Magic Zone 51052: neither premade has the talent (characters.json specs), so none is on a bar.
-- **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
+- **Chains of Ice 45524** (every DK spec) — built 25 Dec 2026 with its Frost Fever on a hit. Not modelled: the Frost Fever on an immune target and
   spell_dk_chains_of_ice_aura's periodic recovery of the snare (ChangeAmount of effect 0, DK l.418–463) — scripts/deathknight.ts — all
   classes goal 17 Dec 2026.
 - **Anti-Magic Shell 48707** (every DK spec) — built 25 Dec 2026 (spell_dk.cpp l.1075–1131: the absorb, the runic power; it refuses new harmful
@@ -2849,7 +2849,7 @@ src/engine/bosses/rotface, from boss_rotface.cpp; timers and damage of Rising Go
 ## Professor Putricide (24 Dec 2026)
 
 src/engine/bosses/putricide, from boss_professor_putricide.cpp; timers and damage of Rising Gods from 12 kills (tests/fixtures/uwu/professor-putricide).
-- **25H is seldom won:** 3 of 24 (seeds 6101–6124, 25 Dec 2026; 1 of 24 on seeds 6001–6024 before, so the gain may be chance). Twenty of those fights ended after 330 s, five of the lost
+- **25H is seldom won:** 3 of 24 (seeds 6101–6124, 25 Dec 2026; 1 of 24 on seeds 6001–6024 before, so the gain may be chance). 22 of those fights ended after 330 s, six of the lost
   ones at 4–12 % of his health.
   Known causes: an Expunged Gas early in a change of phase, eruptions while the raid is not healed up, phase three begun with oozes alive (the raid then does about 48k a second
   to him instead of 155–190k), and Mutated Plague's 9th or 10th stack on a tank, whose death heals him. Rising Gods' three 25H kills reach their second change at 180–275 s, ours at 275–390 s.
@@ -2935,13 +2935,15 @@ Built: src/engine/bosses/lichking from boss_the_lich_king.cpp, all three phases,
 room in normal (Terenas and the Spirit Warden) and heroic (bombs and spirits). He is won at 10 %: his outro is not played. Rising Gods' 13 kills (10H, 10N, 25N; their last three minutes)
 gave one override, the Raging Spirits' 18 s in the second transition.
 
-- **The bots win no mode yet.** Seed 3: 10N dies in the second transition (39 %), 25N in phase 2 (48 %), 10H and 25H in phase 1 (87–89 %: Infest and the horrors). Not tuned (the owner, 24 Dec 2026: implement first).
+- **Normal is won now and then, heroic not yet.** Seeds 1–6: 10N 3 of 6, 25N 2 of 6 (the raid brings him to 10 % after about ten minutes). The same six seeds were used for tuning; no fresh seeds yet. Heroic was not tuned.
+- What decides the lost fights in normal: Defile and Soul Reaper on the tanks in phase three, Vile Spirits that burst in the raid (70503), once both tanks are dead his melee on everybody (6603), in 10N the Raging Spirits of both winters.
+- [I] The bots' way in his winter: round the ring 53 to 65 yd from the middle, the raid's place away from the gap in the west, the main tank behind the raid. [I] Which team takes which Vile Spirit (the first three within 31 yd each in turn).
 - **Phase 3 and Frostmourne ran only in a forced test:** the players' health held or multiplied by ten, his health set to each threshold. All four modes then ran to the win without an error.
 - **Our own figures [I]:** one aura id for the plague and its jumps, 1.5 s from the edge to the death, where Harvest Soul sets the players down again, the Val'kyr's way straight outward to 66 yd,
   Terenas' share of the warden's hate, 0.25 s before an Ice Sphere moves, whom a horror attacks first (the nearest), the gap in the ring's west counted as floor, every place in the playbook.
 - **Not built:** Fury of Frostmourne and the outro, his intro, the immunity of Terenas' and the warden's blows to dodge and parry, the raid's debuffs in the plague's damage on his own adds.
 - The deDE rows lack Terenas Menethil's name; it is the same in both languages (tools/boss-texts.ts --same).
-- Not verified: no test of his own, the test suite and golden not run since; not looked at in the browser; no AzerothCore reference run.
+- Not verified: no test of his own (nor of the ways round the ring, the turns on the Vile Spirits and Chains of Ice), the whole suite not run; not looked at in the browser; no AzerothCore reference run.
 
 ## Halion (25 Dec 2026)
 

@@ -5,7 +5,8 @@
  */
 import type { Unit, World } from "./types.ts";
 import type { Mechanic } from "./playbook.ts";
-import type { RoomDef } from "./boss.ts";
+import type { RoomDef, Zone } from "./boss.ts";
+import { burningYards } from "./withinRange.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { hasAura } from "./combat.ts";
 import { inWorld } from "./world.ts";
@@ -38,14 +39,19 @@ const CLEAR = 12;
 
 /**
  * Where who holds `aura` goes: each holder to a place of the rule's, one after the other in raid order, from the first again when there are more;
- * a single one to the first where nothing stands. He keeps it until the aura ends.
+ * a single one to the first where nothing stands. He keeps it until the aura ends. `nearest`: each to the nearest one, not to one that burns
+ * nor through burning ground when another is hardly farther (25 Dec 2026: at the Lich King a Defile was laid into the raid, as his nearest
+ * place lay in the last one and nobody walks into a zone).
  */
-export function standPlace(world: World, unit: Unit, rule: Mechanic, aura: number, covers: readonly Cover[], nearest = false): Vec | null {
+export function standPlace(world: World, unit: Unit, rule: Mechanic, aura: number, covers: readonly Cover[], nearest = false, zones: readonly Zone[] = []): Vec | null {
   const places = rule.groups ?? [], own = unit.ai.stands as Record<string, number> | undefined;
   if (!hasAura(unit, aura) || !places.length) { if (own?.[rule.id] !== undefined) delete own[rule.id]; return null; }
   const held = ((unit.ai.stands ??= {}) as Record<string, number>);
   if (held[rule.id] === undefined && nearest) {
-    const far = (i: number) => dist(unit.pos, { x: places[i]!.at[0], y: places[i]!.at[1] });
+    const far = (i: number) => {
+      const p = { x: places[i]!.at[0], y: places[i]!.at[1] };
+      return dist(unit.pos, p) + 3 * burningYards(unit.pos, p, zones) + (zones.some((z) => dist(z.pos, p) <= z.radius + 0.5) ? 1000 : 0);
+    };
     held[rule.id] = places.reduce((best, _, i) => (far(i) < far(best) ? i : best), 0);
   }
   if (held[rule.id] === undefined) {

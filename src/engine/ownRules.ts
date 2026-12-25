@@ -24,7 +24,10 @@ import { canCast, requestCast } from "./spells/runner.ts";
 import { isResurrection, raisable } from "./spells/resurrect.ts";
 import { serverCancelAura } from "./spells/spellQueue.ts";
 import { EFFECT, spellInfo } from "./spells/data.ts";
+import { cancelCast } from "./spells/cast.ts";
+import { dispellableList, dispelMaskOf } from "./spells/dispel.ts";
 import { isSingleTarget } from "./spells/auras.ts";
+import { holdsAuraType } from "./spells/mods.ts";
 import { heldForm } from "./spells/stealth.ts";
 
 /** The condition kinds, in the editor's order. */
@@ -235,11 +238,17 @@ export function castTarget(world: World, at: string, caster: Unit, boss: Unit, d
   }
   if (at.startsWith("unit:") || at.startsWith("loose:")) {
     const kind = at.slice(at.indexOf(":") + 1), loose = at.startsWith("loose:");
-    const tankVictim = (u: Unit) => u.target !== null && world.units[u.target]?.role === "tank";
+    // Loose: on nobody's tank, and no longer rooted at its spawn (25 Dec 2026: both tanks taunted the Lich King's Raging Spirits in their first
+    // second, and the three seconds were over as they came loose).
+    const shares = loose && caster.id !== boss.target && (world.boss ? bossOf(world.boss).targets : []).some((t) => t.unit === kind && t.offMain);
+    const tankVictim = (u: Unit) => (u.target !== null && world.units[u.target]?.role === "tank" && !(shares && u.target === boss.target)) || ((u.ai.wake as number | undefined) ?? 0) > world.time + 300;
     let best: Unit | undefined, bestD = Infinity;
+    const control = controlOf(spell), hampers = control === MOD_STUN || control === MOD_DECREASE_SPEED;
     for (const u of inWorld(world)) {
-      if (u.kind !== kind || !u.alive || done.includes(u.id) || (loose && tankVictim(u))) continue;
-      const d = Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y);
+      if (u.kind !== kind || !u.alive || u.ai.nonAttackable === true || done.includes(u.id) || (spell !== undefined && cleansNothing(caster, u, spell)) || (loose && (tankVictim(u) || (world.boss && bossOf(world.boss).harmless?.(caster, u, world)))) || (spell !== undefined && already(u, spell))) continue;
+      if (aimed(world, caster, u, control)) continue;
+      // Who is neither stunned nor slowed yet comes first.
+      const d = Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y) + (hampers && (holdsAuraType(u, [MOD_STUN, MOD_DECREASE_SPEED]) || aimed(world, caster, u, MOD_STUN) || aimed(world, caster, u, MOD_DECREASE_SPEED)) ? 1000 : 0);
       if (d < bestD) { best = u; bestD = d; }
     }
     return best;
@@ -247,6 +256,36 @@ export function castTarget(world: World, at: string, caster: Unit, boss: Unit, d
   const slot = at.slice(5);
   if (at.startsWith("aura:")) return auraHolder(world, bossOf(world.boss!).spells[slot]!, caster, spell);
   return inWorld(world).find((u) => u.kind === "player" && u.alive && run.slotOf[u.id] === slot);
+}
+
+/** A dispel at an enemy (a hunter's Tranquilizing Shot) with nothing on it to take off: the rule waits. */
+function cleansNothing(caster: Unit, u: Unit, spell: number): boolean {
+  if (!spell || u.kind === "player") return false;
+  const info = spellInfo(spell), dispels = info.effects.filter((e) => e.effect === EFFECT.DISPEL);
+  return dispels.length > 0 && dispels.every((e) => !dispellableList(caster, u, dispelMaskOf(e.misc), info).length);
+}
+/** A stun on whom is stunned, a slow on whom is slowed, or a taunt on whom another taunts, is wasted: the rule takes the next unit of the kind, or waits [I]. */
+const MOD_TAUNT = 11, MOD_STUN = 12, MOD_DECREASE_SPEED = 33;
+/** How long a control sent counts as on its way after it could go off [I]: a Frost Shock's or a Concussive Shot's flight. */
+const AIM = 1000;
+/** The control a spell is cast for: its stun, slow or taunt; undefined for any other. */
+function controlOf(spell: number): number | undefined {
+  if (!spell) return undefined;
+  const auras = spellInfo(spell).effects.map((e) => e.aura);
+  return [MOD_TAUNT, MOD_STUN, MOD_DECREASE_SPEED].find((a) => auras.includes(a));
+}
+/**
+ * Whether another caster's rule has just sent the same control at the unit (25 Dec 2026: four paladins stunned one Val'kyr in the same half
+ * second and three shamans shocked it, while the other two carried their players off freely).
+ */
+function aimed(world: World, caster: Unit, u: Unit, control: number | undefined): boolean {
+  if (control === undefined) return false;
+  return Object.entries(world.run!.ownRuleAims ?? {}).some(([by, a]) => Number(by) !== caster.id && a.at === u.id && a.aura === control && a.until > world.time);
+}
+function already(u: Unit, spell: number): boolean {
+  const auras = spellInfo(spell).effects.map((e) => e.aura);
+  if (auras.includes(MOD_TAUNT)) return holdsAuraType(u, [MOD_TAUNT]);
+  return auras.includes(MOD_STUN) ? holdsAuraType(u, [MOD_STUN]) : auras.includes(MOD_DECREASE_SPEED) && holdsAuraType(u, [MOD_DECREASE_SPEED]);
 }
 
 /**
@@ -275,7 +314,7 @@ const castSince = (world: World, caster: Unit, spell: number, since: number): bo
  * The cast rules at this step. A rule arms for a caster when its conditions begin to hold and fires once while they hold: the caster asks
  * for the cast at its next decision, before its rotation; a refused ask is asked again while none is pending, until its cast launched (its
  * runner log); with `again` it arms anew after each cast while they hold. With `casters: "first"` only the first living caster in raid order who can cast it now (or after its global cooldown) does.
- * At a unit of a kind it fires once for each unit while the conditions hold: the nearest one it has not gone at yet.
+ * At a unit of a kind it fires once for each unit while the conditions hold: the nearest one it has not gone at yet (with `again`: the nearest).
  */
 export function ownCastRules(world: World): void {
   const run = world.run;
@@ -302,21 +341,27 @@ export function ownCastRules(world: World): void {
             const e = events[i]!;
             // A cast without a unit of its own (Typhoon's cone, cast.ts isTrajectoryCast) has a null target: it went at the one asked for.
             if (e.e === "spell" && e.unit === caster.id && e.spell === act.cast && (e.target === own.pending || e.target === null)) {
-              if (e.target === null) (run.ownRuleAreas ??= {})[rule.id] = world.time; own.done.push(own.pending); delete own.pending; delete own.from; delete state[key]; break; }
+              if (e.target === null) (run.ownRuleAreas ??= {})[rule.id] = world.time; if (!act.again) own.done.push(own.pending); delete own.pending; delete own.from; delete state[key]; break; }
           }
           if (own.from !== undefined) own.from = events.length;
         }
         if (act.casters === "first" && casters.some((o) => o !== caster && state[`${rule.id}:${o.id}`] !== undefined)) continue;
         // The next one waits to see what an area cast of the first did (the owner's owls take turns).
         if (act.casters === "first" && world.time - (run.ownRuleAreas?.[rule.id] ?? -Infinity) < AREA_TURN) continue;
-        const target = castTarget(world, act.at, caster, boss, own.done);
+        const target = castTarget(world, act.at, caster, boss, own.done, act.cast);
         if (!target) continue;
         const intent = { spell: act.cast, target: target.id };
-        if (![null, "gcd"].includes(canCast(world, caster, intent, world.time))) continue;
-        const cs = casterState(caster)!;
+        // Asked for during another cast too, as at himself below: a caster without a pause is never free at a step (25 Dec 2026: the shamans'
+        // Frost Shock and the paladins' Hammer of Justice at the Val'kyrs).
+        const refused = canCast(world, caster, intent, world.time), cs = casterState(caster)!;
+        if (![null, "gcd", "casting"].includes(refused)) continue;
+        // Nor does it wait out a channel (25 Dec 2026: a hunter's Volley went on through a Shambling Horror's whole Enrage).
+        if (refused === "casting" && cs.casting?.channel === "casting" && cs.casting.ends - world.time > 1000 && (cs.cooldowns[act.cast] ?? 0) <= world.time) cancelCast(world, caster, world.time);
         if (!cs.requests.some((r) => r.kind === "cast" && r.intent.spell === act.cast)) {
           requestCast(caster, intent, Math.max(world.time, cs.readyAt), { first: true });
           caster.ai.turnTo = target.id;
+          const control = controlOf(act.cast);
+          if (control !== undefined) (run.ownRuleAims ??= {})[caster.id] = { at: target.id, aura: control, until: Math.max(world.time, cs.readyAt) + AIM };
           own.pending = target.id; own.from ??= world.events.length;
         }
         state[key] ??= world.time;

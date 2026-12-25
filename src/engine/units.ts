@@ -15,5 +15,8 @@ export function unitDef(world: World, unit: Unit): UnitDef | undefined {
   return def;
 }
 
-/** A creature the raid fights (it keeps a threat list; the spell runner's casters and the bots hit it). */
-export const isAttackable = (world: World, unit: Unit): boolean => unitDef(world, unit)?.attackable ?? false;
+/**
+ * A creature the raid fights (it keeps a threat list; the spell runner's casters and the bots hit it). `ai.nonAttackable`: it carries
+ * UNIT_FLAG_NON_ATTACKABLE (0x2) for now, set and taken by its module.
+ */
+export const isAttackable = (world: World, unit: Unit): boolean => unit.ai.nonAttackable !== true && (unitDef(world, unit)?.attackable ?? false);

@@ -58,7 +58,7 @@ export function withinRange(world: World, b: Unit, unit: Unit, order: Order, zon
 const BESIDE = 1.5, BURNING_YARD = 7, CORNERS = 10;
 
 /** How many yards of the straight way from `a` to `b` lie within the zones. */
-function burningYards(a: Vec, b: Vec, zones: readonly Zone[]): number {
+export function burningYards(a: Vec, b: Vec, zones: readonly Zone[]): number {
   const way = dist(a, b);
   if (way < 0.01) return 0;
   const ux = (b.x - a.x) / way, uy = (b.y - a.y) / way;

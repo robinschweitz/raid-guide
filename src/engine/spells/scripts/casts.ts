@@ -197,6 +197,8 @@ export const SCRIPT_CASTS = {
   // Pestilence's spreads (DK l.1933–1941) and, with the Glyph of Disease and Frost Fever refreshed, the held Icy Talons rank's buff
   // (l.1954–1955): the premade's 50887 triggers 58578.
   spell_dk_pestilence: [55078, 55095, 58578],
+  // Chains of Ice's Frost Fever (DK l.424–436).
+  spell_dk_chains_of_ice: [55095],
   // Death Coil's damage 47632 at an enemy (DK l.1409). Its heal 47633 at a friendly undead (l.1403) is not built (the script throws
   // there), so it is not declared.
   spell_dk_death_coil: [47632],

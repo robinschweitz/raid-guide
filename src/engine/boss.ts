@@ -56,6 +56,11 @@ export interface Zone {
   phase?: number;
   /** Set for a single hit still to come (a missile on its way): bots leave it by the shortest way and do not walk through it. */
   lands?: true;
+  /**
+   * Set for one that grows with everyone it hits (the Lich King's Defile): the module's `elsewhere` names the way out, which is taken as it
+   * is, not a point round the zone on the way to the bot's place; whoever passes keeps GROWS yards more from it.
+   */
+  grows?: true;
 }
 
 /** A unit running at another (a charge, a hunting add); `key` changes with each new pursuit. */
@@ -69,13 +74,23 @@ export interface Pursuit {
 export interface TargetRule {
   unit: string;
   roles: readonly Role[];
+  /** No tank spends his taunt on it: a bigger one needs it, and it dies to the area damage. */
+  untaunted?: true;
+  /** It hits too hard for anybody else: a damage dealer's hit under way counts too, so that it does not take the unit from its tank (threatHold.ts). */
+  tanksOnly?: true;
+  /** The other tanks take it off the main tank while he has the boss as well (a cast rule at `loose:`). */
+  offMain?: true;
+  /** Each has to die in time: the damage dealers of a role share them out (sharing.ts). */
+  shared?: true;
+  /** They come one after the other and each strikes when its time is up: teams of this many of a role kill them in the order they came (sharing.ts). */
+  inTurn?: number;
 }
 
 /** A playbook rule kind as an engine rule. */
 export type MechanicDef =
   /** Into reach of the nearest unit of these kinds out of reach from the stage spot. */
-  /** `inOrder`: the kinds one after the other as listed, not the nearest first. */
-  | { rule: "reach"; units: readonly string[]; inOrder?: true; label: Words }
+  /** `inOrder`: the kinds one after the other as listed, not the nearest first. `loose`: only those that attack no tank. */
+  | { rule: "reach"; units: readonly string[]; inOrder?: true; loose?: true; label: Words }
   /** Its slots interrupt these casts of the boss (the module's spell names) with their class interrupt. */
   | { rule: "interrupt"; spells: readonly string[]; icon: string; label: Words }
   /**
@@ -501,6 +516,10 @@ export interface BossModule {
    * stands at once (`urgent`: the ring that is about to fall; he breaks off a channel for it); null: neither.
    */
   elsewhere?(world: World, unit: Unit): { spot: Vec; leash: number; urgent?: true } | null;
+  /** Where a stage's place in the room lies now, if the fight moves the raid's formation (the Lich King's Defile). */
+  placed?(world: World, at: Vec): Vec;
+  /** The next point on a unit's way to a place it cannot walk straight to (round the Lich King's winter); null: straight there. */
+  route?(world: World, unit: Unit, to: Vec): Vec | null;
   /** Auras whose holder cannot act (its bot does nothing). */
   incapacitating: readonly number[];
   /** Auras that turn a player against the raid for their time (a charm: Dominate Mind). */
