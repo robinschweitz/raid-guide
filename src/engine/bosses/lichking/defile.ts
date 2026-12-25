@@ -41,6 +41,35 @@ export function formationFor(had: Formation | null, centre: Vec, circles: readon
   return best;
 }
 
+/** The ranged stand this far from him in phase three (the playbook's 27 to 35 yd). */
+const SHOOTERS = 27;
+/** From under the Vile Spirits he is drawn this far, and the ranged keep this far from them and still reach them [I]. */
+const AWAY = 30, SHOOT_FROM = 18, SHOOT_TO = 32;
+/**
+ * Phase three: he is drawn to the far side of the platform once the Vile Spirits hang where he stood, so that they fly the whole way under fire
+ * and burst at one player, not among the tanks and the melee (warcraft.wiki.gg, Lich King (tactics): to one edge, and after they spawn to the
+ * opposite one; ithilyn.github.io/wrath/icc/king-arthas: a path from edge to edge). The raid stays there until the next ones hang; the
+ * distances are ours [I] (25 Dec 2026).
+ */
+export function kiteFormation(had: Formation | null, centre: Vec, circles: readonly Circle[], spirits: Vec | null, room: number): Formation | null {
+  const now = had ?? { by: { x: 0, y: 0 }, turn: 0 };
+  const him = (f: Formation): Vec => ({ x: centre.x + f.by.x, y: centre.y + f.by.y }), shooters = (f: Formation): Vec => offset(him(f), Math.PI / 2 + f.turn, SHOOTERS);
+  const near = (f: Formation): number => {
+    if (!spirits) return 0;
+    const d = dist(shooters(f), spirits);
+    return Math.max(0, AWAY - dist(him(f), spirits)) + Math.max(0, SHOOT_FROM - d, d - SHOOT_TO);
+  };
+  if (short(now, centre, circles) === 0 && near(now) === 0) return had;
+  let best = now, bestCost = Infinity;
+  for (const r of [0, 7, 14, 20, 26]) for (let i = 0; i < (r ? TURNS : 1); i++) for (let k = 0; k < TURNS; k++) {
+    const f = { by: offset({ x: 0, y: 0 }, (i * 2 * Math.PI) / TURNS, r), turn: (k * 2 * Math.PI) / TURNS };
+    if (dist(shooters(f), centre) > room - 6) continue;
+    const cost = 100 * short(f, centre, circles) + 10 * near(f) + dist(f.by, now.by) + 1.5 * dist(shooters(f), shooters(now));
+    if (cost < bestCost) { best = f; bestCost = cost; }
+  }
+  return best;
+}
+
 /** Where the raid stands in his winter: this far out, over this arc to each side of north (the playbook's places). */
 const OUT = 50, ARC = 0.75;
 /** How far to the side of the raid the second tank stands in his winter: to the west of a raid in the north. The main tank stands behind it. */
@@ -85,10 +114,11 @@ export function placeIn(f: Formation | null, p: Vec, centre: Vec, circles: reado
 
 /**
  * Where on the ring's inner edge (`rim` from the middle) he comes out as the winter begins: as near to his place's `angle` as the time `left`
- * until it hurts lets him, and not through a Defile; else straight outwards.
+ * until it hurts lets him, and not through a Defile; else straight outwards. Near the middle every way out is as long: there a way not longer than
+ * the shortest by LATE counts too (25 Dec 2026: both tanks came out in the west, the raid was in the east, and a healer died to the first Raging Spirit).
  */
 export function wayOut(unit: Unit, centre: Vec, angle: number, rim: number, left: number, circles: readonly Circle[]): Vec {
-  const own = angleTo(centre, unit.pos), turn = Math.atan2(Math.sin(angle - own), Math.cos(angle - own)), far = (unit.runSpeed * left) / 1000 + LATE;
+  const own = angleTo(centre, unit.pos), turn = Math.atan2(Math.sin(angle - own), Math.cos(angle - own)), far = Math.max((unit.runSpeed * left) / 1000, rim - dist(unit.pos, centre)) + LATE;
   for (const part of [1, 0.8, 0.6, 0.4, 0.2]) {
     const p = offset(centre, own + turn * part, rim), way = dist(unit.pos, p);
     if (way <= far && !Array.from({ length: Math.ceil(way / 3) + 1 }, (_, i) => moveTowards(unit.pos, p, i * 3)).some((q) => clearance(q, circles) < 1)) return p;

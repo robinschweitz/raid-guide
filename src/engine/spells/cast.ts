@@ -2824,7 +2824,9 @@ export function hitTarget(world: World, caster: Unit, spell: SpellInfo, ctx: Cas
       // caster's position (InitExplicitTargets S l.810–822), a destination channel's its destination (Volley, S8a2 Task 13); and its channel object (SAE l.398–401: UNIT_FIELD_CHANNEL_OBJECT, which
       // SendChannelStart sets to the cast's object target, S l.5389, l.5405–5406), for TARGET_UNIT_CHANNEL_TARGET (S7a2 Task 1).
       if (created && isChanneled(spell)) {
-        held.channelDest = ctx.dest ? { ...ctx.dest } : { x: caster.pos.x, y: caster.pos.y, ...(caster.z !== undefined ? { z: caster.z } : {}) };
+        // A channel at another unit has no destination (InitExplicitTargets' RemoveDst, S l.823): its trigger goes to the channel object below (Mind Sear, 25 Dec 2026).
+        if (ctx.dest) held.channelDest = { ...ctx.dest };
+        else if (!explicit || explicit === caster) held.channelDest = { x: caster.pos.x, y: caster.pos.y, ...(caster.z !== undefined ? { z: caster.z } : {}) };
         if (explicit) held.channelTarget = explicit.id;
       }
     }
@@ -3569,7 +3571,14 @@ export function tick(world: World, caster: Unit, holder: Unit, held: Aura, p: Pe
       const trig = periodicTrigger(spell, e);
       const byCaster = needsToBeTriggeredByCaster(spell, trig);
       // A channel category trigger gets the channel's destination (SetDstChannel, SAE l.6256–6259).
-      const channelDest = atChannelDest(trig) ? held.channelDest : undefined;
+      // Without one TARGET_DEST_CHANNEL_TARGET is where the channel object is now (S l.1121–1129: HasDstChannel l.506–509 is false for an unset
+      // one): Mind Sear's 53022 round the channelled target. The channel object gone: nothing is hit.
+      let channelDest = atChannelDest(trig) ? held.channelDest : undefined;
+      if (atChannelDest(trig) && !channelDest && held.channelTarget !== undefined) {
+        const at = world.units[held.channelTarget];
+        if (!at || !inWorld(world).includes(at)) return;
+        channelDest = { x: at.pos.x, y: at.pos.y, ...(at.z !== undefined ? { z: at.z } : {}) };
+      }
       if (atChannelDest(trig) && !channelDest) throw new Error(`aura ${held.spell}: its channel trigger ${trig.id} without the channel's destination (SAE l.402)`);
       // TARGET_UNIT_CHANNEL_TARGET 77 (S7a2 Task 1: Penance's 52985 and 53000): SetObjectTargetChannel with the aura's channel data (SAE
       // l.6252–6265; m_channelData SAE l.398–401), which SelectImplicitChannelTargets adds when the unit is there (S l.1104–1120). None, or one

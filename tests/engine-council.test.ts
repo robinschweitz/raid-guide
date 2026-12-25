@@ -132,7 +132,8 @@ test("Glittering Sparks slow by 20 %, in heroic mode by 40 %", () => {
   for (const [mode, slow] of [["10n", 0.8], ["10h", 0.6]] as const) {
     const f = started(mode);
     let hit: Unit | undefined;
-    while (seconds(f) < 40 && !hit) { run(f.world, 100, f.systems); hit = players(f).find((u) => stacksOf(u, S.glitteringSparksHit) > 0); }
+    // The healers dispel it at once where they can (magic; 25 Dec 2026): here they have no mana for it.
+    while (seconds(f) < 40 && !hit) { for (const u of players(f)) if (u.role === "healer") u.power = 0; run(f.world, 50, f.systems); hit = players(f).find((u) => stacksOf(u, S.glitteringSparksHit) > 0); }
     assert.ok(hit, mode);
     assert.ok(Math.abs(pace(hit!) - slow) < 0.02, `${mode}: ${pace(hit!)}`);
   }

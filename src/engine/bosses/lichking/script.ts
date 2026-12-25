@@ -19,7 +19,7 @@ import { raidUnits } from "../../pet.ts";
 import { samePhase } from "../../phase.ts";
 import { reach } from "../../models.ts";
 import { CENTRE, ground } from "./ground.ts";
-import { formationFor, placeIn, stepAside, straightOut, TANK_SIDE, wayOut, winterFormation, type Circle, type Formation, type Goer } from "./defile.ts";
+import { formationFor, kiteFormation, placeIn, stepAside, straightOut, TANK_SIDE, wayOut, winterFormation, type Circle, type Formation, type Goer } from "./defile.ts";
 
 type Mode = World["difficulty"];
 const by = <T>(n10: T, n25: T, h10: T, h25: T): Record<Mode, T> => ({ "10n": n10, "25n": n25, "10h": h10, "25h": h25 });
@@ -707,6 +707,13 @@ function clear(at: Vec, within = 44): Vec {
 const sideOf = (world: World, p: Unit): number => (p.role !== "tank" ? 0 : p.id === world.run?.mainTank ? 0 : TANK_SIDE);
 const goers = (world: World): Goer[] => players(world).filter((p) => p.alive && !inSword(p)).map((p) => ({ pos: p.pos, side: sideOf(world, p), weight: p.role === "tank" ? 4 : 1 }));
 
+/** Where this wave's Vile Spirits hang (their middle), once the last is there and until the first wakes; else null. */
+function hanging(world: World, boss: Unit): Vec | null {
+  if (his(boss).vileLeft > 0) return null;
+  const all = inWorld(world).filter((u) => u.kind === "vileSpirit" && u.alive && add(u).prey === undefined);
+  return all.length ? { x: all.reduce((n, u) => n + u.pos.x, 0) / all.length, y: all.reduce((n, u) => n + u.pos.y, 0) / all.length } : null;
+}
+
 /** What runs on by itself. */
 function hazards(world: World, boss: Unit): void {
   const ai = his(boss), t = world.time;
@@ -718,7 +725,7 @@ function hazards(world: World, boss: Unit): void {
   plagueStep(world, boss);
   dotStep(world, boss);
   floorStep(world, boss);
-  ai.formation = ai.phase === 1 && ai.mode === "fight" ? null : winter(boss) > 0 ? winterFormation(ai.formation, LICH_KING.centre, circles(ai), goers(world)) : formationFor(ai.formation, LICH_KING.centre, circles(ai), LICH_KING.inner);
+  ai.formation = ai.phase === 1 && ai.mode === "fight" ? null : winter(boss) > 0 ? winterFormation(ai.formation, LICH_KING.centre, circles(ai), goers(world)) : ai.phase === 3 && ai.mode === "fight" && !is25(world) ? kiteFormation(ai.formation, LICH_KING.centre, circles(ai), hanging(world, boss), LICH_KING.inner) : formationFor(ai.formation, LICH_KING.centre, circles(ai), LICH_KING.inner);
   while (ai.ghoulsLeft > 0 && t >= ai.ghoulNext) {
     ai.ghoulsLeft--;
     ai.ghoulNext += 1000;
@@ -983,6 +990,11 @@ function enterSword(world: World, boss: Unit, who: Unit[]): void {
 }
 
 const swordUnit = (world: World, kind: AddKind): Unit | undefined => inWorld(world).find((u) => u.kind === kind && u.alive);
+/** For the playbook's rules in normal: Terenas' health in percent while he fights the warden in the sword, else 0, and whether the warden casts Soul Rip. */
+export const terenasHealth = (world: World): number => { const t = swordUnit(world, "terenas"); return t && swordUnit(world, "warden") ? (100 * t.hp) / t.maxHp : 0; };
+/** The warden's health in percent while the two fight, else 100. */
+export const wardenHealth = (world: World): number => { const w = swordUnit(world, "warden"); return w ? (100 * w.hp) / w.maxHp : 100; };
+export const ripping = (world: World): boolean => swordUnit(world, "warden")?.cast?.spell === S.soulRip;
 
 function leaveSword(world: World, boss: Unit): void {
   const ai = his(boss), state = ai.sword;
@@ -1257,8 +1269,9 @@ export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number;
   if (!s.heroic) {
     const warden = swordUnit(world, "warden");
     if (!warden) return { spot: { ...unit.pos }, leash: 5 };
-    const near = unit.role === "melee" || unit.role === "tank" ? 2.5 : 15, spot = offset(warden.pos, angleTo(warden.pos, unit.pos), near);
-    return { spot: dist(spot, SWORD.middle) <= SWORD.radius ? spot : offset(warden.pos, angleTo(warden.pos, SWORD.middle), near), leash: near < 5 ? 1.5 : 10 };
+    // A healer stands within a Hammer of Justice's 10 yd of the warden (25 Dec 2026).
+    const near = unit.role === "melee" || unit.role === "tank" ? 2.5 : unit.role === "healer" ? 8 : 15, spot = offset(warden.pos, angleTo(warden.pos, unit.pos), near);
+    return { spot: dist(spot, SWORD.middle) <= SWORD.radius ? spot : offset(warden.pos, angleTo(warden.pos, SWORD.middle), near), leash: near < 5 ? 1.5 : near < 10 ? 2 : 10 };
   }
   const bombs = s.bombs, hunters = hunts(world).filter((h) => h.prey === unit.id).map((h) => h.unit.pos);
   const score = (p: Vec): number => bombs.reduce((n, b) => n + (dist(p, b) <= SWORD.bombRadius + 1 ? 40 - Math.min(20, (b.at - world.time) / 500) : 0), 0)

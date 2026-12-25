@@ -23,6 +23,20 @@
   },
   "entries": [
     {
+      "id": "dispersion-mana",
+      "cast": "dispersion",
+      "target": "self",
+      "when": [
+        {
+          "manaBelow": 15
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:47585} for its mana below 15 %: mod-playerbots at its \"low mana\" trigger, above the damage spells (ShadowPriestStrategy.cpp l.38–44; Playerbots.LowMana 15).",
+        "deDE": "{spell:47585} für sein Mana unter 15 %: mod-playerbots bei seinem Auslöser \"low mana\", über den Schadenszaubern (ShadowPriestStrategy.cpp Z. 38–44; Playerbots.LowMana 15)."
+      }
+    },
+    {
       "id": "mind-sear-aoe",
       "cast": "mindSear",
       "when": [

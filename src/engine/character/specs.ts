@@ -190,7 +190,7 @@ export const SPECS: Readonly<Record<string, SpecDef>> = {
   // Water Shield, held as the healer's; Flametongue Weapon on the main hand before the pull (the full kit, 17 Dec 2026: Wowhead's Elemental
   // Shaman guide, https://www.wowhead.com/wotlk/guide/classes/shaman/elemental/dps-abilities-pve).
   "shaman:ranged": { spec: "elemental", premade: 0, self: [57960], held: [57960], imbues: { 16: 58790 } },
-  "mage:ranged": { spec: "fire", premade: 1, self: [43046] },              // Molten Armor
+  "mage:ranged": { spec: "fire", premade: 1, self: [43046], carry: { 33312: 1 } },              // Molten Armor
   // The Frost Mage (17 Dec 2026): mod-playerbots' "frost pve" premade (playerbots.conf.dist PremadeSpecName.8.2, glyphs 42742 Frostbolt,
   // 50045 Eternal Water, 42751 Molten Armor; minors Arcane Intellect, Slow Fall, the Penguin). Molten Armor as the Fire Mage's (its glyph is
   // the premade's; wowtbc.gg's Frost Mage PvE guide, read 17 Dec 2026: "Use Molten Armor").
@@ -632,7 +632,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // is not carried: RAID_CARRY), Spellsteal 30449, Invisibility 66, Mana Shield 43020 (MANA_SHIELD),
   // Focus Magic 54646 (a playbook provision), the Mana Gem and its conjuring, Arcane Intellect (a fixed-share provision), and Dragon's Breath,
   // Blast Wave, Icy Veins and Presence of Mind (not the premade's talents).
-  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342, 42940],
+  "mage:ranged": [42833, 42891, 42859, 42873, 55360, 55362, 12051, 47610, 42926, 11129, 45438, 2139, 475, 42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342, 42940, 42987],
   // The Frost Mage (17 Dec 2026): the guides' bar, Wowhead's "Frost Mage DPS Rotation, Cooldowns, and Abilities" (Foolipe, updated
   // 2023/03/02, read 17 Dec 2026; https://www.wowhead.com/wotlk/guide/classes/mage/frost/dps-rotation-cooldowns-abilities-pve: Frostbolt,
   // Frostfire Bolt, Deep Freeze, Fire Blast; Blizzard, Flamestrike, Arcane Explosion; Icy Veins, Cold Snap, Mirror Image; Ice Block, Ice
@@ -977,6 +977,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   },
   "mage:ranged": {
     fireball: 42833, pyroblast: 42891, scorch: 42859, fireBlast: 42873, livingBomb: 55360, evocation: 12051,
+    // 25 Dec 2026, the gem the Arcane Mage carries too (mod-playerbots' GenericMageStrategy.cpp l.109–110).
+    manaSapphire: 42987,
     hotStreak: 48108, improvedScorch: 22959, ignite: 12654, clearcasting: 12536, pushingTheLimit: 70753, moltenArmor: 43046,
     // 17 Dec 2026, the guardians in the bot rotations: Mirror Image (src/engine/mirrorImage.ts).
     mirrorImage: 55342,
@@ -1030,6 +1032,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
   "priest:ranged": {
     vampiricTouch: 48160, devouringPlague: 48300, shadowWordPain: 48125, mindBlast: 48127, mindFlay: 48156, shadowWordDeath: 48158,
     shadowfiend: 34433,
+    // 25 Dec 2026, for its mana (mod-playerbots' ShadowPriestStrategy.cpp l.38–44).
+    dispersion: 47585,
     // 23 Dec 2026, the area spell (mod-playerbots' ShadowPriestStrategy.cpp l.97–104).
     mindSear: 53023,
   },
@@ -1096,6 +1100,8 @@ export const ROTATION_SPELLS: Readonly<Record<string, Readonly<Record<string, nu
     lightningBolt: 49238, flameShock: 49233, lavaBurst: 60043, frostShock: 49236, elementalMastery: 16166, waterShield: 57960,
     // 22 Dec 2026, the area spell (mod-playerbots' GenericShamanStrategy.cpp l.161).
     chainLightning: 49271,
+    // 25 Dec 2026, for its mana (mod-playerbots' ElementalShamanStrategy.cpp l.83–91).
+    thunderstorm: 59159,
     // 17 Dec 2026, its totems (src/engine/totems.ts).
     stoneskinTotem: 58753, totemOfWrath: 57722, manaSpringTotem: 58774, wrathOfAirTotem: 3738, searingTotem: 58704, tremorTotem: 8143,
   },

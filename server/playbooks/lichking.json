@@ -1603,6 +1603,435 @@
         "at": "fallen",
         "again": true
       }
+    },
+    {
+      "id": "innervate-healer",
+      "label": {
+        "enGB": "Innervate for the healer lowest on mana",
+        "deDE": "Anregen für den Heiler mit dem wenigsten Mana"
+      },
+      "when": [
+        {
+          "if": "healerMana",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 29166,
+        "at": "healerMana",
+        "again": true
+      }
+    },
+    {
+      "id": "sword-hammer",
+      "label": {
+        "enGB": "In Frostmourne: Hammer of Justice stops Soul Rip",
+        "deDE": "In Frostgram: Hammer der Gerechtigkeit stoppt Seelenriss"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "ripping",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "mt",
+        "ot",
+        "melee"
+      ],
+      "do": {
+        "cast": 10308,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-holy-shock",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (paladin, Holy Shock)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Paladin, Heiliger Schock)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48825,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-judgement",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (paladin, Judgement)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Paladin, Richturteil)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 53408,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-holy-wrath",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (paladin, Holy Wrath)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Paladin, Heiliger Zorn)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48817,
+        "at": "self",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-flame-shock",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (shaman, Flame Shock)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Schamane, Flammenschock)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 49233,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-lightning",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (shaman, Lightning Bolt)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Schamane, Blitzschlag)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 49238,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-holy-fire",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (priest, Holy Fire)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Priester, Heiliges Feuer)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48135,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-smite",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (priest, Smite)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Priester, Göttliche Pein)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48123,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-wrath",
+      "label": {
+        "enGB": "In Frostmourne: healers hit the warden while Terenas is healthy (druid, Wrath)",
+        "deDE": "In Frostgram: Heiler greifen den Wärter an, solange es Terenas gut geht (Druide, Zorn)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 75
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48461,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "harvest-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on whose soul he harvests",
+        "deDE": "Hand der Aufopferung auf den, dessen Seele er erntet"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "harvestSoul"
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "aura:harvestSoul",
+        "casters": "first"
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-silencing-shot",
+      "label": {
+        "enGB": "Phase 3: keep Silencing Shot for Soul Rip",
+        "deDE": "Phase 3: Unterdrückender Schuss bleibt für Seelenriss"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "phase",
+          "atLeast": 3
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "hold": 34490
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-finish-shock",
+      "label": {
+        "enGB": "In Frostmourne: healers finish the warden off below 25 % (paladin, Holy Shock)",
+        "deDE": "In Frostgram: Heiler machen den Wärter unter 25 % nieder (Paladin, Heiliger Schock)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "warden",
+          "below": 25
+        },
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 35
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48825,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-finish-judgement",
+      "label": {
+        "enGB": "In Frostmourne: healers finish the warden off below 25 % (paladin, Judgement)",
+        "deDE": "In Frostgram: Heiler machen den Wärter unter 25 % nieder (Paladin, Richturteil)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "warden",
+          "below": 25
+        },
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 35
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 53408,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-finish-lightning",
+      "label": {
+        "enGB": "In Frostmourne: healers finish the warden off below 25 % (shaman, Lightning Bolt)",
+        "deDE": "In Frostgram: Heiler machen den Wärter unter 25 % nieder (Schamane, Blitzschlag)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "warden",
+          "below": 25
+        },
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 35
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 49238,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-finish-smite",
+      "label": {
+        "enGB": "In Frostmourne: healers finish the warden off below 25 % (priest, Smite)",
+        "deDE": "In Frostgram: Heiler machen den Wärter unter 25 % nieder (Priester, Göttliche Pein)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "warden",
+          "below": 25
+        },
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 35
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48123,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
+    },
+    {
+      "id": "sword-finish-wrath",
+      "label": {
+        "enGB": "In Frostmourne: healers finish the warden off below 25 % (druid, Wrath)",
+        "deDE": "In Frostgram: Heiler machen den Wärter unter 25 % nieder (Druide, Zorn)"
+      },
+      "when": [
+        {
+          "if": "counter",
+          "counter": "warden",
+          "below": 25
+        },
+        {
+          "if": "counter",
+          "counter": "terenas",
+          "atLeast": 35
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 48461,
+        "at": "unit:warden",
+        "again": true
+      },
+      "difficulty": "normal"
     }
   ]
 }

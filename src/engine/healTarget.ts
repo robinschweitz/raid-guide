@@ -58,8 +58,16 @@ export function inPool(world: World, unit: Unit, pool: readonly HealPoolMember[]
 }
 
 const f = Math.fround;
-/** The boss a healer of the pool "boss" heals (Unit.raidUnit), while she is hurt and in his phase. */
+/** A living creature on the raid's side in the unit's phase that is no boss (Unit.raidUnit: Terenas Menethil in Frostmourne). */
+const raidAlly = (world: World, unit: Unit): Unit | undefined => inWorld(world).find((u) => u.raidUnit && u.kind !== "boss" && u.alive && samePhase(u, unit));
+/**
+ * Whom a healer heals before everyone: a creature on the raid's side in his phase that is no boss (Unit.raidUnit: Terenas Menethil in
+ * Frostmourne, whose blows grow with his health, spell_the_lich_king_lights_favor_aura; if he falls the soul is lost), whatever the pool, and
+ * the boss a healer of the pool "boss" heals, while they are hurt.
+ */
 export function healedBoss(world: World, healer: Unit): Unit | null {
+  const ally = raidAlly(world, healer);
+  if (ally && ally.hp < ally.maxHp) return healer.hp < healer.maxHp / 2 ? healer : ally;
   if (!poolOfUnit(world, healer).includes("boss")) return null;
   const boss = bossUnit(world);
   // [I] Himself first below half his health: the nightmares' clouds burn on whoever flies through them (71940).
@@ -278,6 +286,8 @@ function hasAuraToDispel(world: World, unit: Unit, dispelType: number, slows: bo
  * Ours [I] (23 Dec 2026, the owner: the healers free a hunted player of a slow at once): a member something hunts (BossModule.pursuits, a
  * Vengeful Shade) who is slowed comes before everyone, the one whose hunter is nearest first. An aura that only slows is cured on nobody else:
  * mod-playerbots would take Lady Deathwhisper's Volley off all 25 one by one while they need healing.
+ * Ours [I] (25 Dec 2026): a creature on the raid's side that is no boss (raidAlly: Terenas Menethil under the warden's Soul Rip, magic by
+ * Spell.dbc) comes before the members.
  */
 export function cureTarget(world: World, healer: Unit, dispelType: number): Unit | null {
   return cureTargetIn(world, healer, cureOrder(world, healer), [dispelType]);
@@ -288,7 +298,8 @@ export function cureOrder(world: World, healer: Unit): CureOrder {
   const pool = poolOfUnit(world, healer);
   const members = inWorld(world).filter((u) => u.kind === "player" && inPool(world, u, pool));
   const ordered = [...members.filter((u) => u.group === healer.group).reverse(), ...members.filter((u) => u.group !== healer.group)];
-  return { charms: charmsOf(world), hunted: huntedFirst(world, members), lists: [ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")] };
+  const ally = raidAlly(world, healer);
+  return { charms: charmsOf(world), hunted: huntedFirst(world, members), lists: [ally ? [ally] : [], ordered.filter((u) => u.role === "healer"), ordered.filter((u) => u.role === "tank"), ordered.filter((u) => u.role !== "healer" && u.role !== "tank")] };
 }
 /** The members a creature hunts, the one whose hunter is nearest first. */
 function huntedFirst(world: World, members: readonly Unit[]): Unit[] {

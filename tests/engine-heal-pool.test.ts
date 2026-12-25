@@ -12,7 +12,7 @@ const book = (): Playbook => JSON.parse(readFileSync("server/playbooks/marrowgar
 test("a pool is a non-empty list of mainTank, tanks, raid and group:1 to group:5, each once", () => {
   assert.equal(healPoolProblem(["mainTank", "group:2"]), null);
   assert.match(healPoolProblem([])!, /empty/);
-  assert.match(healPoolProblem(["group:6"])!, /not mainTank/);
+  assert.match(healPoolProblem(["group:6"])!, /not boss, mainTank/);
   assert.match(healPoolProblem(["raid", "raid"])!, /twice/);
   assert.match(healPoolProblem("raid")!, /not a list/);
 });

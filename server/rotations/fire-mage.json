@@ -80,6 +80,19 @@
       }
     },
     {
+      "id": "mana-sapphire",
+      "cast": "manaSapphire",
+      "when": [
+        {
+          "manaBelow": 65
+        }
+      ],
+      "notes": {
+        "enGB": "The Mana Sapphire below 65 % mana: mod-playerbots' \"use mana sapphire\" at its \"high mana\" trigger (GenericMageStrategy.cpp l.109–110; Playerbots.HighMana 65).",
+        "deDE": "Der Manasaphir unter 65 % Mana: \"use mana sapphire\" von mod-playerbots bei seinem Auslöser \"high mana\" (GenericMageStrategy.cpp Z. 109–110; Playerbots.HighMana 65)."
+      }
+    },
+    {
       "id": "evocation",
       "cast": "evocation",
       "when": [

@@ -37,6 +37,19 @@
       }
     },
     {
+      "id": "thunderstorm-mana",
+      "cast": "thunderstorm",
+      "when": [
+        {
+          "manaBelow": 65
+        }
+      ],
+      "notes": {
+        "enGB": "{spell:59159} for its mana below 65 %: mod-playerbots at its \"high mana\" trigger, right after {spell:57960} (ElementalShamanStrategy.cpp l.83–91; Playerbots.HighMana 65).",
+        "deDE": "{spell:59159} für sein Mana unter 65 %: mod-playerbots bei seinem Auslöser \"high mana\", gleich nach {spell:57960} (ElementalShamanStrategy.cpp Z. 83–91; Playerbots.HighMana 65)."
+      }
+    },
+    {
       "id": "totem-of-wrath",
       "cast": "totemOfWrath",
       "target": "self",

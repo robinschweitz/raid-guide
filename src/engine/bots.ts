@@ -409,13 +409,15 @@ function rulesOf(world: World, module: BossModule): { rule: Mechanic; def: Mecha
  * INTERRUPT_DELAY, the first bot of its slots (by unit id) whose class interrupt is ready and in reach
  * interrupts it (mod-playerbots' interrupt actions). One interrupt per cast.
  * A runner unit's interrupt is a request (spells/runner.ts requestCast); it may miss (a magic hit roll), and the next step tries
- * again with whoever is ready.
+ * again with whoever is ready. One who casts is refused; if nobody else can, the first of them breaks off his own cast for it, as a player does
+ * (25 Dec 2026: a mage alone in Frostmourne never used Counterspell, because he always cast).
  */
 function interrupts(world: World, run: RunState, module: BossModule, b: Unit): void {
   const cast = b.cast;
   if (!cast || world.time - (cast.started ?? world.time) < INTERRUPT_DELAY) return;
   for (const { rule, def } of rulesOf(world, module)) {
     if (def.rule !== "interrupt" || !def.spells.some((name) => module.spells[name] === cast.spell)) continue;
+    let casting: Unit | null = null;
     for (const bot of inWorld(world)) {
       if (bot.kind !== "player" || !bot.alive || bot.ai.controlled || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
       if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
@@ -427,7 +429,9 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       // its INTERRUPT_CAST effect are the spell's, spells/cast.ts); the table's numbers stay for the others (mod-playerbots' interrupt actions).
       if (casterState(bot) && KITS[specKeyOf(bot)]?.includes(kick.spell)) {
         const intent = { spell: kick.spell, target: b.id };
-        if (canCast(world, bot, intent, world.time) !== null) continue;
+        const refused = canCast(world, bot, intent, world.time);
+        if (refused === "casting" && canCast(world, bot, intent, world.time, { ignoreOwnCast: true }) === null) casting ??= bot;
+        if (refused !== null) continue;
         requestCast(bot, intent, world.time);
         return;
       }
@@ -450,6 +454,12 @@ function interrupts(world: World, run: RunState, module: BossModule, b: Unit): v
       // The one interrupt path (creature.ts), which locks the school as every INTERRUPT_CAST does [Fable, 24 Nov 2026].
       if (kick.lock !== null) interruptCastEffect(world, b, bot, kick.lock, world.time);
       else if (moduleCastOf(cast.spell).preventionType === PREVENTION.SILENCE) interruptModuleCast(world, b, bot);
+      return;
+    }
+    if (casting) {
+      cancelCast(world, casting, world.time);
+      // Before the rotation's next cast: a Wind Shear off the global cooldown waited behind one Lava Burst after the other.
+      requestCast(casting, { spell: INTERRUPT[casting.cls ?? ""]!.spell, target: b.id }, world.time, { first: true });
       return;
     }
   }

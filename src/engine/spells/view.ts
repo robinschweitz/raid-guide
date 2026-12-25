@@ -27,12 +27,16 @@ import { isAttackable } from "../units.ts";
 /** AoeTrigger's range (PB GenericTriggers.h l.295–307: light, medium and high aoe at 8 yd). */
 const AOE_RANGE = 8;
 /** CasterView.enemiesNear's count: those this unit can hurt now (BossModule.harmless: Dark Nuclei, a prince without the Blood Orb). */
-const enemiesNear = (world: World, unit: Unit, on: Unit): number => attackersWithin(world, on.pos, AOE_RANGE, unit);
-/** HasEnoughAoeTargets' count (CasterView.enemiesNear): the raid's attackers whose edge is within `range` of a point. */
-export function attackersWithin(world: World, at: { x: number; y: number }, range: number, by?: Unit): number {
+const enemiesNear = (world: World, unit: Unit, on: Unit): number => attackersWithin(world, on.pos, AOE_RANGE, unit, on.z);
+/**
+ * HasEnoughAoeTargets' count (CasterView.enemiesNear): the raid's attackers whose edge is within `range` of a point; at a height `z` in 3D, as
+ * the area spells hit (WorldObjectSpellAreaTargetCheck, S l.9517: GetExactDist), so none counts who hangs in the air over it (25 Dec 2026: a
+ * mage's Flamestrikes under the Lich King's Vile Spirits).
+ */
+export function attackersWithin(world: World, at: { x: number; y: number }, range: number, by?: Unit, z?: number): number {
   const module = by && world.boss !== undefined ? bossOf(world.boss) : undefined;
   return inWorld(world).filter((u) => u.alive && !(by && module?.harmless?.(by, u, world)) && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u) && Object.keys(u.threat).length > 0
-    && Math.hypot(u.pos.x - at.x, u.pos.y - at.y) - u.combatReach <= range).length;
+    && Math.hypot(u.pos.x - at.x, u.pos.y - at.y, z === undefined || u.z === undefined ? 0 : u.z - z) - u.combatReach <= range).length;
 }
 
 /**

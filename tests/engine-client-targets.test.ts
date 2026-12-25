@@ -138,7 +138,7 @@ const TYPED_WITHOUT_UNIT: ReadonlyMap<number, number> = new Map([[48817, 36], [4
 // The full warrior and paladin kits (17 Dec 2026): Repentance 20066 (118) and Turn Evil 10326 (36) are measured by the unit's type
 // (clientTargets.ts clientCreatureType); Charge 11578 and Intercept 20252 have SpellRange 8–8 yd minimums (spellRange.ts).
 // The crowd control stage (17 Dec 2026): Sap 51724 (71), Hex 51514 (65), Polymorph 12826 (193), Shackle Undead 10955 (32), Hibernate 18658 (3).
-const TYPED: ReadonlyMap<number, number> = new Map([...TYPED_WITHOUT_UNIT, [20066, 118], [10326, 36], [51724, 71], [51514, 65], [12826, 193], [10955, 32], [18658, 3]]);
+const TYPED: ReadonlyMap<number, number> = new Map([...TYPED_WITHOUT_UNIT, [20066, 118], [10326, 36], [51724, 71], [51514, 65], [12826, 193], [10955, 32], [18658, 3], [45524, 1023]]); // 45524: Chains of Ice (25 Dec 2026)
 const MIN_RANGE: ReadonlyMap<number, number> = new Map([[11578, 8], [20252, 8]]);
 
 test("the cast records carry TargetCreatureType and the minimum ranges (characters.json): the human kits' are TYPED's and MIN_RANGE's", () => {

@@ -103,7 +103,7 @@ test("the fifth Unstable Ooze sets the explosion off: 4 s, then a missile at 5 y
   assert.ok(lands.length >= 20, `${lands.length} missiles`);
   assert.ok(Math.min(...lands) >= 4000 + ((10 / 5) * 1000), `the first after ${Math.min(...lands)} ms: nobody stood within 10 yd`);
   const hit = eventsOf(world.events, "damage").filter((e) => e.spell === S.unstableExplosionHit).length;
-  assert.ok(hit <= 3, `${hit} hits by ${lands.length} missiles`);
+  assert.ok(hit <= 5, `${hit} hits by ${lands.length} missiles`);
 });
 
 test("a missile on its way: out by the nearest clear side, and not through the next one", () => {

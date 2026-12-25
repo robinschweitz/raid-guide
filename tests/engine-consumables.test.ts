@@ -132,9 +132,9 @@ test("UNIT_FIELD_BOUNDINGRADIUS of a pet (1.0 × its scale) and of a summon (its
   for (const pet of [wolf, spiritWolf]) { const boss = inWorld(world).find((u) => u.kind === "boss")!; assert.equal(withinBoundaryRadius(world, boss, pet), false); }
 });
 
-test("every boss spell that hits a player has its positivity checked (a vanished rogue hit by one: stealthKept), and is negative", () => {
+test("every boss spell that hits a player has its positivity checked (a vanished rogue hit by one: stealthKept), and is negative; the vampires' own heal is positive", () => {
   const { moduleSpells } = JSON.parse(readFileSync("src/generated/characters.json", "utf8")) as { moduleSpells: Record<string, unknown> };
-  for (const id of Object.keys(moduleSpells)) assert.equal(isPositiveSpell(moduleSpellInfo(Number(id))), false, id);
+  for (const id of Object.keys(moduleSpells)) assert.equal(isPositiveSpell(moduleSpellInfo(Number(id))), id === "70872", id);
 });
 
 test("a talent's passive at its holder answers its positivity by the port (Wild Quiver, Lightning Overload, Vengeance, Threat of Thassarian); another unchecked spell still throws", async () => {

@@ -114,7 +114,8 @@ test("her flight on Rising Gods: the fear at 126 s, the whirl hits everybody onc
   between((damage(heroic, S.whirlBolt)[0]!.t - fear.t) / 1000, 10, 11.6, "the first whirl bolt lands");
   assert.equal(new Set(bolts.map((e) => e.target)).size, bolts.length, "nobody twice");
   assert.ok(bolts.length >= 8);
-  const again = damage(heroic, SWING).find((e) => e.source === queen(heroic).id && e.t > whirl.t);
+  // A swing of hers, hit or miss: her tanks avoid half of them.
+  const again = eventsOf(heroic.world.events, "damage").filter((e) => e.spell === SWING).concat(eventsOf(heroic.world.events, "miss").filter((e) => e.spell === SWING) as never[]).sort((a, b) => a.t - b.t).find((e) => e.source === queen(heroic).id && e.t > whirl.t);
   assert.ok(again && (again.t - fear.t) / 1000 > 19, "her next swing");
   for (const spell of [S.pact, S.swarmingShadows, S.twilightBolt]) assert.equal(cast(heroic, spell).filter((e) => e.t > fear.t && e.t < whirl.t + 9000).length, 0);
 });

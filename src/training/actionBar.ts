@@ -240,7 +240,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     // rest clicked (Frost Nova, Cone of Cold, Arcane Explosion, Fire Ward, Frost Ward, Ice Lance, Frostbolt, Arcane Missiles,
     // Arcane Blast; 17 Dec 2026, the crowd control stage: Polymorph 12826; the guardians: Mirror Image 55342, then Blizzard 42940, clicked last). Its new auras, client spells (not serverOnlySpells): Combustion's stacks 28682, Frostfire Bolt's Permafrost 68391.
     spells: [42833, 55360, 42891, 42859, 42873, 12051, 11129, 47610, 42926, 2139, 45438, 475,
-      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342, 42940],
+      42917, 42931, 42921, 43010, 43012, 42914, 42842, 42846, 42897, 12826, 55342, 42940, 42987],
     auras: [48108, 22959, 12654, 12536, 70753, 43046, 28682, 68391],
   },
   // The Frost Mage (17 Dec 2026): the kit's order (specs.ts KITS: the guides' twelve on the keys, the rest clicked). Its auras: Fingers of

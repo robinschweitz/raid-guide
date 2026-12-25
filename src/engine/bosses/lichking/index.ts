@@ -8,7 +8,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
-  EVENT_VILE, footing, healFirst, hunts, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, valkyrsNear, winter,
+  EVENT_VILE, footing, healFirst, hunts, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter,
 } from "./script.ts";
 
 const S = LICH_KING.spells;
@@ -119,6 +119,9 @@ export const lichkingModule: BossModule = {
       defiling: { enGB: "He casts {spell:72762} (1) or not (0)", deDE: "Er wirkt {spell:72762} (1) oder nicht (0)" },
       noValkyrs: { enGB: "No {unit:36609} is here or comes in the next 7 s (1), else 0", deDE: "Keine {unit:36609} ist da oder kommt in den nächsten 7 s (1), sonst 0" },
       sword: { enGB: "Someone is inside Frostmourne (1) or not (0)", deDE: "Jemand ist in Frostgram (1) oder nicht (0)" },
+      terenas: { enGB: "Health of {unit:36823} in percent while he fights in Frostmourne, else 0", deDE: "Leben von {unit:36823} in Prozent, solange er in Frostgram kämpft, sonst 0" },
+      warden: { enGB: "Health of {unit:36824} in percent in Frostmourne, else 100", deDE: "Leben von {unit:36824} in Prozent in Frostgram, sonst 100" },
+      ripping: { enGB: "{unit:36824} casts {spell:69397} (1) or not (0)", deDE: "{unit:36824} wirkt {spell:69397} (1) oder nicht (0)" },
     },
   },
   counters: {
@@ -128,6 +131,9 @@ export const lichkingModule: BossModule = {
     defiling: (_world, boss) => Number(defiling(boss)),
     noValkyrs: (world, boss) => Number(!valkyrsNear(world, boss)),
     sword: (_world, boss) => Number(swordOpen(boss)),
+    terenas: (world) => terenasHealth(world),
+    warden: (world) => wardenHealth(world),
+    ripping: (world) => Number(ripping(world)),
   },
   spawn: (world, at, facing) => spawnLichKing(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),

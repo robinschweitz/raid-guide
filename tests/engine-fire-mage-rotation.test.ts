@@ -17,7 +17,7 @@ const FILE = JSON.parse(readFileSync("tests/golden/server/rotations/fire-mage.js
 test("the file loads at import, follows its guide, and the entries are in the planned order", () => {
   const r = ROTATIONS["mage:ranged"]!;
   assert.deepEqual(r.entries.map((e) => [e.id, e.off]), [
-    ["hot-streak", false], ["flamestrike-aoe", false], ["blizzard-aoe", false], ["living-bomb", false], ["evocation", false], ["improved-scorch", true], ["mirror-image", false],
+    ["hot-streak", false], ["flamestrike-aoe", false], ["blizzard-aoe", false], ["living-bomb", false], ["mana-sapphire", false], ["evocation", false], ["improved-scorch", true], ["mirror-image", false],
     ["fireball", false], ["fire-blast-moving", false],
   ]);
   assert.equal(FILE.source.site, "Wowhead");
@@ -59,12 +59,12 @@ test("moving: Fire Blast in its range, never a Fireball", () => {
   assert.equal(eventsOf(world.events, "cast").filter((e) => e.unit === mage.id && e.spell === FIREBALL).length, 0);
 });
 
-test("below 35 % mana: Living Bomb first, then Evocation", () => {
+test("below 35 % mana: Living Bomb first, then the Mana Sapphire (25 Dec 2026), then Evocation", () => {
   const { world, mage, systems } = mageAt();
-  mage.power = Math.floor(mage.maxPower! * 0.3);
+  mage.power = Math.floor(mage.maxPower! * 0.1);
   run(world, 3000, systems);
   const chosen = eventsOf(world.events, "decision").filter((d) => d.unit === mage.id && d.spell !== undefined).map((d) => d.entry);
-  assert.deepEqual(chosen.slice(0, 2), ["living-bomb", "evocation"]);
+  assert.deepEqual(chosen.slice(0, 3), ["living-bomb", "mana-sapphire", "evocation"]);
   assert.ok(eventsOf(world.events, "cast").some((e) => e.unit === mage.id && e.spell === EVOCATION));
 });
 

@@ -354,6 +354,8 @@ export function ownCastRules(world: World): void {
         // Asked for during another cast too, as at himself below: a caster without a pause is never free at a step (25 Dec 2026: the shamans'
         // Frost Shock and the paladins' Hammer of Justice at the Val'kyrs).
         const refused = canCast(world, caster, intent, world.time), cs = casterState(caster)!;
+        // A Restoration Druid's Wrath at the warden in Frostmourne: out of the Tree for it, as for Rebirth below (25 Dec 2026).
+        if (refused === "shapeshift") leaveForm(world, caster);
         if (![null, "gcd", "casting"].includes(refused)) continue;
         // Nor does it wait out a channel (25 Dec 2026: a hunter's Volley went on through a Shambling Horror's whole Enrage).
         if (refused === "casting" && cs.casting?.channel === "casting" && cs.casting.ends - world.time > 1000 && (cs.cooldowns[act.cast] ?? 0) <= world.time) cancelCast(world, caster, world.time);

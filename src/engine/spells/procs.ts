@@ -1149,7 +1149,8 @@ export function canMeet(entry: ProcEntry, flags: number, spells: readonly SpellI
  *   a magic dispel at the fanatic (dispel.ts dispellableList: a warrior's Shield Slam 47488).
  * Tasks that add spells check them and add them here.
  */
-export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 71204, 72905, 71420, 45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
+export const POSITIVITY_CHECKED: Set<number> = new Set([70872, // A vampire's heal under Lana'thel: one HEAL at TARGET_UNIT_CASTER (positive).
+  28305, 70674, 71237, 71204, 72905, 71420, 45438, 33786, 12826, 51514, 6215, 2094, 41425, 73261, 32409, 42926, 42931, 42897, 36032, 10278, 10890, 53308, 48076, 48461, 48127, 48158, 48463, 48135, 48125, 48078, 10308, 10955, 10326, 42833, 42891, 42859, 42873, 55360, 55362, 12536, 48108, 22959, 29077, 44450, 67545, 70753, 71601, 71600, 71605, 12654, 12051, 49930, 48982,
   47809, 47813, 47864, // Shadow Bolt, Corruption and Curse of Agony: damage at TARGET_UNIT_TARGET_ENEMY.
   // The charm tables of every spec (17 Dec 2026, charm.ts CHARM_PREMADES): Scare Beast 14327 (MOD_FEAR, its speed effect at the enemy too),
   // Mongoose Bite 53339, Incinerate 47838 and Heroic Throw 57755 (SCHOOL_DAMAGE alone: never positive, SI l.3093–3106), Gouge 1776 (damage,
