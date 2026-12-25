@@ -23,7 +23,8 @@ import { casterState } from "./spells/state.ts";
 import { canCast, requestCast } from "./spells/runner.ts";
 import { isResurrection, raisable } from "./spells/resurrect.ts";
 import { serverCancelAura } from "./spells/spellQueue.ts";
-import { EFFECT, spellInfo } from "./spells/data.ts";
+import { EFFECT, recordOf, spellInfo, type SpellInfo } from "./spells/data.ts";
+import { diminishedToImmune } from "./spells/diminishing.ts";
 import { cancelCast } from "./spells/cast.ts";
 import { dispellableList, dispelMaskOf } from "./spells/dispel.ts";
 import { isSingleTarget } from "./spells/auras.ts";
@@ -76,7 +77,7 @@ export function checkOwnRules(book: Playbook): void {
     if ("cast" in act && act.at.startsWith("slot:") && !book.slots.some((s) => s.id === act.at.slice(5))) throw new Error(`${where}: no slot "${act.at.slice(5)}"`);
     if ("cast" in act && (act.at.startsWith("unit:") || act.at.startsWith("loose:"))) {
       const kind = act.at.slice(act.at.indexOf(":") + 1);
-      if (!module.units[kind]?.attackable) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
+      if (!module.units[kind]?.attackable && !module.units[kind]?.helped) throw new Error(`${where}: boss module "${module.id}" has no attackable unit "${kind}"`);
     } else if ("cast" in act && !["self", "boss", "bossTarget", "mainTank", "nextTank", "healerMana", "fallen"].includes(act.at) && !act.at.startsWith("slot:") && !act.at.startsWith("aura:")) throw new Error(`${where}: no cast target "${act.at}"`);
     if ("cast" in act && act.at.startsWith("aura:")) spellOf(module, act.at.slice(5), where);
     if ("hold" in act && !(Number.isInteger(act.hold) && act.hold >= 0)) throw new Error(`${where}: a spell to leave out is a spell id, not ${JSON.stringify(act.hold)}`);
@@ -245,7 +246,7 @@ export function castTarget(world: World, at: string, caster: Unit, boss: Unit, d
     let best: Unit | undefined, bestD = Infinity;
     const control = controlOf(spell), hampers = control === MOD_STUN || control === MOD_DECREASE_SPEED;
     for (const u of inWorld(world)) {
-      if (u.kind !== kind || !u.alive || u.ai.nonAttackable === true || done.includes(u.id) || (spell !== undefined && cleansNothing(caster, u, spell)) || (loose && (tankVictim(u) || (world.boss && bossOf(world.boss).harmless?.(caster, u, world)))) || (spell !== undefined && already(u, spell))) continue;
+      if (u.kind !== kind || !u.alive || u.ai.nonAttackable === true || done.includes(u.id) || (spell !== undefined && cleansNothing(caster, u, spell)) || (loose && (tankVictim(u) || (world.boss && bossOf(world.boss).harmless?.(caster, u, world)))) || (spell !== undefined && already(world, caster, u, spell))) continue;
       if (aimed(world, caster, u, control)) continue;
       // Who is neither stunned nor slowed yet comes first.
       const d = Math.hypot(u.pos.x - caster.pos.x, u.pos.y - caster.pos.y) + (hampers && (holdsAuraType(u, [MOD_STUN, MOD_DECREASE_SPEED]) || aimed(world, caster, u, MOD_STUN) || aimed(world, caster, u, MOD_DECREASE_SPEED)) ? 1000 : 0);
@@ -271,8 +272,13 @@ const AIM = 1000;
 /** The control a spell is cast for: its stun, slow or taunt; undefined for any other. */
 function controlOf(spell: number): number | undefined {
   if (!spell) return undefined;
-  const auras = spellInfo(spell).effects.map((e) => e.aura);
+  const auras = controlling(spell).flatMap((s) => s.effects.map((e) => e.aura));
   return [MOD_TAUNT, MOD_STUN, MOD_DECREASE_SPEED].find((a) => auras.includes(a));
+}
+/** The spell and what it triggers at its target: Intercept 20252 stuns by 20253. */
+function controlling(spell: number): SpellInfo[] {
+  const info = spellInfo(spell);
+  return [info, ...info.effects.flatMap((e) => (e.effect === EFFECT.TRIGGER_SPELL && e.trigger && recordOf(e.trigger) ? [spellInfo(e.trigger)] : []))];
 }
 /**
  * Whether another caster's rule has just sent the same control at the unit (25 Dec 2026: four paladins stunned one Val'kyr in the same half
@@ -282,8 +288,10 @@ function aimed(world: World, caster: Unit, u: Unit, control: number | undefined)
   if (control === undefined) return false;
   return Object.entries(world.run!.ownRuleAims ?? {}).some(([by, a]) => Number(by) !== caster.id && a.at === u.id && a.aura === control && a.until > world.time);
 }
-function already(u: Unit, spell: number): boolean {
-  const auras = spellInfo(spell).effects.map((e) => e.aura);
+function already(world: World, caster: Unit, u: Unit, spell: number): boolean {
+  const spells = controlling(spell), auras = spells.flatMap((s) => s.effects.map((e) => e.aura));
+  // The fourth stun in a row finds it immune (diminishing.ts).
+  if (spells.some((s) => s.effects.some((e) => e.aura === MOD_STUN) && diminishedToImmune(world, caster, u, s, world.time))) return true;
   if (auras.includes(MOD_TAUNT)) return holdsAuraType(u, [MOD_TAUNT]);
   return auras.includes(MOD_STUN) ? holdsAuraType(u, [MOD_STUN]) : auras.includes(MOD_DECREASE_SPEED) && holdsAuraType(u, [MOD_DECREASE_SPEED]);
 }

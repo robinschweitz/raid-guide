@@ -116,13 +116,24 @@ export function placeIn(f: Formation | null, p: Vec, centre: Vec, circles: reado
  * Where on the ring's inner edge (`rim` from the middle) he comes out as the winter begins: as near to his place's `angle` as the time `left`
  * until it hurts lets him, and not through a Defile; else straight outwards. Near the middle every way out is as long: there a way not longer than
  * the shortest by LATE counts too (25 Dec 2026: both tanks came out in the west, the raid was in the east, and a healer died to the first Raging Spirit).
+ * `had`: the way he took a moment ago; he keeps it while it is free and hardly longer than the shortest (25 Dec 2026: chosen anew five times a
+ * second it jumped from side to side, and near the rim it led along the inside of the winter instead of out of it).
  */
-export function wayOut(unit: Unit, centre: Vec, angle: number, rim: number, left: number, circles: readonly Circle[]): Vec {
-  const own = angleTo(centre, unit.pos), turn = Math.atan2(Math.sin(angle - own), Math.cos(angle - own)), far = Math.max((unit.runSpeed * left) / 1000, rim - dist(unit.pos, centre)) + LATE;
+export function wayOut(unit: Unit, centre: Vec, angle: number, rim: number, left: number, circles: readonly Circle[], had?: Vec): Vec {
+  const own = angleTo(centre, unit.pos), turn = Math.atan2(Math.sin(angle - own), Math.cos(angle - own)), far = Math.max((unit.runSpeed * left) / 1000, rim - dist(unit.pos, centre)) + (left > 0 ? LATE : 0);
+  const free = (p: Vec) => !Array.from({ length: Math.ceil(dist(unit.pos, p) / 3) + 1 }, (_, i) => moveTowards(unit.pos, p, i * 3)).some((q) => clearance(q, circles) < 1);
+  // The shortest way that no Defile bars (25 Dec 2026: with one on each side of the straight way the raid went back over the middle, eleven seconds in his winter).
+  const open = Array.from({ length: 48 }, (_, i) => offset(centre, own + (i * Math.PI) / 24, rim)).filter((p) => clearance(p, circles) >= 1 && free(p))
+    .sort((a, b) => dist(a, unit.pos) - dist(b, unit.pos))[0];
+  // The way to his own place comes first, when it is free and in time: the tanks have to come out with the raid.
+  const place = offset(centre, angle, rim);
+  if (left > 0 && dist(unit.pos, place) <= far && free(place)) return place;
+  if (had && free(had) && (!open || dist(had, unit.pos) <= Math.max((unit.runSpeed * left) / 1000, dist(open, unit.pos)) + LATE)) return had;
   for (const part of [1, 0.8, 0.6, 0.4, 0.2]) {
-    const p = offset(centre, own + turn * part, rim), way = dist(unit.pos, p);
-    if (way <= far && !Array.from({ length: Math.ceil(way / 3) + 1 }, (_, i) => moveTowards(unit.pos, p, i * 3)).some((q) => clearance(q, circles) < 1)) return p;
+    const p = offset(centre, own + turn * part, rim);
+    if (dist(unit.pos, p) <= far && free(p)) return p;
   }
+  if (open) return open;
   // Straight outwards, or beside the Defile that lies there: the walker goes round it.
   for (let i = 0; i < 24; i++) {
     const p = offset(centre, own + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1 * (turn < 0 ? 1 : -1), rim);
@@ -135,14 +146,18 @@ const LATE = 8;
 
 /** Yards everybody keeps from where it will land: its first tick comes a second later. */
 const KEEP = 15;
-/** Where a player steps while it is cast at `marked`, who runs to `to`; null: he stands far enough off. */
-export function stepAside(unit: Unit, marked: Unit, to: Vec, left: number, open: (p: Vec) => boolean): Vec | null {
+/**
+ * Where a player steps while it is cast at `marked`, who runs to `to`; null: he stands far enough off. Not into a Defile that still lies there,
+ * nor through one: nobody walks into it, so the whole raid stood where the new one landed (25 Dec 2026).
+ */
+export function stepAside(unit: Unit, marked: Unit, to: Vec, left: number, open: (p: Vec) => boolean, burns: readonly Circle[] = []): Vec | null {
   const lands = moveTowards(marked.pos, to, (marked.runSpeed * left) / 1000);
   if (dist(unit.pos, lands) >= KEEP) return null;
   const away = dist(unit.pos, lands) > 0.1 ? angleTo(lands, unit.pos) : angleTo(to, marked.pos);
-  for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]) {
+  const free = (p: Vec) => [0.5, 1].every((part) => clearance({ x: unit.pos.x + (p.x - unit.pos.x) * part, y: unit.pos.y + (p.y - unit.pos.y) * part }, burns) >= 0.5);
+  for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
     const p = offset(lands, away + turn, KEEP + 1);
-    if (open(p)) return p;
+    if (open(p) && free(p)) return p;
   }
   return null;
 }

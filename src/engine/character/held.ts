@@ -142,7 +142,10 @@ export function remadeSheet(name: string, before: Sheet, input: CharacterInput):
   const kept: Record<string, unknown> = {};
   for (const k of Object.keys(before) as (keyof Sheet)[])
     if (k !== "auras" && before[k] !== own[k] && JSON.stringify(before[k]) !== JSON.stringify(own[k])) kept[k] = before[k];
-  return Object.freeze({ ...made, ...kept, auras: made.auras.filter((id) => before.auras.includes(id)) });
+  // A restored world's sheet is an equal copy (world.ts snapshot, restore): only a sheet with other passives than its input's keeps its filter.
+  const same = JSON.stringify(before.auras) === JSON.stringify(own.auras);
+  if (same && !Object.keys(kept).length) return made;
+  return Object.freeze({ ...made, ...kept, auras: same ? made.auras : made.auras.filter((id) => before.auras.includes(id)) });
 }
 
 /**

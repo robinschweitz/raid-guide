@@ -361,7 +361,7 @@ export class Inspector {
     const number = (value: number | undefined, set: (v: number | undefined) => void, step = 1) => this.#number(value, set, step);
     const spellName = (name: string) => e.names.spells.get(module.spells[name]!) ?? name;
     const spells = Object.keys(module.spells).map((n): [string, string] => [n, spellName(n)]).sort((a, b) => a[1].localeCompare(b[1]));
-    const units = Object.entries(module.units).filter(([k, def]) => k !== "boss" && def.attackable).map(([k, def]): [string, string] => [k, e.names.creature(def.entry)]);
+    const units = Object.entries(module.units).filter(([k, def]) => k !== "boss" && (def.attackable || def.helped)).map(([k, def]): [string, string] => [k, e.names.creature(def.entry)]);
     const labelOf = (what: "timers" | "counters", key: string): string => {
       const words = module.conditionLabels[what][key];
       if (words === undefined) throw new Error(`boss module "${module.id}": no ${what} label for "${key}" (its conditionLabels)`);

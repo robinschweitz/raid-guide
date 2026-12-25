@@ -502,13 +502,14 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // Battle 2457, Defensive 71 and Berserker 2458 (stance.ts setStance), Taunt 355, Challenging Shout 1161, Thunder Clap 47502. The list follows https://www.wowhead.com/wotlk/guide/classes/warrior/fury/rotation-cooldowns-pve-dps (its text did not come through the web tool, 17 Dec 2026)
   // and mod-playerbots' Ai/Class/Warrior/Strategy/FuryWarriorStrategy.cpp and GenericWarriorStrategy.cpp; only the premade's spells (characters.json specs known and talents).
   // Charge 11578 in Battle Stance before the fight (SPELL_ATTR0_NOT_IN_COMBAT_ONLY_PEACEFUL: the fight's combat, runes.ts inCombatAt).
-  // Left out (docs/GAPS.md): Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Hamstring, Piercing
+  // Left out (docs/GAPS.md): Intervene 3411 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111), Piercing
   // Howl, Intimidating Shout, Victory Rush, Disarm, Rend, Overpower.
   // Commanding Shout 47440 (18 Dec 2026, the kits' gaps): MOD_INCREASE_HEALTH_2 230 is built (stamina.ts updateMaxHealth2, HandleAuraModIncreaseMaxHealth
   // SAE l.4511–4532). Warcraft Tavern's warrior guides (Nevermore, read 18 Dec 2026; https://www.warcrafttavern.com/wotlk/guides/pve-fury-warrior-dps/,
   // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
   // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
-  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578, 47440],
+  // Hamstring 1715 (25 Dec 2026, the Lich King's Val'kyrs), clicked, after the kit.
+  "warrior:melee": [23881, 1680, 47475, 47450, 47520, 47471, 18499, 1719, 12292, 47436, 6552, 2687, 60970, 7386, 47437, 57755, 64382, 20252, 55694, 20230, 2457, 71, 2458, 355, 1161, 47502, 11578, 47440, 1715],
   // The Arms Warrior (17 Dec 2026), in Battle Stance (SPECS self 2457): Wowhead's "Arms Warrior DPS Rotation, Cooldowns, and Abilities"
   // (Babyhoof, modified 2022-09-26, read 17 Dec 2026, https://www.wowhead.com/wotlk/guide/classes/warrior/arms/dps-rotation-cooldowns-abilities-pve):
   // its rotation Rend 47465, Overpower 7384, Mortal Strike 47486, Execute 47471, Slam 47475, Heroic Strike 47450, Bladestorm 46924, Sunder
@@ -524,7 +525,7 @@ export const KITS: Readonly<Record<string, readonly number[]>> = {
   // /pve-arms-warrior-dps/, /pve-protection-warrior-tank/): with three paladins Battle Shout adds nothing and the warrior "should use Commanding
   // Shout instead"; the tank uses it when no warlock brings Blood Pact (the two do not stack). Clicked, after the kit.
   "warrior:melee:arms": [47465, 7384, 47486, 47471, 47475, 47450, 46924, 12328, 47520, 7386, 47436, 6552, 47502, 1719, 64382, 55694, 2687,
-    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458, 47440],
+    18499, 20230, 47437, 57755, 20252, 11578, 355, 1161, 1680, 2457, 71, 2458, 47440, 1715],
   // The Combat Rogue, a manual starter (11 Dec 2026): Sinister Strike 48638, Eviscerate 48668, Slice and Dice 6774, Rupture 48672, Expose
   // Armor 8647, Kick 1766, Adrenaline Rush 13750, Blade Flurry 13877, Feint 48659, Evasion 26669, Cloak of Shadows 31224, Sprint 11305,
   // Kidney Shot 8643. Energy and combo points are spells/runner.ts and spells/combo.ts. Killing Spree 51690 (spell_rog_killing_spree) and

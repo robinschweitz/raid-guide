@@ -524,8 +524,8 @@ function checkNoRunnerAura(unit: Unit, auraType: number, what: string, read: Rea
  * runner paladin's Divine Sacrifice (APPLY_AREA_AURA_RAID, misc 127: every school, Spell.dbc read 6 Dec 2026; 6 s). Any other is an error.
  */
 // Pain Suppression 33206 (S7a2 Task 3): AddPct of its held −40 % (misc 127) in takenModifier, as Divine Guardian.
-// Ancestral Fortitude 16237 and Inspiration 15363 (−10 % physical by the healer's critical heal), on Terenas Menethil in Frostmourne (25 Dec 2026).
-const MODEL_TAKEN_AURAS: ReadonlySet<number> = new Set([70940, 33206, 16237, 15363]);
+// Ancestral Fortitude 16237 and Inspiration 15359 (−10 % physical by the healer's critical heal), on Terenas Menethil in Frostmourne (25 Dec 2026).
+const MODEL_TAKEN_AURAS: ReadonlySet<number> = new Set([70940, 33206, 16237, 15359]);
 
 /**
  * The school mask of a model hit (S6c1 Task 9b): a module spell's own (its record, bosses/casts.ts MODULE_DAMAGE; scenario.ts checks every

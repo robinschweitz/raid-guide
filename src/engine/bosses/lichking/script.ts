@@ -1246,8 +1246,11 @@ export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number;
     return { spot: offset(LICH_KING.centre, angleTo(LICH_KING.centre, unit.pos), 40), leash: 1, urgent: true };
   // Defile: clear of where it lands, before it does. Whom it is cast at runs by the playbook's rule.
   const marked = boss?.cast?.spell === S.defile && his(boss).defileTarget !== null ? world.units[his(boss).defileTarget!] : undefined;
+  // He does nothing else before he has run (25 Dec 2026: he stayed in the camp to shoot at a Val'kyr, and it was laid into the raid).
+  if (marked === unit && !inSword(unit)) return null;
   if (boss && marked && marked !== unit && !inSword(unit) && !carried(world, unit)) {
-    const spot = stepAside(unit, marked, world.run?.orders[marked.id]?.spot ?? marked.pos, Math.max(0, boss.cast!.until - world.time), (p) => footing(world, p) && fromCentre(p) < LICH_KING.inner - 2);
+    const burns = circles(his(boss));
+    const spot = stepAside(unit, marked, world.run?.orders[marked.id]?.spot ?? marked.pos, Math.max(0, boss.cast!.until - world.time), (p) => footing(world, p) && fromCentre(p) < LICH_KING.inner - 2, burns);
     if (spot) return { spot, leash: 1, urgent: true };
   }
   const cure = boss && !inSword(unit) ? toCure(world, unit) : null;
@@ -1259,7 +1262,8 @@ export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number;
   }
   // His winter: off the inner platform, towards his place out there.
   if (boss && winter(boss) > 0 && !inSword(unit) && !carried(world, unit) && fromCentre(unit.pos) < LICH_KING.winterRadius + 1)
-    return { spot: wayOut(unit, LICH_KING.centre, Math.PI / 2 + (his(boss).formation?.turn ?? 0) + sideOf(world, unit), LICH_KING.winterRadius + 2, winterLeft(world, boss), circles(his(boss))), leash: 0.5, urgent: true };
+    return { spot: { ...(unit.ai.wayOut = wayOut(unit, LICH_KING.centre, Math.PI / 2 + (his(boss).formation?.turn ?? 0) + sideOf(world, unit), LICH_KING.winterRadius + 2, winterLeft(world, boss), circles(his(boss)), unit.ai.wayOut as Vec | undefined)) }, leash: 0.5, urgent: true };
+  if (unit.ai.wayOut !== undefined) delete unit.ai.wayOut;
   // The camp stands together until the Val'kyrs have seized their three; from then on who shoots stays where one is in his range (25 Dec 2026:
   // the ranged walked 30 to 40 yd back from the Defile to the camp's place while the second three flew off).
   if (boss && !inSword(unit) && his(boss).phase === 2 && winter(boss) === 0 && (unit.role === "ranged" || unit.role === "hunter") && !carried(world, unit)

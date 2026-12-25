@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Unit } from "../src/engine/types.ts";
-import { addUnit, createWorld, run } from "../src/engine/world.ts";
+import { addUnit, createWorld, restore, run, snapshot } from "../src/engine/world.ts";
 import { sheetMemo } from "../src/engine/character/sheet.ts";
 import { KITS } from "../src/engine/character/specs.ts";
 import { canCast, enableCaster, spellRunner, type Intent } from "../src/engine/spells/runner.ts";
@@ -110,4 +110,11 @@ test("Immolation Aura: its ticks hit the enemies within 8 yd, not beyond; it end
 test("Demon Charge and Shadow Cleave are not in the kit (their melee is not built for the warlock)", () => {
   assert.ok(KITS[KEY]!.includes(METAMORPHOSIS) && KITS[KEY]!.includes(IMMOLATION_AURA));
   assert.ok(!KITS[KEY]!.includes(DEMON_CHARGE) && !KITS[KEY]!.includes(SHADOW_CLEAVE));
+});
+
+test("Metamorphosis in a rewound fight: a restored world's sheet is an equal copy, and the form keeps its passives", () => {
+  const { world, me, systems } = lab([METAMORPHOSIS]);
+  const back = restore(snapshot(world)), again = back.units[me.id]!;
+  run(back, 100, systems);
+  assert.ok(again.sheet!.form === 22 && again.sheet!.auras.includes(54817) && again.sheet!.auras.includes(54879));
 });

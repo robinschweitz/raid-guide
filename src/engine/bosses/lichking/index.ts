@@ -92,7 +92,7 @@ export const lichkingModule: BossModule = {
     vileSpirit: { entry: ADDS.vileSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
     wickedSpirit: { entry: ADDS.wickedSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
     warden: { entry: ADDS.warden.entry, display: 31471, attackable: true, staysDead: false, faction: 14, controlled: true },
-    terenas: { entry: ADDS.terenas.entry, display: 31021, attackable: false, staysDead: false, faction: 1665 },
+    terenas: { entry: ADDS.terenas.entry, display: 31021, attackable: false, helped: true, staysDead: false, faction: 1665 },
   },
   timers: {
     horror: EVENT_HORROR, ghouls: EVENT_GHOULS, infest: EVENT_INFEST, plague: EVENT_PLAGUE, trap: EVENT_TRAP, quake: EVENT_QUAKE, valkyr: EVENT_VALKYR, reaper: EVENT_REAPER, defile: EVENT_DEFILE,

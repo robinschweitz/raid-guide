@@ -8052,3 +8052,36 @@ Shell 48707; it is right again now.
 ## Gaps and not verified
 
 docs/GAPS.md, "The Lich King". The whole suite was not run; no look in the browser; no AzerothCore reference run.
+
+# Stage: The Lich King, normal modes, bug fixes (25 Dec 2026)
+
+## Result
+
+The same fresh seeds, 101 to 140, for every state:
+
+| State | 25N | 10N |
+| --- | --- | --- |
+| The last commit (20e0957) | 30 of 40 | 27 of 40 |
+| Bug fixes and new tactics, the tanks taking him away from the Vile Spirits | 25 of 40 | 24 of 40 |
+| Bug fixes and new tactics without that | 29 of 40 | 26 of 40 |
+| **Bug fixes alone (committed)** | 27 of 40 | 25 of 40 |
+
+No state is measurably better than another. The rule set before the last two measurements was to keep the new tactics only if they did at least as well as the last commit; they did not, so they are out, and
+the playbook is unchanged. The fixes stay because what they mend was wrong, not because they win more. The aim, winning normal reliably, is not reached.
+
+## Built
+
+- Defile: nobody steps into or through a Defile that still lies there; the player it is cast at runs and does nothing else (he stayed to shoot at a Val'kyr, and it landed in the raid).
+- The way out of his winter: the shortest way no Defile bars, and kept once chosen. Before, the raid could walk back over the middle and die there.
+- A warlock in Metamorphosis no longer stops the fight after a rewind (character/held.ts).
+- Inspiration's aura on a creature is 15359, not 15363 (combat.ts).
+- Cast rules know a stun that comes by a triggered spell (Intercept) and a target grown immune to stuns; a rule may heal a creature on the raid's side (Terenas Menethil).
+- Hamstring 1715 for warriors, also on the player's bar.
+
+## Checked
+
+Golden: all 36 runs identical. 199 test files of the shared code, the warriors, bars and buttons: 1737 of 1739 pass, none fails (one skipped, one todo). Two fights each of ten other bosses in one mode: 20 of 20 won. In the browser: the pull, the first winter and the start of phase two in 25N, with the state before the tactics were taken back.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The Lich King": what was tried and taken back; the outer ring stays drawn after Quake. The whole suite was not run; no AzerothCore reference run.

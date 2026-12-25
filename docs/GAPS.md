@@ -181,7 +181,7 @@ Frostbolt, Arcane Missiles (spell_mage_arcane_missiles: no T10 2P without Missil
   (U l.8424–8428).
 - **Molten Armor's damage proc 43044 (taken melee and spell hits)** — not checked — procs.ts — RT not-in-S1b.
 - **Damage 3,000–4,500 per second against the plan's 5,500–7,500** — not checked against Rising Gods; Replenishment, the
-  mana gem and Bloodlust are still missing — NR S1c "The mage's DPS".
+  Bloodlust is still missing (the bots use the mana gem since 25 Dec 2026, below 65 %) — NR S1c "The mage's DPS".
 - **The interrupt's and the crowd control's cancel of his cast** — not checked (no test of their own) — tests — NR S1c.
 - **His cast bar on the training page** — not checked (not clearly seen) — browser — NR S1c "Not verified".
 - **The −2.1 crit penalty against level 83** — not checked (n = 1000 cannot see 2 points; about 14k hits needed) —
@@ -1135,7 +1135,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     lacks 230, so a raid without a warrior or Imp gets no 230 provision), the 230 stacking rule against Blood Pact (the same
     SPELL_SPECIFIC group in AzerothCore, not checked here), the bots' use of Commanding Shout (the rotation is unchanged).
   - **Intervene** — not in the kit: its aura 59667 (SPELL_AURA_ADD_CASTER_HIT_TRIGGER 111, the intercept of the next attack) is not built.
-  - **Victory Rush, Hamstring, Piercing Howl, Intimidating Shout, Disarm** — not in the kits (no raid use in the premades' play: the
+  - **Victory Rush, Piercing Howl, Intimidating Shout, Disarm** — not in the kits (no raid use in the premades' play: the
     guides' lists name none of them for an ICC raider of these specs). Overpower and Rend are in the Arms kit (17 Dec 2026, below).
   - **Defensive Tactics** (override 831) — an error at a stance change (stance.ts keptRage); no premade holds it.
   - **Glyphs of Vigilance and of Salvation** — errors where met (scripts); no premade holds them.
@@ -1182,7 +1182,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
     Unfinished (18 Dec 2026): after the second merge of training-engine (Holy Priest, Subtlety Rogue, Beast Mastery Hunter) the export,
     tsc, golden and tests/engine-add-target-trigger.test.ts were not run again; the new specs' 109 auras (a Subtlety Rogue's Relentless
     Strikes?) are not listed or checked.
-  - **Not in the kit**: Commanding Shout (MOD_INCREASE_HEALTH_2 not built, as above), Intervene (as above), Hamstring, Piercing Howl,
+  - **Not in the kit**: Commanding Shout (MOD_INCREASE_HEALTH_2 not built, as above), Intervene (as above), Piercing Howl,
     Intimidating Shout, Victory Rush, Disarm (the guide names none for a raid); Bloodthirst, Death Wish and Heroic Fury (Fury talents).
   - **The rotation** leaves out Recklessness (Berserker Stance only: no stance dance), Sweeping Strikes (the guide's AoE rotation) and
     Shattering Throw, and the guide's check that Rend outlasts Bladestorm (no condition reads a debuff's time left as at least).
@@ -1207,7 +1207,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   her Flame Shock, U l.9096–9103), Earth Shock, Frost Shock, Elemental Mastery, Wind Shear, Purge, Water Shield, Lightning Shield. Scripts
   built (scripts/shaman.ts): Flame Shock's Lava Flows, Lightning Shield's charge damage, Elemental Focus, Lightning Overload, Clearcasting's
   Elemental Oath, the T10 2P (Elemental Mastery's cooldown) and 4P (Flame Shock longer, its ticks with it), the Thunderstorm glyph and the
-  Totem of Wrath glyph's checks. Missing: **Thunderstorm** (its caster area beside an energize at the caster is not built: out of the kit);
+  Totem of Wrath glyph's checks. Thunderstorm is built since 17 Dec 2026; the bots use it for mana since 25 Dec 2026;
   totems (built 17 Dec 2026: see "The shaman's totems" below); Heroism and the heals are on her bar since 17 Dec 2026 (below);
   **Bloodlust, Fire Nova, Hex, Earth Shield** (other specs); **the shoulder visual 72958** (a cosmetic
   periodic trigger, skipped by runner.ts COSMETIC_PASSIVE_TRIGGERS); spell_jump_distance (not exported; no kit spell has a row checked);
@@ -2444,7 +2444,7 @@ and ticks). Not seen in the browser: every other new bar, the stance and form sw
     Without one: the elemental shaman's Fire Nova (not in his kit), the priest's Mind Sear, the arcane, frost and destruction rotations;
     Seed of Corruption "on attacker" (another
     attacker without a seed) is not built, only at the target. The threat hold of an area spell is the existing one (threatHold.ts
-    aoeShare). enemiesNear counts in the plane [I], AzerothCore's GetDistance is 3D.
+    aoeShare). enemiesNear counts in 3D since 25 Dec 2026, as AzerothCore's GetDistance (before, mages cast at spirits 13 yd up).
 - **Lady Deathwhisper 25H against Rising Gods, class by class** (22 Dec 2026, tools/uwu-lady.ts: 5 kills with at least 15 players cached;
   ours with the new rules, seeds 1–2). The raid's players on her and on the adds, thousand a second: 0–50 s ours 75 and 54 (before this stage
   24 and 51), Rising Gods 200 and 48; 50–110 s ours 89 and 53, Rising Gods 143 and 45. In the first 50 s every class does about half of
@@ -2935,15 +2935,20 @@ Built: src/engine/bosses/lichking from boss_the_lich_king.cpp, all three phases,
 room in normal (Terenas and the Spirit Warden) and heroic (bombs and spirits). He is won at 10 %: his outro is not played. Rising Gods' 13 kills (10H, 10N, 25N; their last three minutes)
 gave one override, the Raging Spirits' 18 s in the second transition.
 
-- **Normal is won now and then, heroic not yet.** Seeds 1–6: 10N 3 of 6, 25N 2 of 6 (the raid brings him to 10 % after about ten minutes). The same six seeds were used for tuning; no fresh seeds yet. Heroic was not tuned.
-- What decides the lost fights in normal: Defile and Soul Reaper on the tanks in phase three, Vile Spirits that burst in the raid (70503), once both tanks are dead his melee on everybody (6603), in 10N the Raging Spirits of both winters.
+- **Normal is won mostly, not reliably; heroic not yet.** Seeds 101 to 140: 25N 27 of 40, 10N 25 of 40. Heroic was not tuned.
+- What decides the lost fights in normal: Vile Spirits that burst among the players (70503), the tanks in phase three (his melee and Soul Reaper), whoever dies in Frostmourne, the Raging Spirits of both winters, a Shambling Horror whose tank dies in the first winter.
+- Fights in normal scatter: variants of one playbook won between 12 and 17 of 24, so a change of two or three fights says nothing.
+- **Tried and taken back (25 Dec 2026; seeds 101–140 in both sizes, 25N / 10N):** the state before won 30 / 27 of 40, the bug fixes alone (what is in the code now) 27 / 25; none of these differences is more than chance. Gathering behind him before each Val'kyr wave, the dealers shared out on the Val'kyrs by need, healers who follow whom Infest eats, and rules for mana, for Frostmourne and for the tank with the Shambling Horrors: 29 / 26. The same with the tanks taking him away from the Vile Spirits (25 players) and the melee fleeing from them: 25 / 24. With these rules fewer died in the first winter of 25N (0.8 against 1.6 a fight), more in phase three.
 - [I] The bots' way in his winter: round the ring 53 to 65 yd from the middle, the raid's place away from the gap in the west, the main tank behind the raid. [I] Which team takes which Vile Spirit (the first three within 31 yd each in turn).
 - **Phase 3 and Frostmourne ran only in a forced test:** the players' health held or multiplied by ten, his health set to each threshold. All four modes then ran to the win without an error.
 - **Our own figures [I]:** one aura id for the plague and its jumps, 1.5 s from the edge to the death, where Harvest Soul sets the players down again, the Val'kyr's way straight outward to 66 yd,
   Terenas' share of the warden's hate, 0.25 s before an Ice Sphere moves, whom a horror attacks first (the nearest), the gap in the ring's west counted as floor, every place in the playbook.
 - **Not built:** Fury of Frostmourne and the outro, his intro, the immunity of Terenas' and the warden's blows to dodge and parry, the raid's debuffs in the plague's damage on his own adds.
+- [I] Which mana spells the bots keep for him and when: Innervate on the healer lowest on mana (below 50 %), Thunderstorm below 65 %, the Mana Sapphire below 65 %, Dispersion below 15 %. The balance druid still runs dry in phase three.
+- Mind Sear hit round the caster instead of the target in every fight before 25 Dec 2026, so earlier results of raids with shadow priests were measured with too little area damage.
 - The deDE rows lack Terenas Menethil's name; it is the same in both languages (tools/boss-texts.ts --same).
-- Not verified: no test of his own (nor of the ways round the ring, the turns on the Vile Spirits and Chains of Ice), the whole suite not run; not looked at in the browser; no AzerothCore reference run.
+- The outer ring of the platform stays drawn after Quake, though its floor is gone (seen in the browser, 25 Dec 2026).
+- Not verified: his tests (tests/engine-lichking.test.ts) cover the ways round the Defiles and out of the winter, not the turns on the Vile Spirits, Frostmourne or Chains of Ice; the whole suite not run; seen in the browser only up to the first winter; no AzerothCore reference run.
 
 ## Halion (25 Dec 2026)
 

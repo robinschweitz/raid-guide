@@ -272,6 +272,8 @@ export interface UnitDef {
   display?: number;
   /** A creature the raid fights: it keeps a threat list and takes the spell runner's and bots' hits. */
   attackable: boolean;
+  /** On the raid's side: a cast rule may heal it (Terenas in Frostmourne). */
+  helped?: true;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
   /** Units of this kind that come in waves at fixed places: each place's words, in the order of their numbers (Unit.ai.place, from 1). */
