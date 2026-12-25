@@ -181,6 +181,7 @@ export const SCRIPT_CASTS = {
   spell_dk_death_and_decay: [52212],
   // Spell Deflection and Will of the Necropolis only absorb (DK l.2308–2344, l.2361–2416).
   spell_dk_spell_deflection: [],
+  spell_dk_anti_magic_shell_self: [49088],
   spell_dk_will_of_the_necropolis: [],
   // Vampiric Blood's and Icebound Fortitude's scripts only set amounts (DK l.2345–2359, l.1749–1784).
   spell_dk_vampiric_blood: [],

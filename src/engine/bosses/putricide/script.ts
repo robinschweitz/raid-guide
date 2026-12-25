@@ -781,6 +781,8 @@ export const phaseOf = (boss: Unit): number => his(boss).phase;
 /** Seconds since the present change of phase began; 0 while he fights. */
 export const changingFor = (world: World, boss: Unit): number => { const ai = his(boss); return ai.change && ai.changedAt !== null ? Math.max(1, Math.round((world.time - ai.changedAt) / 1000)) : 0; };
 /** How long the plague's holder has had it (s). */
+/** The stacks of Mutated Plague on everybody together: each holder's hurts the whole raid. */
+export const mutatedStacks = (world: World): number => players(world).reduce((n, p) => n + stacksOf(p, S.mutatedPlague), 0);
 export const plagueAge = (boss: Unit): number => his(boss).plague?.ticks ?? 0;
 /** The oozes that live, brew or are being cast for: before a phase change of heroic mode none should be left. */
 export const oozesNow = (world: World, boss: Unit): number => his(boss).brewing.length + Number(boss.cast?.spell === S.unstableExperiment)

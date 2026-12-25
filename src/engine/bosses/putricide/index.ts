@@ -9,7 +9,7 @@ import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
   EVENT_CHOKING_GAS_BOMB, EVENT_MALLEABLE_GOO, EVENT_MUTATED_PLAGUE, EVENT_SLIME_PUDDLE, EVENT_UNBOUND_PLAGUE, EVENT_UNSTABLE_EXPERIMENT, PUTRICIDE, abominationAI, burning,
-  changingFor, damageTaken, died, engage, ground, harmless, oozesArriving, oozeGap, oozesNow, oozePursuits, oozesAI, phaseOf, plagueAge, putricideAI, spawnPutricide,
+  changingFor, damageTaken, died, engage, ground, harmless, oozesArriving, oozeGap, oozesNow, oozePursuits, oozesAI, mutatedStacks, phaseOf, plagueAge, putricideAI, spawnPutricide,
 } from "./script.ts";
 
 const S = PUTRICIDE.spells;
@@ -112,9 +112,10 @@ export const putricide: BossModule = {
       oozes: { enGB: "Oozes alive or on their way", deDE: "Schlamme, die leben oder gleich kommen" },
       oozeGap: { enGB: "Yards between {unit:37697} and whom it holds (999: nobody)", deDE: "Meter zwischen {unit:37697} und seinem Opfer (999: niemand)" },
       plagueAge: { enGB: "Seconds {spell:70911} is on its bearer", deDE: "Sekunden, die der Träger {spell:70911} hat" },
+      mutated: { enGB: "Stacks of {spell:72451} on all players together", deDE: "Stapel {spell:72451} auf allen Spielern zusammen" },
     },
   },
-  counters: { phase: (_world, boss) => phaseOf(boss), changing: changingFor, oozes: oozesNow, oozeGap: (world) => oozeGap(world), plagueAge: (_world, boss) => plagueAge(boss) },
+  counters: { phase: (_world, boss) => phaseOf(boss), changing: changingFor, oozes: oozesNow, oozeGap: (world) => oozeGap(world), plagueAge: (_world, boss) => plagueAge(boss), mutated: mutatedStacks },
   spawn: (world, at, facing) => spawnPutricide(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [putricideAI, oozesAI, abominationAI], effects: [] },
@@ -125,6 +126,7 @@ export const putricide: BossModule = {
     { id: "phase-two", edge: true, label: { enGB: "Phase 2", deDE: "Phase 2" }, when: { counter: "phase", atLeast: 2 } },
   ],
   zones: burning,
+  leadsClear: true,
   marks: (world) => burning(world).map((z): Mark => ({ kind: "zone", id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell })),
   pursuits: oozePursuits,
   harmless,

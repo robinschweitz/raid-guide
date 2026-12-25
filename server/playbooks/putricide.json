@@ -1062,7 +1062,32 @@
       "notes": {
         "enGB": "Run to the one the Volatile Ooze holds, so that its eruption is shared.",
         "deDE": "Lauf zu dem, den der Flüchtige Schlamm festhält, damit sich die Eruption verteilt."
-      }
+      },
+      "size": 25,
+      "helpers": 9
+    },
+    {
+      "id": "share-10",
+      "kind": "share-eruption",
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "ranged",
+        "healers",
+        "hunters",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Share the eruption",
+        "deDE": "Eruption teilen"
+      },
+      "notes": {
+        "enGB": "Run to the one the Volatile Ooze holds, so that its eruption is shared.",
+        "deDE": "Lauf zu dem, den der Flüchtige Schlamm festhält, damit sich die Eruption verteilt."
+      },
+      "size": 10
     },
     {
       "id": "reach-melee",
@@ -2046,6 +2071,246 @@
         "deDE": "Beide Schlamme sind da: Hält der Flüchtige Schlamm jemanden fest, nimmt der Paladin-Tank einen Teil des Schadens auf sich."
       },
       "size": 25
+    },
+    {
+      "id": "own-shell",
+      "label": {
+        "enGB": "Weak: {spell:48707}",
+        "deDE": "Geschwächt: {spell:48707}"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 60
+        }
+      ],
+      "slots": [
+        "melee",
+        "mt",
+        "ot",
+        "tt"
+      ],
+      "do": {
+        "cast": 48707,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "own-cloak",
+      "label": {
+        "enGB": "Weak: {spell:31224}",
+        "deDE": "Geschwächt: {spell:31224}"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "cast": 31224,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "own-feint",
+      "label": {
+        "enGB": "Weak: {spell:48659}",
+        "deDE": "Geschwächt: {spell:48659}"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 70
+        }
+      ],
+      "slots": [
+        "melee"
+      ],
+      "do": {
+        "cast": 48659,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "own-dispersion",
+      "label": {
+        "enGB": "Weak: {spell:47585}",
+        "deDE": "Geschwächt: {spell:47585}"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 47585,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "own-barkskin",
+      "label": {
+        "enGB": "Weak: {spell:22812}",
+        "deDE": "Geschwächt: {spell:22812}"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 60
+        }
+      ],
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer"
+      ],
+      "do": {
+        "cast": 22812,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "own-deterrence",
+      "label": {
+        "enGB": "Weak: {spell:19263}",
+        "deDE": "Geschwächt: {spell:19263}"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "hunters"
+      ],
+      "do": {
+        "cast": 19263,
+        "at": "self",
+        "again": true
+      },
+      "size": 25
+    },
+    {
+      "id": "save-hymn-normal",
+      "label": {
+        "enGB": "Keep {spell:64843} for phase 3",
+        "deDE": "{spell:64843} für Phase 3 aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "normal"
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "size": 25,
+      "do": {
+        "hold": 64843
+      }
+    },
+    {
+      "id": "save-hymn-phase-two",
+      "label": {
+        "enGB": "Keep {spell:64843} for phase 3",
+        "deDE": "{spell:64843} für Phase 3 aufheben"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-two"
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "size": 25,
+      "do": {
+        "hold": 64843
+      }
+    },
+    {
+      "id": "late-hymn",
+      "label": {
+        "enGB": "{spell:64843} as {spell:72451} grows",
+        "deDE": "{spell:64843}, wenn {spell:72451} wächst"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-three"
+        },
+        {
+          "if": "counter",
+          "counter": "mutated",
+          "atLeast": 8
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer"
+      ],
+      "size": 25,
+      "do": {
+        "cast": 64843,
+        "at": "self",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "late-sacrifice",
+      "label": {
+        "enGB": "{spell:64205} as {spell:72451} grows",
+        "deDE": "{spell:64205}, wenn {spell:72451} wächst"
+      },
+      "when": [
+        {
+          "if": "stage",
+          "stage": "phase-three"
+        },
+        {
+          "if": "counter",
+          "counter": "mutated",
+          "atLeast": 8
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tt",
+        "melee",
+        "healers",
+        "tank-healer"
+      ],
+      "size": 25,
+      "do": {
+        "cast": 64205,
+        "at": "self",
+        "casters": "first",
+        "again": true
+      }
     }
   ],
   "raid25": [

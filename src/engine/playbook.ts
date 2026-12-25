@@ -91,6 +91,8 @@ export interface Mechanic {
   firstClass?: string;
   /** trap: how many seconds before the boss's timer the trap is laid. */
   lead?: number;
+  /** share: so many share what comes down, the ranged and the healers before the melee, the nearest first; without it everybody does. */
+  helpers?: number;
   /** taunt-near: how close (yd) a unit comes to its target before a tank taunts it. */
   distance?: number;
   /**

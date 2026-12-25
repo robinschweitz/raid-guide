@@ -102,9 +102,8 @@ Unfinished:
 - **Chains of Ice 45524** (both DK specs) — not modelled: spell_dk_chains_of_ice's AfterCast Frost Fever on a hit or immune target and
   spell_dk_chains_of_ice_aura's periodic recovery of the snare (ChangeAmount of effect 0, DK l.418–463) — scripts/deathknight.ts — all
   classes goal 17 Dec 2026.
-- **Anti-Magic Shell 48707** (both DK specs) — not modelled: spell_dk_anti_magic_shell_self (DK l.1075–1129: the absorb of 75 % of magic
-  damage up to 50 % of the maximum health, the runic power of 20 % of the absorbed, the Cyclone immunity) — scripts/deathknight.ts, absorb.ts
-  — all classes goal 17 Dec 2026.
+- **Anti-Magic Shell 48707** (every DK spec) — built 25 Dec 2026 (spell_dk.cpp l.1075–1131: the absorb, the runic power; it refuses new harmful
+  magic, Unit.cpp l.9936–9957). Not modelled: the Cyclone immunity; a boss module's own debuffs do not ask it, so they still land on its bearer.
 - **Mark of Blood 49005** — not modelled: spell_dk_mark_of_blood's proc on the marked boss heals its victim (DK l.2507–2525); a proc of a
   boss module unit's aura — scripts/deathknight.ts, procs.ts — all classes goal 17 Dec 2026.
 - **Hysteria 49016** — not modelled: its PERIODIC_DUMMY tick, 1 % of the holder's maximum health as damage each second
@@ -1009,7 +1008,7 @@ the chase at Firebolt's range: PAI l.91–144, l.663–674).
   Touch, Plague Strike, Obliterate and the diseases on the dummy; browser, 12 Dec 2026).
 - **Ghoul Frenzy, Death Pact** — not modelled (pets) — spec S12. Raise Dead and Army of the Dead are built since 17 Dec 2026 and the
   Glyph of Raise Dead 60200 works (Raise Dead without a corpse casts 48289 with no Corpse Dust; "The full-kits merge", Guardians).
-- **Presence switches; Chains of Ice, Strangulate, Anti-Magic Shell** — not modelled — spec S12 "Not in S12".
+- **Presence switches; Chains of Ice, Strangulate** — not modelled — spec S12 "Not in S12".
 - **Threat of Thassarian casts Plague Strike's off-hand rank 1 (66216) for every rank** — not checked against Rising Gods
   — FNR open points [Fable Q4].
 - **One aura's proc scripts in spell_script_names' export order** — simplified [I] — procs.ts runProcScripts — FNR.
@@ -2850,8 +2849,16 @@ src/engine/bosses/rotface, from boss_rotface.cpp; timers and damage of Rising Go
 ## Professor Putricide (24 Dec 2026)
 
 src/engine/bosses/putricide, from boss_professor_putricide.cpp; timers and damage of Rising Gods from 12 kills (tests/fixtures/uwu/professor-putricide).
-- **25H is not won:** 1 of 24 (seeds 6001–6024). Six of the lost fights ended with him below 7 %, three of them at the 750 s cap; five others ended before 300 s with
-  more than half his health left. The causes are not traced one by one. Tried, no better: four or five healers, and drawing the oozes off to the side.
+- **25H is seldom won:** 3 of 24 (seeds 6101–6124, 25 Dec 2026; 1 of 24 on seeds 6001–6024 before, so the gain may be chance). Twenty of those fights ended after 330 s, five of the lost
+  ones at 4–12 % of his health.
+  Known causes: an Expunged Gas early in a change of phase, eruptions while the raid is not healed up, phase three begun with oozes alive (the raid then does about 48k a second
+  to him instead of 155–190k), and Mutated Plague's 9th or 10th stack on a tank, whose death heals him. Rising Gods' three 25H kills reach their second change at 180–275 s, ours at 275–390 s.
+- **Tried on 25H, no better (series of 11 fights, too short for small gains):** the camp 24–32 yd in front of the green ooze between the phases (fewer deaths on seeds 11–21, not on 22–32), the
+  ranged who cannot hurt the ooze going after the cloud, Divine Shield and Ice Block as personal defences (their Forbearance and Hypothermia are then missing on whom the ooze holds),
+  four or five healers, drawing the oozes off to the side.
+- **The playbook's `helpers`** (a share rule: how many come to whom the ooze holds) has no field in the tactics editor and is not checked when a playbook is loaded.
+- **Our own choices for 25 [I]:** the camp behind him in phase two, 9 helpers, from how far healers go on healing (20 yd), the health at which each defence is used, Divine Hymn and Divine
+  Sacrifice kept for 8 stacks of the plague in phase three.
 - **A human as the abomination:** the vehicle's bar (Eat Ooze, Regurgitated Ooze, Mutated Slash) is not built; a bot tank drives it (`drive` in script.ts). Its reach (1.5), one action a second,
   how it chooses puddles, and its armour without the raid's debuffs are ours [I].
 - **Choking Gas's −75 % chance to hit** (71278, 71279, aura 54) is not applied; the damage is.

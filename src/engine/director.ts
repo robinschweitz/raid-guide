@@ -12,6 +12,7 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
+import { leadClear } from "./leadClear.ts";
 import { acrossOrder, crossOrder, manOrder, portalOrder } from "./portals.ts";
 import { outwardSpot, wheelSpot } from "./wheel.ts";
 import { offLimits, zonesFor } from "./phase.ts";
@@ -241,6 +242,8 @@ export function planFor(world: World, run: RunState, book: Playbook, b: Unit, un
     run.holdBegan[unit.id] = fightSeconds(world);
   }
 
+  const lead = module.leadsClear && canHold ? leadClear(b, unit, middle, zonesFor(world, module, unit), module.room.ground, module.room.probe) : null;
+  if (lead) return { slot, stage, mode: "hold", spot: lead, leash: 1, why: { kind: "hold", off: bossOff } };
   if (held) {
     spot = held; leash = 1.5; mode = "hold";
     why = { kind: "hold", off: bossOff };
@@ -419,7 +422,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       const zones = zonesFor(world, module, unit);
       const go = (spot: Vec, leash: number, at: string): Order => ({ ...order, mode: "mechanic", rule: rule.id, spot, leash, why: { kind: "rule", rule: rule.id, unit: at } });
       if (def.rule === "share") {
-        const shared = shareSpot(world, unit, named(def.aura), def.hunters, zones, module.room.ground, module.room.floor);
+        const shared = shareSpot(world, unit, named(def.aura), def.hunters, zones, module.room.ground, module.room.floor, rule.helpers);
         if (shared) return go(shared.spot, 2, shared.at);
       } else if (def.rule === "outrun") {
         const run = outrunSpot(world, unit, def.hunters, zones, module.room.ground, module.room.floor);

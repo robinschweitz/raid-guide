@@ -1252,6 +1252,10 @@ export const POSITIVITY_CHECKED: Set<number> = new Set([28305, 70674, 71237, 712
   // Moonkin Aura 24907 (Moonkin Form's trigger, recast with the form in the fight since 17 Dec 2026, stance.ts): two APPLY_AREA_AURA_PARTY 65
   // (MOD_SPELL_CRIT_CHANCE 57, MOD_RATING 189) at TARGET_UNIT_CASTER 1; attributes 0x10; neither aura in the negative switch: positive.
   24907,
+  // Anti-Magic Shell 48707 (SCHOOL_ABSORB 69 and 267 at TARGET_UNIT_CASTER 1) and its runic power 49088 (ENERGIZE at 1): positive (25 Dec 2026).
+  48707, 49088,
+  // Dispersion's mana 60069 (OBS_MOD_POWER 21 of +6 % a second at TARGET_UNIT_CASTER 1; no AURA_IS_DEBUFF, no spell_custom_attr row): positive (25 Dec 2026).
+  60069,
   47476, 49039, 48266, 48265, 33891, 24867, 24864, 17099, 17057, 2893, 3137, 48575, 8983, // The Death Knight and druid kits (17 Dec 2026, above).
   47843, 31117, 57946, 31818, // Unstable Affliction and its backlash; Life Tap and its mana gain on self.
   // 18 Dec 2026 (found by the ground-targeting check): Blood Pact 47982, the Imp's APPLY_AREA_AURA_PARTY 65 of MOD_INCREASE_HEALTH_2 230 +1330

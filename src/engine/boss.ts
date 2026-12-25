@@ -511,6 +511,8 @@ export interface BossModule {
   mechanics: Readonly<Record<string, MechanicDef>>;
   /** The reactions a placement may name, by name. */
   reactions: Readonly<Record<string, ReactionDef>>;
+  /** The tank who holds him (a placement's holdBoss) leads him off burning ground, so that the melee can stand about him (leadClear.ts). */
+  leadsClear?: true;
   /** While this holds, a tank does not walk him back to his spot (a placement's holdBoss). */
   holdBlocked?: Condition;
   spawn(world: World, at: Vec, facing: number): Unit;

@@ -414,6 +414,7 @@ export const AURAS_BUILT: Set<number> = new Set([53 /* PERIODIC_LEECH, Devouring
   186 /* MOD_ATTACKER_SPELL_HIT_CHANCE: the runner's spell hit roll (rolls.ts); a module's spell at a holder an error (taken.ts) */,
   185 /* MOD_ATTACKER_RANGED_HIT_CHANCE: the ranged miss roll's (melee.ts meleeOutcome; Evasion 26669) */,
   AURA.MOD_WEAPON_CRIT_PERCENT /* 52 held, without an item requirement (checkEffects): melee.ts playerCritPercentage (Elemental Devastation 29178) */,
+  267 /* MOD_IMMUNE_AURA_APPLY_SCHOOL: held, read by immunity.ts refusesHarmful (Anti-Magic Shell 48707) */,
   284 /* LINKED: specificMods.ts (Ebon Plague 51735, Crypt Fever 50510) */,
   272 /* IGNORE_MELEE_RESET: swing.ts resetSwingOnCast (Maelstrom Weapon 53817) */,
   AURA.MOD_MECHANIC_DAMAGE_TAKEN_PERCENT /* 255 on the victim: damage.ts damageTaken, melee.ts meleeDamageTaken (Mangle 48566) */,
@@ -1247,7 +1248,7 @@ function areaHook(world: World, caster: Unit, spell: SpellInfo, explicit: Unit |
  */
 export function selectTargets(world: World, caster: Unit, explicit: Unit | null, spell: SpellInfo, ctx?: CastContext, at?: number): { units: Unit[]; masks: number[] | null; finished?: true } {
   const all = spell.effects.reduce((m, e) => m | (1 << e.i), 0);
-  const immuneBits = (u: Unit): number => spell.effects.reduce((m, e) => (isImmuneToEffect(world, u, spell, e) ? m | (1 << e.i) : m), 0);
+  const immuneBits = (u: Unit): number => spell.effects.reduce((m, e) => (isImmuneToEffect(world, u, spell, e, caster) ? m | (1 << e.i) : m), 0);
   const kind = targetKind(spell);
   if (kind === "allyArea" || kind === "allyCasterArea") {
     // Each effect's own selection (S l.995–1007), merged per unit (AddUnitTarget S l.2395–2459): the first effect's order, then the

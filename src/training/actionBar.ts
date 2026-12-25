@@ -197,7 +197,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     // Icebound Fortitude, Strangulate, and the presences Frost and Unholy (stance.ts; Blood is the sheet's own, lit while held).
     // The ghouls (17 Dec 2026, specs.ts KITS): Army of the Dead 42650 and Raise Dead 46584 clicked last (wowtbc.gg's Frost guide: Army before
     // the pull, Raise Dead among the cooldowns; Wowhead's pages could not be read).
-    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48266, 48263, 48265, 42650, 46584],
+    spells: [49909, 49921, 51425, 49930, 55268, 51411, 50842, 49938, 51271, 45529, 47568, 47528, 57623, 49924, 49895, 49941, 56222, 48792, 47476, 48266, 48263, 48265, 42650, 46584, 48707],
     auras: [55095, 55078, 51124, 59052, 48266, 48263, 48265],
   },
   // The Unholy Death Knight (18 Dec 2026): the kit in its order (specs.ts KITS: diseases, Scourge Strike, Blood Strike, Death Coil, Death and
@@ -260,7 +260,7 @@ export const ACTION_BARS: Readonly<Record<string, ActionBar>> = {
     // The full bar's spells (17 Dec 2026, specs.ts KITS) clicked after the S2c2 ones: Strangulate, Lichborne, and the presences (Frost is the
     // sheet's own, lit while held; stance.ts).
     // The ghouls (17 Dec 2026, specs.ts KITS): Army of the Dead 42650 and Raise Dead 46584 clicked last (wowtbc.gg's Blood tank guide).
-    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895, 47476, 49039, 48263, 48266, 48265, 42650, 46584],
+    spells: [56815, 49909, 49921, 50842, 49924, 55262, 48982, 49941, 49938, 45529, 56222, 47528, 47568, 55233, 48792, 49930, 49895, 47476, 49039, 48263, 48266, 48265, 42650, 46584, 48707],
     auras: [55078, 55095, 64859, 49039, 48263, 48266, 48265],
   },
   "druid:healer": {

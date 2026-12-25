@@ -83,12 +83,74 @@ function gatherSpot(world: World, unit: Unit, hunters: readonly string[], zones:
   return spot && { spot: dist(unit.pos, spot) <= TOGETHER ? { ...unit.pos } : spot, at: hunter.kind };
 }
 
+/** Who shares last, if the rule names a number of helpers: the melee and the tanks, who leave the boss for it; as if they stood so much farther off [I]. */
+const late = (unit: Unit): boolean => unit.role === "melee" || unit.role === "tank", LATE = 60;
+
+/** The camp behind the boss: so far from his middle (the melee reach him from there), and how far from it one may stand [I]. */
+const CAMP = 9, CAMPED = 4;
+
+/**
+ * How far from the camp one still stands and casts on [I]: the ranged a little, the melee at the camp itself; a healer HEALS_FROM yards (healsFrom).
+ */
+const stays = (unit: Unit): number => (unit.role === "ranged" || unit.role === "hunter" ? 8 : CAMPED);
+
+/** How far a healer stands from what he should reach, at most [I]: his heals go 40 yd, and the raid stands round it. */
+const HEALS_FROM = 20;
+/**
+ * Where a healer stands for those at `spot`: where he is, if that is near enough and does not burn, else only as far as he must; null: no
+ * healer, or no such place. In the camp itself they walked 60 % of a change of phase and healed 20 % (measured 25 Dec 2026).
+ */
+function healsFrom(unit: Unit, spot: Vec, fine: (p: Vec, margin: number) => boolean): Vec | null {
+  if (unit.role !== "healer") return null;
+  const far = dist(unit.pos, spot);
+  if (far <= HEALS_FROM) return fine(unit.pos, 0.5) ? { ...unit.pos } : null;
+  const p = offset(spot, angleTo(spot, unit.pos), HEALS_FROM - 3);
+  return fine(p, 1.5) ? p : null;
+}
+
+/**
+ * While the hunter comes, chooses or stands among them, the raid camps on one place behind the boss (a share rule with `helpers`, 25 Dec 2026): the
+ * melee go on striking him from there, the ooze has a long walk, and whomever it takes the others stand with already. Before, a melee player
+ * held at the ooze's feet had four others beside him, and they died of it together. The place holds while it is clear and he is near.
+ */
+function campSpot(world: World, unit: Unit, hunters: readonly string[], zones: readonly Zone[], open: (p: Vec) => boolean): { spot: Vec; at: string } | null {
+  const module = bossOf(world.boss!), run = world.run!, boss = inWorld(world).find((u) => u.kind === "boss");
+  const hunter = inWorld(world).find((u) => u.alive && hunters.includes(u.kind)) ?? (module.arriving?.(world) ?? []).find((u) => hunters.includes(u.kind));
+  if (!hunter || !boss || boss.target === unit.id) return null;
+  const fine = (p: Vec, margin: number) => open(p) && !burns(p, zones, margin), held = run.gather;
+  const tank = boss.target === null ? undefined : world.units[boss.target], back = tank ? angleTo(tank.pos, boss.pos) : boss.facing + Math.PI;
+  let spot = held && fine(held.spot, 1.5) && dist(held.spot, boss.pos) <= boss.combatReach + 2.5 ? held.spot : null;
+  if (!spot) {
+    for (const margin of [CAMPED + 1, 2]) for (let i = 0; i < 24 && !spot; i++) {
+      const p = offset(boss.pos, back + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 12, CAMP);
+      if (fine(p, margin) && (!tank || dist(p, tank.pos) > 6)) spot = p;
+    }
+    if (!spot) return null;
+    run.gather = { spot, until: world.time + GATHERED };
+  }
+  const heals = healsFrom(unit, spot, fine);
+  if (heals) return { spot: heals, at: hunter.kind };
+  const here = dist(unit.pos, spot) <= stays(unit) && fine(unit.pos, 0.5) && (unit.role !== "melee" || dist(unit.pos, boss.pos) <= boss.combatReach + 2.5);
+  return { spot: here ? { ...unit.pos } : spot, at: hunter.kind };
+}
+
 /** Where `unit` stands to share what comes down on whoever holds `aura`; null: nobody holds it, or he does himself. */
-export function shareSpot(world: World, unit: Unit, aura: number, hunters: readonly string[], zones: readonly Zone[], ground: RoomDef["ground"], z: number): { spot: Vec; at: string } | null {
+export function shareSpot(world: World, unit: Unit, aura: number, hunters: readonly string[], zones: readonly Zone[], ground: RoomDef["ground"], z: number, helpers?: number): { spot: Vec; at: string } | null {
   const open = (p: Vec): boolean => ground === undefined || ground(p.x, p.y, z) !== undefined;
   const holder = inWorld(world).find((u) => u.kind === "player" && u.alive && hasAura(u, aura));
-  if (!holder) return gatherSpot(world, unit, hunters, zones, open);
+  if (!holder) {
+    return helpers === undefined ? gatherSpot(world, unit, hunters, zones, open) : campSpot(world, unit, hunters, zones, open);
+  }
   if (holder === unit) return null;
+  if (helpers !== undefined) {
+    const cost = (u: Unit) => dist(u.pos, holder.pos) + (late(u) ? LATE : 0);
+    const nearer = inWorld(world).filter((u) => u.kind === "player" && u.alive && u !== holder && u !== unit && (cost(u) < cost(unit) || cost(u) === cost(unit) && u.id < unit.id)).length;
+    // A healer who is not needed heals on from there; without this he walked to his place and back for each one it held.
+    if (nearer >= helpers) {
+      const heals = healsFrom(unit, holder.pos, (p, margin) => open(p) && !burns(p, zones, margin));
+      return heals && { spot: heals, at: holder.kind };
+    }
+  }
   // Near enough already: he stays and fights.
   if (dist(unit.pos, holder.pos) <= CLOSE && !burns(unit.pos, zones, 0.5)) return { spot: { ...unit.pos }, at: holder.kind };
   // Not before he has to: the way there, and a moment more, against the hunter's own.
@@ -109,7 +171,7 @@ export function shareSpot(world: World, unit: Unit, aura: number, hunters: reado
 }
 
 /** He stands and fights while his hunter is farther than this; how far he runs at once; how far he looks beyond that; how far from a healer. */
-const OUTRUN_REST = 20, OUTRUN_LEGS = [14, 22, 30], OUTRUN_ON = 24, HEALED = 30, UNHEALED = 1.5;
+const OUTRUN_REST = 20, OUTRUN_LEGS = [14, 22, 30], OUTRUN_ON = 24, ROOMY = 6, AHEAD_LEGS = 4, AHEAD_LEG = 14, AHEAD_WAYS = 24, HEALED = 30, UNHEALED = 1.5;
 /**
  * Where a player whom one of `hunters` follows runs: of 24 directions and three lengths the leg that keeps the hunter farthest from him while
  * he walks it (the hunter's own pace against his), over open floor, off burning ground, near a healer and with a way on from there. He keeps his leg until it is
@@ -144,7 +206,31 @@ export function outrunSpot(world: World, unit: Unit, hunters: readonly string[],
   /** Yards beyond the reach of the nearest healer (40 yd, less the walk while he heals). */
   const unhealed = (p: Vec) => (healers.length ? Math.max(0, Math.min(...healers.map((u) => dist(u.pos, p))) - HEALED) : 0);
   // Slower than he is, he lets it come; as fast as he is or faster, he uses every second of his start.
-  if (chase < speed && dist(unit.pos, hunter.pos) - touch > OUTRUN_REST && !burns(unit.pos, zones) && unhealed(unit.pos) === 0) { delete unit.ai.outrun; return { spot: { ...unit.pos }, from: hunter }; }
+  // Not at a wall or in a corner though: what slows it may end at any moment (the abomination's ooze, as his phase does).
+  const roomy = (): boolean => Array.from({ length: 12 }, (_, i) => offset(unit.pos, (i * Math.PI) / 6, OUTRUN_ON)).filter((p) => free(p)).length >= ROOMY;
+  if (chase < speed && dist(unit.pos, hunter.pos) - touch > OUTRUN_REST && !burns(unit.pos, zones) && unhealed(unit.pos) === 0 && roomy()) { delete unit.ai.outrun; return { spot: { ...unit.pos }, from: hunter }; }
+  // A hunter as fast as he is gains on every bend, so he looks four legs ahead (a beam of the best ways) and takes the first of the best way.
+  if (chase >= speed) {
+    interface Way { me: Vec; it: Vec; first: Vec | null; heading: number; score: number; cost: number }
+    let ways: Way[] = [{ me: unit.pos, it: hunter.pos, first: null, heading: angleTo(hunter.pos, unit.pos), score: 0, cost: 0 }], last = ways[0]!;
+    for (let leg = 0; leg < AHEAD_LEGS; leg++) {
+      const next: Way[] = [];
+      for (const way of ways) for (let i = 0; i < 16; i++) {
+        const p = offset(way.me, way.heading + (i * Math.PI) / 8, AHEAD_LEG);
+        if (!free(p, way.me)) continue;
+        const gap = gaps(p, way.me, way.it);
+        if (gap.least <= 0.5) continue;
+        let burning = 0;
+        for (let d = 2; d <= AHEAD_LEG; d += 2) if (burns(moveTowards(way.me, p, d), zones, 0)) burning += 2;
+        const cost = way.cost + 0.3 * burning + 0.2 * Math.max(0, unhealed(p));
+        next.push({ me: p, it: gap.it, first: way.first ?? p, heading: angleTo(way.me, p), score: gap.last - cost, cost });
+      }
+      if (!next.length) break;
+      ways = next.sort((x, y) => y.score - x.score).slice(0, AHEAD_WAYS);
+      last = ways[0]!;
+    }
+    if (last.first) { unit.ai.outrun = last.first; return { spot: last.first, from: hunter }; }
+  }
   let best: Vec | null = null, bestScore = -Infinity, firstBest = -Infinity;
   const away = angleTo(hunter.pos, unit.pos);
   for (const leg of OUTRUN_LEGS) for (let i = 0; i < 24; i++) {
@@ -163,7 +249,9 @@ export function outrunSpot(world: World, unit: Unit, hunters: readonly string[],
       const next = gaps(q, p, first.it);
       on = Math.max(on, 3 * Math.min(next.least, 8) + next.last);
     }
-    const score = 3 * Math.min(first.least, 8) + first.last / 2 + (on === -Infinity ? -30 : on) - 1.5 * burning - (burns(p, zones) ? 15 : 0) - UNHEALED * unhealed(p);
+    // As fast as he is, it kills the raid as it reaches him: rather a few seconds in a puddle.
+    const heat = chase < speed ? 1 : 0.4;
+    const score = 3 * Math.min(first.least, 8) + first.last / 2 + (on === -Infinity ? -30 : on) - heat * (1.5 * burning + (burns(p, zones) ? 15 : 0)) - UNHEALED * unhealed(p);
     if (score > bestScore) { best = p; bestScore = score; }
   }
   if (!best) return { spot: { ...unit.pos }, from: hunter };
@@ -208,6 +296,8 @@ function clearOf(world: World, unit: Unit, hunters: readonly string[], zones: re
 const APART = 7;
 /** And at most this far from the nearest who can take it [I]. */
 const NEAR_TAKER = 12;
+/** Below this share of his health a bearer hands it on at once [I]. */
+const WEAK = 0.45;
 
 /**
  * Who bears a debuff that passes to whoever comes near (`aura`): he stands off from the others near his own place, never far from who can
@@ -218,6 +308,8 @@ export function passSpot(world: World, unit: Unit, own: Vec, aura: number, left:
   const all = inWorld(world).filter((u) => u.kind === "player" && u.alive), bearer = all.find((u) => hasAura(u, aura));
   if (!bearer) return null;
   const taker = all.filter((u) => u !== bearer && u.role !== "tank" && may(u)).sort((a, b) => dist(a.pos, bearer.pos) - dist(b.pos, bearer.pos) || a.id - b.id)[0];
+  // At once if he would not live that long: low already, or one who may not have it (he had it before and it hurts him 3.5 times as much).
+  if (taker && (bearer.hp < WEAK * bearer.maxHp || !may(bearer))) left = 0;
   if (left > (taker ? Math.max(0, dist(taker.pos, bearer.pos) - 3) / (2 * RUN) : 0)) {
     if (bearer !== unit) return null;
     if (taker && dist(own, taker.pos) > NEAR_TAKER) own = offset(taker.pos, angleTo(taker.pos, own), NEAR_TAKER);

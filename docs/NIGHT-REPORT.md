@@ -7996,3 +7996,28 @@ The type-check; one Saurfang 10N fight (won) after the shared changes.
 ## Gaps and not verified
 
 docs/GAPS.md, "Icecrown Gunship Battle". Golden and the test suite were not run (the owner's word: implement first).
+
+# Stage: Professor Putricide, 25 heroic (25 Dec 2026)
+
+## Result
+
+| Mode | Won | Seeds |
+| --- | --- | --- |
+| 10N, 25N, 10H | 8 of 8 each | 1–8 |
+| 25H | 3 of 24 (1 of 24 before, on other seeds; may be chance) | 6101–6124 |
+
+## Built
+
+- Bots: a camp behind the boss while the green ooze comes (phase two), a limited number of helpers at its eruption, healers who stand and heal instead of walking with the raid, dealers who
+  step aside in time from who runs before the cloud (leadClear.ts), a way out from the cloud planned four legs ahead, the plague handed on at once by who is weak.
+- Anti-Magic Shell 48707 for every Death Knight, also on the player's bar; the counter "mutated" (stacks of Mutated Plague) for playbook rules.
+- Playbook, 25 players only: personal defences when weak; Divine Hymn and Divine Sacrifice late in phase three.
+
+## Checked
+
+Golden: all 36 runs identical. Two fights each of Marrowgar, Lady Deathwhisper, Saurfang, Festergut, the Council and Lana'thel in 25H: 12 of 12 won. The tests of the Death Knight's kit, the
+bars, the boss modules, every button and Putricide pass; four expectations were brought up to date, one of them ("sight", a refusal key) left over from Sindragosa's stage.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Professor Putricide". The whole test suite was not run; no look in the browser; no AzerothCore reference run.

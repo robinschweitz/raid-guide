@@ -114,6 +114,31 @@ auraScripts["spell_dk_spell_deflection"] = {
   },
 };
 
+/** SPELL_DK_RUNIC_POWER_ENERGIZE (DK enum l.34–110). */
+const RUNIC_POWER_ENERGIZE = 49088;
+
+// 48707 Anti-Magic Shell (DK l.1075–1131). Its effect 1 refuses harmful auras of every magic school (MOD_IMMUNE_AURA_APPLY_SCHOOL 267,
+// immunity.ts). Not built: its immunity to Cyclone 33786 (HandleEffectApply l.1110–1114).
+auraScripts["spell_dk_anti_magic_shell_self"] = {
+  casts: SCRIPT_CASTS.spell_dk_anti_magic_shell_self,
+  // CalculateAmount (l.1092–1095): effect 1's points in percent of the caster's maximum health, in all.
+  calcAmount: { 0: (c) => pctOfMaxHealth(c.caster, calcValue(c.caster, { ...recordOf(c.spell)!, id: c.spell }, 1, unitRng(c.world, c.caster))) },
+  absorb: {
+    // Absorb (l.1097–1100): effect 0's percent of the damage, at most that share of the holder's maximum health in one hit. absorbDamage
+    // keeps it within the damage, and not within what the aura has left, as the core does (U l.2464).
+    0: (c) => {
+      const record = { ...recordOf(c.spell)!, id: c.spell }, rng = unitRng(c.world, c.holder);
+      return Math.min(pctOf(c.damage, calcValue(c.holder, record, 0, rng)), pctOfMaxHealth(c.holder, calcValue(c.holder, record, 1, rng)));
+    },
+  },
+  // Trigger (l.1102–1108): 20 % of the absorbed as runic power (in tenths).
+  afterAbsorb: {
+    0: (c, absorbed) => {
+      castTriggered(c.world, c.holder, c.holder, RUNIC_POWER_ENERGIZE, c.at, { amounts: { 0: pctOf(absorbed, 20) }, triggeredBy: c.spell });
+    },
+  },
+};
+
 /** SPELL_DK_WILL_OF_THE_NECROPOLIS_TALENT_R1 (DK enum l.34–110). */
 const WOTN_TALENT_R1 = 49189;
 

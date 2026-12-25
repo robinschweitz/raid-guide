@@ -126,7 +126,7 @@ test("the plague's bearer keeps near who can take it, and both start early enoug
   for (const u of all) u.pos = { x, y: y - 20 };
   bearer.pos = { x, y: y + 14 };
   addAura(f.world, bearer, S.unboundPlague, 60000, f.him);
-  const may = (u: Unit) => u !== bearer;
+  const may = () => true;
   const waits = passSpot(f.world, bearer, { x, y: y + 30 }, S.unboundPlague, 8, may, [])!;
   assert.equal(waits.to, bearer);
   assert.ok(dist(waits.spot, { x, y: y - 20 }) <= 13, "not 50 yd away behind the boss");
@@ -134,6 +134,10 @@ test("the plague's bearer keeps near who can take it, and both start early enoug
   const goes = passSpot(f.world, bearer, { x, y }, S.unboundPlague, 2, may, [])!;
   assert.notEqual(goes.to, bearer);
   assert.equal(passSpot(f.world, goes.to, { x, y }, S.unboundPlague, 2, may, [])!.to, bearer);
+  // Who had it before, or is low already, does not wait with it (25 Dec 2026).
+  assert.equal(passSpot(f.world, bearer, { x, y }, S.unboundPlague, 8, (u) => u !== bearer, [])!.to, goes.to);
+  bearer.hp = 0.4 * bearer.maxHp;
+  assert.equal(passSpot(f.world, bearer, { x, y }, S.unboundPlague, 8, may, [])!.to, goes.to);
 });
 
 test("a healer whose place burns or lies out of range takes a clear one from which he reaches the tank", () => {

@@ -311,9 +311,21 @@ function immuneEffect(unit: Unit, t: CreatureImmunity, spell: SpellInfo, e: Effe
 }
 
 /** Whether the unit is immune to effect `e` of the spell (an effect AddUnitTarget drops from the target's mask, S l.2414–2416). */
-export function isImmuneToEffect(world: World, unit: Unit, spell: SpellInfo, e: EffectData): boolean {
+export function isImmuneToEffect(world: World, unit: Unit, spell: SpellInfo, e: EffectData, caster: Unit | null = null): boolean {
   const t = templateOf(world, unit);
-  return t !== null && immuneEffect(unit, t, spell, e);
+  return t !== null ? immuneEffect(unit, t, spell, e) : caster !== null && refusesHarmful(world, unit, spell, e, caster);
+}
+
+/**
+ * The harmful-apply immunity of a player (Unit::IsImmunedToSpellEffect, U l.9936–9957): an aura effect of a spell of a school in the misc of
+ * a held MOD_IMMUNE_AURA_APPLY_SCHOOL 267 (Anti-Magic Shell 48707), from a caster who is not friendly to him or by a spell with
+ * SPELL_ATTR1_IMMUNITY_TO_HOSTILE_AND_FRIENDLY_EFFECTS; not with SPELL_ATTR3_ALWAYS_HIT or SPELL_ATTR2_NO_SCHOOL_IMMUNITIES. For the spells
+ * the runner casts; a boss module's own debuffs do not ask it (docs/GAPS.md).
+ */
+function refusesHarmful(world: World, unit: Unit, spell: SpellInfo, e: EffectData, caster: Unit): boolean {
+  if (!e.aura || !holdsAuraType(unit, [IMMUNE_AURA_APPLY_SCHOOL]) || hasAttr(spell, ALWAYS_HIT) || hasAttr(spell, NO_SCHOOL_IMMUNITIES)) return false;
+  const covered = unit.auras.some((a) => recordOf(a.spell)?.effects.some((x) => x.aura === IMMUNE_AURA_APPLY_SCHOOL && (x.misc & spell.school) !== 0));
+  return covered && (hasAttr(spell, HOSTILE_AND_FRIENDLY) || !friendlyTo(world, caster, unit));
 }
 
 /** SPELL_AURA_MECHANIC_IMMUNITY (SAD l.140). */
