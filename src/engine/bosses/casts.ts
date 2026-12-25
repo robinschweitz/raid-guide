@@ -24,6 +24,8 @@ export const MODULE_CASTS: readonly number[] = [
   69649, 73061, 71077, 70123,
   // The Lich King: Infest, Remorseless Winter, Quake, Pain and Suffering, Defile, Vile Spirits; Soul Shriek, Shockwave, Enrage, Life Siphon, Soul Rip.
   70541, 68981, 72262, 72133, 72762, 70498, 69242, 72149, 72143, 73488, 69397,
+  // Halion: Flame Breath, Dark Breath, Twilight Phasing, Twilight Division.
+  74525, 74806, 74808, 75063,
 ];
 
 /**
@@ -53,7 +55,9 @@ export const MODULE_DEBUFFS: readonly number[] = [71204, 69279, 69291, 70953, 71
   // Sindragosa: Chilled to the Bone, Unchained Magic, Instability, Frost Beacon, Ice Tomb, Asphyxiation, Mystic Buffet.
   70106, 69762, 69766, 70126, 70157, 71665, 70127,
   // The Lich King: Necrotic Plague, Soul Reaper, Harvest Soul (both), the Val'kyr's grip.
-  70337, 69409, 68980, 73654, 68985];
+  70337, 69409, 68980, 73654, 68985,
+  // Halion: Fiery Combustion, Soul Consumption, their marks, Combustion's burning.
+  74562, 74792, 74567, 74795, 75883];
 
 /**
  * Every spell a boss module deals damage with (dealDamage, strike), for tools/character-data.ts: the export gives each its
@@ -90,6 +94,9 @@ export const MODULE_DAMAGE: readonly number[] = [
   // The Lich King: Infest, Remorseless Winter, Pain and Suffering, Soul Shriek, Ice Pulse, Ice Burst, Defile, Soul Reaper (a melee spell and its end),
   // Shadow Trap, Life Siphon, Spirit Burst, Harvest Soul (both), Explosion, Necrotic Plague, Shockwave (a melee spell), Soul Rip.
   70541, 68983, 72133, 69242, 69099, 69108, 72754, 69409, 73529, 73488, 70503, 68980, 73654, 73576, 70337, 72149, 69397,
+  // Halion: Cleave (a melee spell, strike), Tail Lash, both breaths, Meteor Strike with its fire and flames, Fiery Combustion and Soul Consumption with
+  // their blasts, ground and burning, Dusk Shroud, Twilight Cutter, Twilight Pulse, Blazing Aura.
+  74524, 74531, 74525, 74806, 74648, 74712, 74717, 74562, 74792, 74607, 74799, 74630, 74802, 75883, 75483, 74769, 78862, 75886,
 ];
 
 /**

@@ -19,12 +19,12 @@ import { isMoving, withinMeleeRange } from "./spells/reach.ts";
 import { angleTo, dist, dist3, offset, type Vec } from "./geometry.ts";
 import { movePoint, normalize as normalizeAngle, stopMoving } from "./movement.ts";
 import { planMove as planned, waitsForChannel } from "./channelGuard.ts";
-import { samePhase } from "./phase.ts";
+import { inPhaseOf, samePhase } from "./phase.ts";
 import { interruptCastEffect, interruptModuleCast, isSilenced, moduleCastRefusal, startCast } from "./creature.ts";
 import { CROWD_CONTROL_CASTS } from "./bosses/casts.ts";
 import { AURA_EFFECTS, EFFECT, moduleCastOf, PREVENTION, recordOf, specTalentsOf, spellInfo } from "./spells/data.ts";
 import { isImmuneToEffect, isImmuneToSpell } from "./spells/immunity.ts";
-import { emit, inWorld, type System } from "./world.ts";
+import { bossFor, emit, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss } from "./director.ts";
 import { isAttackable } from "./units.ts";
@@ -721,8 +721,8 @@ function comeBack(world: World, bot: Unit, zones: readonly Zone[]): void {
 }
 
 export const bots: System = (world) => {
-  const run = world.run, b = boss(world);
-  if (!run || !b || !world.boss) return;
+  const run = world.run, fought = boss(world);
+  if (!run || !fought || !world.boss) return;
   const module = bossOf(world.boss);
   const seconds = world.step / 1000;
   // A lab target's attackers (BossModule.lab, the training dummy) keep attacking after its combat ends, as a player does: auto
@@ -733,14 +733,14 @@ export const bots: System = (world) => {
   // The kill order: the playbook's (by slot) when it names one, else the module's (by role).
   // The owner's own target rules (ownRules.ts) come first, each while it holds for the bot.
   const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false, each: (r.do as { each?: number[] }).each,
-    applies: (bot: Unit) => r.slots.includes(run.slotOf[bot.id] ?? "") && ruleHolds(world, r, bot, b) })) : []));
+    applies: (bot: Unit) => r.slots.includes(run.slotOf[bot.id] ?? "") && ruleHolds(world, r, bot, bossFor(world, bot) ?? fought) })) : []));
   const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", each: undefined, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
     ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, each: undefined, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
-  const zones = module.zones(world);
+  const everywhere = module.zones(world);
   // The boss's casts, and those of the other creatures the raid fights (Valithria's Risen Archmages).
-  if (fighting) for (const u of [b, ...inWorld(world).filter((u) => u !== b && u.cast !== null && u.kind !== "player" && isAttackable(world, u))]) if (u.alive) interrupts(world, run, module, u);
+  if (fighting) for (const u of [fought, ...inWorld(world).filter((u) => u !== fought && u.cast !== null && u.kind !== "player" && isAttackable(world, u))]) if (u.alive) interrupts(world, run, module, u);
   // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): a runner paladin's cast at the rule's moment.
   if (fighting) divineSacrificeRules(world);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): a runner priest's cast at the rule's target.
@@ -749,9 +749,11 @@ export const bots: System = (world) => {
   if (fighting) ownCastRules(world);
   // The raid's Heroism where the playbook has no rule for it (raidHeroism.ts).
   if (fighting) raidHeroism(world);
-  if (fighting) traps(world, run, b);
+  if (fighting) traps(world, run, fought);
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
+    // His own side's boss and burning ground (Halion's two realms).
+    const b = bossFor(world, bot) ?? fought, zones = inPhaseOf(everywhere, bot), kept = module.keepOff ? [...zones, ...module.keepOff(world, bot)] : zones;
     if (fighting && bot.kind === "player" && bot.role) comeBack(world, bot, zones);
     if (bot.kind !== "player" || !bot.alive || !bot.role) continue;
     // A caster of the spell runner (casters.ts) holds unless this step finds it a target below.
@@ -878,12 +880,12 @@ export const bots: System = (world) => {
     if (fire && avoiding && awaiting) {
       if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);
     } else if (fire && avoiding) {
-      if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking || (fire.lands && order) ? order!.spot : null, zones,
+      if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking || (fire.lands && order) ? order!.spot : null, kept,
         module.apart === undefined || bot.role === "melee" || bot.role === "tank" ? null
           : { places: inWorld(world).flatMap((u) => (u.kind === "player" && u.alive && u !== bot ? [u.move.kind === "point" ? u.move.to : u.pos] : [])), apart: module.apart }), RUN, 2);
     } else if (walking) {
       const beside = bot.role === "melee" && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind") ? clearWay(bot, order.spot, module.fronts?.(world) ?? []) : order.spot;
-      const to = order.kites ? order.spot : module.staysInRange ? wayRound(bot.pos, beside, zones, (p) => module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) : around(bot.pos, beside, zones);
+      const to = order.kites ? order.spot : module.staysInRange ? wayRound(bot.pos, beside, kept, (p) => module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) : around(bot.pos, beside, zones);
       // A missile still to come down across the way: wait for it.
       if (!order.kites && zones.some((z) => z.lands && wayDistance(z.pos, bot.pos, to) <= inside(z))) {
         if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);

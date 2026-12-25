@@ -2935,3 +2935,18 @@ gave one override, the Raging Spirits' 18 s in the second transition.
 - **Not built:** Fury of Frostmourne and the outro, his intro, the immunity of Terenas' and the warden's blows to dodge and parry, the raid's debuffs in the plague's damage on his own adds.
 - The deDE rows lack Terenas Menethil's name; it is the same in both languages (tools/boss-texts.ts --same).
 - Not verified: no test of his own, the test suite and golden not run since; not looked at in the browser; no AzerothCore reference run.
+
+## Halion (25 Dec 2026)
+
+Built from AzerothCore's boss_halion.cpp, with Rising Gods' timers where its logs differ (Soul Consumption every 25 s, AzerothCore 20 s). Three phases, both realms, the shared health and Corporeality.
+
+- **Not won in heroic yet.** 10H 0 of 6 (seeds 1–6, two of them lost below 6 % of his health), 25H never past phase 1 when last run: the Living Infernos and Embers overrun the raid.
+- What decides the lost fights: his Twilight Cutter hits those inside who are slowed or late (74769); one tank a realm dies to a breath and two hits at once; when the inside is dead he heals until the berserk.
+- [I] The orbs turn evenly round the ring; AzerothCore moves them along a waypoint path.
+- [I] A realm without players does not reset the fight. AzerothCore evades.
+- Simplified: the fire ring's damage, Soul Consumption's pull and slow, Tail Lash's stun, Cleave's exact arc. The Combustion's throw ends at the ring.
+- [I] Twilight Mending heals 2 % a tick. The portals are drawn as a creature, not as the game object.
+- [I] The raid's places, the walk with the orbs (rule "wheel"), the carrying of the marks to the edge (rule "outward") and the time the dispels wait (8 s at most).
+- The dispels are playbook rules for every class that has one; the druid's stays off in his rotation, as the owner set it.
+- No AzerothCore reference run, no test of its own, no look in the browser.
+- The Ruby Sanctum's three mini bosses are not built.

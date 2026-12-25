@@ -7,7 +7,7 @@ import type { Vec } from "./geometry.ts";
 import type { StreamEventBody } from "./stream.ts";
 import type { Unit, World } from "./types.ts";
 import { relinkPets } from "./petOwners.ts";
-import { overHooks } from "./hooks.ts";
+import { bossHooks, overHooks } from "./hooks.ts";
 
 export type System = (world: World) => void;
 
@@ -68,6 +68,12 @@ export function inWorld(world: World): Unit[] {
 /** The boss whom the raid fights now (World.focus), else the unit of kind "boss". */
 export function bossUnit(world: World): Unit | undefined {
   return world.focus === undefined ? inWorld(world).find((u) => u.kind === "boss") : world.units[world.focus];
+}
+
+/** The boss this player fights: with one on each side (hooks.ts bossHooks: Halion's two realms) the one on his, else the raid's. */
+export function bossFor(world: World, unit: Unit): Unit | undefined {
+  const hook = world.boss === undefined ? undefined : bossHooks[world.boss];
+  return hook ? hook(world, unit) : bossUnit(world);
 }
 
 /**

@@ -81,7 +81,8 @@ export function wayRound(from: Vec, to: Vec, zones: readonly Zone[], open: (p: V
   const nodes: Vec[] = [from, to];
   for (const zone of zones) for (let i = 0; i < CORNERS; i++) {
     const p = offset(zone.pos, (i * 2 * Math.PI) / CORNERS, (zone.radius + 0.5) / Math.cos(Math.PI / CORNERS) + BESIDE);
-    if (open(p) && !burns(p, zones, 0.5)) nodes.push(p);
+    // A corner he stands at is no turn: the way on from it is the way on from here.
+    if (dist(from, p) > 0.5 && open(p) && !burns(p, zones, 0.5)) nodes.push(p);
   }
   const cost = nodes.map((_, i) => (i ? Infinity : 0)), before = nodes.map(() => 0), done = nodes.map(() => false);
   for (;;) {

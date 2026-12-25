@@ -7960,3 +7960,21 @@ Fresh seeds. The Blood-Queen's heroic series was stopped early (the owner: imple
 **Gaps:** docs/GAPS.md, "The Blood Prince Council" and "Blood-Queen Lana'thel".
 
 **Not verified:** the test suite was stopped after a third of its files (210 passed, none failed). No new series after the last shared changes. No look at the Blood-Queen in the browser, no AzerothCore reference run.
+
+## Halion (25 Dec 2026)
+
+| Fight | 10N | 25N | 10H | 25H |
+| --- | --- | --- | --- | --- |
+| Halion, seeds 1–6 | 5 of 6 | 4 of 6 | 0 of 6 | 0 of 6 (before the last changes) |
+
+**Built**
+- Halion in all four modes (src/engine/bosses/halion) with a playbook: both realms, portals, Corporeality, the orbs and their cutters, the marks and their blasts, heroic meteors and adds.
+- Rules for the playbook: go through a portal in or out, walk round with turning beams, carry a mark to the edge. A bot plans by the boss of its own realm.
+- Bots keep off ground before and behind a dragon when they flee, and a tank leaves fire along his own line so the boss does not turn.
+
+**Checked**
+- TypeScript without errors. Two fights each of Marrowgar, Saurfang, Lady Deathwhisper, Rotface, Festergut, the Council, Lana'thel and Sindragosa after the shared changes: 16 of 16 won.
+
+**Gaps:** docs/GAPS.md, "Halion".
+
+**Not verified:** golden and the test suite were not run (the owner: implement now, test later). No look in the browser, no AzerothCore reference run.

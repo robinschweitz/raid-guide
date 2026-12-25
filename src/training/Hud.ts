@@ -9,7 +9,7 @@
 // shows the client's targeting cursor. The human's pet (18 Dec 2026, petBar.ts): its frame under the player's and its bar above the action bar,
 // for any pet kind.
 
-import { bossUnit, inWorld } from "../engine/world.ts";
+import { bossFor, bossUnit, inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import { eventsOf } from "../engine/stream.ts";
@@ -608,7 +608,7 @@ export class Hud {
   pressed(n: number, now: number): void { this.#flash.set(n, now + 150); }
 
   update(world: World, me: Unit | undefined, now: number): void {
-    const boss = bossUnit(world)!;
+    const boss = (me && bossFor(world, me)) ?? bossUnit(world)!;
     const bar = (frame: HTMLElement, selector: string, value: number, max: number, text: string) => {
       const b = frame.querySelector(selector) as HTMLElement;
       (b.firstElementChild as HTMLElement).style.width = `${max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0}%`;

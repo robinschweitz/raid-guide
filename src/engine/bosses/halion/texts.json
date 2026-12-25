@@ -1,0 +1,176 @@
+{
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "names": {
+    "39863": {
+      "enGB": "Halion",
+      "deDE": "Halion"
+    },
+    "40142": {
+      "enGB": "Halion",
+      "deDE": "Halion"
+    },
+    "40681": {
+      "enGB": "Living Inferno",
+      "deDE": "Lebendiges Inferno"
+    },
+    "40683": {
+      "enGB": "Living Ember",
+      "deDE": "Lebendiger Funken"
+    }
+  },
+  "texts": [
+    {
+      "creature": 39863,
+      "group": 0,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Without pressure in both realms, %s begins to regenerate.",
+      "deDE": "Ohne Druck aus beiden Welten beginnt %s, sich zu regenerieren."
+    },
+    {
+      "creature": 39863,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17499,
+      "enGB": "Meddlesome insects! You are too late. The Ruby Sanctum is lost!",
+      "deDE": "Lästige Insekten! Ihr kommt zu spät. Das Rubinsanktum ist verloren!"
+    },
+    {
+      "creature": 39863,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17500,
+      "enGB": "Your world teeters on the brink of annihilation. You will ALL bear witness to the coming of a new age of DESTRUCTION!",
+      "deDE": "Eure Welt steht auf Messers Schneide. Ihr ALLE werdet Zeuge des Anbeginns eines neuen Zeitalters der ZERSTÖRUNG!"
+    },
+    {
+      "creature": 39863,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17505,
+      "enGB": "The heavens burn!",
+      "deDE": "Die Himmel brennen!"
+    },
+    {
+      "creature": 39863,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17507,
+      "enGB": "You will find only suffering within the realm of twilight! Enter if you dare!",
+      "deDE": "Ihr werdet im Reich des Zwielichts nur Leid finden! Tretet ein, wenn ihr es wagt!"
+    },
+    {
+      "creature": 39863,
+      "group": 5,
+      "id": 0,
+      "type": 14,
+      "sound": 17503,
+      "enGB": "Relish this victory, mortals, for it will be your last. This world will burn with the master's return!",
+      "deDE": "Genießt euren Sieg, Sterbliche, denn es war euer letzter. Bei der Rückkehr des Meisters wird diese Welt brennen!"
+    },
+    {
+      "creature": 39863,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17501,
+      "enGB": "Another \"hero\" falls.",
+      "deDE": "Ein weiterer \"Held\" geht dahin."
+    },
+    {
+      "creature": 39863,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 17504,
+      "enGB": "Not good enough....",
+      "deDE": "Nicht gut genug..."
+    },
+    {
+      "creature": 39863,
+      "group": 8,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Your efforts force %s further out of the physical realm!",
+      "deDE": "Eure Bestrebungen zwingen %s weiter aus dieser Welt heraus!"
+    },
+    {
+      "creature": 39863,
+      "group": 9,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Your companions' efforts force %s further into the physical realm!",
+      "deDE": "Die Bestrebungen Eurer Verbündeten zwingen %s weiter in diese Welt!"
+    },
+    {
+      "creature": 40142,
+      "group": 0,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Without pressure in both realms, %s begins to regenerate.",
+      "deDE": "Ohne Druck aus beiden Welten beginnt %s, sich zu regenerieren."
+    },
+    {
+      "creature": 40142,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17506,
+      "enGB": "Beware the shadow!",
+      "deDE": "Hütet euch vor dem Schatten!"
+    },
+    {
+      "creature": 40142,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17508,
+      "enGB": "I am the light and the darkness! Cower, mortals, before the herald of Deathwing!",
+      "deDE": "Ich bin das Licht und die Dunkelheit! Zittert, Sterbliche, vor dem Herold Todesschwinges!"
+    },
+    {
+      "creature": 40142,
+      "group": 3,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Your companions' efforts force %s further into the twilight realm!",
+      "deDE": "Die Bestrebungen Eurer Verbündeten zwingen %s weiter in das Zwielichtreich!"
+    },
+    {
+      "creature": 40142,
+      "group": 4,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "Your efforts force %s further out of the twilight realm!",
+      "deDE": "Eure Bestrebungen zwingen %s weiter aus dem Zwielichtreich heraus!"
+    },
+    {
+      "creature": 40142,
+      "group": 5,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "The orbiting spheres pulse with dark energy!",
+      "deDE": "Die kreisenden Sphären pulsieren vor dunkler Energie!"
+    },
+    {
+      "creature": 40142,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17501,
+      "enGB": "Another \"hero\" falls.",
+      "deDE": "Ein weiterer \"Held\" geht dahin."
+    }
+  ]
+}

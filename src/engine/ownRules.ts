@@ -14,7 +14,8 @@ import type { OwnRule, Playbook, RuleCondition } from "./playbook.ts";
 import type { Unit, World } from "./types.ts";
 import { isHeroic } from "./types.ts";
 import { hasAura, stacksOf, threatValue } from "./combat.ts";
-import { inWorld, bossUnit } from "./world.ts";
+import { bossFor, bossUnit, inWorld } from "./world.ts";
+import { samePhase } from "./phase.ts";
 import { bossOf, incapacitated } from "./bosses/index.ts";
 import { sizeOf } from "./raid.ts";
 import { KITS, SPECS, STANCE_SPELLS, specKeyOf } from "./character/specs.ts";
@@ -153,7 +154,7 @@ export function heldByRules(world: World, unit: Unit): number[] {
   let boss: Unit | undefined;
   for (const rule of world.playbook?.rules ?? []) {
     if (!("hold" in rule.do) || !rule.slots.includes(world.run?.slotOf[unit.id] ?? "")) continue;
-    boss ??= [bossUnit(world)].find((u) => u?.alive);
+    boss ??= [bossFor(world, unit)].find((u) => u?.alive);
     if (boss && ruleHolds(world, rule, unit, boss)) out.push(rule.do.hold);
   }
   return out;
@@ -205,7 +206,7 @@ export function mayComeBack(world: World, unit: Unit): boolean {
 function auraHolder(world: World, aura: number, caster: Unit, spell: number): Unit | undefined {
   // A cure waits as the healers' does (BossModule.cureWaits: Mutated Infection until its bearer stands by the ooze).
   const waits = spellInfo(spell).effects.some((e) => e.effect === EFFECT.DISPEL) ? bossOf(world.boss!).cureWaits : undefined;
-  const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && !u.ai.controlled && hasAura(u, aura)
+  const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && samePhase(u, caster) && !u.ai.controlled && hasAura(u, aura)
     && !u.auras.some((a) => a.spell === aura && waits?.(world, u, a)));
   if (isSingleTarget(spellInfo(spell)) && holders.some((u) => u.auras.some((a) => a.spell === spell && a.source === caster.id))) return undefined;
   // Two priests free two of the feared, not the same one: whom another's asked cast of the spell goes at is left to him.
@@ -278,8 +279,7 @@ const castSince = (world: World, caster: Unit, spell: number, since: number): bo
  */
 export function ownCastRules(world: World): void {
   const run = world.run;
-  const boss = bossUnit(world);
-  if (!run || !boss?.alive || world.combatStart === null) return;
+  if (!run || !bossUnit(world)?.alive || world.combatStart === null) return;
   const state = (run.ownRules ??= {}), picked = (run.ownRuleTargets ??= {});
   for (const rule of world.playbook?.rules ?? []) {
     const act = rule.do;
@@ -288,7 +288,8 @@ export function ownCastRules(world: World): void {
       && rule.slots.includes(run.slotOf[u.id] ?? "") && KITS[specKeyOf(u)]?.includes(act.cast));
     let firstDone = false;
     for (const caster of casters) {
-      const key = `${rule.id}:${caster.id}`;
+      const key = `${rule.id}:${caster.id}`, boss = bossFor(world, caster);
+      if (!boss?.alive) continue;
       if (!ruleHolds(world, rule, caster, boss)) { delete state[key]; delete picked[key]; continue; }
       const byKind = act.at.startsWith("unit:") || act.at.startsWith("loose:");
       if (byKind) {

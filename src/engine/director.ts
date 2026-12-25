@@ -12,8 +12,10 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
-import { portalOrder } from "./portals.ts";
-import { emit, fightOver, inWorld, type System, bossUnit } from "./world.ts";
+import { crossOrder, portalOrder } from "./portals.ts";
+import { outwardSpot, wheelSpot } from "./wheel.ts";
+import { offLimits, zonesFor } from "./phase.ts";
+import { bossFor, bossUnit, emit, fightOver, inWorld, type System } from "./world.ts";
 import { bossOf } from "./bosses/index.ts";
 import type { BossModule, Front } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
@@ -181,11 +183,17 @@ export function placeSpot(world: World, run: RunState, book: Playbook, b: Unit, 
  * stood up to 10 yd from her beside a Death and Decay) [I].
  */
 function besideBurning(world: World, module: BossModule, b: Unit, unit: Unit, place: Placement, spot: Vec, leash: number, why: Why): { spot: Vec; leash: number } {
-  const zones = module.zones(world);
+  const zones = zonesFor(world, module, unit);
   const burns = (p: Vec) => zones.find((zone) => dist(zone.pos, p) < zone.radius + 1);
   const zone = burns(spot);
   if (!zone) return { spot, leash };
   why.zone = zone.spell;
+  if (module.tankSlides && b.target === unit.id) {
+    const way = angleTo(b.pos, spot), reach = b.combatReach + unit.combatReach;
+    const line = Array.from({ length: Math.max(0, Math.floor(reach) - 5) }, (_, i) => offset(b.pos, way, 6 + i)).filter((p) => !burns(p));
+    line.sort((p, q) => dist(p, spot) - dist(q, spot));
+    if (line[0]) return { spot: line[0], leash: 1 };
+  }
   if (module.apart !== undefined) {
     const clear = apartSpot(world, module.apart, b, unit, place, spot, burns);
     if (clear) return { spot: clear, leash };
@@ -285,7 +293,7 @@ export const director: System = (world) => {
 
   for (const unit of inWorld(world)) {
     if (unit.kind !== "player") continue;
-    const order = unit.alive ? planFor(world, run, book, b, unit) : null;
+    const order = unit.alive ? planFor(world, run, book, bossFor(world, unit) ?? b, unit) : null;
     const elsewhere = order && module.elsewhere?.(world, unit);
     if (order && elsewhere) {
       run.orders[unit.id] = { slot: order.slot, stage: order.stage, mode: "mechanic", ...elsewhere, why: { kind: "fixed", x: elsewhere.spot.x, y: elsewhere.spot.y } };
@@ -310,12 +318,17 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
   const module = bossOf(world.boss!);
   // A portal opening, and the flight on its other side, go before every other move (portals.ts).
   if (slot && module.portals) for (const rule of book.mechanics ?? []) {
-    if (module.mechanics[rule.kind]?.rule !== "portal" || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
-    const through = portalOrder(world, run, module.portals, rule, unit, order);
+    const def = module.mechanics[rule.kind];
+    if ((def?.rule !== "portal" && def?.rule !== "cross") || !rule.slots.includes(slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
+    const through = def.rule === "portal" ? portalOrder(world, run, module.portals, rule, unit, order)
+      : crossOrder(world, run, module.portals, rule, def.way, def.after ?? [], (book.mechanics ?? []).some((r) => {
+        const other = module.mechanics[r.kind];
+        return other?.rule === "cross" && other.way === "out" && r.slots.includes(slot);
+      }), unit, order, zonesFor(world, module, unit));
     if (through) return through;
   }
   // The owner's own moving rules first (ownRules.ts), first to last: the first that holds for this bot places it.
-  const b = boss(world);
+  const b = bossFor(world, unit);
   if (slot && b) for (const rule of book.rules ?? []) {
     if (!("move" in rule.do) || !rule.slots.includes(slot) || !ruleHolds(world, rule, unit, b)) continue;
     const place = rule.do.move;
@@ -332,13 +345,31 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     const def = module.mechanics[rule.kind];
     if (!def) throw new Error(`boss module "${module.id}" has no mechanic rule "${rule.kind}"`);
     // Heroism is cast by the raid buff system (heroism.ts); it moves nobody.
-    if (def.rule === "heroism" || def.rule === "portal") continue;
+    if (def.rule === "heroism" || def.rule === "portal" || def.rule === "cross") continue;
+    if (def.rule === "wheel") {
+      const wheel = module.wheel?.(world, unit);
+      if (!wheel) continue;
+      const turns = wheel.from - world.time <= def.lead * 1000 ? wheel : null, middle = { x: book.middle[0], y: book.middle[1] }, holds = b?.target === unit.id;
+      if (!turns && !holds) continue;
+      const base = holds ? offset(middle, dist(unit.pos, middle) < 1 ? unit.facing : angleTo(middle, unit.pos), def.distance) : order.spot;
+      const spot = wheelSpot(unit, turns, middle, base, world.time, holds ? def.flank : undefined);
+      if (!holds && spot === base) continue;
+      return { ...order, mode: "mechanic", rule: rule.id, spot, leash: turns ? 1 : 3, why: { kind: "rule", rule: rule.id, unit: "boss" } };
+    }
+    if (def.rule === "outward") {
+      if (!def.auras.some((name) => hasAura(unit, module.spells[name]!))) continue;
+      const open = (p: Vec): boolean => (module.footing ? module.footing(world, p) : !module.room.ground || module.room.ground(p.x, p.y, module.room.probe) !== undefined);
+      const middle = { x: book.middle[0], y: book.middle[1] };
+      const out = outwardSpot(order.spot, middle, def.distance, ((def.aside ?? 0) * Math.PI) / 180, offLimits(world, module, unit), (p) => open(p) && !module.portals?.places?.some((g) => dist(g, p) < 15));
+      const spot = wheelSpot(unit, module.wheel?.(world, unit) ?? null, middle, out, world.time);
+      return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1, urgent: true, why: { kind: "rule", rule: rule.id, unit: "boss" } };
+    }
     // Nobody walks to what stands there before the pull (Valithria's Risen Archmages).
     if (def.rule === "reach" && world.combatStart === null) continue;
     if (def.rule === "trap") {
       // The trap: the rule's lead before the boss's timer fires, once a cycle, while the trap is ready:
       // to the boss, a yard beyond his hitbox on the bot's side.
-      const b = boss(world);
+      const b = bossFor(world, unit);
       const id = module.timers[def.timer];
       if (id === undefined) throw new Error(`boss module "${module.id}" has no timer "${def.timer}"`);
       const left = b ? timeUntil((b.ai.timers ?? []) as Timer[], world.time, id) : null;
@@ -354,7 +385,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       const at = gatherPlace(world, run, rule, aura, unit);
       if (!at || !b) continue;
       const why: Why = { kind: "rule", rule: rule.id, unit: "boss" };
-      const together = gatherSpot(at, module.zones(world), b.pos);
+      const together = gatherSpot(at, zonesFor(world, module, unit), b.pos);
       const { spot, leash } = besideBurning(world, module, b, unit, { mode: "fixed" }, together, GATHER_LEASH, why);
       return { ...order, mode: "mechanic", rule: rule.id, spot, leash, why };
     }
@@ -364,7 +395,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
         if (spell === undefined) throw new Error(`boss module "${module.id}" has no spell "${name}"`);
         return spell;
       };
-      const zones = module.zones(world), soon = module.burnsNext?.(world) ?? [], ending = def.ending === undefined ? undefined : named(def.ending);
+      const zones = zonesFor(world, module, unit), soon = module.burnsNext?.(world) ?? [], ending = def.ending === undefined ? undefined : named(def.ending);
       const [mx, my] = book.middle, middle = { x: mx, y: my };
       if (def.rule === "kite") {
         const kited = kitedBy(world, unit, def.units, ending);
@@ -384,7 +415,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
         if (spell === undefined) throw new Error(`boss module "${module.id}" has no spell "${name}"`);
         return spell;
       };
-      const zones = module.zones(world);
+      const zones = zonesFor(world, module, unit);
       const go = (spot: Vec, leash: number, at: string): Order => ({ ...order, mode: "mechanic", rule: rule.id, spot, leash, why: { kind: "rule", rule: rule.id, unit: at } });
       if (def.rule === "share") {
         const shared = shareSpot(world, unit, named(def.aura), def.hunters, zones, module.room.ground, module.room.floor);
@@ -404,7 +435,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
     if (def.rule === "lure") {
       const aura = module.spells[def.stacks];
       if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.stacks}"`);
-      const run = lureSpot(world, unit, def, aura, module.zones(world), module.room.ground, module.room.floor);
+      const run = lureSpot(world, unit, def, aura, zonesFor(world, module, unit), module.room.ground, module.room.floor);
       if (run) return { ...order, mode: "mechanic", rule: rule.id, spot: run.spot, leash: 0.5, why: { kind: "rule", rule: rule.id, unit: run.from.kind }, urgent: true };
       continue;
     }
@@ -419,10 +450,10 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
         if (!module.bites) throw new Error(`boss module "${module.id}" has a rule "bite" and no bites`);
         const next = biteTarget(world, run, unit, rule.slots, module.bites, def.busy.map(named));
         if (!next) continue;
-        const { spot, hurry } = biteSpot(world, unit, next, module.bites.inRange(unit, next), module.zones(world), module.room.ground, module.room.floor);
+        const { spot, hurry } = biteSpot(world, unit, next, module.bites.inRange(unit, next), zonesFor(world, module, unit), module.room.ground, module.room.floor);
         return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 0.5, bite: next.id, urgent: true, ...(hurry ? { kites: true as const } : {}), why };
       }
-      const zones = module.zones(world);
+      const zones = zonesFor(world, module, unit);
       if (def.rule === "meet") {
         const spot = meetSpot(world, unit, named(def.aura), zones, module.room.ground, module.room.floor);
         if (spot) return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1, urgent: true, why };
@@ -456,7 +487,7 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
       return { ...order, mode: "mechanic", rule: rule.id, spot: offset(next.pos, angleTo(next.pos, order.spot), least), leash: 1.5, why: { kind: "rule", rule: rule.id, unit: next.kind } };
     }
     const direct = offset(far.pos, angleTo(far.pos, order.spot), Math.max(1, reach(unit, far) - 3));
-    const spot = module.staysInRange ? clearRound(far.pos, direct, module.zones(world)) : direct;
+    const spot = module.staysInRange ? clearRound(far.pos, direct, zonesFor(world, module, unit)) : direct;
     return { ...order, mode: "mechanic", rule: rule.id, spot, leash: 1.5, reach: far.id, why: { kind: "rule", rule: rule.id, unit: far.kind } };
   }
   return order;
@@ -464,8 +495,8 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
 
 /** Where the ground is taken away bit by bit (BossModule.staysInRange), healers and ranged keep a clear place they can work from. */
 function inWorkingRange(world: World, unit: Unit, order: Order): Order {
-  const module = bossOf(world.boss!), b = module.staysInRange ? boss(world) : undefined;
-  return b?.alive ? withinRange(world, b, unit, order, module.zones(world), module.room.ground, module.room.floor) : order;
+  const module = bossOf(world.boss!), b = module.staysInRange ? bossFor(world, unit) : undefined;
+  return b?.alive ? withinRange(world, b, unit, order, offLimits(world, module, unit), module.room.ground, module.room.floor) : order;
 }
 
 /** A healer's order under a rule that runs from a hunter (boss.ts "outrun"): never so far off that whom it follows is out of his reach. */
@@ -475,7 +506,7 @@ function inHealingReach(world: World, book: Playbook, unit: Unit, order: Order):
   for (const rule of book.mechanics ?? []) {
     const def = module.mechanics[rule.kind];
     if (def?.rule !== "outrun" || !rule.slots.includes(order.slot) || (rule.difficulty && (rule.difficulty === "heroic") !== heroic)) continue;
-    order = nearHunted(world, unit, def.hunters, order, module.zones(world), module.room.ground, module.room.floor);
+    order = nearHunted(world, unit, def.hunters, order, zonesFor(world, module, unit), module.room.ground, module.room.floor);
   }
   return order;
 }
@@ -485,7 +516,7 @@ function inHealingReach(world: World, book: Playbook, unit: Unit, order: Order):
  * nearer to the bot, the other edge if that one burns; a bot in the front whose spot is clear walks all the way to its spot.
  */
 function besideFront(world: World, unit: Unit, order: Order, front: Front): Order {
-  const zones = bossOf(world.boss!).zones(world), away = Math.max(2, dist(front.pos, order.spot));
+  const zones = zonesFor(world, bossOf(world.boss!), unit), away = Math.max(2, dist(front.pos, order.spot));
   if (!inFront(unit, order.spot, [front], 0.5)) return inFront(unit, unit.pos, [front], 0.5) ? { ...order, leash: Math.min(order.leash, 0.5) } : order;
   const turn = front.half + Math.PI / 36 + Math.min(0.6, 1 / away) + 0.02;
   const sides = [-1, 1].map((side) => offset(front.pos, front.facing + side * turn, away)).sort((p, q) => dist(p, unit.pos) - dist(q, unit.pos));
@@ -506,9 +537,9 @@ export function outOfFronts(world: World, book: Playbook, unit: Unit, order: Ord
   if (unit.role !== "melee" || !(book.allow ?? []).includes("set behind")) return order;
   const module = bossOf(world.boss!), fronts = module.fronts?.(world) ?? [];
   if (!fronts.length || (order.reach === undefined && !inFront(unit, order.spot, fronts, 0.5))) return order;
-  const b = boss(world);
+  const b = bossFor(world, unit);
   const nearest = [...fronts].sort((x, y) => dist(x.pos, order.spot) - dist(y.pos, order.spot) || x.id - y.id)[0]!;
   const target = world.units[order.reach ?? (b?.alive && inReach(unit, b, order.spot) ? b.id : nearest.id)]!;
-  const spot = clearPlace(unit, target, fronts, module.zones(world));
+  const spot = clearPlace(unit, target, fronts, zonesFor(world, module, unit));
   return spot ? { ...order, spot, leash: Math.min(order.leash, 1.5) } : order;
 }

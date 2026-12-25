@@ -1,0 +1,1167 @@
+{
+  "version": 2,
+  "boss": "halion",
+  "title": "Halion",
+  "middle": [
+    3156.04,
+    533.27
+  ],
+  "entrance": [
+    3103,
+    533
+  ],
+  "sources": [
+    "https://warcraft.wiki.gg/wiki/Halion_(tactics)",
+    "https://github.com/mod-playerbots/mod-playerbots"
+  ],
+  "allow": [
+    "avoid aoe"
+  ],
+  "slots": [
+    {
+      "id": "mt",
+      "label": {
+        "enGB": "Main tank",
+        "deDE": "Haupttank"
+      },
+      "color": "#c79c6e",
+      "who": {
+        "role": "tank",
+        "index": 1
+      }
+    },
+    {
+      "id": "ot",
+      "label": {
+        "enGB": "Off tank",
+        "deDE": "Offtank"
+      },
+      "color": "#a0784a",
+      "who": {
+        "role": "tank",
+        "index": 2
+      }
+    },
+    {
+      "id": "melee",
+      "label": {
+        "enGB": "Melee",
+        "deDE": "Nahkampf"
+      },
+      "color": "#ff7d0a",
+      "who": {
+        "role": "melee"
+      }
+    },
+    {
+      "id": "ranged",
+      "label": {
+        "enGB": "Ranged",
+        "deDE": "Fernkampf"
+      },
+      "color": "#69ccf0",
+      "who": {
+        "role": "ranged"
+      }
+    },
+    {
+      "id": "tank-healer",
+      "label": {
+        "enGB": "Tank healer",
+        "deDE": "Tankheiler"
+      },
+      "color": "#f58cba",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 1
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
+      "id": "realm-druid",
+      "label": {
+        "enGB": "Realm healer (druid)",
+        "deDE": "Zwielichtheiler (Druide)"
+      },
+      "color": "#7a5ad8",
+      "who": {
+        "role": "healer",
+        "class": "druid",
+        "index": 1
+      }
+    },
+    {
+      "id": "realm-paladin",
+      "label": {
+        "enGB": "Realm healer (paladin)",
+        "deDE": "Zwielichtheiler (Paladin)"
+      },
+      "color": "#9a7ae8",
+      "who": {
+        "role": "healer",
+        "class": "paladin",
+        "index": 2
+      },
+      "healPool": [
+        "tanks"
+      ]
+    },
+    {
+      "id": "realm-shaman",
+      "label": {
+        "enGB": "Realm healer (shaman)",
+        "deDE": "Zwielichtheiler (Schamane)"
+      },
+      "color": "#ba9af8",
+      "who": {
+        "role": "healer",
+        "class": "shaman",
+        "index": 2
+      }
+    },
+    {
+      "id": "healers",
+      "label": {
+        "enGB": "Healers",
+        "deDE": "Heiler"
+      },
+      "color": "#40e040",
+      "who": {
+        "role": "healer"
+      }
+    },
+    {
+      "id": "hunters",
+      "label": {
+        "enGB": "Hunters",
+        "deDE": "Jäger"
+      },
+      "color": "#abd473",
+      "who": {
+        "role": "hunter"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "countdown",
+      "when": "countdown",
+      "label": {
+        "enGB": "Pull timer",
+        "deDE": "Pull-Timer"
+      },
+      "notes": {
+        "enGB": "The raid waits in the west; the main tank pulls at 0. Five seconds later the ring of fire closes.",
+        "deDE": "Der Schlachtzug wartet im Westen; der Haupttank pullt bei 0. Fünf Sekunden später schließt sich der Feuerring."
+      },
+      "places": {
+        "mt": {
+          "mode": "pull"
+        },
+        "ot": {
+          "mode": "fixed",
+          "at": [
+            3101,
+            530
+          ]
+        },
+        "melee": {
+          "mode": "fixed",
+          "at": [
+            3101,
+            536
+          ]
+        },
+        "ranged": {
+          "mode": "fixed",
+          "at": [
+            3099,
+            540
+          ]
+        },
+        "healers": {
+          "mode": "fixed",
+          "at": [
+            3098,
+            526
+          ]
+        },
+        "hunters": {
+          "mode": "fixed",
+          "at": [
+            3099,
+            544
+          ]
+        },
+        "tank-healer": {
+          "mode": "fixed",
+          "at": [
+            3100,
+            524
+          ]
+        },
+        "realm-druid": {
+          "mode": "fixed",
+          "at": [
+            3097,
+            530
+          ]
+        },
+        "realm-paladin": {
+          "mode": "fixed",
+          "at": [
+            3097,
+            533
+          ]
+        },
+        "realm-shaman": {
+          "mode": "fixed",
+          "at": [
+            3097,
+            536
+          ]
+        }
+      }
+    },
+    {
+      "id": "phase-three",
+      "when": "phase-three",
+      "label": {
+        "enGB": "Phase 3: both realms",
+        "deDE": "Phase 3: beide Welten"
+      },
+      "notes": {
+        "enGB": "The main tank, the casters and half the healers fight him outside, the off tank, the melee, the hunters and the realm healers inside. Deal the same damage on both sides.",
+        "deDE": "Haupttank, Zauberer und die halben Heiler kämpfen draußen, Offtank, Nahkampf, Jäger und Zwielichtheiler drinnen. Macht auf beiden Seiten gleich viel Schaden."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            3141.05,
+            532.55
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle, his head to the west.",
+            "deDE": "Halte ihn in der Mitte, mit dem Kopf nach Westen."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 15,
+          "angle": 0,
+          "notes": {
+            "enGB": "Hold the twilight Halion and walk round with the orbs.",
+            "deDE": "Halte den Zwielicht-Halion und lauf mit den Kugeln mit."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 10,
+          "angle": 100,
+          "notes": {
+            "enGB": "At his flank: neither before him (cleave, breath) nor behind him (tail).",
+            "deDE": "An seiner Flanke: weder vor ihm (Spalten, Atem) noch hinter ihm (Schwanz)."
+          }
+        },
+        "ranged": {
+          "mode": "boss",
+          "distance": 26,
+          "angle": 92
+        },
+        "healers": {
+          "mode": "boss",
+          "distance": 24,
+          "angle": 86
+        },
+        "hunters": {
+          "mode": "boss",
+          "distance": 28,
+          "angle": 97
+        },
+        "tank-healer": {
+          "mode": "boss",
+          "distance": 23,
+          "angle": 80
+        },
+        "realm-druid": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 84
+        },
+        "realm-paladin": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 88
+        },
+        "realm-shaman": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 92
+        }
+      }
+    },
+    {
+      "id": "phase-two",
+      "when": "phase-two",
+      "label": {
+        "enGB": "Phase 2: the Twilight Realm",
+        "deDE": "Phase 2: das Zwielichtreich"
+      },
+      "notes": {
+        "enGB": "Everyone but the main tank goes through the portal. Stay halfway between the orbs' lines while they turn.",
+        "deDE": "Alle außer dem Haupttank gehen durch das Portal. Bleibt mitten zwischen den Linien der Kugeln, während sie sich drehen."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            3141.05,
+            532.55
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle, his head to the west.",
+            "deDE": "Halte ihn in der Mitte, mit dem Kopf nach Westen."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 15,
+          "angle": 0,
+          "notes": {
+            "enGB": "Go in first; hold him and walk round with the orbs.",
+            "deDE": "Geh zuerst hinein; halte ihn und lauf mit den Kugeln mit."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 10,
+          "angle": 100,
+          "notes": {
+            "enGB": "At his flank: neither before him (cleave, breath) nor behind him (tail).",
+            "deDE": "An seiner Flanke: weder vor ihm (Spalten, Atem) noch hinter ihm (Schwanz)."
+          }
+        },
+        "ranged": {
+          "mode": "boss",
+          "distance": 26,
+          "angle": 92
+        },
+        "healers": {
+          "mode": "boss",
+          "distance": 24,
+          "angle": 86
+        },
+        "hunters": {
+          "mode": "boss",
+          "distance": 28,
+          "angle": 97
+        },
+        "tank-healer": {
+          "mode": "boss",
+          "distance": 23,
+          "angle": 80
+        },
+        "realm-druid": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 84
+        },
+        "realm-paladin": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 88
+        },
+        "realm-shaman": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 92
+        }
+      }
+    },
+    {
+      "id": "one",
+      "when": "normal",
+      "label": {
+        "enGB": "Phase 1",
+        "deDE": "Phase 1"
+      },
+      "notes": {
+        "enGB": "Out of the meteor's mark and its flames; combustion goes to the edge.",
+        "deDE": "Raus aus der Meteormarkierung und den Flammen; Feurige Einäscherung geht an den Rand."
+      },
+      "places": {
+        "mt": {
+          "mode": "fixed",
+          "at": [
+            3141.05,
+            532.55
+          ],
+          "notes": {
+            "enGB": "Hold him in the middle, his head to the west.",
+            "deDE": "Halte ihn in der Mitte, mit dem Kopf nach Westen."
+          }
+        },
+        "ot": {
+          "mode": "boss",
+          "distance": 12,
+          "angle": 80,
+          "notes": {
+            "enGB": "At his flank; take the adds.",
+            "deDE": "An seiner Flanke; nimm die Adds."
+          }
+        },
+        "melee": {
+          "mode": "boss",
+          "distance": 10,
+          "angle": 100,
+          "notes": {
+            "enGB": "At his flank: neither before him (cleave, breath) nor behind him (tail).",
+            "deDE": "An seiner Flanke: weder vor ihm (Spalten, Atem) noch hinter ihm (Schwanz)."
+          }
+        },
+        "ranged": {
+          "mode": "boss",
+          "distance": 26,
+          "angle": 92
+        },
+        "healers": {
+          "mode": "boss",
+          "distance": 24,
+          "angle": 86
+        },
+        "hunters": {
+          "mode": "boss",
+          "distance": 28,
+          "angle": 97
+        },
+        "tank-healer": {
+          "mode": "boss",
+          "distance": 23,
+          "angle": 80
+        },
+        "realm-druid": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 84
+        },
+        "realm-paladin": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 88
+        },
+        "realm-shaman": {
+          "mode": "boss",
+          "distance": 22,
+          "angle": 92
+        }
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "enter",
+      "kind": "enter",
+      "slots": [
+        "ot",
+        "melee",
+        "ranged",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "healers",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Into the Twilight Realm",
+        "deDE": "Ins Zwielichtreich"
+      }
+    },
+    {
+      "id": "leave",
+      "kind": "leave",
+      "slots": [
+        "ranged",
+        "healers",
+        "tank-healer"
+      ],
+      "label": {
+        "enGB": "Phase 3: back out",
+        "deDE": "Phase 3: wieder hinaus"
+      }
+    },
+    {
+      "id": "carry-fire",
+      "kind": "carry-fire",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "healers",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Fiery Combustion: to the edge",
+        "deDE": "Feurige Einäscherung: an den Rand"
+      }
+    },
+    {
+      "id": "carry-dark",
+      "kind": "carry-dark",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "healers",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Soul Consumption: aside",
+        "deDE": "Seelenverzehrung: zur Seite"
+      }
+    },
+    {
+      "id": "cutters",
+      "kind": "cutters",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "healers",
+        "hunters"
+      ],
+      "label": {
+        "enGB": "Out of the orbs' lines",
+        "deDE": "Raus aus den Linien der Kugeln"
+      }
+    },
+    {
+      "id": "heroism",
+      "kind": "heroism",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "ranged",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "healers",
+        "hunters"
+      ],
+      "stage": "phase-three",
+      "label": {
+        "enGB": "Heroism",
+        "deDE": "Heldentum"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "cleanse-consumption",
+      "label": {
+        "enGB": "Paladins cleanse Soul Consumption",
+        "deDE": "Paladine reinigen Seelenverzehrung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "consumption",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman"
+      ],
+      "do": {
+        "cast": 4987,
+        "at": "aura:consumption",
+        "again": true
+      }
+    },
+    {
+      "id": "dispel-consumption",
+      "label": {
+        "enGB": "Priests dispel Soul Consumption",
+        "deDE": "Priester bannen Seelenverzehrung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "consumption",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "ranged"
+      ],
+      "do": {
+        "cast": 988,
+        "at": "aura:consumption",
+        "again": true
+      }
+    },
+    {
+      "id": "curse-druid-consumption",
+      "label": {
+        "enGB": "Druids remove the curse of Soul Consumption",
+        "deDE": "Druiden entfernen den Fluch von Seelenverzehrung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "consumptionMark",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman"
+      ],
+      "do": {
+        "cast": 2782,
+        "at": "aura:consumptionMark",
+        "again": true
+      }
+    },
+    {
+      "id": "curse-shaman-consumption",
+      "label": {
+        "enGB": "Shamans cleanse the curse of Soul Consumption",
+        "deDE": "Schamanen reinigen den Fluch von Seelenverzehrung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "consumptionMark",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman"
+      ],
+      "do": {
+        "cast": 51886,
+        "at": "aura:consumptionMark",
+        "again": true
+      }
+    },
+    {
+      "id": "curse-mage-consumption",
+      "label": {
+        "enGB": "Mages remove the curse of Soul Consumption",
+        "deDE": "Magier entfernen den Fluch von Seelenverzehrung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "consumptionMark",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 475,
+        "at": "aura:consumptionMark",
+        "again": true
+      }
+    },
+    {
+      "id": "cleanse-combustion",
+      "label": {
+        "enGB": "Paladins cleanse Fiery Combustion",
+        "deDE": "Paladine reinigen Feurige Einäscherung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "combustion",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman"
+      ],
+      "do": {
+        "cast": 4987,
+        "at": "aura:combustion",
+        "again": true
+      }
+    },
+    {
+      "id": "dispel-combustion",
+      "label": {
+        "enGB": "Priests dispel Fiery Combustion",
+        "deDE": "Priester bannen Feurige Einäscherung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "combustion",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman",
+        "ranged"
+      ],
+      "do": {
+        "cast": 988,
+        "at": "aura:combustion",
+        "again": true
+      }
+    },
+    {
+      "id": "curse-druid-combustion",
+      "label": {
+        "enGB": "Druids remove the curse of Fiery Combustion",
+        "deDE": "Druiden entfernen den Fluch von Feurige Einäscherung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "combustionMark",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman"
+      ],
+      "do": {
+        "cast": 2782,
+        "at": "aura:combustionMark",
+        "again": true
+      }
+    },
+    {
+      "id": "curse-shaman-combustion",
+      "label": {
+        "enGB": "Shamans cleanse the curse of Fiery Combustion",
+        "deDE": "Schamanen reinigen den Fluch von Feurige Einäscherung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "combustionMark",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "healers",
+        "tank-healer",
+        "realm-druid",
+        "realm-paladin",
+        "realm-shaman"
+      ],
+      "do": {
+        "cast": 51886,
+        "at": "aura:combustionMark",
+        "again": true
+      }
+    },
+    {
+      "id": "curse-mage-combustion",
+      "label": {
+        "enGB": "Mages remove the curse of Fiery Combustion",
+        "deDE": "Magier entfernen den Fluch von Feurige Einäscherung"
+      },
+      "when": [
+        {
+          "if": "raidAura",
+          "spell": "combustionMark",
+          "atLeast": 1
+        }
+      ],
+      "slots": [
+        "ranged"
+      ],
+      "do": {
+        "cast": 475,
+        "at": "aura:combustionMark",
+        "again": true
+      }
+    },
+    {
+      "id": "ot-inferno-away",
+      "label": {
+        "enGB": "The off tank holds the Living Inferno away from the raid",
+        "deDE": "Der Offtank hält das Lebendige Inferno vom Schlachtzug weg"
+      },
+      "size": 25,
+      "difficulty": "heroic",
+      "when": [
+        {
+          "if": "alive",
+          "unit": "inferno"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            3178,
+            500
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-ember-away",
+      "label": {
+        "enGB": "The off tank holds the Living Embers there, too",
+        "deDE": "Der Offtank hält dort auch die Lebendigen Funken"
+      },
+      "size": 25,
+      "difficulty": "heroic",
+      "when": [
+        {
+          "if": "alive",
+          "unit": "ember"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "move": {
+          "mode": "fixed",
+          "at": [
+            3178,
+            500
+          ]
+        }
+      }
+    },
+    {
+      "id": "ot-taunt-inferno",
+      "label": {
+        "enGB": "Taunt the Living Inferno",
+        "deDE": "Das Lebendige Inferno abspotten"
+      },
+      "size": 25,
+      "difficulty": "heroic",
+      "when": [
+        {
+          "if": "alive",
+          "unit": "inferno"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:inferno"
+      }
+    },
+    {
+      "id": "ot-taunt-ember",
+      "label": {
+        "enGB": "Taunt the Living Embers",
+        "deDE": "Die Lebendigen Funken abspotten"
+      },
+      "size": 25,
+      "difficulty": "heroic",
+      "when": [
+        {
+          "if": "alive",
+          "unit": "ember"
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 62124,
+        "at": "loose:ember"
+      }
+    },
+    {
+      "id": "ot-dark-breath",
+      "label": {
+        "enGB": "Divine Protection against Dark Breath",
+        "deDE": "Göttlicher Schutz gegen Dunkler Atem"
+      },
+      "when": [
+        {
+          "if": "bossCasting",
+          "spell": "darkBreath"
+        },
+        {
+          "if": "bossTarget",
+          "who": "self"
+        },
+        {
+          "if": "selfHp",
+          "below": 85
+        }
+      ],
+      "slots": [
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "mt-flame-breath",
+      "label": {
+        "enGB": "Icebound Fortitude against Flame Breath",
+        "deDE": "Eisige Gegenwehr gegen Flammenatem"
+      },
+      "when": [
+        {
+          "if": "bossCasting",
+          "spell": "flameBreath"
+        },
+        {
+          "if": "bossTarget",
+          "who": "self"
+        },
+        {
+          "if": "selfHp",
+          "below": 70
+        }
+      ],
+      "slots": [
+        "mt"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-vampiric-blood",
+      "label": {
+        "enGB": "Vampiric Blood at half health",
+        "deDE": "Vampirblut bei halber Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 50
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 55233,
+        "at": "self"
+      }
+    },
+    {
+      "id": "dk-icebound",
+      "label": {
+        "enGB": "Icebound Fortitude when low",
+        "deDE": "Eisige Gegenwehr bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 48792,
+        "at": "self"
+      }
+    },
+    {
+      "id": "pal-divine-protection",
+      "label": {
+        "enGB": "Divine Protection when low",
+        "deDE": "Göttlicher Schutz bei wenig Gesundheit"
+      },
+      "when": [
+        {
+          "if": "selfHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot"
+      ],
+      "do": {
+        "cast": 498,
+        "at": "self"
+      }
+    },
+    {
+      "id": "hand-of-sacrifice",
+      "label": {
+        "enGB": "Hand of Sacrifice on the boss's target",
+        "deDE": "Hand der Aufopferung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first"
+      },
+      "size": 25
+    },
+    {
+      "id": "hand-of-sacrifice-10",
+      "label": {
+        "enGB": "Hand of Sacrifice on the other tank (10 players)",
+        "deDE": "Hand der Aufopferung auf den anderen Tank (10 Spieler)"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 40
+        }
+      ],
+      "slots": [
+        "mt",
+        "ot",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 6940,
+        "at": "bossTarget",
+        "casters": "first",
+        "again": true
+      },
+      "size": 10
+    },
+    {
+      "id": "pain-suppression",
+      "label": {
+        "enGB": "Pain Suppression on the boss's target",
+        "deDE": "Schmerzunterdrückung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 35
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 33206,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "lay-on-hands",
+      "label": {
+        "enGB": "Lay on Hands on the boss's target",
+        "deDE": "Handauflegung auf das Ziel des Bosses"
+      },
+      "when": [
+        {
+          "if": "bossTargetHp",
+          "below": 20
+        }
+      ],
+      "slots": [
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48788,
+        "at": "bossTarget",
+        "casters": "first"
+      }
+    },
+    {
+      "id": "rebirth",
+      "label": {
+        "enGB": "Rebirth: the druids raise the fallen",
+        "deDE": "Wiedergeburt: Druiden holen Gefallene zurück"
+      },
+      "notes": {
+        "enGB": "Rebirth on whoever died: tanks first, then healers, then damage dealers. Each druid has one every 10 minutes.",
+        "deDE": "Wiedergeburt auf Gefallene: erst Tanks, dann Heiler, dann Schaden. Jeder Druide hat eine alle 10 Minuten."
+      },
+      "when": [],
+      "slots": [
+        "ranged",
+        "tank-healer",
+        "healers"
+      ],
+      "do": {
+        "cast": 48477,
+        "at": "fallen",
+        "again": true
+      }
+    }
+  ]
+}

@@ -39,6 +39,9 @@ export interface Front {
 }
 
 /** Burning ground now: a circle a bot steps out of ("avoid aoe") and walks around. */
+export type { Wheel } from "./wheel.ts";
+import type { Wheel } from "./wheel.ts";
+
 export interface Zone {
   /** The unit (or object) that burns, for a stable identity. */
   id: number;
@@ -49,6 +52,8 @@ export interface Zone {
   radius: number;
   /** The spell that hurts there (the views draw its area kit). */
   spell: number;
+  /** The phases it burns in (Unit.phase), where the room has several (Halion's Twilight Realm); absent: in every one. */
+  phase?: number;
   /** Set for a single hit still to come (a missile on its way): bots leave it by the shortest way and do not walk through it. */
   lands?: true;
 }
@@ -129,6 +134,19 @@ export type MechanicDef =
   /** Each player of the slots takes a portal of his own (BossModule.portals), and on the other side the nearest goal, one after the other (portals.ts). */
   | { rule: "portal"; icon: string; label: Words }
   /**
+   * The slots go through the nearest portal that leads this way (PortalDef.leads; portals.ts crossOrder): "in" first the slots' tank, then the
+   * others, once none of `after` lives on this side; whoever also has an "out" rule does not go in again while portals lead out.
+   */
+  | { rule: "cross"; way: "in" | "out"; after?: readonly string[]; icon: string; label: Words }
+  /**
+   * What turns (BossModule.wheel) passes nobody: each takes the nearest bearing no arm sweeps while they hurt (wheel.ts wheelSpot), from `lead` s before; the
+   * one who holds the boss stands at `distance` from the middle on his own bearing, the group
+   * `flank` yards out a quarter turn on: Halion's Twilight Cutters.
+   */
+  | { rule: "wheel"; distance: number; lead: number; flank: number; icon: string; label: Words }
+  /** Who has one of these auras runs out from the raid's middle on his own side, this far, `aside` degrees off the group (wheel.ts outwardSpot): Halion's Fiery Combustion and Soul Consumption. */
+  | { rule: "outward"; auras: readonly string[]; distance: number; aside?: number; icon: string; label: Words }
+  /**
    * Who holds this aura goes to a place of the rule's (Mechanic.groups), each holder to his own, with `nearest` to the one nearest to him (shelter.ts standPlace): Sindragosa's Frost
    * Beacon and, in heroic, her Unchained Magic.
    */
@@ -184,6 +202,12 @@ export interface PortalDef {
   enter(world: World, who: Unit, portal: Unit): boolean;
   travels(unit: Unit): boolean;
   goals(world: World): readonly { id: number; pos: Vec; z: number }[];
+  /** Where portals stand or will stand: nobody carries burning ground there (rule "outward"). */
+  places?: readonly Vec[];
+  /** Whether it can be reached unhurt now by one this many ms away (rule "cross"); absent: always. */
+  safe?(world: World, portal: Unit, ms: number): boolean;
+  /** Which way this portal leads, for the rule "cross". */
+  leads?(portal: Unit): "in" | "out";
 }
 
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
@@ -438,7 +462,21 @@ export interface BossModule {
   inSight?(world: World, a: Unit, b: Unit): boolean;
   /** What this player hides from now, and behind what (rule "shelter", with the rule's stacks); null: from nothing. */
   shelter?(world: World, unit: Unit, stacks: number): Shelter | null;
-  /** Portals players step through (rule "portal"). */
+  /**
+   * The boss this player fights, where there is one on each side (Halion in the physical realm and in the Twilight Realm); absent: the same
+   * for everybody (world.ts bossUnit).
+   */
+  bossFor?(world: World, unit: Unit): Unit | undefined;
+  /** What turns round a middle (rule "wheel") on this player's side; null: nothing does there. */
+  wheel?(world: World, unit: Unit): Wheel | null;
+  /**
+   * Ground that does not burn but that this player neither walks through nor picks as a clear place while he leaves burning ground: before a
+   * boss that cleaves and breathes, behind one that lashes his tail (Halion).
+   */
+  keepOff?(world: World, unit: Unit): Zone[];
+  /** The one who holds the boss leaves burning ground on the line from the boss through his place, so that the boss does not turn (Halion's breath). */
+  tankSlides?: true;
+  /** Portals players step through (rules "portal" and "cross"). */
   portals?: PortalDef;
   /** How the fight ended where it is not the boss's death (Valithria, healed to full); absent: world.ts fightOver's own answer. */
   over?(world: World): "boss" | "raid" | null;

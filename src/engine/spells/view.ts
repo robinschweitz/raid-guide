@@ -20,7 +20,7 @@ import { casterState } from "./state.ts";
 import { readingAuras } from "./mods.ts";
 import { totemSlotHeld } from "./summonData.ts";
 import { isImmuneToSpell } from "./immunity.ts";
-import { bossUnit, inWorld } from "../world.ts";
+import { bossFor, inWorld } from "../world.ts";
 import { bossOf } from "../bosses/index.ts";
 import { isAttackable } from "../units.ts";
 
@@ -241,7 +241,7 @@ export function casterView(world: World, unit: Unit, target: number | null, at: 
     return isImmuneToSpell(world, on ?? unit, spellInfo(spell)) ? "immune" : null;
   };
   const view: CasterView = { ...part, target, targetHp: on ? on.raidUnit ? HEALED_BOSS : (on.hp / on.maxHp) * 100 : null, targetInMelee: on ? withinMeleeRange(unit, on) : null,
-    targetBoss: on ? on.id === bossUnit(world)?.id : null, debuffs, pending, castable,
+    targetBoss: on ? on.id === bossFor(world, unit)?.id : null, debuffs, pending, castable,
     lifetime: () => (on ? estimatedLifetime(world, unit, on) : null),
     enemiesNear: () => (on ? enemiesNear(world, unit, on) : null),
     targetAuras: () => (on ? on.auras.filter((a) => a.until > at).map((a) => heldAt(a, at)) : []),

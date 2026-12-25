@@ -43,6 +43,9 @@ export const charmTables: Record<string, Pick<BossModule, "charms" | "units">> =
 /** BossModule.inSight by boss id, for the cast check (spells/castable.ts) and the healers' choice (healTarget.ts). */
 export const sightHooks: Record<string, (world: World, a: Unit, b: Unit) => boolean> = {};
 
+/** BossModule.bossFor by boss id, for world.ts bossFor. */
+export const bossHooks: Record<string, (world: World, unit: Unit) => Unit | undefined> = {};
+
 /** BossModule.over by boss id, for world.ts fightOver. */
 export const overHooks: Record<string, (world: World) => "boss" | "raid" | null> = {};
 
