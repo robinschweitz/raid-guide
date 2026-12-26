@@ -8278,3 +8278,24 @@ editor with Saurfang 25H, the training page with Marrowgar 25N. The whole suite:
 
 docs/GAPS.md, "What the views show": with edge smoothing a few hundred pixels vary slightly from one drawing to the next. The Browser pane was hidden, so frames were timed back to back and nobody watched the fight play. The engine,
 playbooks and rules are unchanged.
+
+# The Val'kyr fly (26 Dec 2026)
+
+Owner: "die valykern laufen irgendwie anstatt zu fliegen", then "Schau im Browser vorhin waren sie im boden".
+
+## Built
+
+- Six creatures AzerothCore keeps in the flying tier (creature_template_addon bytes1 byte 3 = 3) fly in the views at any height (UnitDef.flies): the Val'kyr, the Vile and Wicked Spirits, the Council's Flame, Inferno and Kinetic balls.
+- The Val'kyr's height was wrong in the fight itself: the script set her on the floor when she took someone. AzerothCore takes him 4 yd up (boss_the_lich_king.cpp l.2734 MoveCharge to z + 4) and flies straight to the outer triggers at
+  z 845.878, 5 yd above the ice (l.2480: only those more than 5 yd above the platform, which is spawned at z 836.607). Her prey is at her height while she carries him, also when he is the human.
+- Whom she carries hangs on her seat (Vehicle.dbc 532, VehicleSeat.dbc 6186) in the editor and on the training page (BossModule.rides, src/training/seats.ts), by the seat code of the 1:1 client.
+- The training page sends a slowed or hastened unit on its way again at its new speed, as the server does (PointMovementGenerator's i_recalculateSpeed); before, a slowed unit was drawn ahead of where it was.
+
+## Checked
+
+The Lich King on the same 16 seeds, the state before and now: 25N 13 and 13 of 16 won, 10N 14 and 12 of 16 (no more than chance on so few fights). The whole suite: 3828 pass, none fail, 3 skipped, 1 still marked as open. All 36
+reference runs are identical. Looked at: the editor with the Lich King 10N at a carry; the training page with the human as the prey (carried, and set down after her death), the prey chosen by hand. Her model plays FlyRun 234, FlyWalk 233 and FlyStand 229.
+
+## Gaps and not verified
+
+No AzerothCore reference run for her flight. The other five creatures were not looked at in the browser, nor a Val'kyr in heroic (the raid dies in phase 1 on the seed that was opened). docs/GAPS.md: the way down when she lets go is not timed.

@@ -118,7 +118,7 @@ export class Map3D implements MapSurface {
     const zero = moment.recording.summary.engaged;
     const module = bossOf(moment.recording.boss);
     const units = unitsAt(moment.recording, moment.t).filter((u) => unitIn(module, moment.realm, u));
-    this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, module.units);
+    this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, module.units, moment.frame?.rides);
     this.#world.visuals.show(units, this.#world.props, { difficulty: moment.recording.difficulty, events: moment.recording.events, t: moment.t, links: moment.frame?.links });
     this.#world.marks = this.#marks(moment);
   }

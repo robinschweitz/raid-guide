@@ -279,6 +279,8 @@ export interface UnitDef {
   auras?: readonly number[];
   /** It flies at any height, for the views (creature_template_addon bytes1 byte 3 = 3, creature_template_movement Flight 1: the Val'kyr). */
   flies?: true;
+  /** What it is ridden as (creature_template VehicleId, a row of the client's Vehicle.dbc), for the views: who rides it hangs on its seat. */
+  vehicle?: number;
   /** On the raid's side: a cast rule may heal it (Terenas in Frostmourne). */
   helped?: true;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
@@ -502,6 +504,8 @@ export interface BossModule {
   zones(world: World): Zone[];
   /** His and his creatures' channels and beams now, for the views (the players' own come by themselves). */
   links?(world: World): Link[];
+  /** Who rides whom now, for the views: the rider's id to that of the unit (UnitDef.vehicle) in whose first seat he is. */
+  rides?(world: World): Readonly<Record<number, number>>;
   /** What stands where a zone burns, by the zone's spell (Mark.spell). */
   stands?: Readonly<Record<number, StandDef>>;
   /** Where he is shown this long (ms) before the pull: his way in, for the views alone (null: where he stands). */

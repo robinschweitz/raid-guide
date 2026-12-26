@@ -8,7 +8,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
-  EVENT_VILE, footing, healFirst, hunts, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival, links,
+  EVENT_VILE, footing, healFirst, hunts, rides, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival, links,
 } from "./script.ts";
 
 const S = LICH_KING.spells;
@@ -122,7 +122,7 @@ export const lichkingModule: BossModule = {
     // 69197 and 69198 (l.2228-2239): the ghostly copy of the one he took it from.
     ragingSpirit: { entry: ADDS.ragingSpirit.entry, display: 16946, auras: [69197, 69198], wears: (unit) => (unit.ai as { prey?: number }).prey, attackable: true, staysDead: false, faction: 14, controlled: true },
     sphere: { entry: ADDS.sphere.entry, display: 30243, auras: [69090], attackable: true, staysDead: false, faction: 14, controlled: true },
-    valkyr: { entry: ADDS.valkyr.entry, display: 25452, flies: true, attackable: true, staysDead: false, faction: 14, controlled: true },
+    valkyr: { entry: ADDS.valkyr.entry, display: 25452, flies: true, vehicle: 532, attackable: true, staysDead: false, faction: 14, controlled: true },
     vileSpirit: { entry: ADDS.vileSpirit.entry, display: 10701, flies: true, attackable: true, staysDead: false, faction: 14, controlled: true },
     wickedSpirit: { entry: ADDS.wickedSpirit.entry, display: 10701, flies: true, attackable: true, staysDead: false, faction: 14, controlled: true },
     warden: { entry: ADDS.warden.entry, display: 31471, attackable: true, staysDead: false, faction: 14, controlled: true },
@@ -189,6 +189,7 @@ export const lichkingModule: BossModule = {
   ],
   zones: (world) => burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell, ...(z.spell === S.defileHit ? { grows: true as const } : {}) })),
   links,
+  rides,
   marks: (world) => burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.spell === S.shadowTrap ? 3 : z.radius, spell: z.spell === S.shadowTrap && arming(world, z.id) ? S.trapArming : z.spell })),
   footing,
   elsewhere,

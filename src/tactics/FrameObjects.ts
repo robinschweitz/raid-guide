@@ -6,7 +6,7 @@
 
 import type { WorldObject } from "../world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
-import { airborne, createUnitObject, setAirborne } from "../training/unitObject.ts";
+import { airborne, createUnitObject, GUID_BASE, setAirborne } from "../training/unitObject.ts";
 import type { GearTier } from "../training/Gear.ts";
 import type { UnitAt } from "./frameUnits.ts";
 import type { UnitDef } from "../engine/boss.ts";
@@ -24,12 +24,18 @@ export class FrameObjects {
   /** The gear of the chosen mode (Gear.ts gearTierOf); absent: the premades' own. */
   gear: () => GearTier | undefined = () => undefined;
   readonly #shown = new Set<number>();
+  readonly #riders = new Map<bigint, { on: number; vehicle: number }>();
   /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
   ground: (x: number, y: number) => number = () => { throw new Error("FrameObjects.ground is set by WorldMap"); };
 
-  /** Takes the units at a moment; `engaged` whether the fight has begun (weapons drawn); `defs` the boss's creatures. */
-  update(units: readonly UnitAt[], playing: boolean, engaged: boolean, defs: Readonly<Record<string, UnitDef>>): void {
+  /** Takes the units at a moment; `engaged` whether the fight has begun (weapons drawn); `defs` the boss's creatures; `rides` who rides whom. */
+  update(units: readonly UnitAt[], playing: boolean, engaged: boolean, defs: Readonly<Record<string, UnitDef>>, rides: Readonly<Record<number, number>> = {}): void {
     this.#shown.clear();
+    this.#riders.clear();
+    for (const u of units) {
+      const on = rides[u.id], vehicle = on === undefined ? undefined : defs[units.find((v) => v.id === on)?.kind ?? ""]?.vehicle;
+      if (on !== undefined && vehicle !== undefined) this.#riders.set(GUID_BASE + BigInt(u.id), { on, vehicle });
+    }
     for (const u of units) {
       if (!u.shown) continue;
       // A player, or a creature that wears one's look.
@@ -58,6 +64,9 @@ export class FrameObjects {
       this.#shown.add(u.id);
     }
   }
+
+  /** What an object's unit rides, if anything: the unit and its Vehicle.dbc id (training/seats.ts firstSeat). */
+  ride(object: WorldObject): { on: number; vehicle: number } | undefined { return this.#riders.get(object.guid); }
 
   objects(): WorldObject[] {
     return [...this.#objects].filter(([id]) => this.#shown.has(id)).map(([, object]) => object);

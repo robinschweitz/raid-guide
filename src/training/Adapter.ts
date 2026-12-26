@@ -5,6 +5,7 @@
 import { bossOf } from "../engine/bosses/index.ts";
 import { arriving } from "../engine/roomObjects.ts";
 import { inWorld } from "../engine/world.ts";
+import { pace } from "../engine/movement.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { WorldObject } from "../world/WorldState.ts";
@@ -33,6 +34,7 @@ export class Adapter {
     this.#world = world;
     const events = world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(world, events[this.#seen]!, now);
+    this.#rides = bossOf(world.boss!).rides?.(world) ?? {};
     for (const unit of inWorld(world)) {
       const object = this.#objects.get(unit.id);
       if (!object) continue;
@@ -43,6 +45,7 @@ export class Adapter {
       object.fields.set(F.UNIT_FIELD_TARGET + 1, Number(target >> 32n));
       object.fields.set(F.UNIT_FIELD_FLAGS, world.combatStart !== null && unit.alive ? IN_COMBAT : 0);
       if (unit.id !== this.controlled) setAirborne(object, unit.alive && (unitDef(world, unit)?.flies === true || airborne(unit.z, this.ground(unit.pos.x, unit.pos.y))));
+      if (object.path && unit.id !== this.controlled) this.#repace(unit, object, now);
       // A unit standing still sits where the engine has it (a start's placement, a stop).
       if (!object.path && unit.id !== this.controlled && object.position) {
         object.position.x = unit.pos.x;
@@ -50,9 +53,24 @@ export class Adapter {
         object.position.facing = unit.facing;
         const way = arriving(bossOf(world.boss!), world, unit);
         if (way) object.position = { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing };
+        else if (unit.z !== undefined && this.#rides[unit.id] !== undefined) object.position.z = unit.z;
         else if (unit.z !== undefined && unit.kind === "boss" && world.run?.counting) object.position.z = unit.z;
       }
     }
+  }
+
+  /**
+   * A unit on its way to a point that is slowed or hastened: its way again from here at the new speed, to be there when the engine's unit is
+   * (the server sends the spline anew, PointMovementGenerator's i_recalculateSpeed). The stream tells only the speed it set out with.
+   */
+  #repace(unit: Unit, object: WorldObject, now: number): void {
+    const move = unit.move;
+    if (move.kind !== "point" || move.jump || move.charge !== undefined || !object.path) return;
+    const speed = move.speed * pace(unit), from = currentPosition(object, now);
+    if (!from || speed <= 0 || Math.abs(speed - (object.runSpeed ?? speed)) < 0.05) return;
+    const z = move.z ?? this.ground(move.to.x, move.to.y), left = Math.hypot(move.to.x - unit.pos.x, move.to.y - unit.pos.y, move.z !== undefined && unit.z !== undefined ? move.z - unit.z : 0);
+    object.path = makePath({ x: from.x, y: from.y, z: from.z }, [{ x: move.to.x, y: move.to.y, z }], false, now, Math.max(1, (left / speed) * 1000), object.position?.facing ?? 0);
+    object.runSpeed = speed;
   }
 
   /** The player's own unit where the Mover has it, with its movement flags (the run animations). */
@@ -63,6 +81,13 @@ export class Adapter {
     object.path = undefined;
     object.moveFlags = flags;
     object.movedAt = now;
+  }
+
+  #rides: Readonly<Record<number, number>> = {};
+  /** What an object's unit rides, if anything: the unit and its Vehicle.dbc id (seats.ts firstSeat). */
+  ride(object: WorldObject): { on: number; vehicle: number } | undefined {
+    const world = this.#world, on = this.#rides[Number(object.guid - GUID_BASE)], vehicle = world && on !== undefined ? unitDef(world, world.units[on]!)?.vehicle : undefined;
+    return on !== undefined && vehicle !== undefined ? { on, vehicle } : undefined;
   }
 
   /** The units this page's player sees (his place of the fight); absent: all. */
@@ -94,7 +119,7 @@ export class Adapter {
         if (!object?.position || event.unit === this.controlled) break;
         const from = currentPosition(object, now) ?? object.position;
         const z = event.z ?? this.ground(event.to.x, event.to.y);
-        const length = Math.hypot(event.to.x - from.x, event.to.y - from.y);
+        const length = Math.hypot(event.to.x - from.x, event.to.y - from.y, event.z !== undefined ? z - from.z : 0);
         const facing = Math.atan2(event.to.y - from.y, event.to.x - from.x);
         object.position = { x: from.x, y: from.y, z: from.z, facing };
         object.path = makePath({ x: from.x, y: from.y, z: from.z }, [{ x: event.to.x, y: event.to.y, z }], false, now, Math.max(1, (length / event.speed) * 1000), facing);

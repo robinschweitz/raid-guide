@@ -12,6 +12,7 @@ import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
 import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
 import { Props } from "../training/props.ts";
+import { firstSeat } from "../training/seats.ts";
 import { FrameVisuals } from "./FrameVisuals.ts";
 import type { SpellRecordLike } from "../training/Visuals.ts";
 import { bakeField } from "./groundBake.ts";
@@ -95,6 +96,7 @@ export class WorldMap {
       gl, read, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), animationFallbacks: (id) => tables.animationFallbacks(id), log,
       // Under the 2D map only what stands about: it draws the units itself.
       objects: () => (map ? [...(map.mode === "3d" ? map.units.objects() : []), ...map.props.objects()] : []),
+      seat: (object) => { const ride = map?.units.ride(object); return ride && firstSeat(tables, ride.on, ride.vehicle); },
       itemDisplay: (entry) => items.get(entry)?.display,
       itemLook: (entry) => items.get(entry),
       // Noon (Light.dbc's half minutes), as the training page lights the hall.

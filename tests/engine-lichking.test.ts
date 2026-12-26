@@ -10,7 +10,10 @@ import { bossUnit, inWorld, run } from "../src/engine/world.ts";
 import { takenModifier } from "../src/engine/combat.ts";
 import { angleTo, dist, offset } from "../src/engine/geometry.ts";
 import { attackersWithin } from "../src/engine/spells/view.ts";
-import { elsewhere, LICH_KING } from "../src/engine/bosses/lichking/script.ts";
+import { Adapter } from "../src/training/Adapter.ts";
+import { currentPosition } from "../src/world/ObjectMovement.ts";
+import { pace } from "../src/engine/movement.ts";
+import { elsewhere, LICH_KING, rides } from "../src/engine/bosses/lichking/script.ts";
 import { stepAside, straightOut, wayOut, winterFormation } from "../src/engine/bosses/lichking/defile.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/lichking.json", "utf8")) as Playbook;
@@ -87,4 +90,44 @@ test("whom Defile is cast at does nothing else, though a Val'kyr he could shoot 
   boss.ai.phase = 2; boss.ai.defileTarget = marked.id;
   boss.cast = { spell: S.defile, start: f.world.time, until: f.world.time + 2000, target: marked.id } as Unit["cast"];
   assert.equal(elsewhere(f.world, marked), null);
+});
+
+test("a Val'kyr takes her prey 4 yd above the floor and carries him up to the outer triggers, never on the floor", () => {
+  const f = started("10n", 150, 3), boss = bossUnit(f.world)!;
+  let carried = 0, low = Infinity, high = 0, last = 0;
+  while (f.world.time < 260000 && boss.alive) {
+    run(f.world, 100, f.systems);
+    for (const [rider, on] of Object.entries(rides(f.world))) {
+      const p = f.world.units[Number(rider)]!, v = f.world.units[on]!;
+      if (!p.alive) continue;
+      carried++;
+      low = Math.min(low, v.z!); high = Math.max(high, v.z!); last = Number(rider);
+      assert.ok(dist(p.pos, v.pos) < 1 && Math.abs(p.z! - v.z!) < 0.5, `he is where she is: ${dist(p.pos, v.pos)} yd, ${p.z} and ${v.z}`);
+    }
+    if (carried && rides(f.world)[last] === undefined) break;
+  }
+  assert.ok(carried > 5, "someone was carried");
+  assert.ok(low >= LICH_KING.z + 3.9 && high <= LICH_KING.dropZ + 0.01, `${low} to ${high}`);
+  // Let go over the platform he stands on it.
+  const p = f.world.units[last]!;
+  if (p.alive && dist(p.pos, centre) < LICH_KING.inner) assert.ok(Math.abs(p.z! - LICH_KING.z) < 1, `${p.z}`);
+});
+
+test("the training page draws a slowed Val'kyr and her passenger where the engine has them", () => {
+  const f = started("10n", 150, 3), adapter = new Adapter();
+  adapter.ground = () => LICH_KING.z;
+  adapter.sync(f.world, f.world.time);
+  let slowed = 0, rode = 0;
+  while (f.world.time < 260000 && slowed < 10) {
+    run(f.world, 50, f.systems);
+    adapter.sync(f.world, f.world.time);
+    for (const v of inWorld(f.world)) if (v.kind === "valkyr" && v.alive && v.move.kind === "point" && v.move.speed < 10 && v.z! < LICH_KING.dropZ) {
+      const at = currentPosition(adapter.object(v.id)!, f.world.time)!;
+      assert.ok(dist(at, v.pos) < 1.2 && Math.abs(at.z - v.z!) < 1.2, `drawn ${dist(at, v.pos)} yd off, at ${at.z} instead of ${v.z}`);
+      if (pace(v) < 1) slowed++;
+      for (const rider of Object.keys(rides(f.world))) if (adapter.ride(adapter.object(Number(rider))!)?.on === v.id) rode++;
+    }
+  }
+  assert.ok(slowed > 0, "she was slowed on her way");
+  assert.ok(rode > 0, "her passenger rides her");
 });

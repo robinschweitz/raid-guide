@@ -43,6 +43,7 @@ import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { clientGroundDecal, clientGroundTargeting } from "../engine/clientInput.ts";
 import { applyInputs, movedBy, type Input } from "./inputs.ts";
+import { firstSeat } from "./seats.ts";
 import { mayComeBack } from "../engine/ownRules.ts";
 import { attemptSpan, reviewOf, type Review } from "../engine/review.ts";
 import type { BaselineAnswer, BaselineRequest } from "../engine/baseline.ts";
@@ -232,6 +233,7 @@ async function boot(): Promise<void> {
   const view = new WorldView({
     gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), animationFallbacks: (id) => tables.animationFallbacks(id), log,
     objects: () => [...adapter.objects(), ...props.objects()],
+    seat: (object) => { const ride = adapter.ride(object); return ride && firstSeat(tables, ride.on, ride.vehicle); },
     itemDisplay: (entry) => items.get(entry)?.display,
     itemLook: (entry) => items.get(entry),
     halfMinutes: () => 12 * 60 * 2,
@@ -363,7 +365,9 @@ async function boot(): Promise<void> {
         m.placed({ ...m.position, x: me.pos.x, y: me.pos.y });
         return;
       }
-      if (by) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, ...(by === "flee" || by === "confused" || by === "charge" ? { facing: me.facing } : {}) });
+      // A Val'kyr's passenger is where she is (a vehicle moves its riders), and looks about freely.
+      if (module.rides?.(w)[me.id] !== undefined) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, z: me.z ?? m.position.z });
+      else if (by) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, ...(by === "flee" || by === "confused" || by === "charge" ? { facing: me.facing } : {}) });
       else {
         me.pos = { x: m.position.x, y: m.position.y };
         me.facing = m.position.facing;

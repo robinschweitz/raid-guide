@@ -69,8 +69,11 @@ export const LICH_KING = {
   /** The platform's outer ring falls at Quake; what stays is this far round the middle (ground.json: r 46–47). */
   inner: 47.5,
   defileRadius: 10,
-  /** Where the Val'kyrs let go (the world triggers on the outer ring, r 64–68). */
-  drop: 66,
+  /**
+   * Where the Val'kyrs let go: the world triggers 22515 on the outer ring, r 64–68, and their height. Those more than 5 yd above the platform
+   * 202161 (spawned at z 836.607) count (l.2480), so the ones at 845.878, not the inner ones at 840.94.
+   */
+  drop: 66, dropZ: 845.878,
 } as const;
 
 const S = LICH_KING.spells;
@@ -220,6 +223,9 @@ const inArc = (from: Unit, facing: number, p: Unit, half: number): boolean => {
   const off = angleTo(from.pos, p.pos) - facing;
   return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= half;
 };
+/** Whom each Val'kyr carries, for the views (BossModule.rides). */
+export const rides = (world: World): Record<number, number> =>
+  Object.fromEntries(inWorld(world).filter((u) => u.kind === "valkyr" && u.alive && add(u).grabbed === true).map((u) => [add(u).prey!, u.id]));
 const carried = (world: World, p: Unit): boolean => inWorld(world).some((u) => u.kind === "valkyr" && u.alive && add(u).grabbed === true && add(u).prey === p.id);
 /** Every harmful thing he does counts his own damage auras (SPELL_AURA_MOD_DAMAGE_PERCENT_DONE; Plague Siphon and Frenzy the physical school alone). */
 const fed = (boss: Unit, world: World): number => 1 + stacksOf(boss, S.harvestedSoul) * FED[world.difficulty];
@@ -463,7 +469,7 @@ function transition(world: World, boss: Unit): void {
   // The Val'kyrs leave with the second transition; whom one carries is let go where she is.
   for (const u of inWorld(world)) if (u.kind === "valkyr" && u.alive) {
     const prey = add(u).prey === undefined ? undefined : world.units[add(u).prey!];
-    if (prey && hasAura(prey, S.carry)) removeAura(world, prey, S.carry);
+    if (prey && add(u).grabbed) { removeAura(world, prey, S.carry); setDown(world, prey); }
     despawn(world, u);
   }
   movePoint(world, boss, LICH_KING.centre, LICH_KING.runSpeed);
@@ -899,28 +905,40 @@ function valkyrStep(world: World, boss: Unit, unit: Unit): void {
     stopMoving(world, prey);
     prey.pos = { ...unit.pos };
     addAura(world, prey, S.carry, Infinity, unit);
-    emit(world, { e: "teleport", unit: prey.id, pos: { ...prey.pos }, z: floor(prey.pos), facing: prey.facing });
+    // Where she is, 4 yd above him (MoveCharge to z + 4, l.2734; UpdatePosition(*me), l.2487), and there she hangs for a second.
+    lift(prey, unit);
+    emit(world, { e: "teleport", unit: prey.id, pos: { ...prey.pos }, z: prey.z!, facing: prey.facing });
     emit(world, { e: "spell", unit: unit.id, spell: S.carry, target: prey.id });
-    unit.fly = false;
-    unit.z = floor(unit.pos);
     ai.wake = t + 1000;
     return;
   }
   if (!prey?.alive) { letGo(world, unit); return; }
+  lift(prey, unit);
   if (t < ai.wake) return;
   const edge = offset(LICH_KING.centre, angleTo(LICH_KING.centre, fromCentre(unit.pos) > 0.5 ? unit.pos : offset(LICH_KING.centre, 0, 1)), LICH_KING.drop);
   if (fromCentre(unit.pos) >= LICH_KING.drop - 1.5) { ai.dropAt = t; letGo(world, unit); return; }
   // EVENT_MOVE_TO_DROP_POS, a second after the grab, takes UNIT_FLAG_NON_ATTACKABLE from her (l.2577; creature_template 36609 unit_flags 514).
   delete ai.nonAttackable;
-  if (unit.move.kind === "none") { unit.fly = true; movePoint(world, unit, edge, unit.runSpeed, 0, undefined, LICH_KING.z); }
-  prey.pos = { ...unit.pos };
+  if (unit.move.kind === "none") { movePoint(world, unit, edge, unit.runSpeed, 0, undefined, LICH_KING.dropZ); }
   prey.move = { kind: "none" };
+}
+/** A passenger is where his vehicle is (seat 6186 has no offset), in the air too. */
+function lift(prey: Unit, unit: Unit): void {
+  prey.pos = { ...unit.pos };
+  prey.z = unit.z!;
+  prey.fly = true;
+}
+/** Whom she carried is let go where he is: over the platform he stands on it at once ([I] the 4–5 yd down are not timed). */
+function setDown(world: World, prey: Unit): void {
+  delete prey.fly;
+  if (footing(world, prey.pos)) prey.z = floor(prey.pos);
+  emit(world, { e: "teleport", unit: prey.id, pos: { ...prey.pos }, z: prey.z ?? floor(prey.pos), facing: prey.facing });
 }
 /** She lets go of him: over the platform he lands, past its edge he falls. In heroic she then drains the raid, in normal she is gone. */
 function letGo(world: World, unit: Unit): void {
   const ai = add(unit), prey = ai.prey === undefined ? undefined : world.units[ai.prey];
   if (ai.grabbed && prey && hasAura(prey, S.carry)) removeAura(world, prey, S.carry);
-  if (prey) emit(world, { e: "teleport", unit: prey.id, pos: { ...prey.pos }, z: prey.z ?? floor(prey.pos), facing: prey.facing });
+  if (prey && ai.grabbed) setDown(world, prey);
   ai.grabbed = false;
   delete ai.prey;
   if (!unit.alive) return;

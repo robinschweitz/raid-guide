@@ -72,6 +72,8 @@ export interface Frame {
   objects?: number[];
   /** The channels and beams that hold (links.ts); only when there is one. */
   links?: Link[];
+  /** Who rides whom (BossModule.rides); only when someone does. */
+  rides?: Readonly<Record<number, number>>;
 }
 
 export interface Summary {
@@ -161,9 +163,9 @@ export function frameOf(world: World): Frame {
   const module = bossOf(world.boss!), objects = module.room.objects;
   const way = arriving(module, world, boss), shown = units.find((u) => u.id === boss.id);
   if (way && shown) Object.assign(shown, { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing });
-  const links = linksOf(world);
+  const links = linksOf(world), rides = module.rides?.(world) ?? {};
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;
-  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}), ...(links.length ? { links } : {}), ...(companions.length ? { companions } : {}) };
+  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}), ...(links.length ? { links } : {}), ...(Object.keys(rides).length ? { rides } : {}), ...(companions.length ? { companions } : {}) };
 }
 
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */
