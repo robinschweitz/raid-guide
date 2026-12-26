@@ -224,8 +224,8 @@ spellScripts.spell_sha_chain_heal = {
 
 /** SPELL_SHAMAN_EARTH_SHIELD_HEAL, SPELL_SHAMAN_GLYPH_OF_EARTH_SHIELD (SHA enum); Improved Shields' icon (the script's GetAuraEffect). */
 const EARTH_SHIELD_HEAL = 379, GLYPH_OF_EARTH_SHIELD = 63279, ICON_IMPROVED_SHIELDS = 19;
-/** The holder's cooldown of 379 (Unit::AddSpellCooldown(379, 0, 3500) and HasSpellCooldown): its end by holder. */
-const earthShieldCooldown = new WeakMap<Unit, number>();
+/** The holder's cooldown of 379 (Unit::AddSpellCooldown(379, 0, 3500) and HasSpellCooldown): its end (Unit.ai: part of the world, so a restored run has it). */
+const earthShieldCooldown = (holder: Unit): number => (holder.ai.earthShieldCooldown as number | undefined) ?? -Infinity;
 /**
  * 974 Earth Shield and its ranks (spell_sha_earth_shield SHA):
  * - DoEffectCalcAmount 0 (DUMMY): with a caster, SpellHealingBonusDone(owner, spell, amount, HEAL, 0); the caster's Glyph of Earth Shield
@@ -252,11 +252,11 @@ auraScripts.spell_sha_earth_shield = {
       return amount;
     },
   },
-  checkProc: (c) => (earthShieldCooldown.get(c.holder) ?? -Infinity) <= c.ev.at,
+  checkProc: (c) => earthShieldCooldown(c.holder) <= c.ev.at,
   effectProc: {
     0: (c) => {
       castTriggered(c.world, c.holder, c.holder, EARTH_SHIELD_HEAL, c.ev.at, { amounts: { 0: c.amount(0) }, triggeredBy: c.spell, originalCaster: c.caster.id });
-      earthShieldCooldown.set(c.holder, c.ev.at + 3500);
+      c.holder.ai.earthShieldCooldown = c.ev.at + 3500;
       return "prevent";
     },
   },

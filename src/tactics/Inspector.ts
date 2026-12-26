@@ -1045,6 +1045,9 @@ export class Inspector {
     }
   }
 
+  /** The results while the run plays: not under a press of the button in them. */
+  runChecks(): void { if (this.#tab === "results" && !this.#body.querySelector("button:active")) this.renderChecks(); }
+
   renderChecks(): void {
     const e = this.#editor, l = e.l;
     if (this.#tab !== "results") return;

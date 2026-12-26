@@ -728,7 +728,8 @@ auraScripts.spell_dru_glyph_of_shred = {
 // own aura (the caster the holder) also 68285 with CalculatePct(its maximum mana, 2 × the amount): EffectEnergize gives a cat nothing (her
 // power type is energy, HasActivePowerType P l.2780–2786).
 const LOTP_HEAL = 34299, LOTP_MANA = 68285;
-const lotpCooldown = new WeakMap<Unit, number>();
+/** The holder's cooldown of 34299, its end (Unit.ai: part of the world, so a restored run has it, 26 Dec 2026). */
+const lotpCooldown = (holder: Unit): number => (holder.ai.lotpCooldown as number | undefined) ?? -Infinity;
 auraScripts.spell_dru_leader_of_the_pack = {
   casts: SCRIPT_CASTS.spell_dru_leader_of_the_pack,
   prevents: [1],
@@ -736,9 +737,9 @@ auraScripts.spell_dru_leader_of_the_pack = {
     1: (c) => {
       const holder = c.holder, amount = c.amount(1), at = c.ev.at;
       if (amount <= 0) return;
-      if (holder.kind === "player" && (lotpCooldown.get(holder) ?? -Infinity) > at) return;
+      if (holder.kind === "player" && lotpCooldown(holder) > at) return;
       castTriggered(c.world, holder, holder, LOTP_HEAL, at, { amounts: { 0: pctOfMaxHealth(holder, amount) }, triggeredBy: c.spell });
-      if (holder.kind === "player") lotpCooldown.set(holder, at + 6000);
+      if (holder.kind === "player") holder.ai.lotpCooldown = at + 6000;
       if ((c.held?.source ?? holder.id) === holder.id)
         castTriggered(c.world, holder, holder, LOTP_MANA, at, { amounts: { 0: pctOf(holder.sheet?.maxMana ?? 0, amount * 2) }, triggeredBy: c.spell });
     },

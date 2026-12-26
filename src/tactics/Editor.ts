@@ -10,6 +10,7 @@ import type { Icons } from "./Icons.ts";
 import type { Labels } from "./labels.ts";
 import type { MapPoint } from "./MapSurface.ts";
 import type { WorldMap } from "./WorldMap.ts";
+import type { Runs } from "./runs.ts";
 import type { GameNameLookup } from "../engine/names.ts";
 import type { RaidMember } from "../engine/raid.ts";
 import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rotation.ts";
@@ -41,6 +42,12 @@ export interface PageData {
   rotations: readonly { spec: string; file: string; raw: Rotation }[];
   saveRotation(file: string, rotation: Rotation): Promise<void>;
   initial: { difficulty: World["difficulty"]; start: Start; seed: number };
+  /** The simulators, kept from boss to boss. */
+  runs: Runs;
+  /** Opens another boss in this page's place (main.ts). */
+  open(boss: string, difficulty: World["difficulty"], seed: number): void;
+  /** The bosses to pick from, with their names in this locale. */
+  bosses: readonly { id: string; name: string }[];
   /** The hall and the 3D view's world in this canvas (under the map), once loaded. */
   world?(canvas: HTMLCanvasElement): Promise<WorldMap>;
   /** The game's icons (boss mark, spikes, classes, roles), once loaded. */
@@ -49,8 +56,6 @@ export interface PageData {
   selection?: Promise<Record<string, number>>;
 }
 
-/** While a spot is dragged, the run is simulated only this far past the moment shown (ms); the whole fight once let go. */
-export const DRAG_AHEAD = 15000;
 export const STAGE_COLORS = ["#4c78a8", "#e45756", "#f58518", "#54a24b", "#b279a2", "#72b7b2", "#eeca3b", "#9d755d", "#ff9da6"];
 export const stageColor = (index: number): string => STAGE_COLORS[index % STAGE_COLORS.length]!;
 
@@ -65,8 +70,10 @@ export interface Editor {
   readonly recording: Recording | null;
   /** The recorded frame nearest the timeline's moment. */
   readonly frame: Frame | null;
-  /** The timeline's length (ms): the last whole run's (a drag's shorter runs keep it). */
+  /** The timeline's length (ms): the run's, while it plays the last whole one's of this fight. */
   readonly span: number;
+  /** How far the run is played with the plan as it is now (ms); null: to its end. What lies after it is the run before the last change. */
+  readonly playedTo: number | null;
   /** The timeline's moment (ms of the run) and whether it plays. */
   readonly t: number;
   readonly playing: boolean;
@@ -92,8 +99,12 @@ export interface Editor {
   readonly dirty: boolean;
   /** The last save's outcome, or "". */
   readonly saveStatus: string;
-  /** How long the last simulation took (ms). */
-  readonly simMs: number;
+  /** How long the run took to play (ms); null: it came from the store of finished runs. */
+  readonly simMs: number | null;
+  /** Why the plan cannot be run, or null; the run shown is the last one that could. */
+  readonly runError: string | null;
+  /** A run is asked for and nothing of it has come yet. */
+  readonly runAsked: boolean;
   /** The ten-seed test: null, "running", or its result line. */
   readonly batch: string | null;
   /** Whether a rotation draft is not valid (nothing can be saved). */
@@ -101,6 +112,9 @@ export interface Editor {
 
   /** A change to the plan: remembered for undo, then the run is simulated again. */
   edit(apply: () => void): void;
+  readonly bosses: readonly { id: string; name: string }[];
+  /** Opens another boss's page, in the same mode. */
+  openBoss(id: string): void;
   setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number }>): void;
   selectStage(id: string): void;
   selectSlot(id: string): void;

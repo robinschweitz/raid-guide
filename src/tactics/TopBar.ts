@@ -19,10 +19,14 @@ export class TopBar {
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h1></h1><div class="group difficulty"></div><div class="group start"></div>
+    root.innerHTML = `<h1></h1><select class="boss"></select><div class="group difficulty"></div><div class="group start"></div>
       <label class="seed"><span></span> <input type="number" style="width: 70px"></label>
       <span class="spacer"></span><span class="status"></span><button class="undo"></button><button class="save primary"></button><button class="training"></button>`;
-    root.querySelector("h1")!.textContent = `${l.title} · ${editor.names.boss}`;
+    root.querySelector("h1")!.textContent = l.title;
+    const boss = root.querySelector<HTMLSelectElement>(".boss")!;
+    for (const each of editor.bosses) boss.add(new Option(each.name, each.id, false, each.id === editor.book.boss));
+    // A plan not saved asks before the page goes (TacticsPage's beforeunload); staying shows this boss again.
+    boss.addEventListener("change", () => { const id = boss.value; boss.value = editor.book.boss; editor.openBoss(id); });
     root.querySelector(".seed span")!.textContent = l.seed;
     this.#difficulty = root.querySelector(".difficulty")!;
     this.#start = root.querySelector(".start")!;
@@ -64,7 +68,14 @@ export class TopBar {
     const lab = bossOf(e.book.boss).lab === true;
     this.#training.disabled = e.dirty || lab;
     this.#training.title = lab ? l.labNoTraining : e.dirty ? l.saveFirst : "";
-    this.#status.textContent = e.invalid ? l.rotation.invalidStatus : e.dirty ? l.unsaved : e.saveStatus || `${l.simulated} ${e.num(e.simMs, 0)} ms`;
-    this.#status.classList.toggle("dirty", e.dirty || e.invalid);
+    this.renderStatus();
+  }
+
+  /** The status alone, while the run plays: the buttons stay under the pointer. */
+  renderStatus(): void {
+    const e = this.#editor, l = e.l;
+    const run = e.runError ? `${l.runFailed}: ${e.runError}` : e.runAsked && e.playedTo === null ? `${l.simulating} …` : e.playedTo !== null ? `${l.simulating} ${e.num((100 * e.playedTo) / Math.max(1, e.span), 0)} %` : e.simMs === null ? l.simulatedBefore : `${l.simulated} ${e.num(e.simMs / 1000, 1, true)} s`;
+    this.#status.textContent = e.invalid ? l.rotation.invalidStatus : e.runError ? run : e.dirty ? `${l.unsaved} · ${run}` : e.playedTo !== null ? run : e.saveStatus || run;
+    this.#status.classList.toggle("dirty", e.dirty || e.invalid || e.runError !== null);
   }
 }

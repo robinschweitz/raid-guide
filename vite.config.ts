@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { requireWords, type Playbook } from "./src/engine/playbook.ts";
 import { heightField, type HeightFieldData } from "./src/engine/heightField.ts";
@@ -113,8 +114,34 @@ function grounds(): Plugin {
   };
 }
 
+/**
+ * GET /__engine-version, dev server only: a hash over the code and data a run depends on, for the tactics editor's store of finished runs
+ * (src/tactics/runCache.ts), in the header x-engine-version. The playbook and the rotations are in a run's own key. The folders are those the
+ * engine imports from, whole: rather a run too many played again than an old one shown.
+ */
+function engineVersion(): Plugin {
+  const source = resolve(import.meta.dirname, "src");
+  const folders = ["engine", "generated", "training", "locale", "tactics/runCache.ts"];
+  return {
+    name: "wotlk-web-engine-version",
+    configureServer(server) {
+      server.middlewares.use("/__engine-version", (_request, response) => {
+        void (async () => {
+          const files = (await Promise.all(folders.map(async (f) => (f.endsWith(".ts") ? [f] : (await readdir(resolve(source, f), { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => normalizePath(resolve(e.parentPath, e.name))))))).flat().sort();
+          const hash = createHash("sha256");
+          for (const file of files) hash.update(normalizePath(file)).update(await readFile(resolve(source, file)));
+          response.setHeader("x-engine-version", hash.digest("hex"));
+          response.end("ok");
+        })().catch((error: unknown) => { response.statusCode = 500; response.end(String(error)); });
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [playbooks(), rotations(), grounds()],
+  plugins: [playbooks(), rotations(), grounds(), engineVersion()],
+  // The simulator's workers are module workers (runs.ts).
+  worker: { format: "es" },
   // The watcher leaves out the agents' worktrees (.claude/worktrees, each with its own .pb-build junction to the AzerothCore source),
   // .pb-build itself and the uwu log cache: watching those trees made the dev server reload on their files and stop answering.
   server: { host: "127.0.0.1", port: 5174, strictPort: true, watch: { ignored: ["**/.claude/**", "**/.pb-build/**", "**/data/uwu-cache/**"] } },

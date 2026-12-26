@@ -8085,3 +8085,40 @@ Golden: all 36 runs identical. 199 test files of the shared code, the warriors, 
 ## Gaps and not verified
 
 docs/GAPS.md, "The Lich King": what was tried and taken back; the outer ring stays drawn after Quake. The whole suite was not run; no AzerothCore reference run.
+
+# The tactics editor answers at once (26 Dec 2026)
+
+Owner: moving somebody used to show at once what it does; now it took seconds, and every change of mode or boss meant a long wait.
+
+## Result
+
+Measured in the browser pane, before and after. The pane slows a page in the background, so single values vary.
+
+| | Before | Now |
+| --- | --- | --- |
+| A place dragged, 10N: the picture at the moment shown | 3 to 4.5 s, page frozen | about 0.3 s |
+| The same, 25H | 18 to 23 s, page frozen | 0.5 to 1 s |
+| The whole fight after the drag | the same wait | in the background: 10N about 5 s, 25H 20 to 35 s |
+| Undo of a change to a finished 25H fight | a whole new run | about 2 s |
+| Another mode, played before | a whole new run | 0.2 to 0.6 s |
+| Another boss | a page load, 2 to 3 s, then the whole run | the page after 0.3 s, the first part of the fight after 0.5 s |
+
+The engine itself is hardly faster (about 5 % over sixteen fights). Its time is spread thin: no function has more than 12 % of its own.
+
+## Built
+
+- src/engine/bookReads.ts, liveRun.ts: a run keeps its world every 10 s and knows when each part of the playbook was first read; a changed run goes on from the last world before that.
+- src/tactics/simWorker.ts, runs.ts, runMessages.ts: the fight is played off the page's thread. After a change the seconds round the moment looked at come first (a preview), then the run.
+- src/tactics/runCache.ts: finished runs are kept in the browser (60 at most, by the engine's version, the plan, the mode, the seed and the rotations). The other modes are played ahead while nothing is changed.
+- The boss picker in the top bar; another boss opens in the same page (main.ts `open`, TacticsPage.close).
+- Lifebloom's and Earth Shield's own cooldowns were kept outside the world, so a rewind lost them; they are in Unit.ai now.
+- The sheet's passive aura views are kept per unit (mods.ts passiveViews): units with the same sheet threw each other's away.
+
+## Checked
+
+Golden: all 36 runs identical. Sixteen fights over all thirteen bosses give the same events and frames as before. tests/engine-live-run.test.ts: a run changed in the middle, one woken from the store, a preview and
+what the page puts together equal the whole run. In the browser: dragging in 10N and 25H, undo, modes, four bosses in turn, the 3D view after a change of boss, the ten-seed test. The whole suite: 3766 of 3770 tests pass, none fails (three skipped, one todo).
+
+## Gaps and not verified
+
+docs/GAPS.md, "The tactics editor's runs".

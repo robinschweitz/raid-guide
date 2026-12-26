@@ -8,6 +8,7 @@ import { loadGlobalStrings } from "../training/GlobalStrings.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { World } from "../engine/types.ts";
 import { TacticsPage } from "./TacticsPage.ts";
+import { newSimulator, Runs } from "./runs.ts";
 import { WorldMap, type ItemRecord } from "./WorldMap.ts";
 import { allGearEntries } from "../training/Gear.ts";
 import { Icons } from "./Icons.ts";
@@ -26,10 +27,26 @@ import { CLASS_ID } from "../training/Looks.ts";
 import { ROTATION_FILES } from "../engine/rotations.ts";
 import { loadRotation, type Rotation } from "../engine/rotation.ts";
 
-const params = new URL(location.href).searchParams;
 const status = document.getElementById("status")!;
 
-async function boot(): Promise<void> {
+/** What stays when another boss is opened: the simulators, the locale's strings and tables, the items' records. */
+interface Kept { runs: Promise<Runs>; strings: ReturnType<typeof loadGlobalStrings>; tables: ReturnType<typeof CharacterTables.load>; items: Promise<Map<number, ItemRecord>> | null }
+let kept: Kept | undefined;
+/** The boss's page shown, and the number of the last one asked for (a slower one before it is dropped). */
+let shown: TacticsPage | undefined, asked = 0;
+
+/** Another boss in this page's place; with unsaved changes, or when it fails, as a new page (the browser asks, or the page says why). */
+function open(boss: string, difficulty: World["difficulty"], seed: number): void {
+  const params = new URLSearchParams({ ...Object.fromEntries(new URL(location.href).searchParams), boss, mode: difficulty, seed: String(seed) });
+  params.delete("start");
+  if (shown?.dirty) { location.assign(`?${params.toString()}`); return; }
+  boot(params).then((opened) => { if (opened) history.pushState(null, "", `?${params.toString()}`); }, (error: unknown) => { console.error(error); location.assign(`?${params.toString()}`); });
+}
+window.addEventListener("popstate", () => location.reload());
+
+/** Builds the page of the boss named; false when another was asked for meanwhile. */
+async function boot(params: URLSearchParams): Promise<boolean> {
+  const mine = ++asked;
   const locale = requireClientLocale(params.get("locale"), "The page's locale parameter");
   const gateway = import.meta.env.VITE_GATEWAY_ORIGIN;
   if (!gateway) throw new Error("VITE_GATEWAY_ORIGIN is not set (see .env.example)");
@@ -51,15 +68,27 @@ async function boot(): Promise<void> {
       a.style.cssText = "display:block;margin:12px;font:16px system-ui;color:#ffd200";
       app.append(a);
     }
-    return;
+    return true;
   }
   const module = bossOf(bossId);
-  const book = await fetch(`/__playbook/${module.id}`).then(async (r) => {
+  if (!kept) {
+    const simulator = newSimulator();
+    kept = {
+      // Only the dev server knows the engine's version (vite.config.ts); without one no finished run is kept.
+      runs: fetch("/__engine-version").then((r) => new Runs(simulator, (r.ok && r.headers.get("x-engine-version")) || null)),
+      strings: loadGlobalStrings(readBytes),
+      // The classes' names for the raid setup (ChrClasses.dbc).
+      tables: CharacterTables.load(locale, readBytes),
+      items: null,
+    };
+  }
+  const keep = kept;
+  const askBook = fetch(`/__playbook/${module.id}`).then(async (r) => {
     if (!r.ok) throw new Error(`the playbook: ${r.status}`);
     return requireWords((await r.json()) as Playbook);
   });
   // The rotations (S1d), through the dev server's store, checked as the engine checks them; a broken file is an error.
-  const rotations = await Promise.all(Object.entries(ROTATION_FILES).map(async ([spec, file]) => {
+  const askRotations = Promise.all(Object.entries(ROTATION_FILES).map(async ([spec, file]) => {
     const response = await fetch(`/__rotation/${file}`);
     if (!response.ok) throw new Error(`the rotation ${file}: ${response.status}`);
     const raw = (await response.json()) as Rotation;
@@ -69,15 +98,15 @@ async function boot(): Promise<void> {
   // The spells' names and icons (pageSpells.ts): his (names.ts spellsNamed), the tanks' defensives (the raid frames, the
   // map) and the rotations' (the Rotation tab, the meter's lines by spell).
   const spellIds = pageSpells(module);
-  const [strings, records, tables] = await Promise.all([
-    loadGlobalStrings(readBytes),
+  const [runs, book, rotations, strings, records, tables] = await Promise.all([
+    keep.runs, askBook, askRotations, keep.strings,
     fetch(`${gateway}/v1/${locale}/spells?ids=${spellIds.join(",")}`).then(async (r) => {
       if (!r.ok) throw new Error(`gateway answered ${r.status} for spell records`);
       return (await r.json()) as { id: number; name: string; icon: string }[];
     }),
-    // The classes' names for the raid setup (ChrClasses.dbc).
-    CharacterTables.load(locale, readBytes),
+    keep.tables,
   ]);
+  if (mine !== asked) return false;
   // The spells' names and icons from the locale's Spell.dbc; a missing record is an error, never a stand-in.
   const record = (id: number) => { const r = records.find((each) => each.id === id); if (!r) throw new Error(`no spell record ${id}`); return r; };
   const spell = (id: number) => record(id).name;
@@ -85,8 +114,10 @@ async function boot(): Promise<void> {
   // GlobalStrings' text; a missing one is an error, never its key (decision 10).
   const global = (key: string) => { const text = strings.get(key); if (text === undefined) throw new Error(`GlobalStrings has no ${key}`); return text; };
   status.hidden = true;
-  new TacticsPage(document.getElementById("app")!, {
-    locale, labels: LABELS[locale], book, rotations,
+  shown?.close();
+  shown = new TacticsPage(document.getElementById("app")!, {
+    locale, labels: LABELS[locale], book, rotations, runs, open,
+    bosses: Object.values(BOSSES).map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })),
     names: {
       boss: name(module.units["boss"]!.entry),
       normal: global("RAID_DIFFICULTY1"), normal25: global("RAID_DIFFICULTY2"), heroic: global("RAID_DIFFICULTY3"), heroic25: global("RAID_DIFFICULTY4"),
@@ -130,10 +161,10 @@ async function boot(): Promise<void> {
     }))),
     // The hall (and the 3D view's world), with the item records the characters' gear needs.
     world: async (canvas) => {
-      const items = new Map<number, ItemRecord>();
-      const response = await fetch(`${gateway}/v1/${locale}/items?ids=${allGearEntries().join(",")}`);
-      if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
-      for (const record of (await response.json()) as ({ id: number } & ItemRecord)[]) items.set(record.id, record);
+      const items = await (keep.items ??= fetch(`${gateway}/v1/${locale}/items?ids=${allGearEntries().join(",")}`).then(async (response) => {
+        if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
+        return new Map(((await response.json()) as ({ id: number } & ItemRecord)[]).map((record) => [record.id, record]));
+      }));
       // The spells' visual records (state kits, area kits) from the locale's Spell.dbc.
       const fetchSpells = async (ids: number[]) => {
         const r = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
@@ -151,9 +182,10 @@ async function boot(): Promise<void> {
       if (!response.ok) throw new Error(await response.text());
     },
   });
+  return true;
 }
 
-boot().catch((error: unknown) => {
+boot(new URL(location.href).searchParams).catch((error: unknown) => {
   status.hidden = false;
   status.textContent = String(error instanceof Error ? error.message : error);
   console.error(error);

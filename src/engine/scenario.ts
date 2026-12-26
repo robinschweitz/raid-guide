@@ -74,6 +74,8 @@ export interface ScenarioOptions {
   consumables?: boolean;
   /** The rotations by KITS key (S1d's editor passes the one being edited); absent: rotations.ts ROTATIONS. */
   rotations?: Readonly<Record<string, ResolvedRotation>>;
+  /** Called with the run's own playbook once it is checked, before anything of the run reads it (liveRun.ts). */
+  onBook?: (book: Playbook, world: World) => void;
 }
 
 
@@ -119,26 +121,38 @@ export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): 
   return [starter, director, threatUpdates, ...module.systems.ai, bots, drinkPotions, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, summons, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
 };
 
-export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
-  const world = createWorld({ seed: options.seed, difficulty: options.difficulty, profile: options.profile });
+/**
+ * The playbook as a run of this mode reads it: its own copy, checked. The run's options are checked by buildScenario; liveRun.ts takes a changed
+ * playbook into a run under way with it.
+ */
+export function runBook(playbook: Playbook, difficulty: World["difficulty"]): Playbook {
   // The playbook as a run of this size reads it (raid.ts sizedBook: the 25-player modes take raid25 and buffs25).
-  const book = structuredClone(sizedBook(options.playbook, sizeOf(options.difficulty)));
+  const book = structuredClone(sizedBook(playbook, sizeOf(difficulty)));
   // A mechanic rule for the other raid size is not of this run (Mechanic.size); every rule's reader sees only what holds.
   if (book.mechanics) book.mechanics = book.mechanics.filter((m) => {
     if (m.size !== undefined && m.size !== 10 && m.size !== 25) throw new Error(`playbook "${book.boss}": mechanic "${m.id}": size ${JSON.stringify(m.size)} is not 10 or 25`);
-    return m.size === undefined || m.size === sizeOf(options.difficulty);
+    return m.size === undefined || m.size === sizeOf(difficulty);
   });
-  world.playbook = book;
   // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.
   checkHealPools(book);
   // The playbook's raid buff choices (raidChoices.ts, S5b): a name or choice this raid cannot make is the playbook's error.
-  checkRaidBuffs(book, sizeOf(options.difficulty));
+  checkRaidBuffs(book, sizeOf(difficulty));
   // The playbook's heroism rules (heroism.ts, S5b): an unknown stage or a health outside 1–99 is the playbook's error.
   checkHeroismRules(book);
   // The playbook's Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): the same checks, and a target that is a slot or mainTank.
   checkPriestRules(book);
   // The owner's own rules (ownRules.ts): a name the boss module or the playbook lacks is the playbook's error.
   checkOwnRules(book);
+  // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): the same checks.
+  checkDivineSacrificeRules(book);
+  return book;
+}
+
+export function buildScenario(options: ScenarioOptions): { world: World; systems: readonly System[] } {
+  const world = createWorld({ seed: options.seed, difficulty: options.difficulty, profile: options.profile });
+  const book = runBook(options.playbook, options.difficulty);
+  options.onBook?.(book, world);
+  world.playbook = book;
   world.boss = book.boss;
   const module = bossOf(book.boss);
   // The ICC zone buff's ranks (iccBuff.ts): before any pet is summoned (Pet::AddToWorld adds it, casters.ts enableCompanion).
@@ -146,8 +160,6 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // The school of every damage spell of the fight's module, a model hit's data (combat.ts moduleDamageSchools, S6c1 Task 9b): a missing
   // one is an error here, never at the hit.
   moduleDamageSchools(module);
-  // The playbook's Divine Sacrifice rules (divineSacrifice.ts, S6c1): the same checks.
-  checkDivineSacrificeRules(book);
   const startDef = startOf(module, options.start);
   const spot = vec(book.middle), gate = entranceOf(book, module.room);
   // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the

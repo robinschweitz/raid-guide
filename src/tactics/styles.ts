@@ -4,6 +4,7 @@ export const CSS = `
 body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, sans-serif; }
 #tactics { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); }
 #tactics .top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #131820; border-bottom: 1px solid #262e3a; flex-wrap: nowrap; white-space: nowrap; min-width: 0; overflow: hidden; }
+#tactics .top select.boss { width: auto; max-width: 220px; }
 #tactics .top h1 { font-size: 16px; margin: 0 8px 0 0; color: #ffd200; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #tactics .top > :not(h1):not(.status):not(.spacer) { flex: none; }
 #tactics .group { display: flex; gap: 2px; }

@@ -1,15 +1,15 @@
 // The tactics editor's workspace (docs/TRAINING-DESIGN.md §4.2): stages, groups and rules on the left
 // (Lists), the map in the middle (a MapSurface), the order, texts and results on the right
 // (Inspector), the timeline below (Timeline), the top bar (TopBar). This page holds the state: the
-// plan with undo and saving, the run (every change simulates the fight again in the engine,
-// src/engine/recording.ts), the selection and the timeline's moment. The parts render from it.
+// plan with undo and saving, the run (every change plays the fight again in the engine, off the page's
+// thread, runs.ts), the selection and the timeline's moment. The parts render from it.
 
 import { gearTierOf } from "../training/Gear.ts";
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import { entranceOf, type Phase, type Placement, type Playbook, type TargetOrder, type Words } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
-import { simulate, type Frame, type Recording, type Summary, checkValue } from "../engine/recording.ts";
+import { type Frame, type Recording, type Summary, checkValue } from "../engine/recording.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
@@ -19,7 +19,7 @@ import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
 import { formatNumber, type Labels } from "./labels.ts";
-import { DRAG_AHEAD, type BuffsPart, type Editor, type GameNames, type PageData } from "./Editor.ts";
+import { type BuffsPart, type Editor, type GameNames, type PageData } from "./Editor.ts";
 import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import { defaultTargets, degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
@@ -27,6 +27,8 @@ import { TopBar } from "./TopBar.ts";
 import { Lists } from "./Lists.ts";
 import { Inspector } from "./Inspector.ts";
 import { Timeline } from "./Timeline.ts";
+import { Runs, type RunNews } from "./runs.ts";
+import type { RunOptions } from "./runMessages.ts";
 import { RaidFrames } from "./RaidFrames.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
 import { bookRaid, DEFAULT_RAID_25, defaultRaid, raidField, sizedBook, sizeOf, type RaidMember } from "../engine/raid.ts";
@@ -42,7 +44,17 @@ export type { GameNames, PageData } from "./Editor.ts";
 
 const ROOM_KEY = "wotlk-tactics.room";
 const AURAS_KEY = "wotlk-tactics.auras-over-heads";
+/** The lengths of the whole fights seen, by boss, mode and start: the timeline's length while one plays. */
+const SPAN_KEY = "wotlk-tactics.spans";
+/** A spot being dragged is sent to the simulator at most this often (ms). */
+const DRAG_EVERY = 40;
+/** How long the plan stays as it is before the boss's other modes are played ahead (ms) [I]. */
+const AHEAD_AFTER = 4000;
+const MODES: readonly World["difficulty"][] = ["10n", "25n", "10h", "25h"];
 const ADD_HEALTH_KEY = "wotlk-tactics.health-over-adds";
+
+/** A timeline a minute or so longer than `at`, in whole minutes, for a run whose end is not known. */
+const longer = (at: number): number => Math.ceil((at + 60_000) / 60_000) * 60_000;
 
 export class TacticsPage implements Editor {
   readonly locale: ClientLocale;
@@ -62,9 +74,21 @@ export class TacticsPage implements Editor {
   #start: Start;
   #seed: number;
   #recording: Recording | null = null;
-  #simMs = 0;
-  /** The timeline's length (ms): the last whole run's. */
+  #simMs: number | null = null;
+  readonly #runs: Runs;
+  readonly #closed = new AbortController();
+  readonly #page: HTMLElement;
+  readonly #style: HTMLElement;
+  #world: WorldMap | undefined;
+  /** The timeline's length (ms): the run's, while it plays the last whole one's of this fight. */
   #span = 0;
+  #playedTo: number | null = 0;
+  #runError: string | null = null;
+  /** A run is asked for and nothing of it has come yet. */
+  #runAsked = false;
+  /** A stage picked that the run has not come to yet: the timeline goes there when it does. */
+  #wanted: string | null = null;
+  #aheadTimer: number | undefined;
   #t = 0;
   #stage: string;
   #slot: string;
@@ -120,6 +144,8 @@ export class TacticsPage implements Editor {
     document.head.append(style);
     const page = document.createElement("div");
     page.id = "tactics";
+    this.#page = page;
+    this.#style = style;
     page.innerHTML = `
       <div class="top"></div>
       <div class="body">
@@ -199,6 +225,8 @@ export class TacticsPage implements Editor {
         try { localStorage.setItem(ROOM_KEY, box.checked ? "1" : "0"); } catch { /* not remembered */ }
       });
       void data.world(canvas).then((world) => {
+        this.#world = world;
+        if (this.#closed.signal.aborted) { world.close(); return; }
         toggle.hidden = false;
         map.onView = (view) => world.showTop(view);
         map.draw();
@@ -210,12 +238,14 @@ export class TacticsPage implements Editor {
     this.#map2d.onPick = (slot) => this.selectSlot(slot);
     this.#map2d.onDrag = (to, done, grip) => (grip === "entrance" ? this.#dragEntrance(to, done) : this.#drag(to, done, grip));
 
+    const signal = this.#closed.signal;
     window.addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "z") { event.preventDefault(); this.undo(); }
       if ((event.ctrlKey || event.metaKey) && event.key === "s") { event.preventDefault(); this.save(); }
-    });
-    window.addEventListener("beforeunload", (event) => { if (this.dirty) event.preventDefault(); });
+    }, { signal });
+    window.addEventListener("beforeunload", (event) => { if (this.dirty) event.preventDefault(); }, { signal });
     const tick = (now: number) => {
+      if (signal.aborted) return;
       if (this.#playing && this.#recording) {
         this.#t = Math.min(this.#span, this.#t + (now - this.#lastTick));
         if (this.#t >= this.#span) { this.#playing = false; this.#top.render(); }
@@ -225,6 +255,9 @@ export class TacticsPage implements Editor {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    this.#runs = data.runs;
+    this.#runs.hear((news) => this.#arrived(news), (message) => { this.#runError = message; this.#top.renderStatus(); });
+    this.#span = this.#knownSpan();
     this.#simulate();
     this.#render();
   }
@@ -254,6 +287,9 @@ export class TacticsPage implements Editor {
   }
   get t(): number { return this.#t; }
   get span(): number { return this.#span; }
+  get playedTo(): number | null { return this.#playedTo; }
+  get runError(): string | null { return this.#runError; }
+  get runAsked(): boolean { return this.#runAsked; }
   get playing(): boolean { return this.#playing; }
   get difficulty(): World["difficulty"] { return this.#difficulty; }
   get start(): Start { return this.#start; }
@@ -284,11 +320,26 @@ export class TacticsPage implements Editor {
   }
   get invalid(): boolean { return Object.values(this.#problems).some((p) => p !== null); }
   get saveStatus(): string { return this.#saveStatus; }
-  get simMs(): number { return this.#simMs; }
+  get simMs(): number | null { return this.#simMs; }
   get batch(): string | null { return this.#batch; }
 
   // ---- Editor: actions ----
   edit(apply: () => void): void { this.#remember(); apply(); this.#changed(true); }
+
+  get bosses(): readonly { id: string; name: string }[] { return this.#data.bosses; }
+  openBoss(id: string): void { this.#data.open(id, this.#difficulty, this.#seed); }
+  /** The page goes for another boss's (main.ts): nothing of it runs on. */
+  close(): void {
+    this.#closed.abort();
+    this.#playing = false;
+    window.clearTimeout(this.#resimTimer);
+    window.clearTimeout(this.#aheadTimer);
+    this.#aheadTimer = undefined;
+    this.#runs.hear(() => {}, () => {});
+    this.#world?.close();
+    this.#page.remove();
+    this.#style.remove();
+  }
 
   setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number }>): void {
     if (change.difficulty) {
@@ -313,14 +364,16 @@ export class TacticsPage implements Editor {
     this.#buffs = null;
     // The timeline goes to the moment nearest now at which the stage holds (stageEntry). The pull's
     // stages hold only in a run that starts with the pull, so a later start switches to it.
-    let at = this.#entry(id);
-    if (at === null && (phase.when === "countdown" || phase.when === "pull") && this.#start !== "pull") {
+    const at = this.#entry(id);
+    this.#wanted = null;
+    if (at !== null) this.#t = at;
+    else if ((phase.when === "countdown" || phase.when === "pull") && this.#start !== "pull") {
       this.#start = "pull";
       this.#t = 0;
       this.#simulate();
-      at = this.#entry(id);
-    }
-    if (at !== null) this.#t = at;
+      this.#wanted = id;
+    } else if (this.#playedTo !== null) this.#wanted = id;
+    this.#runs.look(this.#t);
     this.#render();
   }
 
@@ -335,13 +388,16 @@ export class TacticsPage implements Editor {
 
   seek(t: number): void {
     this.#t = t;
+    this.#wanted = null;
     this.#playing = false;
+    this.#runs.look(t);
     this.#showMoment();
     this.#top.render();
   }
 
   togglePlay(): void {
     this.#playing = !this.#playing;
+    if (!this.#playing) this.#runs.look(this.#t);
     this.#lastTick = performance.now();
     this.#render();
   }
@@ -368,46 +424,45 @@ export class TacticsPage implements Editor {
     }).then(() => this.#render());
   }
 
-  /** Ten seeds of the same start, one after the other without freezing the page. */
+  /** Ten seeds of the same start, side by side in the helpers. */
   runBatch(): void {
-    const l = this.l;
-    const results: Summary[] = [];
     this.#batch = "running";
     this.#inspector.renderChecks();
-    const book = structuredClone(this.#book);
-    const rotations = { ...this.#used };
-    const next = () => {
-      if (results.length === 10) {
-        // The boss module's checks that aggregate (BossModule.checks' batch), then the deaths.
-        const parts: string[] = [];
-        for (const check of bossOf(this.#book.boss).checks) {
-          const label = fillNames(check.label[this.locale], this.names);
-          if (check.batch === "first-slot") {
-            const firsts = new Map<string, number>();
-            for (const r of results) {
-              const chain = checkValue(r, check.id);
-              const first = Array.isArray(chain) ? (chain as readonly { slot: string | null }[])[0] : undefined;
-              const key = first ? this.slotLabel(first.slot ?? "?") : l.none;
-              firsts.set(key, (firsts.get(key) ?? 0) + 1);
-            }
-            parts.push(`${label}, ${l.first}: ${[...firsts].map(([k, v]) => `${k} ${v}×`).join(", ")}`);
-          } else if (check.batch === "sum") {
-            parts.push(`${label} ${results.reduce((a, r) => a + Number(checkValue(r, check.id) ?? 0), 0)}`);
-          }
-        }
-        const deaths = results.reduce((a, r) => a + r.deaths.length, 0);
-        parts.push(`${l.deaths} ${deaths}`);
-        // What the raid's members would bring that S5a does not build (Summary.notBuilt, the same for every seed) [Fable, 2 Dec 2026].
-        const missing = results[0]?.notBuilt ?? [];
-        if (missing.length) parts.push(`${l.notBuilt}: ${missing.map((m) => `${m.unit} ${this.names.spells.get(m.spell) ?? ""}`).join(", ")}`);
-        this.#batch = `${l.batchResult}: ${parts.join(" · ")}`;
+    const book = structuredClone(this.#book), rotations = { ...this.#used };
+    const seeds = Array.from({ length: 10 }, (_, i) => this.#seed + i + 1);
+    void Promise.all(seeds.map((seed) => this.#runs.summary({ ...this.#options(this.#difficulty), playbook: book, seed, every: 1000 }, rotations)))
+      .then((results) => this.#batchLine(results), (error: unknown) => String(error))
+      .then((line) => {
+        // The plan has changed since: these are another's numbers.
+        if (this.#batch !== "running") return;
+        this.#batch = line;
         this.#inspector.renderChecks();
-        return;
+      });
+  }
+
+  /** The boss module's checks that aggregate (BossModule.checks' batch), then the deaths. */
+  #batchLine(results: readonly Summary[]): string {
+    const l = this.l, parts: string[] = [];
+    for (const check of bossOf(this.#book.boss).checks) {
+      const label = fillNames(check.label[this.locale], this.names);
+      if (check.batch === "first-slot") {
+        const firsts = new Map<string, number>();
+        for (const r of results) {
+          const chain = checkValue(r, check.id);
+          const first = Array.isArray(chain) ? (chain as readonly { slot: string | null }[])[0] : undefined;
+          const key = first ? this.slotLabel(first.slot ?? "?") : l.none;
+          firsts.set(key, (firsts.get(key) ?? 0) + 1);
+        }
+        parts.push(`${label}, ${l.first}: ${[...firsts].map(([k, v]) => `${k} ${v}×`).join(", ")}`);
+      } else if (check.batch === "sum") {
+        parts.push(`${label} ${results.reduce((a, r) => a + Number(checkValue(r, check.id) ?? 0), 0)}`);
       }
-      results.push(simulate({ profile: "rising-gods", consumables: true, playbook: book, seed: this.#seed + results.length + 1, start: this.#start, difficulty: this.#difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, every: 1000, rotations }).summary);
-      window.setTimeout(next, 0);
-    };
-    window.setTimeout(next, 0);
+    }
+    parts.push(`${l.deaths} ${results.reduce((a, r) => a + r.deaths.length, 0)}`);
+    // What the raid's members would bring that S5a does not build (Summary.notBuilt, the same for every seed) [Fable, 2 Dec 2026].
+    const missing = results[0]?.notBuilt ?? [];
+    if (missing.length) parts.push(`${l.notBuilt}: ${missing.map((m) => `${m.unit} ${this.names.spells.get(m.spell) ?? ""}`).join(", ")}`);
+    return `${l.batchResult}: ${parts.join(" · ")}`;
   }
 
   playInTraining(): void {
@@ -587,26 +642,76 @@ export class TacticsPage implements Editor {
     if (this.#history.length > 200) this.#history.shift();
   }
 
+  /** The plan has changed: the run of it is asked for at once, or while a spot is dragged (`now` false) every DRAG_EVERY ms. */
   #changed(now = false): void {
-    window.clearTimeout(this.#resimTimer);
-    if (now) { this.#simulate(); this.#render(); return; }
-    // Live while dragging: only up to a little past the moment shown (the whole fight once let go).
-    this.#resimTimer = window.setTimeout(() => { this.#simulate(true); this.#render(); }, 60);
+    if (now) {
+      window.clearTimeout(this.#resimTimer);
+      this.#resimTimer = undefined;
+      this.#simulate();
+    } else this.#resimTimer ??= window.setTimeout(() => { this.#resimTimer = undefined; this.#simulate(); }, DRAG_EVERY);
     this.#render();
   }
 
-  /**
-   * The run again: the whole fight, or (`ahead`, while a spot is dragged) only up to DRAG_AHEAD past the
-   * moment shown, keeping the timeline's length.
-   */
-  #simulate(ahead = false): void {
-    const t0 = performance.now();
-    const part = ahead && this.#span > 0 ? Math.min(bossOf(this.#book.boss).cap * 1000, this.#t + DRAG_AHEAD) : null;
-    this.#recording = simulate({ profile: "rising-gods", consumables: true, playbook: this.#book, seed: this.#seed, start: this.#start, difficulty: this.#difficulty, seconds: (part ?? bossOf(this.#book.boss).cap * 1000) / 1000, toEnd: true, rotations: { ...this.#used } });
-    this.#simMs = performance.now() - t0;
-    if (part === null) this.#span = this.#recording.seconds * 1000;
-    this.#t = Math.min(this.#t, this.#span);
+  #options(difficulty: World["difficulty"]): RunOptions {
+    return { profile: "rising-gods", consumables: true, playbook: this.#book, seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true };
+  }
+
+  /** Asks for the run of the plan as it stands; it comes in parts (#arrived). */
+  #simulate(): void {
+    this.#runs.play(this.#options(this.#difficulty), this.#used, this.#t);
     this.#batch = null;
+    this.#runError = null;
+    this.#runAsked = true;
+    this.#top.renderStatus();
+    window.clearTimeout(this.#aheadTimer);
+  }
+
+  /** A part of the run is there. The lists and the orders do not depend on it: they are not drawn again under the owner's hands. */
+  #arrived(news: RunNews): void {
+    this.#recording = news.recording;
+    if (!news.preview) {
+      this.#runAsked = false;
+      this.#simMs = news.ms;
+      this.#playedTo = news.done ? null : news.at;
+      if (news.first) { this.#span = this.#knownSpan(); this.#t = Math.min(this.#t, this.#span); }
+      if (news.done) {
+        this.#span = news.at;
+        this.#t = Math.min(this.#t, this.#span);
+        this.#keepSpan();
+        this.#playAhead();
+      } else if (news.at > this.#span) this.#span = longer(news.at);
+    }
+    if (this.#wanted !== null) {
+      const at = this.#entry(this.#wanted);
+      if (at !== null) { this.#t = at; this.#wanted = null; this.#runs.look(at); }
+      else if (news.done) this.#wanted = null;
+    }
+    if (news.first) { this.#render(); return; }
+    this.#showMoment();
+    this.#top.renderStatus();
+    if (news.summary) this.#inspector.runChecks();
+  }
+
+  #spanName(): string { return `${this.#book.boss}:${this.#difficulty}:${this.#start}`; }
+  #spans(): Record<string, number> {
+    try { return JSON.parse(localStorage.getItem(SPAN_KEY) ?? "{}") as Record<string, number>; } catch { return {}; }
+  }
+  /** The last whole length of this fight, or a first guess. */
+  #knownSpan(): number { return this.#spans()[this.#spanName()] ?? longer(0); }
+  #keepSpan(): void {
+    try { localStorage.setItem(SPAN_KEY, JSON.stringify({ ...this.#spans(), [this.#spanName()]: this.#span })); } catch { /* storage is off: the next one is guessed */ }
+  }
+
+  /** With a saved plan at rest, the boss's other modes are played into the store, one after the other: a click on one then shows it at once. */
+  #playAhead(): void {
+    window.clearTimeout(this.#aheadTimer);
+    if (this.dirty) return;
+    this.#aheadTimer = window.setTimeout(() => {
+      const mine = this.#aheadTimer, rotations = { ...this.#used };
+      void (async () => {
+        for (const mode of MODES) if (mode !== this.#difficulty && this.#aheadTimer === mine && !this.dirty) await this.#runs.store(this.#options(mode), rotations);
+      })().catch((error: unknown) => console.warn("the other modes", error));
+    }, AHEAD_AFTER);
   }
 
   #drag(to: MapPoint, done: boolean, grip: Grip = "slot"): void {
@@ -647,8 +752,10 @@ export class TacticsPage implements Editor {
    */
   #intoStage(): void {
     const at = this.#entry(this.#stage);
-    if (at === null || at === this.#t) return;
+    if (at === null) { if (this.#playedTo !== null) this.#wanted = this.#stage; return; }
+    if (at === this.#t) return;
     this.#t = at;
+    this.#runs.look(at);
     this.#showMoment();
     this.#top.render();
   }

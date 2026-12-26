@@ -4,6 +4,8 @@
 
 import { bossOf } from "../engine/bosses/index.ts";
 import { isLord } from "../engine/boss.ts";
+import type { Recording } from "../engine/recording.ts";
+import type { StreamEvent } from "../engine/stream.ts";
 import { stageColor, type Editor } from "./Editor.ts";
 import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
@@ -52,6 +54,13 @@ export class Timeline {
     this.#editor.seek(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * this.#editor.span);
   }
 
+  /** The few of a run's events that have a mark, read once a recording: a draw is every frame of the playback. */
+  #marksOf(r: Recording): readonly StreamEvent[] {
+    if (this.#marks.of !== r) this.#marks = { of: r, events: r.events.filter((ev) => ev.e === "cast" || ev.e === "death" || (ev.e === "spell" && DEFENSIVE_SPELLS.includes(ev.spell))) };
+    return this.#marks.events;
+  }
+  #marks: { of: Recording | null; events: readonly StreamEvent[] } = { of: null, events: [] };
+
   draw(): void {
     const e = this.#editor, l = e.l, r = e.recording, frame = e.frame;
     this.#play.textContent = e.playing ? `❚❚ ${l.pause}` : `▶ ${l.play}`;
@@ -93,7 +102,7 @@ export class Timeline {
     const row = band + px(4), rowH = h - row - px(2);
     const show = bossOf(r.boss).show;
     const lords = (r.frames[0]?.units ?? []).filter((u) => isLord(bossOf(r.boss), u.kind)).map((u) => u.id);
-    for (const ev of r.events) {
+    for (const ev of this.#marksOf(r)) {
       if (ev.e === "cast" && lords.includes(ev.unit)) {
         // His casts as the module marks them: a coloured bar over the cast time, or an icon.
         const mark = show.timeline.find((m) => m.spell === ev.spell);
@@ -124,6 +133,8 @@ export class Timeline {
       if (key && key !== line) { g.fillStyle = "#ff3b3b"; g.fillRect(x(f.t) - px(1), row + px(7), px(2), rowH - px(7)); }
       line = key;
     }
+    // What the run has not come to yet: the run before the last change, or nothing, under a veil.
+    if (e.playedTo !== null) { g.fillStyle = "rgba(11, 14, 19, 0.6)"; g.fillRect(x(e.playedTo), 0, w - x(e.playedTo), h); }
     // The cursor over everything.
     g.fillStyle = "#ffd200"; g.fillRect(x(e.t) - px(1), 0, px(2), h);
   }

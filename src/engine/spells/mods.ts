@@ -290,14 +290,17 @@ export function holdsAuraType(unit: Unit, auras: readonly number[]): boolean {
  * avoidance folds into a copy, spells/avoidance.ts), and the data its views read is fixed, so the views are the ones it would
  * build again; they are frozen, so that no reader can change a shared one.
  */
-interface PassiveViews { unit: number; all: readonly AuraEffectView[]; mods: readonly AuraEffectView[]; byType: (readonly AuraEffectView[] | undefined)[] }
-const passiveCache = new WeakMap<object, PassiveViews>();
-const NO_PASSIVES: PassiveViews = { unit: -1, all: [], mods: [], byType: [] };
+interface PassiveViews { all: readonly AuraEffectView[]; mods: readonly AuraEffectView[]; byType: (readonly AuraEffectView[] | undefined)[] }
+/** By sheet and unit id: units with the same input share a sheet (sheet.ts sheetMemo), and each has views of its own (`source`). */
+const passiveCache = new WeakMap<object, (PassiveViews | undefined)[]>();
+const NO_PASSIVES: PassiveViews = { all: [], mods: [], byType: [] };
 function passiveViews(unit: Unit): PassiveViews {
   const effects = unit.sheet?.auraEffects;
   if (!effects) return NO_PASSIVES;
-  const hit = passiveCache.get(effects);
-  if (hit && hit.unit === unit.id) return hit;
+  let kept = passiveCache.get(effects);
+  if (!kept) passiveCache.set(effects, (kept = []));
+  const hit = kept[unit.id];
+  if (hit) return hit;
   const views: AuraEffectView[] = [];
   for (const e of effects) {
     // A mod whose spell is not found affects nothing (SI l.1364–1367); no fallback to family 0.
@@ -306,8 +309,8 @@ function passiveViews(unit: Unit): PassiveViews {
     const classMask: [number, number, number] = record.effects.find((x) => x.i === e.i)?.classMask ?? [0, 0, 0];
     views.push(Object.freeze({ ...e, source: unit.id, family: record.family, classMask: isSpellModAura(e.aura) ? spellModMask(e.spell, e.i, classMask) : classMask, key: passiveKey(e.spell), itemClass: record.itemClass } as AuraEffectView));
   }
-  const entry = { unit: unit.id, all: views, mods: views.filter((e) => isSpellModAura(e.aura)), byType: [] };
-  passiveCache.set(effects, entry);
+  const entry = { all: views, mods: views.filter((e) => isSpellModAura(e.aura)), byType: [] };
+  kept[unit.id] = entry;
   return entry;
 }
 const isSpellModAura = (aura: number): boolean => aura === AURA.ADD_FLAT_MODIFIER || aura === AURA.ADD_PCT_MODIFIER;

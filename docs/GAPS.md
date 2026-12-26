@@ -1936,6 +1936,12 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   not re-traced) — clientInput.ts — NR S3c2 "Open".
 - **The training HUD has no DOM test; check-text.ts walks the reference client, not the training page** — not checked —
   tests, tools/check-text.ts — NR S3c2, S1d.
+- **The tactics editor's runs (26 Dec 2026, src/engine/liveRun.ts, src/tactics/simWorker.ts)** — built and tested. Open:
+  - A preview is not the final run: it starts from the old run's world 4 s before the moment shown, so what the change does earlier is not in it until the run has come there. Its events (timeline marks) are the
+    old run's until then.
+  - A change that matters from the pull on (most places) plays the whole fight again: 20 to 35 s in 25H, in the background.
+  - Finished runs are kept only with the dev server, which knows the engine's version; a built page plays each fight anew.
+  - Opening another boss with unsaved changes loads the page anew, so that the browser asks first; that question was not tried.
 - **The rotation editor's save through the page** — not checked (never pressed; the first save reformats fire-mage.json)
   — rotationStore.ts — NR S1d.
 - **The German condition words in the editor** — owner decision pending (the planner's words) — NR S1d.

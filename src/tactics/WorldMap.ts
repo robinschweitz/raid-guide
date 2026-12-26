@@ -33,6 +33,7 @@ export class WorldMap {
   #top: MapView | undefined;
   #drawn = "";
   #lastDraw = 0;
+  #closed = false;
   /** Called after each 3D frame is drawn (the 3D view's overlay follows the camera). */
   afterDraw: (() => void) | undefined;
 
@@ -48,7 +49,7 @@ export class WorldMap {
     view.place({ map: room.map, x: middle.x, y: middle.y, z: room.floor, facing: 0 });
     if (room.buildings) view.setBuildings(room.buildings);
     if (import.meta.env.DEV) Object.assign(window, { tacticsWorld: this, tacticsBake: (boss: string, box: HeightFieldBox) => this.#bake(boss, box) });
-    const tick = (now: number) => { this.#draw(now); requestAnimationFrame(tick); };
+    const tick = (now: number) => { if (this.#closed) return; this.#draw(now); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }
 
@@ -95,6 +96,13 @@ export class WorldMap {
     const map = new WorldMap(canvas, view, visuals, middle, room);
     units = map.units;
     return map;
+  }
+
+  /** Draws no more and gives the graphics memory back (the browser keeps only a few WebGL contexts). */
+  close(): void {
+    this.#closed = true;
+    this.view.dispose();
+    (this.canvas.getContext("webgl2") as WebGL2RenderingContext).getExtension("WEBGL_lose_context")?.loseContext();
   }
 
   get mode(): "top" | "3d" { return this.#mode; }
