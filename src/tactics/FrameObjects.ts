@@ -37,11 +37,12 @@ export class FrameObjects {
       const role = look ? this.roleOf(look.name) : undefined;
       const gear = look ? this.gear() : undefined;
       const kind = look ? "player" : u.kind, name = look?.name ?? u.name, cls = look ? look.cls : u.cls;
-      const made = `${kind}|${name}|${cls ?? ""}|${role ?? ""}|${gear ?? ""}`;
+      const def = u.companion ?? defs[u.kind];
+      const made = `${kind}|${u.companion?.display ?? ""}|${name}|${cls ?? ""}|${role ?? ""}|${gear ?? ""}`;
       let object = this.#made.get(u.id) === made ? this.#objects.get(u.id) : undefined;
       if (!object) {
         this.#objects.delete(u.id);
-        object = createUnitObject({ id: u.id, kind, name, cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, look ? undefined : defs[u.kind]);
+        object = createUnitObject({ id: u.id, kind, name, cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, look ? undefined : def);
         if (!object) continue;
         this.#objects.set(u.id, object);
         this.#made.set(u.id, made);

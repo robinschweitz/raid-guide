@@ -305,6 +305,16 @@ export class MapCanvas implements MapSurface {
       g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]);
     }
 
+    // The players' pets, guardians and totems: small dots in their owner's group's colour, under everyone (a totem's a square).
+    for (const c of frame.companions ?? []) {
+      if (!c.alive) continue;
+      const p = this.toScreen(c), r = px(3.5);
+      g.fillStyle = o.slotColor(frame.units.find((u) => u.id === c.owner)?.slot ?? null); g.strokeStyle = "#000"; g.lineWidth = px(1);
+      g.beginPath();
+      if (c.kind === "totem") g.rect(p.x - r, p.y - r, 2 * r, 2 * r); else g.arc(p.x, p.y, r, 0, Math.PI * 2);
+      g.fill(); g.stroke();
+    }
+
     // Units: the boss with his reach and facing, spikes, players in their slot colours. Players on
     // one point (a stack) draw as one dot; it shows how many stand there.
     const piles = new Map<string, { x: number; y: number; n: number }>();

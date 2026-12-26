@@ -12,6 +12,8 @@ import { makePath, currentPosition } from "../world/ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { GUID_BASE, airborne, createUnitObject, setAirborne } from "./unitObject.ts";
 import { unitDef } from "../engine/units.ts";
+import { companionEntry, isCompanion } from "../engine/companions.ts";
+import { companionDef, wearsOwner } from "./companions.ts";
 
 /** UNIT_FLAG_IN_COMBAT. */
 const IN_COMBAT = 0x80000;
@@ -129,7 +131,8 @@ export class Adapter {
 
   #create(unit: Unit, world: World): WorldObject | undefined {
     // A creature that wears a player's look is drawn as that player.
-    const def = unitDef(world, unit), worn = def?.wears?.(unit), look = worn === undefined ? unit : world.units[worn]!;
+    const own = isCompanion(unit) ? { entry: companionEntry(unit), owner: world.units[unit.owner!]! } : undefined;
+    const def = own ? companionDef(own.entry, unit.id, own.owner) : unitDef(world, unit), worn = own && wearsOwner(own.entry) ? own.owner.id : def?.wears?.(unit), look = worn === undefined ? unit : world.units[worn]!;
     return createUnitObject({ id: unit.id, kind: look.kind, name: look.name, cls: look.cls, role: look.role, ...(look.spec !== undefined ? { spec: look.spec } : {}), ...(look.sheet?.input.gear ? { gear: look.sheet.input.gear } : {}), x: unit.pos.x, y: unit.pos.y, z: unit.z ?? this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, worn === undefined ? def : undefined);
   }
 }

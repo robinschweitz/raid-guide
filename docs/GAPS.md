@@ -3000,7 +3000,11 @@ Checked against the client's tables, Wow.exe, AzerothCore's creature tables and 
 body colours, flashes and stopped bodies (CharProc 1, 11, 13, 14), the material switches of M2 batches (src/world3d/M2Material.ts), bones that face the camera, creatures' weapons, the look of three spells by the mode, players' looks on the
 Lich King's Raging Spirits, and about twenty spells the scripts cast only for show. Still open:
 
-- Not drawn in the 3D views at all: players' pets, guardians and totems.
+- Players' pets, guardians and totems are drawn since the evening of 26 Dec 2026 (src/engine/companions.ts, src/training/companions.ts). Still open of them:
+  - [I] The hunters' wolf is a Sinewy Wolf 31233 (mod-playerbots draws any tameable wolf). Of the four Risen Ghoul and three Ebon Gargoyle models the unit's number picks one, where the server draws at random.
+  - The Ebon Gargoyle appears on the ground and leaves along it: the engine keeps no height for its flight down (15 yd) and away (40 yd up).
+  - The pages show no melee swing of a unit, a companion's neither (UnitRenderer.swing has no caller there). Totems and pets have no birth or death animation: they appear and vanish.
+  - Not seen in the browser: the Imp, the Water Elemental, the Spirit Wolves.
 - CharProc 6, 7 (feign death), 8 (weapon trails), 9 (shards) and 15 (fade) are not built, nor are models' ribbons.
 - A building's furniture moves now; the doodads outside (trees, on the terrain) still stand in their rest pose, without animation, particles or bones that face the camera.
 - Of the indoor light not built: the wall batches between inside and outside, the wall materials' flags 0x1, 0x10 and 0x20, the shining and metal wall shaders, a figure's light fading as it walks, half the sun in the terrain's shadow.

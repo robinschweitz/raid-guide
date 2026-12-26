@@ -10,7 +10,9 @@ import { PacketBus } from "./castPackets.ts";
 import { playGos } from "./gos.ts";
 import { looksLike } from "./spellLooks.ts";
 import { untinted } from "./creatureFlags.ts";
-import type { World } from "../engine/types.ts";
+import type { Unit, World } from "../engine/types.ts";
+import { companionEntry, isCompanion } from "../engine/companions.ts";
+import { companionDef } from "./companions.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { linkGuids, type Props } from "./props.ts";
@@ -34,6 +36,7 @@ export class Visuals {
     this.#world = world;
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
     const look = (id: number): number => looksLike(id, world.difficulty);
+    const defOf = (u: Unit) => (isCompanion(u) ? companionDef(companionEntry(u), u.id, world.units[u.owner!]!) : module.units[u.kind]);
     const want = async (ids: number[]) => {
       const missing = ids.map(look).filter((id) => !this.#records.has(id));
       if (!missing.length) return;
@@ -47,8 +50,7 @@ export class Visuals {
       want,
       tables: () => this.#tables,
       auras: () => [
-        ...inWorld(world).filter((u) => u.alive && (u.auras.length || module.units[u.kind]?.auras))
-          .map((u) => [guid(u.id), [...(module.units[u.kind]?.auras ?? []), ...u.auras.map((a) => a.spell)]] as [bigint, readonly number[]]),
+        ...inWorld(world).filter((u) => u.alive).map((u) => [guid(u.id), [...(defOf(u)?.auras ?? []), ...u.auras.map((a) => a.spell)]] as [bigint, readonly number[]]).filter(([, auras]) => auras.length),
         ...props.auras(),
       ],
       areas: () => [...props.areas()],

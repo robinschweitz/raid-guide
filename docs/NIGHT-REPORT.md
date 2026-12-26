@@ -8200,3 +8200,25 @@ as open. The 36 reference runs have the same events and summaries as the last co
 
 docs/GAPS.md, "What the views show": pets, guardians and totems are not drawn, weapon trails and ribbons are not built, the rooms' doodads do not move, and the spells for show that are still missing are listed there. No comparison with
 the running native client (owner's rule). The playbooks are unchanged; win rates were not measured again, since no event of the reference runs changed.
+
+# Pets, guardians and totems in the views (26 Dec 2026)
+
+Owner: "Ja bitte" to making them visible.
+
+## Built
+
+- A recorded frame has a list `companions` beside its `units`: each pet, guardian and totem in the world with its creature entry and its owner (src/engine/recording.ts, src/engine/companions.ts). The fight's units, which the boss frames,
+  the meter and the checks read, are as before.
+- Their looks (src/training/companions.ts): creature_template_model by entry, a totem's model by its shaman's race (Totem.cpp l.72, player_totem_model: ours are draenei), Mirror Images as their mage, the Felguard with his axe
+  (creature_equip_template). Their auras' and casts' effects show too.
+- The editor's 3D view and the training page draw them; the editor's 2D map shows small dots in the colour of their owner's group, totems as squares.
+
+## Checked
+
+In the browser: Marrowgar 10N (wolf, treants, totems), Saurfang 25H (the Army's ghouls, Felguard, Ebon Gargoyle, Shadowfiend, Mirror Images, totems, the 2D map), Halion 10N by the list of drawn units (the wolf is in the Twilight Realm
+with his hunter, the totems stay outside), the training page with Marrowgar up to the pull (the Army's ghouls). The Felguard's red body is Demonic Empowerment 54508's own colour and goes with it. The whole suite: 3815 pass, none fail,
+3 skipped, 1 still marked as open. With the companions left out, all 36 reference runs have the stored hashes (events, frames, summaries); the reference was renewed for the new list alone.
+
+## Gaps and not verified
+
+docs/GAPS.md, "What the views show". No AzerothCore reference run; playbooks and rules are unchanged, so win rates were not measured again.

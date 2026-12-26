@@ -15,6 +15,8 @@ const WEAPONS: Readonly<Record<number, readonly [number, number, number]>> = {
   37813: [49886, 0, 0], 37970: [52062, 0, 0], 37972: [50225, 0, 0], 37973: [52042, 0, 0], 37955: [52037, 0, 0],
   // The Lich King's Frostmourne, Terenas, Tirion's Ashbringer.
   36597: [49706, 0, 0], 36823: [39659, 0, 0], 38995: [13262, 0, 0],
+  // The warlock's Felguard.
+  17252: [22199, 0, 0],
 };
 
 /** UNIT_FIELD_BYTES_2 byte 0: drawn. */

@@ -5,10 +5,11 @@
 
 import type { FrameUnit, Recording } from "../engine/recording.ts";
 import { bossOf } from "../engine/bosses/index.ts";
-import type { BossModule, RealmDef } from "../engine/boss.ts";
+import type { BossModule, RealmDef, UnitDef } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { inRealm } from "../training/props.ts";
 import { untinted } from "../training/creatureFlags.ts";
+import { companionDef, wearsOwner } from "../training/companions.ts";
 
 export interface UnitAt {
   id: number;
@@ -16,6 +17,8 @@ export interface UnitAt {
   name: string;
   /** The player whose look it wears. */
   wears?: { name: string; cls: string | undefined };
+  /** A player's pet, guardian or totem: its look (none when it wears its owner's). */
+  companion?: UnitDef | undefined;
   slot: string | null;
   cls: string | undefined;
   x: number;
@@ -48,6 +51,7 @@ export function frameIn(module: BossModule, realm: RealmDef | undefined, frame: 
   if (!module.realms) return frame;
   return {
     ...frame, units: frame.units.filter((u) => unitIn(module, realm, u)),
+    ...(frame.companions ? { companions: frame.companions.filter((u) => unitIn(module, realm, u)) } : {}),
     marks: frame.marks.filter((m) => (m.kind === "zone" ? inRealm(realm, module.realms, m.phase, m.x, m.y) : inRealm(realm, module.realms, m.phase, m.from.x, m.from.y))),
   };
 }
@@ -66,12 +70,12 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
   const i = Math.max(0, Math.min(frames.length - 1, Math.floor((t - frames[0]!.t) / step)));
   const a = frames[i]!, b = frames[i + 1] ?? a;
   const f = b === a ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
-  const later = new Map(b.units.map((u) => [u.id, u]));
+  const later = new Map([...b.units, ...(b.companions ?? [])].map((u) => [u.id, u]));
   const defs = bossOf(recording.boss).units;
-  return a.units.map((u): UnitAt => {
+  const at = (u: FrameUnit, wears: number | undefined, def: UnitDef | undefined): UnitAt => {
     const v = later.get(u.id) ?? u;
     const moved = Math.hypot(v.x - u.x, v.y - u.y);
-    const now = f < 0.5 ? u : v, worn = u.wears === undefined ? undefined : a.units.find((p) => p.id === u.wears);
+    const now = f < 0.5 ? u : v, worn = wears === undefined ? undefined : a.units.find((p) => p.id === wears);
     return {
       id: u.id, kind: u.kind, name: u.name, slot: u.slot, cls: u.cls, ...(worn ? { wears: { name: worn.name, cls: worn.cls } } : {}),
       x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f,
@@ -79,9 +83,16 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       ...(now.phase !== undefined ? { phase: now.phase } : {}),
       facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
-      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: defs[u.kind]?.auras ? [...defs[u.kind]!.auras!, ...now.auras] : now.auras, auraEnds: now.auraEnds,
-      untinted: untinted(defs[u.kind]?.entry),
-      shown: u.kind === "player" || defs[u.kind]?.staysDead === true ? true : now.alive,
+      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: def?.auras ? [...def.auras, ...now.auras] : now.auras, auraEnds: now.auraEnds,
+      untinted: untinted(def?.entry),
+      shown: u.kind === "player" || def?.staysDead === true ? true : now.alive,
     };
-  });
+  };
+  return [
+    ...a.units.map((u) => at(u, u.wears, defs[u.kind])),
+    ...(a.companions ?? []).map((u) => {
+      const owner = a.units.find((p) => p.id === u.owner)!, def = companionDef(u.entry, u.id, owner);
+      return { ...at(u, wearsOwner(u.entry) ? u.owner : undefined, def), companion: def };
+    }),
+  ];
 }
