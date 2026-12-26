@@ -8,7 +8,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
-  EVENT_VILE, footing, healFirst, hunts, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter,
+  EVENT_VILE, footing, healFirst, hunts, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival
 } from "./script.ts";
 
 const S = LICH_KING.spells;
@@ -29,7 +29,40 @@ export const lichkingModule: BossModule = {
     castBarHeight: 14,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      // The precipice and the platform, whose outer ring falls after each Quake and comes back in the next winter (instance_icecrown_citadel.cpp
+      // l.2112–2137, l.2270–2282); its WMOs are the intact, the damaged and the destroyed one.
+      { entry: 202078, model: "world\\wmo\\dungeon\\icecrownraid\\icecrownraid_arthas_precipice.wmo", pos: [503.62, -2124.66, 836.61], facing: Math.PI },
+      { entry: 202161, model: "world\\wmo\\dungeon\\icecrownraid\\icecrownraid_arthas_precipice_phase0.wmo", pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringOf(world) === "whole" || ringOf(world) === "breaking" ? 1 : null) },
+      { entry: 202161, model: "world\\wmo\\dungeon\\icecrownraid\\icecrownraid_arthas_precipice_phase1.wmo", pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringOf(world) === "broken" ? 1 : null) },
+      { entry: 202161, model: "world\\wmo\\dungeon\\icecrownraid\\icecrownraid_arthas_precipice_phase2.wmo", pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringOf(world) === "rebuilding" ? 1 : null) },
+      { entry: 202189, display: 9286, pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringUp(world) ? 1 : 0) },
+      { entry: 202188, display: 9260, pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringUp(world) ? 0 : 1) },
+      { entry: 202190, display: 9287, pos: [503.62, -2124.66, 840.52], facing: Math.PI, state: (world) => (ringOf(world) === "breaking" ? 0 : 1) },
+      { entry: 202141, display: 9227, pos: [473.75, -2096.48, 840.86], facing: Math.PI },
+      { entry: 202142, display: 9227, pos: [473.75, -2152.83, 840.86], facing: -Math.PI / 2 },
+      { entry: 202143, display: 9227, pos: [533.56, -2152.83, 840.86], facing: 0 },
+      { entry: 202144, display: 9227, pos: [533.56, -2096.48, 840.86], facing: Math.PI / 2 },
+      // Bolvar in his chains above the throne.
+      { entry: 202436, display: 9331, pos: [426.56, -2123.86, 864.89], facing: -3.12 },
+      { entry: 202437, display: 9332, pos: [425.09, -2123.31, 858.67], facing: 0, size: 2.75 },
+      // Tirion, whom he froze before the fight (TirionIntro and Ice Lock 71614, boss_the_lich_king.cpp l.309, l.1436).
+      { entry: 38995, creature: 31286, auras: [[71614]], pos: [488.297, -2124.84, 840.857], facing: Math.PI },
+    ],
   },
+  stands: {
+    [S.defileHit]: { entry: 38757, display: 11686, auras: [72743], size: (radius) => (radius - 1.5) / LICH_KING.defileRadius },
+    // While it arms, then armed (73530, 73525).
+    [S.shadowTrap]: { entry: 39137, display: 11686, auras: [73525] },
+    [S.trapArming]: { entry: 39137, display: 11686, auras: [73530] },
+    [S.explosion]: { entry: 39189, display: 11686, auras: [73572] },
+  },
+  realms: [
+    { id: "platform", label: { enGB: "Frozen Throne", deDE: "Frostthron" } },
+    // The inside of the sword is another place of the same map.
+    { id: "frostmourne", label: { enGB: "Frostmourne", deDE: "Frostgram" }, phase: 32, at: { x: 495.708, y: -2523.76, z: 1050 }, reach: 80 },
+  ],
   // Berserk after 15 minutes.
   cap: 960,
   show: {
@@ -87,12 +120,12 @@ export const lichkingModule: BossModule = {
     horror: { entry: ADDS.horror.entry, display: 25297, attackable: true, staysDead: false, faction: 21, controlled: true },
     ghoul: { entry: ADDS.ghoul.entry, display: 24999, attackable: true, staysDead: false, faction: 21, controlled: true },
     ragingSpirit: { entry: ADDS.ragingSpirit.entry, display: 16946, attackable: true, staysDead: false, faction: 14, controlled: true },
-    sphere: { entry: ADDS.sphere.entry, display: 30243, attackable: true, staysDead: false, faction: 14, controlled: true },
+    sphere: { entry: ADDS.sphere.entry, display: 30243, auras: [69090], attackable: true, staysDead: false, faction: 14, controlled: true },
     valkyr: { entry: ADDS.valkyr.entry, display: 25452, attackable: true, staysDead: false, faction: 14, controlled: true },
     vileSpirit: { entry: ADDS.vileSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
     wickedSpirit: { entry: ADDS.wickedSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
     warden: { entry: ADDS.warden.entry, display: 31471, attackable: true, staysDead: false, faction: 14, controlled: true },
-    terenas: { entry: ADDS.terenas.entry, display: 31021, attackable: false, helped: true, staysDead: false, faction: 1665 },
+    terenas: { entry: ADDS.terenas.entry, display: 31021, auras: [72372], attackable: false, helped: true, staysDead: false, faction: 1665 },
   },
   timers: {
     horror: EVENT_HORROR, ghouls: EVENT_GHOULS, infest: EVENT_INFEST, plague: EVENT_PLAGUE, trap: EVENT_TRAP, quake: EVENT_QUAKE, valkyr: EVENT_VALKYR, reaper: EVENT_REAPER, defile: EVENT_DEFILE,
@@ -135,6 +168,7 @@ export const lichkingModule: BossModule = {
     warden: (world) => wardenHealth(world),
     ripping: (world) => Number(ripping(world)),
   },
+  arrival,
   spawn: (world, at, facing) => spawnLichKing(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   over,
@@ -153,7 +187,7 @@ export const lichkingModule: BossModule = {
     { id: "phase-two", edge: true, label: { enGB: "Phase 2", deDE: "Phase 2" }, when: { counter: "phase", atLeast: 2 } },
   ],
   zones: (world) => burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell, ...(z.spell === S.defileHit ? { grows: true as const } : {}) })),
-  marks: (world) => burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.spell === S.shadowTrap ? 3 : z.radius, spell: z.spell })),
+  marks: (world) => burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.spell === S.shadowTrap ? 3 : z.radius, spell: z.spell === S.shadowTrap && arming(world, z.id) ? S.trapArming : z.spell })),
   footing,
   elsewhere,
   placed,

@@ -905,9 +905,10 @@ export const bots: System = (world) => {
           : { places: inWorld(world).flatMap((u) => (u.kind === "player" && u.alive && u !== bot ? [u.move.kind === "point" ? u.move.to : u.pos] : [])), apart: module.apart }), RUN, 2);
     } else if (walking) {
       const beside = bot.role === "melee" && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind") ? clearWay(bot, order.spot, module.fronts?.(world) ?? []) : order.spot;
+      // A turn off the footing (outside Halion's ring) is none: planMove draws it back in, onto the spot the bot stands on, and it stood there for good (26 Dec 2026).
       const to = order.kites ? order.spot
         : zones.some((z) => z.grows) ? wayRound(bot.pos, beside, kept.map((z) => widened(z, bot.pos, beside)), (p) => module.footing?.(world, p) ?? true)
-        : module.staysInRange ? wayRound(bot.pos, beside, kept, (p) => module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) : around(bot.pos, beside, zones);
+        : module.staysInRange ? wayRound(bot.pos, beside, kept, (p) => (module.room.ground === undefined || module.room.ground(p.x, p.y, module.room.floor) !== undefined) && (module.footing?.(world, p) ?? true)) : around(bot.pos, beside, zones);
       // A missile still to come down across the way: wait for it.
       if (!order.kites && zones.some((z) => z.lands && wayDistance(z.pos, bot.pos, to) <= inside(z))) {
         if (bot.move.kind === "point" && bot.move.id === 1) stopMoving(world, bot);

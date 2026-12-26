@@ -1,7 +1,9 @@
+import { is25, isHeroic } from "../../types.ts";
 // Valithria Dreamwalker's boss module: what the engine reads about her. Her fight itself is script.ts: she is healed, not killed, so she is no
 // target (attackable false, Unit.raidUnit), the fight is over when she is whole (`over`), and the healers fly through the dream for its clouds
 // (`portals`, dream.ts).
 
+import { passage, roomDoor, spawnHole } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -37,7 +39,28 @@ export const valithriaModule: BossModule = {
     castBarHeight: 5,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201375, display: 9174, pos: [4292.61, 2484.49, 366.3], facing: Math.PI, state: roomDoor },
+      { entry: 201374, display: 9174, pos: [4112.66, 2484.49, 366.3], facing: Math.PI, phase: 17, state: passage },
+      { entry: 201380, display: 9175, pos: [4166.02, 2549.49, 364.87], facing: -Math.PI / 2, phase: 17, state: (world) => (is25(world) ? spawnHole(world) : 1) },
+      { entry: 201381, display: 9175, pos: [4241.35, 2549.49, 364.87], facing: -Math.PI / 2, phase: 17, state: spawnHole },
+      { entry: 201382, display: 9175, pos: [4241.35, 2419.49, 364.87], facing: -Math.PI / 2, phase: 17, state: spawnHole },
+      { entry: 201383, display: 9175, pos: [4166.02, 2419.49, 364.87], facing: -Math.PI / 2, phase: 17, state: (world) => (is25(world) ? spawnHole(world) : 1) },
+      // Her image in the dream (creature 37950, phase 20).
+      { entry: 37950, creature: 30318, pos: [4202.85, 2484.92, 383.84], facing: 0, phase: 16 },
+    ],
   },
+  stands: {
+    [S.columnOfFrost]: { entry: 37918, display: 11686, auras: [70715] },
+    [S.manaVoid]: { entry: 38068, display: 11686, auras: [71085] },
+    [S.emeraldVigor]: { entry: 37985, display: 30877, auras: [70876] },
+    [S.twistedNightmares]: { entry: 38421, display: 31088, auras: [71939, 71970] },
+  },
+  realms: [
+    { id: "world", label: { enGB: "Hall", deDE: "Halle" } },
+    { id: "dream", label: { enGB: "Emerald Dream", deDE: "Smaragdgrüner Traum" }, phase: 16, up: 20 },
+  ],
   cap: 600,
   show: {
     casts: [S.frostboltVolley, S.fireball, S.suppression, S.acidBurst],
@@ -85,7 +108,7 @@ export const valithriaModule: BossModule = {
   units: {
     boss: { entry: VALITHRIA.entry, display: 30318, attackable: false, staysDead: true },
     ...Object.fromEntries(ADD_KINDS.map((kind) => [kind, { entry: ADDS[kind].entry, display: DISPLAYS[kind], attackable: true, staysDead: false, controlled: true as const }])),
-    portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true },
+    portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true, auras: [70763] },
   },
   timers: { portals: EVENT_PORTALS, skeleton: EVENT_SKELETON, suppresser: EVENT_SUPPRESSER, archmage: EVENT_ARCHMAGE, abomination: EVENT_ABOMINATION, zombie: EVENT_ZOMBIE },
   conditionLabels: {
@@ -112,8 +135,8 @@ export const valithriaModule: BossModule = {
   zones: (world) => burning(world).map((z) => ({ ...z, facing: 0 })),
   fronts: spraying,
   marks: (world) => [
-    ...burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell })),
-    ...clouds(world).map((c) => ({ kind: "zone" as const, id: 3_000_000 + c.id, x: c.pos.x, y: c.pos.y, radius: 5, spell: S.emeraldVigor })),
+    ...burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell, phase: 1 })),
+    ...clouds(world).map((c) => ({ kind: "zone" as const, id: 3_000_000 + c.id, x: c.pos.x, y: c.pos.y, z: c.z, phase: 16, radius: 5, spell: isHeroic(world) ? S.twistedNightmares : S.emeraldVigor })),
   ],
   pursuits: (world) => world.units.filter((u) => u.alive && u.kind === "zombie" && u.target !== null && world.present.includes(u.id) && world.units[u.target]?.role !== "tank")
     .map((u) => ({ key: u.id, source: u.id, target: u.target! })),

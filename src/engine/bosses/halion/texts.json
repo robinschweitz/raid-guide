@@ -1,5 +1,5 @@
 {
-  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale); the portal: gameobject_template(_locale)",
   "names": {
     "39863": {
       "enGB": "Halion",
@@ -16,6 +16,10 @@
     "40683": {
       "enGB": "Living Ember",
       "deDE": "Lebendiger Funken"
+    },
+    "202795": {
+      "enGB": "Twilight Portal",
+      "deDE": "Zwielichtportal"
     }
   },
   "texts": [

@@ -3,6 +3,7 @@
 // Little Ooze after him brings it there (lead-ooze); everyone steps out of Slime Spray's cone (fronts), off the flooded quarter, the puddles
 // and the places where the explosion comes down (zones); the healers cure Mutated Infection with their rotations' disease dispels.
 
+import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -38,6 +39,16 @@ export const rotface: BossModule = {
     lines: [],
     castBarHeight: 7,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201370, display: 9173, pos: [4445.72, 3085.06, 359.45], facing: -Math.PI / 2, size: 3.48, state: roomDoor },
+      { entry: 201615, display: 9202, pos: [4432.27, 3090.88, 362.25], facing: Math.PI / 2, size: 4.93 },
+    ],
+  },
+  stands: {
+    // The puddle's creature 37006 and the pipes' floor stalkers 37013: their auras 69776 and 69785 draw the slime.
+    [S.stickyOozeHit]: { entry: 37006, display: 11686, auras: [69776] },
+    [S.oozeFloodHit]: { entry: 37013, display: 11686, auras: [69785] },
   },
   // He has no Berserk: a fight this long is lost.
   cap: 480,

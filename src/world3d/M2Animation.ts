@@ -17,6 +17,8 @@
 
 export interface Track {
   globalSequence: number;
+  /** Interpolation type 0: a key's value holds until the next key (Wow.exe 0x82af40, 0x82b0a0). */
+  step?: boolean;
   /** Where the track's header is in the M2, for keys that arrive later in an .anim file. */
   source?: { at: number; components: number; kind: TrackKind };
   /** Per animation: key times (ms) and values (3 or 4 floats per key). */
@@ -56,20 +58,20 @@ const KIND_SIZE: Record<TrackKind, number> = { float: 4, quat16: 2, fixed16: 2, 
 export function readTrack(bytes: Uint8Array, at: number, components: number, kind: TrackKind, sequences: readonly Sequence[]): Track {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const array = (offset: number) => [view.getUint32(offset, true), view.getUint32(offset + 4, true)] as const;
-  const globalSequence = view.getInt16(at + 2, true);
+  const globalSequence = view.getInt16(at + 2, true), step = view.getUint16(at, true) === 0;
   const [timeLists, timeAt] = array(at + 4);
   const [valueLists, valueAt] = array(at + 0x0c);
   const times: (Uint32Array | undefined)[] = [];
   const values: (Float32Array | undefined)[] = [];
   const source = { at, components, kind };
-  if (timeLists > 0x10000 || timeAt + timeLists * 8 > bytes.byteLength || valueAt + valueLists * 8 > bytes.byteLength) return { globalSequence, times, values, source };
+  if (timeLists > 0x10000 || timeAt + timeLists * 8 > bytes.byteLength || valueAt + valueLists * 8 > bytes.byteLength) return { globalSequence, step, times, values, source };
   for (let i = 0; i < Math.min(timeLists, valueLists); i++) {
     if (globalSequence < 0 && i < sequences.length && (sequences[i]!.flags & 0x20) === 0) { times.push(undefined); values.push(undefined); continue; }
     const keys = readKeys(bytes, bytes, timeAt + i * 8, valueAt + i * 8, components, kind);
     times.push(keys?.times);
     values.push(keys?.values);
   }
-  return { globalSequence, times, values, source };
+  return { globalSequence, step, times, values, source };
 }
 
 /** One animation's keys: the counts and offsets at `timeEntry` / `valueEntry` of `header`, the data in `data`. */
@@ -161,8 +163,12 @@ export function findSequence(skeleton: Skeleton, id: number): number {
   return index;
 }
 
+/**
+ * A track's value at a time of an animation, into `out`; false where it has no keys. An animation the track has no list for takes the
+ * first one's (Wow.exe 0x82af40, 0x828680): an effect's colours are often given once, for its birth, hold and decay.
+ */
 export function sampleTrack(track: Track, sequence: number, time: number, globals: number[], components: number, out: number[]): boolean {
-  let list = sequence;
+  let list = sequence < track.times.length ? sequence : 0;
   let t = time;
   if (track.globalSequence >= 0) {
     list = 0;
@@ -178,7 +184,7 @@ export function sampleTrack(track: Track, sequence: number, time: number, global
   let k = 0;
   while (k < last && times[k + 1]! < t) k++;
   const span = times[k + 1]! - times[k]!;
-  const f = span > 0 ? (t - times[k]!) / span : 0;
+  const f = track.step ? (t >= times[k + 1]! ? 1 : 0) : span > 0 ? (t - times[k]!) / span : 0;
   for (let c = 0; c < components; c++) out[c] = values[k * components + c]! + (values[(k + 1) * components + c]! - values[k * components + c]!) * f;
   if (components === 4) {
     // Keys of opposite sign are the same rotation; a linear blend between them would pass through 0.

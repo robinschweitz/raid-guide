@@ -1,6 +1,7 @@
 // Blood-Queen Lana'thel's boss module: what the engine reads about her. Her fight itself is script.ts. The rules (blood.ts): a thirsty
 // vampire bites the next player in the owner's order, whom the Pact binds run together, whom the Swarming Shadows follow runs along the wall.
 
+import { passage, roomDoor } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -29,7 +30,13 @@ export const lanathelModule: BossModule = {
     castBarHeight: 6,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201746, display: 9213, pos: [4534.99, 2769.85, 403.65], facing: Math.PI, state: roomDoor },
+      { entry: 201755, display: 9216, pos: [4522.51, 2769.28, 403.64], facing: Math.PI, state: passage },
+    ],
   },
+  stands: { [S.swarmingPatch]: { entry: 38163, display: 11686, auras: [71267] } },
   // Berserk after 5:30.
   cap: 400,
   show: {

@@ -109,6 +109,9 @@ export class WmoRenderer {
     }
   }
 
+  /** Loads buildings that may come to stand later, so none is missing when it does. */
+  preload(models: readonly string[]): void { for (const model of models) this.#load(model); }
+
   removeTile(tile: string): void {
     this.geometry++;
     for (const [id, instance] of this.#instances) if (instance.tile === tile) this.#instances.delete(id);
@@ -131,7 +134,7 @@ export class WmoRenderer {
       for (const material of root.materials) if (material.texture) this.#textures.request(material.texture, true);
       await Promise.all(Array.from({ length: root.groupCount }, async (_, index) => {
         const group = await this.#read(groupPath(path, index));
-        if (!group) return;
+        if (!group) throw new Error(`group ${index} is not in the client`);
         const parsed = parseWmoGroup(group);
         model.groups.push(this.#upload(parsed, root));
         model.collision.push({ positions: parsed.positions, indices: parsed.indices, flags: parsed.triangleFlags, bounds: parsed.bounds, bsp: parsed.bsp });

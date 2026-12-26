@@ -10,7 +10,8 @@ import { WorldTables } from "../data/WorldTables.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
-import type { RoomDef } from "../engine/boss.ts";
+import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
+import { Props } from "../training/props.ts";
 import { FrameVisuals, type SpellRecordLike } from "./FrameVisuals.ts";
 import { bakeField } from "./groundBake.ts";
 import type { HeightFieldBox } from "../engine/heightField.ts";
@@ -25,8 +26,12 @@ export class WorldMap {
   readonly canvas: HTMLCanvasElement;
   readonly view: WorldView;
   readonly units = new FrameObjects();
+  readonly props = new Props();
   readonly visuals: FrameVisuals;
   readonly #middle: { x: number; y: number };
+  /** The place shown (BossModule.realms) and its middle: the boss's spot, or somewhere else on the map. */
+  #realm: RealmDef | undefined;
+  #spot: { x: number; y: number };
   /** The boss's room: map, floor, the height the floor is searched from, the cut heights. */
   readonly room: RoomDef;
   #mode: "top" | "3d" = "top";
@@ -42,12 +47,15 @@ export class WorldMap {
     this.view = view;
     this.visuals = visuals;
     this.room = room;
-    visuals.ground = (x, y) => view.groundAt(x, y, room.probe) ?? room.floor;
     this.#middle = middle;
-    this.units.ground = (x, y) => view.groundAt(x, y, room.probe) ?? room.floor;
+    this.#spot = middle;
+    const ground = (x: number, y: number): number => view.groundAt(x, y, this.probe) ?? this.#realm?.at?.z ?? room.floor;
+    visuals.ground = ground;
+    this.units.ground = ground;
     // Tiles, buildings and doodads load around the boss's spot (the room fits in the tiles around it).
     view.place({ map: room.map, x: middle.x, y: middle.y, z: room.floor, facing: 0 });
     if (room.buildings) view.setBuildings(room.buildings);
+    view.preloadBuildings((room.objects ?? []).flatMap((o) => (o.model === undefined ? [] : [o.model])));
     if (import.meta.env.DEV) Object.assign(window, { tacticsWorld: this, tacticsBake: (boss: string, box: HeightFieldBox) => this.#bake(boss, box) });
     const tick = (now: number) => { if (this.#closed) return; this.#draw(now); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
@@ -80,11 +88,12 @@ export class WorldMap {
     const gl = canvas.getContext("webgl2", { antialias: true, premultipliedAlpha: false });
     if (!gl) throw new Error("no WebGL2");
     const tables = await WorldTables.load(locale, read);
-    let units: FrameObjects | undefined;
+    let map: WorldMap | undefined;
     const visuals = new FrameVisuals(read, fetchSpells, log);
     const view = new WorldView({
-      gl, read, mapDirectory: (id) => tables.mapDirectory(id), log,
-      objects: () => (units ? units.objects() : []),
+      gl, read, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), log,
+      // Under the 2D map only what stands about: it draws the units itself.
+      objects: () => (map ? [...(map.mode === "3d" ? map.units.objects() : []), ...map.props.objects()] : []),
       itemDisplay: (entry) => items.get(entry)?.display,
       itemLook: (entry) => items.get(entry),
       // Noon (Light.dbc's half minutes), as the training page lights the hall.
@@ -93,8 +102,7 @@ export class WorldMap {
       kitAnimation: (guid) => visuals.system.animation(guid),
       unitAlpha: (guid) => visuals.system.alpha(guid),
     });
-    const map = new WorldMap(canvas, view, visuals, middle, room);
-    units = map.units;
+    map = new WorldMap(canvas, view, visuals, middle, room);
     return map;
   }
 
@@ -108,7 +116,20 @@ export class WorldMap {
   get mode(): "top" | "3d" { return this.#mode; }
 
   /** The floor under the boss's spot (the hall's floor once loaded; the room's declared floor before). */
-  get floor(): number { return this.view.groundAt(this.#middle.x, this.#middle.y, this.room.probe) ?? this.room.floor; }
+  get floor(): number { return this.view.groundAt(this.#spot.x, this.#spot.y, this.probe) ?? this.#realm?.at?.z ?? this.room.floor; }
+
+  /** The height the floor is searched down from (the place's; the room's declared one). */
+  get probe(): number { return this.#realm?.at ? this.#realm.at.z + 5 : this.room.probe; }
+
+  /** Shows another place of the fight: one elsewhere on the map loads round its own middle. */
+  look(realm: RealmDef | undefined): void {
+    const spot = realm?.at ?? this.#middle;
+    this.#realm = realm;
+    this.#drawn = "";
+    if (spot.x === this.#spot.x && spot.y === this.#spot.y) return;
+    this.#spot = spot;
+    this.view.place({ map: this.room.map, x: spot.x, y: spot.y, z: realm?.at?.z ?? this.room.floor, facing: 0 });
+  }
 
   setMode(mode: "top" | "3d"): void {
     this.#mode = mode;
@@ -118,6 +139,13 @@ export class WorldMap {
 
   /** The 2D map moved, zoomed or resized: the top view draws that area. */
   showTop(view: MapView): void { this.#top = view; }
+
+  /** What stands about at this moment (training/props.ts). */
+  showProps(...[module, marks, states, realm]: [BossModule, readonly Mark[], readonly number[] | undefined, RealmDef | undefined]): void {
+    const before = this.props.buildings();
+    this.props.update(module, marks, states, this.units.ground, realm);
+    if (this.props.buildings() !== before) this.view.setBuildings(this.props.buildings());
+  }
 
   /** The 3D view's ground marks. */
   set marks(marks: readonly GroundMark[]) { this.view.marks = marks; }
@@ -141,9 +169,11 @@ export class WorldMap {
     const floor = this.floor;
     const key = `${want.center.x},${want.center.y},${want.scale},${want.width},${want.height},${this.view.geometryVersion},${floor}`;
     // Redrawn when the view or the loaded geometry changes, and twice a second for textures arriving.
-    if (key === this.#drawn && now - this.#lastDraw < 500) return;
+    // Every frame while something stands about: its effects move.
+    if (key === this.#drawn && now - this.#lastDraw < (this.props.objects().length || this.props.areas().length ? 0 : 500)) return;
     this.#drawn = key;
     this.#lastDraw = now;
+    this.visuals.update();
     this.view.renderTopDown(want.width, want.height, want.center, want.height / 2 / want.scale, want.width / 2 / want.scale, floor + this.room.cut.top);
   }
 }

@@ -3,6 +3,7 @@
 // becomes); the barrier broke. The reflexes: Death and Decay (8 yd) and a Dark Martyrdom being cast
 // (15 yd) are burning ground; the bodies kill the cultists before her, each by the school that hurts it.
 
+import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark, Zone } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -32,6 +33,11 @@ export const deathwhisper: BossModule = {
     castBarHeight: 4,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201563, display: 9174, pos: [-520.44, 2211.47, 63.14], facing: Math.PI, size: 0.74, state: roomDoor },
+      { entry: 202220, display: 9248, pos: [-644.4, 2211.56, 51.9], facing: Math.PI },
+    ],
   },
   // Her Berserk at 10 min (l.284): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 700,

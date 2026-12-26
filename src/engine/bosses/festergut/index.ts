@@ -3,13 +3,14 @@
 // gather-spores rule, gather.ts) and spreads again after them for Vile Gas (its places); the tanks swap at nine Gastric Bloats (ten
 // explode); whoever stands where a Malleable Goo will land steps out (zones).
 
+import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark, Zone } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import { stacksOf } from "../../combat.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
-  EVENT_FESTERGUT_GOO, EVENT_GASTRIC_BLOAT, EVENT_GAS_SPORE, EVENT_INHALE_BLIGHT, EVENT_VILE_GAS, FESTERGUT, died, engage, festergutAI, gooPlaces, spawnFestergut,
+  EVENT_FESTERGUT_GOO, EVENT_GASTRIC_BLOAT, EVENT_GAS_SPORE, EVENT_INHALE_BLIGHT, EVENT_VILE_GAS, FESTERGUT, died, engage, festergutAI, gooPlaces, spawnFestergut, gasThinness
 } from "./script.ts";
 
 const S = FESTERGUT.spells;
@@ -33,6 +34,13 @@ export const festergut: BossModule = {
     lines: [],
     castBarHeight: 7,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201371, display: 9173, pos: [4267.71, 3085.06, 359.45], facing: -Math.PI / 2, size: 3.51, state: roomDoor },
+      { entry: 201616, display: 9202, pos: [4280.84, 3090.88, 362.33], facing: Math.PI / 2, size: 5.25 },
+      // The gas on the floor: Gas Dummy 36659 with Gaseous Blight's look, thinner with each inhale (69126, 69152, 69154); none after the third.
+      { entry: 36659, creature: 11686, pos: [4267.87, 3137.33, 360.5], facing: 0, auras: [[69126], [69152], [69154]], state: gasThinness },
+    ],
   },
   // His Berserk at 5 min (l.125): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 380,

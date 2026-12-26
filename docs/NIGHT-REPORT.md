@@ -8122,3 +8122,45 @@ what the page puts together equal the whole run. In the browser: dragging in 10N
 ## Gaps and not verified
 
 docs/GAPS.md, "The tactics editor's runs".
+
+# The views show the fights as they are (26 Dec 2026)
+
+Owner: ground effects missing or wrong at many bosses, the places of a fight (Halion's realms, the dream, Frostmourne) not to be seen, the map not changing with the fight (Marrowgar's ice, the Lich King's platform, Tirion in the
+ice), bosses starting in the wrong place, the Lich King's spheres and Putricide's bouncing goo wrong, the platform gone, Valithria's dream floating and without players, a dragon cut by the floor in 2D.
+
+## Built
+
+- Ground effects: the native client draws most of them by an invisible helper creature with an aura (BossModule.stands); both views now do the same (src/training/props.ts).
+- The rooms' objects by their state (src/engine/roomObjects.ts): the ice before Marrowgar's hall until he is dead, doors, the platform whole and broken, Tirion in the ice.
+- Places: a switch under the map shows the realm, the dream or Frostmourne's inside with how many are there; units, marks and objects of the other place are left out.
+- Bosses stand at their own spawn point at the pull; the Lich King and Sindragosa come in during the countdown.
+- The Ice Spheres land 10 yd from him, where 69104 throws them. Missiles fly by the client's own 204 motion scripts (src/data/MissileMotion.ts): Malleable Goo bounces.
+- Effects' colours: a track without a list for an animation takes its first (Wow.exe 0x82af40). Before, many effects were white.
+- In the air: players swim and creatures take their flying animation; the top view no longer cuts who flies.
+- A failed request for a client file or a spell record is asked for again. Before, one lost answer left the model or effect out for good.
+- Halion, found by the new start places: a bot whose way round his breath turned outside the ring of fire stood still there for good, in the breath (bots.ts wayRound now knows a module's footing). Halion's spawn point is
+  half a yard from where he stood before; that alone made it 4 of 9 wins in 10N instead of 23 of 24. With the fix 21 of 24 on the same seeds.
+
+## Checked
+
+In the browser: every boss in the editor in 3D, most in 2D; Valithria in the training page. After the last changes to the engine only Halion 10N was looked at again.
+
+The whole suite: 3793 tests pass; the reference test alone failed and was renewed after it. The 36 reference runs: the 24 that start in the middle of the fight have the same events, only their frames hold the room's objects now; the 12 that start
+at the pull differ from the first event on, Marrowgar's place. Tests whose fight went another way were changed: the case each needs is set up or another seed taken (charms, Saurfang's beasts, Rotface's explosion, Lana'thel's bite and
+fear, Marrowgar's pull and far spikes).
+
+Wins, Rising Gods profile, in brackets the last commit on the same seeds:
+
+| Fight | Won |
+| --- | --- |
+| Marrowgar, Lady Deathwhisper, Saurfang, 10H and 25H | 10 of 10 each |
+| Festergut, Rotface, Council, Lana'thel 25H; Sindragosa 25N; Putricide 10N and 25N | 10 of 10 each |
+| Gunship 25H | 9 of 10 |
+| Halion 10N | 21 of 24 (23) |
+| Halion 25N | 14 of 24 (9) |
+| Lich King 10N, 25N, down to 10 % | 9 of 12 (10), 11 of 12 (7) |
+| Valithria 25N | 7 of 10 (6) |
+
+## Gaps and not verified
+
+docs/GAPS.md, "What the views show". No AzerothCore reference run. The playbooks are unchanged.

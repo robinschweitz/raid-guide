@@ -1,6 +1,7 @@
 // Sindragosa's boss module: what the engine reads about her. Her fight itself is script.ts. The rules (shelter.ts): whom she marks goes to a
 // place of his own, and everyone hides behind the tombs from her bombs and her Mystic Buffet.
 
+import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -8,7 +9,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
   airborne, bombs, cold, covers, damageLands, died, engage, entombed, EVENT_AIR_PHASE, EVENT_CLEAVE, EVENT_FROST_BREATH, EVENT_ICE_TOMB, EVENT_ICY_GRIP, EVENT_TAIL_SMASH,
-  EVENT_UNCHAINED_MAGIC, inLastPhase, inSight, shelter, SINDRAGOSA, sindragosaAI, spared, spawnSindragosa,
+  EVENT_UNCHAINED_MAGIC, inLastPhase, inSight, shelter, SINDRAGOSA, sindragosaAI, spared, spawnSindragosa, arrival
 } from "./script.ts";
 
 const S = SINDRAGOSA.spells;
@@ -31,7 +32,15 @@ export const sindragosaModule: BossModule = {
     castBarHeight: 14,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201373, display: 9172, pos: [4274.2, 2484.56, 210.46], facing: Math.PI, size: 3.33, state: roomDoor },
+      { entry: 202396, display: 9214, pos: [4309.69, 2491.27, 211.17], facing: 0.21, size: 2, state: roomDoor },
+      { entry: 201369, display: 9172, pos: [4356.76, 2394.81, 219.6], facing: -Math.PI / 2, size: 3.33 },
+      { entry: 201379, display: 9172, pos: [4356.76, 2438.04, 357.83], facing: -Math.PI / 2 },
+    ],
   },
+  stands: { [S.frostBomb]: { entry: 37186, display: 15880, auras: [70022] } },
   // Berserk after 10 minutes.
   cap: 660,
   show: {
@@ -103,6 +112,7 @@ export const sindragosaModule: BossModule = {
     airborne: (_world, boss) => Number(airborne(boss)),
     lastPhase: (_world, boss) => Number(inLastPhase(boss)),
   },
+  arrival,
   spawn: (world, at, facing) => spawnSindragosa(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [sindragosaAI], effects: [] },

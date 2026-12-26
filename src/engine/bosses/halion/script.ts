@@ -572,7 +572,7 @@ export const halionAI: System = (world) => {
       say(world, boss, HALION.texts.meteor);
       if (there.length) {
         const p = pick(world.rng, there);
-        emit(world, { e: "spell", unit: boss.id, spell: S.meteor, target: p.id });
+        emit(world, { e: "spell", unit: boss.id, spell: S.meteor, target: null, at: { ...p.pos } });
         // The spell lands after its second, the mark counts 6.5 s (l.800).
         ai.meteor = { id: 90 + ai.laid++, pos: { ...p.pos }, at: t + 7500 };
       }

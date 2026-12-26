@@ -64,10 +64,10 @@ export function remapGameObjectAnimation(id: number, owns: (id: number) => boole
 }
 const IDENTITY4 = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 /** AnimationData.dbc ids: attacks unarmed, one-hand, two-hand; the ready stances in the same order. */
-const ANIMATION = { stand: 0, death: 1, walk: 4, run: 5, walkBackwards: 13, jump: 38, attackUnarmed: 16, attack1H: 17, attack2H: 18, readyUnarmed: 25, ready1H: 26, ready2H: 27 } as const;
+const ANIMATION = { swimIdle: 41, swim: 42, swimLeft: 43, swimRight: 44, swimBackwards: 45, stand: 0, death: 1, walk: 4, run: 5, walkBackwards: 13, jump: 38, attackUnarmed: 16, attack1H: 17, attack2H: 18, readyUnarmed: 25, ready1H: 26, ready2H: 27 } as const;
 /** UNIT_FLAG_IN_COMBAT: a unit in combat stands ready. */
 const UNIT_FLAG_IN_COMBAT = 0x80000;
-const MOVE = { forward: 0x1, backward: 0x2, strafe: 0xc, walking: 0x100, falling: 0x1000 } as const;
+const MOVE = { forward: 0x1, backward: 0x2, strafe: 0xc, walking: 0x100, falling: 0x1000, swimOrFly: 0x2200000 } as const;
 /** A player's visible items: PLAYER_VISIBLE_ITEM_<slot+1>_ENTRYID, two fields per slot. */
 const VISIBLE_ITEM = F.PLAYER_VISIBLE_ITEM_1_ENTRYID;
 /** Equipment slots of the body slots shirt, chest, belt, pants, boots, wrist, gloves, tabard; and the back. */
@@ -157,7 +157,10 @@ void main() {
   vec3 c = t.rgb * light;
   float d = distance(vPos, uEye);
   float fog = (uFlags & 2) != 0 ? 0.0 : clamp((d - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0);
-  color = vec4(mix(c, uBlend >= 3 ? vec3(0.0) : uFogColor, fog), uBlend >= 2 || uTint.a < 1.0 ? t.a : 1.0);
+  // An opaque batch takes the unit's alpha alone (Combiners_Opaque, Wow.exe 0x836679): a skin texture's own alpha is no cover
+  // (a translucent player's body was not drawn at all).
+  float alpha = uBlend == 0 ? uTint.a : uBlend >= 2 || uTint.a < 1.0 ? t.a : 1.0;
+  color = vec4(mix(c, uBlend >= 3 ? vec3(0.0) : uFogColor, fog), alpha);
 }`;
 
 interface GpuModel {
@@ -242,6 +245,8 @@ export class UnitRenderer {
   kitAnimation: (guid: bigint) => { id: number; since: number; loop: boolean } | undefined = () => undefined;
   /** An emote's animation (Emotes.dbc field 2), for an NPC's emote state. */
   emoteAnimation: (emote: number) => number | undefined = () => undefined;
+  /** An animation's variants in an animation tier, the best first (AnimationData.dbc). */
+  animationInTier: (id: number, tier: number) => readonly number[] = () => [];
   /** Each unit's stand state as last seen, the one before, and since when (the transitions). */
   readonly #stands = new WeakMap<WorldObject, { state: number; previous: number; since: number }>();
   /** The floor under a body at a height (WorldView.groundAt), and the water's surface there. */
@@ -643,6 +648,15 @@ export class UnitRenderer {
         const ride = loopAnimation >= 0 && loopAnimation !== 506 ? loopAnimation : startAnimation;
         if (ride >= 0 && ride !== 506 && findSequence(model.skeleton, ride) >= 0) wanted = ride;
       }
+      // Swimming or flying (movement flags 0x2200000): SwimIdle standing, else the swimming strokes (Wow.exe 0x71e0d0, 0x717050).
+      if (flags & MOVE.swimOrFly && !dead && !seated) {
+        if (wanted === ANIMATION.stand) wanted = ANIMATION.swimIdle;
+        else if (wanted === ANIMATION.run || wanted === ANIMATION.walk || wanted === ANIMATION.walkBackwards)
+          wanted = flags & MOVE.strafe ? (flags & 0x4 ? ANIMATION.swimLeft : ANIMATION.swimRight) : flags & MOVE.backward ? ANIMATION.swimBackwards : ANIMATION.swim;
+      }
+      // A creature's animation tier (UNIT_FIELD_BYTES_1 byte 3: 3 in the air): the variant the table names, when the model has it.
+      const tier = object.type === TYPE_ID.unit && !dead ? (object.fields.get(F.UNIT_FIELD_BYTES_1) ?? 0) >>> 24 : 0;
+      if (tier !== 0) wanted = this.animationInTier(wanted, tier).find((id) => findSequence(model.skeleton, id) >= 0) ?? wanted;
       let sequence = findSequence(model.skeleton, wanted);
       if (sequence < 0) sequence = findSequence(model.skeleton, ANIMATION.stand);
       // Keys in an .anim file: read it once; until then the unit stands.

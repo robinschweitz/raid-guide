@@ -14,6 +14,7 @@ import { unitDef } from "./units.ts";
 import { casterState } from "./spells/state.ts";
 import { POWER } from "./spells/data.ts";
 import { trapMarks } from "./bots.ts";
+import { arriving, roomStates } from "./roomObjects.ts";
 
 export interface FrameUnit {
   id: number;
@@ -25,6 +26,8 @@ export interface FrameUnit {
   y: number;
   /** Its height, only when it has one. */
   z?: number;
+  /** The phases it is in (Unit.phase), only when not the ordinary one. */
+  phase?: number;
   facing: number;
   hp: number;
   maxHp: number;
@@ -56,6 +59,8 @@ export interface Frame {
   orders: Record<number, FrameOrder | null>;
   /** What the boss module marks at this moment (BossModule.marks): burning zones, a charge's line. */
   marks: Mark[];
+  /** The state of each of the room's objects (RoomDef.objects, roomObjects.ts roomStates); only in a room that has some. */
+  objects?: number[];
 }
 
 export interface Summary {
@@ -132,11 +137,14 @@ export function frameOf(world: World): Frame {
   for (const u of inWorld(world)) {
     // A creature without a display (an invisible trigger) is not drawn as a unit; what it does shows as marks.
     if (u.kind !== "player" && unitDef(world, u)?.display === undefined) continue;
-    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) });
+    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) });
   }
   const orders: Frame["orders"] = {};
+  const module = bossOf(world.boss!), objects = module.room.objects;
+  const way = arriving(module, world, boss), shown = units.find((u) => u.id === boss.id);
+  if (way && shown) Object.assign(shown, { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing });
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;
-  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...bossOf(world.boss!).marks(world), ...trapMarks(world)] };
+  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}) };
 }
 
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */

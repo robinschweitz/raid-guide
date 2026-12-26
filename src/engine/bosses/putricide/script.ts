@@ -57,6 +57,7 @@ export const PUTRICIDE = {
     expungedGas: 70701,          // what is left of them as it reaches him, on the whole raid
     malleableGoo: 70852,         // phase 2: a slow missile at a player's place
     malleableGooHit: 70853,      // 5 yd around it
+    gasBombThrow: 71273,         // each flask
     gasBomb: 71255,              // phase 2: two bombs at his feet
     gasBombHit: 71278,           // every second within 3 yd of one
     gasBombBlast: 71279,         // after 10 s, 10 yd
@@ -238,7 +239,7 @@ function execute(world: World, boss: Unit, event: number): void {
       break;
     case EVENT_SLIME_PUDDLE: // l.559–568: 70341 (Speed 12) at two random players, where they stand now
       for (const target of shuffle(rng, onList()).slice(0, 2)) {
-        emit(world, { e: "spell", unit: boss.id, spell: S.slimePuddle, target: target.id });
+        emit(world, { e: "spell", unit: boss.id, spell: S.slimePuddle, target: null, at: { ...target.pos } });
         const from = t + (dist(boss.pos, target.pos) / 12) * 1000;
         // JustSummoned (l.382–385): seven Grows at once; 70345 one more every 1.5 s; 70343 its first hit a second later.
         ai.puddles.push({ id: 1_000_000 + ai.thrown++, x: target.pos.x, y: target.pos.y, from, next: from + 1000, grows: from + 1500, stacks: 7 });
@@ -266,7 +267,7 @@ function execute(world: World, boss: Unit, event: number): void {
       const pool = onList().filter((p) => p.id !== boss.target && !near(p, 7));
       if (pool.length) emit(world, { e: "say", unit: boss.id, text: PUTRICIDE.texts.emoteGoo });
       for (const target of shuffle(rng, pool).slice(0, !is25(world) ? 1 : isHeroic(world) ? 3 : 2)) {
-        emit(world, { e: "spell", unit: boss.id, spell: S.malleableGoo, target: target.id });
+        emit(world, { e: "spell", unit: boss.id, spell: S.malleableGoo, target: null, at: { ...target.pos } });
         ai.goos.push({ id: 2_000_000 + ai.thrown++, x: target.pos.x, y: target.pos.y, at: t + (dist(boss.pos, target.pos) / 6) * 1000 });
       }
       schedule(ai.timers, rng, t, EVENT_MALLEABLE_GOO, 25000, 30000);
@@ -279,6 +280,7 @@ function execute(world: World, boss: Unit, event: number): void {
       for (const [i, place] of places.entries()) {
         if (i === skip) continue;
         const at = offset(place, (range(rng, 0, 359) * Math.PI) / 180, range(rng, 0, 20) / 10), from = t + (dist(boss.pos, at) / 12) * 1000;
+        emit(world, { e: "spell", unit: boss.id, spell: S.gasBombThrow, target: null, at: { ...at } });
         ai.bombs.push({ id: 3_000_000 + ai.thrown++, x: at.x, y: at.y, from, next: from + 1000, at: from + 10000 });
       }
       schedule(ai.timers, rng, t, EVENT_CHOKING_GAS_BOMB, 35000, 40000);

@@ -18,12 +18,13 @@ const kit = (animation: number | undefined, model: string): SpellVisualKit => ({
 const KITS = new Map<number, SpellVisualKit>([[1, kit(51, "precast.m2")], [2, kit(54, "cast.m2")], [3, kit(undefined, "impact.m2")], [4, kit(undefined, "state.m2")], [5, kit(undefined, "done.m2")]]);
 const visual = (overrides: Partial<SpellVisual>): SpellVisual => ({
   precast: 0, cast: 0, impact: 0, state: 0, stateDone: 0, channel: 0, missileModel: 0, missileDestination: undefined, missileSource: undefined,
-  casterImpact: 0, targetImpact: 0, instantArea: 0, impactArea: 0, persistentArea: 0, ...overrides,
+  casterImpact: 0, targetImpact: 0, instantArea: 0, impactArea: 0, persistentArea: 0, missileMotion: 0, ...overrides,
 });
 const VISUALS = new Map<number, SpellVisual>([[10, visual({ precast: 1, cast: 2, impact: 3, missileModel: 7 })], [20, visual({ state: 4, stateDone: 5 })], [30, visual({ state: 4 })]]);
 const TABLES = {
   visual: (id: number) => VISUALS.get(id),
   kit: (id: number) => KITS.get(id),
+  motion: () => undefined,
   effect: (id: number) => (id === 7 ? { model: "missile.m2", scale: 1 } : undefined),
 } as unknown as SpellVisualTables;
 const SPELLS = new Map([[FIREBALL, { visual: 10, speed: 20, auraVision: 0 }], [SHOUT, { visual: 20, speed: 0, auraVision: 0 }], [DETECT, { visual: 30, speed: 0, auraVision: 0x20 }]]);

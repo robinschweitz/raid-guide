@@ -46,7 +46,7 @@ export const LICH_KING = {
     infest: 70541,
     plague: 70337,              // Necrotic Plague; its jumps (70338) run under the same id here [I]
     plagueSiphon: 74074,
-    shadowTrap: 73539, shadowTrapHit: 73529,
+    trapArming: 73530, iceSphere: 69104, shadowTrap: 73539, shadowTrapHit: 73529,
     winter: 68981, winterHit: 68983,
     quake: 72262,
     pain: 72133,
@@ -163,6 +163,8 @@ interface KingState {
   traps: { id: number; pos: Vec; armed: number; next: number; gone: number | null }[];
   defiles: { id: number; pos: Vec; scale: number; next: number; until: number }[];
   defileTarget: number | null;
+  /** Ice Spheres on their way: where and when each lands. */
+  spheres: { pos: Vec; at: number }[];
   /** How the raid's places are moved while a Defile lies there (defile.ts). */
   formation: Formation | null;
   reapers: { target: number; at: number }[];
@@ -228,7 +230,7 @@ export function spawnLichKing(world: World, at: Vec = LICH_KING.home, facing: nu
     maxHp: Math.ceil(LICH_KING.health[world.difficulty]),
     ai: {
       script: "lichking", engaged: false, timers: [], phase: 1, mode: "fight", castFacing: facing, winterUntil: 0, winterNext: 0, outer: true, shatterAt: null, rebuildAt: null,
-      ghoulsLeft: 0, ghoulNext: 0, valkyrsLeft: 0, valkyrNext: 0, vileLeft: 0, vileNext: 0, infest: [], pain: [], plagues: [], traps: [], defiles: [], defileTarget: null, formation: null, reapers: [],
+      ghoulsLeft: 0, ghoulNext: 0, valkyrsLeft: 0, valkyrNext: 0, vileLeft: 0, vileNext: 0, infest: [], pain: [], plagues: [], traps: [], defiles: [], defileTarget: null, spheres: [], formation: null, reapers: [],
       harvest: null, harvestAll: null, sword: null, marked: {}, falling: {}, laid: 0, doneAt: null,
     } satisfies KingState as unknown as Record<string, unknown>,
   });
@@ -382,6 +384,8 @@ function floorStep(world: World, boss: Unit): void {
     for (const p of hit) { hurt(world, boss, p, S.defileHit, DEFILE[world.difficulty] * d.scale); d.scale = Math.min(6, d.scale + 0.1); }
   }
   ai.defiles = ai.defiles.filter((d) => t < d.until);
+  for (const x of ai.spheres) if (t >= x.at) add(spawnAdd(world, boss, "sphere", x.pos, angleTo(boss.pos, x.pos), 250)).pulse = Infinity;
+  if (ai.spheres.length) ai.spheres = ai.spheres.filter((x) => t < x.at);
   // The edge.
   if (ai.shatterAt !== null && t >= ai.shatterAt) { ai.shatterAt = null; ai.outer = false; }
   if (ai.rebuildAt !== null && t >= ai.rebuildAt) { ai.rebuildAt = null; ai.outer = true; }
@@ -578,7 +582,7 @@ function execute(world: World, boss: Unit, event: number): void {
       const pool = players(world).filter((p) => p.id !== boss.target && dist(p.pos, boss.pos) <= 100);
       if (pool.length) {
         const p = pick(rng, pool);
-        emit(world, { e: "spell", unit: boss.id, spell: S.shadowTrap, target: p.id });
+        emit(world, { e: "spell", unit: boss.id, spell: S.shadowTrap, target: null, at: { ...p.pos } });
         ai.traps.push({ id: 2_000_000 + ai.laid++, pos: { ...p.pos }, armed: t + 5000, next: t + 5000, gone: null });
       }
       again(EVENT_TRAP, 15500);
@@ -598,9 +602,10 @@ function execute(world: World, boss: Unit, event: number): void {
       break;
     }
     case EVENT_SPHERE: {
-      // From one of the triggers on the outer ring (r 64–68).
-      const at = offset(LICH_KING.centre, next(rng) * 2 * Math.PI, 65);
-      add(spawnAdd(world, boss, "sphere", clear(at, 64), angleTo(at, LICH_KING.centre), 250)).pulse = Infinity;
+      // 69104 (Spell.dbc: 10 yd from him in a random direction, Speed 5): where it lands it summons the sphere (69103, npc 36633).
+      const at = offset(boss.pos, next(rng) * 2 * Math.PI, 10);
+      emit(world, { e: "spell", unit: boss.id, spell: S.iceSphere, target: null, at });
+      ai.spheres.push({ pos: at, at: t + 2000 });
       again(EVENT_SPHERE, 7500);
       break;
     }
@@ -1211,6 +1216,30 @@ export const plagued = (boss: Unit): number => his(boss).plagues.length;
 export const swordOpen = (boss: Unit): boolean => his(boss).sword !== null;
 
 /** What burns (the traps with all the ground their blast throws people from): the Defiles, the traps, the winter while it blows, the bombs in the sword. */
+/** The outer ring of the platform: whole, about to fall (Quake), broken, or about to come back (his second winter). */
+export function ringOf(world: World): "whole" | "breaking" | "broken" | "rebuilding" {
+  const boss = king(world);
+  if (!boss) return "whole";
+  const ai = his(boss);
+  return ai.outer ? (ai.shatterAt !== null ? "breaking" : "whole") : ai.rebuildAt !== null ? "rebuilding" : "broken";
+}
+export const ringUp = (world: World): boolean => ringOf(world) === "whole" || ringOf(world) === "breaking";
+/** Whether this Shadow Trap still arms. */
+export const arming = (world: World, id: number): boolean => { const boss = king(world); return !!boss && his(boss).traps.some((x) => x.id === id && world.time < x.armed); };
+
+/** His way down from the Frozen Throne (LichKingIntro, boss_the_lich_king.cpp l.311, walked: 2.5 yd/s), [I] in the countdown instead of before the talk. */
+export function arrival(left: number): { pos: Vec; z: number; facing: number } | null {
+  const way = [[432.0851, -2123.673, 864.6582], [457.8351, -2123.423, 841.1582], [465.0730, -2123.470, 840.8569]] as const;
+  let back = (left / 1000) * 2.5;
+  for (let i = way.length - 1; i > 0; i--) {
+    const [ax, ay, az] = way[i - 1]!, [bx, by, bz] = way[i]!, long = Math.hypot(bx - ax, by - ay, bz - az);
+    const facing = Math.atan2(by - ay, bx - ax);
+    if (back <= long) { const f = back / long; return { pos: { x: bx + (ax - bx) * f, y: by + (ay - by) * f }, z: bz + (az - bz) * f, facing }; }
+    back -= long;
+  }
+  return { pos: { x: way[0][0], y: way[0][1] }, z: way[0][2], facing: 0 };
+}
+
 export function burning(world: World): { id: number; pos: Vec; radius: number; spell: number }[] {
   const boss = king(world);
   if (!boss) return [];

@@ -26,6 +26,9 @@ test("inventory slots, languages and map names come from the locale's DBCs", wit
     assert.equal(tables.inventorySlot("RangedSlot")?.slot, 18);
     assert.equal(tables.languageName(7), "Gemeinsprache");
     assert.equal(tables.mapName(0), "Östliche Königreiche");
+    // In the air (tier 3) Stand 0 is FlyStand 229; an animation without a variant has none.
+    assert.equal(tables.animationInTier(0, 3)[0], 229);
+    assert.deepEqual(tables.animationInTier(229, 3), []);
   } finally {
     chain.close();
   }

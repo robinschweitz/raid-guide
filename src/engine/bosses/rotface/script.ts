@@ -60,6 +60,7 @@ export const ROTFACE = {
     radiatingOoze: 69760,       // on the Big Ooze: every 2 s 69761 within 10 yd
     radiatingHit: 69761,
     unstableOoze: 69558,        // the Big Ooze's stacks, +20 % damage each; at five it explodes
+    unstableExplosionThrow: 69832,
     unstableExplosion: 69839,   // 4 s cast, then a missile to every player's place
     unstableExplosionHit: 69833, // 6 yd where it lands
     stickyOoze: 69774,          // 1 s cast of either ooze at its victim: a puddle
@@ -438,7 +439,10 @@ export const oozesAI: System = (world) => {
     if (done?.spell === S.unstableExplosion) {
       // spell_rotface_unstable_ooze_explosion_init (l.757–765): a missile (69832, Speed 5) to where each player stands now.
       const state = his(boss);
-      for (const p of players(world)) state.blasts.push({ id: 3_000_000 + state.thrown++, x: p.pos.x, y: p.pos.y, at: t + (dist(ooze.pos, p.pos) / 5) * 1000 });
+      for (const p of players(world)) {
+        emit(world, { e: "spell", unit: ooze.id, spell: S.unstableExplosionThrow, target: null, at: { ...p.pos } });
+        state.blasts.push({ id: 3_000_000 + state.thrown++, x: p.pos.x, y: p.pos.y, at: t + (dist(ooze.pos, p.pos) / 5) * 1000 });
+      }
       ai.goneAt = t + 2000; // 71441's suicide aura
       continue;
     }

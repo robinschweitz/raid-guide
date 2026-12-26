@@ -143,6 +143,14 @@ const floor = (p: Vec): number => ground(p.x, p.y, SINDRAGOSA.z) ?? SINDRAGOSA.z
 const distance3d = (a: Unit, b: Unit): number => Math.hypot(dist(a.pos, b.pos), (a.z ?? 0) - (b.z ?? 0));
 const inArc = (boss: Unit, facing: number, p: Unit, half: number): boolean => Math.abs(Math.atan2(Math.sin(angleTo(boss.pos, p.pos) - facing), Math.cos(angleTo(boss.pos, p.pos) - facing))) <= half;
 
+/** She flies in at 30 yd/s and lands (boss_sindragosa.cpp l.171–172, l.391–396; spawned at 4818.7, 2483.71, 287.06): shown in the countdown, the landing's length [I]. */
+export function arrival(left: number): { pos: Vec; z: number; facing: number } | null {
+  const from = [4818.6997, 2483.7102, 287.06497] as const, over = [4420.19, 2484.36, 232.515] as const, land = 2000;
+  if (left <= land) return { pos: { ...SINDRAGOSA.home }, z: SINDRAGOSA.z + (over[2] - SINDRAGOSA.z) * (left / land), facing: Math.PI };
+  const long = Math.hypot(from[0] - over[0], from[1] - over[1], from[2] - over[2]), f = Math.min(1, ((left - land) / 1000) * 30 / long);
+  return { pos: { x: over[0] + (from[0] - over[0]) * f, y: over[1] + (from[1] - over[1]) * f }, z: over[2] + (from[2] - over[2]) * f, facing: Math.PI };
+}
+
 export function spawnSindragosa(world: World, at: Vec = SINDRAGOSA.home, facing: number = SINDRAGOSA.facing): Unit {
   return addUnit(world, {
     kind: "boss", name: "Sindragosa", level: SINDRAGOSA.level, pos: at, z: floor(at), facing,

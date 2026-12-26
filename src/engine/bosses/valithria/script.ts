@@ -500,7 +500,7 @@ function execute(world: World, boss: Unit, unit: Unit, event: number, target: Un
       const far = listed((p) => usesMana(p) && between(unit, p) > 15);
       if (far.length && !moduleCastRefusal(world, unit, S.manaVoid)) {
         const at = pick(rng, far);
-        emit(world, { e: "spell", unit: unit.id, spell: S.manaVoid, target: at.id });
+        emit(world, { e: "spell", unit: unit.id, spell: S.manaVoid, target: null, at: { ...at.pos } });
         lay(S.manaVoid, at, 500, 36000);
       }
       schedule(ai.timers, rng, t, EVENT_MANA_VOID, 20000, 25000);
@@ -510,7 +510,7 @@ function execute(world: World, boss: Unit, unit: Unit, event: number, target: Un
       const far = listed((p) => between(unit, p) >= 10);
       if (far.length && !moduleCastRefusal(world, unit, S.columnOfFrost)) {
         const at = pick(rng, far);
-        emit(world, { e: "spell", unit: unit.id, spell: S.columnOfFrost, target: at.id });
+        emit(world, { e: "spell", unit: unit.id, spell: S.columnOfFrost, target: null, at: { ...at.pos } });
         lay(S.columnOfFrost, at, 2000, 2500);
       }
       schedule(ai.timers, rng, t, EVENT_COLUMN, 15000, 25000);

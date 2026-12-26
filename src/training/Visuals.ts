@@ -1,7 +1,7 @@
 // The client's own spell visuals (SpellVisuals.ts: kits, missiles, state kit animations) fed from the
 // engine's stream: a cast's start and go become the SMSG_SPELL_START / SMSG_SPELL_GO the system reads,
 // auras come from the engine units (Bone Storm's state kit 6464 whirls him for the whole storm), and the
-// boss's zones and Death and Decay are its ground effects (the dynamic objects' visuals).
+// what stands on the floor and in the room comes from props.ts.
 
 import { inWorld } from "../engine/world.ts";
 import { SpellVisuals } from "../world/SpellVisuals.ts";
@@ -10,9 +10,9 @@ import { PacketBus } from "./castPackets.ts";
 import type { World } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { BossModule } from "../engine/boss.ts";
+import type { Props } from "./props.ts";
 
 const GUID_BASE = 0x1000n;
-const AREA_BASE = 0x8000_0000n;
 const guid = (id: number) => GUID_BASE + BigInt(id);
 
 interface SpellRecordLike { id: number; visual: number; speed: number; auraVision: number }
@@ -24,10 +24,9 @@ export class Visuals {
   #tables: SpellVisualTables | undefined;
   #seen = 0;
   /** The room's floor under a point, as the last sync gave it (the areas stand on it). */
-  #ground: (x: number, y: number) => number = () => { throw new Error("Visuals.sync sets the floor before any area is drawn"); };
   readonly #world: World;
 
-  constructor(world: World, module: BossModule, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
+  constructor(world: World, module: BossModule, props: Props, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
     this.#world = world;
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
     const want = async (ids: number[]) => {
@@ -42,16 +41,18 @@ export class Visuals {
       vision: () => 0,
       want,
       tables: () => this.#tables,
-      auras: () => inWorld(world).filter((u) => u.alive && u.auras.length).map((u) => [guid(u.id), u.auras.map((a) => a.spell)] as [bigint, number[]]),
-      areas: () => module.zones(world)
-        .map((z) => ({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position: { x: z.pos.x, y: z.pos.y, z: this.#ground(z.pos.x, z.pos.y), facing: z.facing } })),
+      auras: () => [
+        ...inWorld(world).filter((u) => u.alive && (u.auras.length || module.units[u.kind]?.auras))
+          .map((u) => [guid(u.id), [...(module.units[u.kind]?.auras ?? []), ...u.auras.map((a) => a.spell)]] as [bigint, readonly number[]]),
+        ...props.auras(),
+      ],
+      areas: () => [...props.areas()],
       log,
     });
   }
 
   /** Takes the stream's casts since the last call into the visual system. */
   sync(ground: (x: number, y: number) => number): void {
-    this.#ground = ground;
     const events = this.#world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(events[this.#seen]!, ground);
     this.system.update();

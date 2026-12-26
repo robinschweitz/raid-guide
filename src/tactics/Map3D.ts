@@ -18,7 +18,8 @@ import { invert } from "../world3d/Matrix.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
-import { unitsAt } from "./frameUnits.ts";
+import { unitIn, unitsAt, type UnitAt } from "./frameUnits.ts";
+import { airborne } from "../training/unitObject.ts";
 import { dashedCircle, floorPoint } from "./picking.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
 import { castsAt } from "./casts.ts";
@@ -79,7 +80,7 @@ export class Map3D implements MapSurface {
     this.overlay.hidden = false;
     const view = this.#world.view;
     view.cameraCollision = false;
-    view.clipAbove = this.#world.floor + this.#world.room.cut.view;
+    this.#cut();
     view.camera.distance = 80;
     view.camera.pitch = 1.05;
     view.camera.yaw = Math.PI / 2;
@@ -94,7 +95,7 @@ export class Map3D implements MapSurface {
     this.overlay.hidden = true;
     this.#world.afterDraw = undefined;
     this.#world.marks = [];
-    this.#world.visuals.show([], []);
+    this.#world.visuals.show([], this.#world.props);
     this.#world.visuals.update();
     this.#world.view.cameraCollision = true;
     this.#world.view.clipAbove = undefined;
@@ -110,25 +111,33 @@ export class Map3D implements MapSurface {
   draw(): void { /* the world's loop draws every frame */ }
 
   show(moment: MapMoment): void {
+    const elsewhere = moment.realm?.up !== this.#moment.realm?.up;
     this.#moment = moment;
+    if (elsewhere && this.#active) this.#place();
     if (!this.#active || !moment.recording) return;
     const zero = moment.recording.summary.engaged;
-    const units = unitsAt(moment.recording, moment.t);
-    this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, bossOf(moment.recording.boss).units);
-    this.#world.visuals.show(units, moment.frame?.marks ?? [], { events: moment.recording.events, t: moment.t });
+    const module = bossOf(moment.recording.boss);
+    const units = unitsAt(moment.recording, moment.t).filter((u) => unitIn(module, moment.realm, u));
+    this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, module.units);
+    this.#world.visuals.show(units, this.#world.props, { events: moment.recording.events, t: moment.t });
     this.#world.marks = this.#marks(moment);
   }
 
+  /** The hall without what lies above the cut, over the floor of the place shown. */
+  #cut(): void { this.#world.view.clipAbove = this.#world.floor + this.#world.room.cut.view; }
+
   #place(): void {
-    this.#world.view.place({ map: this.#world.room.map, x: this.#target.x, y: this.#target.y, z: this.#world.floor, facing: this.#world.view.camera.yaw });
+    this.#cut();
+    this.#world.view.place({ map: this.#world.room.map, x: this.#target.x, y: this.#target.y, z: this.#world.floor + (this.#moment.realm?.up ?? 0), facing: this.#world.view.camera.yaw });
   }
 
   #marks(m: MapMoment): GroundMark[] {
-    const probe = this.#world.room.probe;
+    const probe = this.#world.probe;
     const marks: GroundMark[] = [];
     const frame = m.frame;
     if (!frame) return marks;
-    for (const z of frame.marks) if (z.kind === "zone") marks.push({ kind: "ring", x: z.x, y: z.y, z: probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
+    // One in the air (a dream cloud) has no ring on the floor: the overlay draws it at its height.
+    for (const z of frame.marks) if (z.kind === "zone" && z.z === undefined) marks.push({ kind: "ring", x: z.x, y: z.y, z: probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
     for (const u of frame.units) {
       const order = frame.orders[u.id];
       if (u.kind !== "player" || !u.alive || !order || u.slot !== m.selectedSlot) continue;
@@ -255,13 +264,25 @@ export class Map3D implements MapSurface {
       g.fillStyle = "#ffd27a"; g.fillText(o.entranceLabel, e.x, e.y + r + px(13));
       g.textAlign = "start";
     }
+    // Marks in the air: a ring at their height, for what is in this place of the fight.
+    for (const z of m.frame?.marks ?? []) {
+      if (z.kind !== "zone" || z.z === undefined) continue;
+      const points = Array.from({ length: 33 }, (_, i) => this.#toScreen({ x: z.x + z.radius * Math.cos((i * Math.PI) / 16), y: z.y + z.radius * Math.sin((i * Math.PI) / 16) }, z.z!));
+      if (points.some((p) => !p)) continue;
+      g.strokeStyle = "rgba(120, 200, 255, 0.8)"; g.lineWidth = px(1.5);
+      g.beginPath(); points.forEach((p, i) => (i ? g.lineTo(p!.x, p!.y) : g.moveTo(p!.x, p!.y))); g.stroke();
+    }
     // The selected group's names over their heads, a stack's once.
     if (m.recording) {
+      const module = bossOf(m.recording.boss);
+      const here = unitsAt(m.recording, m.t).filter((u) => unitIn(module, m.realm, u));
+      // Where a unit's feet are: its own height in the air, else the floor.
+      const feet = (u: UnitAt): number => { const ground = this.#world.units.ground(u.x, u.y); return airborne(u.z, ground) ? u.z! : ground; };
       g.font = `bold ${px(11)}px system-ui, sans-serif`;
       const labels: { x: number; y: number; names: string[] }[] = [];
-      for (const u of unitsAt(m.recording, m.t)) {
+      for (const u of here) {
         if (u.kind !== "player" || u.slot !== m.selectedSlot || !u.shown) continue;
-        const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + 2.6);
+        const q = this.#toScreen(u, feet(u) + 2.6);
         if (!q) continue;
         const near = labels.find((l) => Math.abs(l.x - q.x) < px(40) && Math.abs(l.y - q.y) < px(13));
         if (near) near.names.push(u.name); else labels.push({ x: q.x, y: q.y, names: [u.name] });
@@ -275,26 +296,26 @@ export class Map3D implements MapSurface {
       g.textAlign = "start";
       // The players' auras over their heads (the page's switch), above the names.
       if (m.auras) {
-        for (const u of unitsAt(m.recording, m.t)) {
+        for (const u of here) {
           if (u.kind !== "player" || !u.alive || !u.shown) continue;
-          const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + 2.6);
+          const q = this.#toScreen(u, feet(u) + 2.6);
           if (q) drawAuraRow(g, q.x, q.y - px(13), px, auraItems(u, m.auras), m.t, this.icons, m.auras);
         }
       }
       // The adds' health over their heads (the page's switch): every living creature with a body but him.
       if (m.addHealth) {
-        for (const u of unitsAt(m.recording, m.t)) {
+        for (const u of here) {
           if (u.kind === "player" || isLord(bossOf(m.recording.boss), u.kind) || !u.alive || !u.shown || recordingDef(m.recording, u.kind)?.display === undefined) continue;
-          const q = this.#toScreen(u, (u.z ?? this.#world.units.ground(u.x, u.y)) + ADD_BAR_HEIGHT);
+          const q = this.#toScreen(u, feet(u) + ADD_BAR_HEIGHT);
           const share = u.maxHp > 0 ? u.hp / u.maxHp : 0;
           if (q) drawHealthBar(g, q.x, q.y, px, share, percent(m.addHealth, share));
         }
       }
       // His casts: a cast bar over his head (casts.ts, castBar.ts).
-      const bosses = new Map(unitsAt(m.recording, m.t).filter((u) => isLord(bossOf(m.recording!.boss), u.kind) && u.alive && u.shown).map((u) => [u.id, u]));
+      const bosses = new Map(here.filter((u) => isLord(bossOf(m.recording!.boss), u.kind) && u.alive && u.shown).map((u) => [u.id, u]));
       for (const cast of castsAt(m.recording.events, m.t, (id) => bosses.has(id), bossOf(m.recording.boss).show.swings, bossOf(m.recording.boss).show.casts)) {
         const u = bosses.get(cast.unit)!;
-        const q = this.#toScreen(u, this.#world.units.ground(u.x, u.y) + this.#world.room.castBarHeight);
+        const q = this.#toScreen(u, feet(u) + this.#world.room.castBarHeight);
         if (q) drawCastBar(g, q.x, q.y, px, cast, castName(o.spellNames, cast.spell), this.icons);
       }
     }

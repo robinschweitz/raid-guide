@@ -5,6 +5,9 @@
 
 import type { FrameUnit, Recording } from "../engine/recording.ts";
 import { bossOf } from "../engine/bosses/index.ts";
+import type { BossModule, RealmDef } from "../engine/boss.ts";
+import type { Frame } from "../engine/recording.ts";
+import { inRealm } from "../training/props.ts";
 
 export interface UnitAt {
   id: number;
@@ -16,6 +19,8 @@ export interface UnitAt {
   y: number;
   /** Its height, when the recording has one for it (interpolated). */
   z?: number;
+  /** The phases it is in, when not the ordinary one. */
+  phase?: number;
   facing: number;
   /** Yards per second between the two frames around the moment (0 standing). */
   speed: number;
@@ -27,6 +32,19 @@ export interface UnitAt {
   auraEnds: readonly (number | null)[];
   /** Whether the 3D view draws it at all. */
   shown: boolean;
+}
+
+/** Whether a unit is in this place of the fight (BossModule.realms). */
+export const unitIn = (module: BossModule, realm: RealmDef | undefined, u: { kind: string; phase?: number; x: number; y: number }): boolean =>
+  !module.realms || inRealm(realm, module.realms, u.phase ?? 1, u.x, u.y);
+
+/** The frame with only what is in this place of the fight. */
+export function frameIn(module: BossModule, realm: RealmDef | undefined, frame: Frame): Frame {
+  if (!module.realms) return frame;
+  return {
+    ...frame, units: frame.units.filter((u) => unitIn(module, realm, u)),
+    marks: frame.marks.filter((m) => (m.kind === "zone" ? inRealm(realm, module.realms, m.phase, m.x, m.y) : inRealm(realm, module.realms, m.phase, m.from.x, m.from.y))),
+  };
 }
 
 const turn = (from: number, to: number, f: number): number => {
@@ -53,9 +71,10 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       id: u.id, kind: u.kind, name: u.name, slot: u.slot, cls: u.cls,
       x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f,
       ...(u.z !== undefined && v.z !== undefined ? { z: u.z + (v.z - u.z) * f } : {}),
+      ...(now.phase !== undefined ? { phase: now.phase } : {}),
       facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
-      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: now.auras, auraEnds: now.auraEnds,
+      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: defs[u.kind]?.auras ? [...defs[u.kind]!.auras!, ...now.auras] : now.auras, auraEnds: now.auraEnds,
       shown: u.kind === "player" || defs[u.kind]?.staysDead === true ? true : now.alive,
     };
   });

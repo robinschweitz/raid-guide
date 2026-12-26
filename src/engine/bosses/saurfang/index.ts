@@ -6,6 +6,7 @@
 // (the ranged first, the melee when one is in reach); the tanks swap on Rune of Blood (the playbook's
 // taunt-at-stacks at 1); Blood Nova is answered by the playbook's spread, not by a reflex.
 
+import { passage } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -30,6 +31,10 @@ export const saurfang: BossModule = {
     castBarHeight: 4,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201825, display: 9124, pos: [-469.62, 2211.3, 541.14], facing: Math.PI, size: 0.59, state: passage },
+    ],
   },
   // His Berserk at 8 min (10N, l.377): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 560,

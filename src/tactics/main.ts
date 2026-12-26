@@ -4,6 +4,7 @@
 // from the dev server's store, which the training page and the bots read too.
 
 import { requireClientLocale } from "../locale/ClientLocale.ts";
+import { fileReader, spellReader } from "../training/readFile.ts";
 import { loadGlobalStrings } from "../training/GlobalStrings.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import type { World } from "../engine/types.ts";
@@ -50,12 +51,7 @@ async function boot(params: URLSearchParams): Promise<boolean> {
   const locale = requireClientLocale(params.get("locale"), "The page's locale parameter");
   const gateway = import.meta.env.VITE_GATEWAY_ORIGIN;
   if (!gateway) throw new Error("VITE_GATEWAY_ORIGIN is not set (see .env.example)");
-  const readBytes = async (path: string): Promise<Uint8Array | undefined> => {
-    const response = await fetch(`${gateway}/v1/${locale}/file?path=${encodeURIComponent(path)}`);
-    if (response.status === 404) return undefined;
-    if (!response.ok) throw new Error(`gateway answered ${response.status} for ${path}`);
-    return new Uint8Array(await response.arrayBuffer());
-  };
+  const readBytes = fileReader(gateway, locale);
   const bossId = params.get("boss");
   if (!bossId) {
     // No boss named: the bosses there are, by their names in this locale (never a default boss).
@@ -166,11 +162,7 @@ async function boot(params: URLSearchParams): Promise<boolean> {
         return new Map(((await response.json()) as ({ id: number } & ItemRecord)[]).map((record) => [record.id, record]));
       }));
       // The spells' visual records (state kits, area kits) from the locale's Spell.dbc.
-      const fetchSpells = async (ids: number[]) => {
-        const r = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
-        if (!r.ok) throw new Error(`gateway answered ${r.status} for spell records`);
-        return (await r.json()) as { id: number; visual: number; speed: number; auraVision: number }[];
-      };
+      const fetchSpells = spellReader<{ id: number; visual: number; speed: number; auraVision: number }>(gateway, locale);
       return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, module.room, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
     },
     save: async (playbook) => {

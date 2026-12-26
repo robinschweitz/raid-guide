@@ -18,6 +18,8 @@ export class Overlay {
   /** Which planned spots to show: none, the controlled unit's, or everyone's. */
   spots: "none" | "self" | "all" = "all";
   controlled: number | null = null;
+  /** Whether this page's player sees what is in these phases (absent: every one). */
+  sees: (phase: number | undefined) => boolean = () => true;
 
   constructor(view: WorldView, world: World, probe: number, module: BossModule) {
     this.#view = view;
@@ -29,7 +31,7 @@ export class Overlay {
   /** The marks for this frame (before the view renders). */
   update(): void {
     const marks: GroundMark[] = [];
-    for (const z of this.#module.zones(this.#world))
+    for (const z of this.#module.zones(this.#world)) if (this.sees(z.phase))
       marks.push({ kind: "ring", x: z.pos.x, y: z.pos.y, z: this.#probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
     const run = this.#world.run;
     if (run && this.spots !== "none") {
@@ -48,7 +50,7 @@ export class Overlay {
     for (const m of trapMarks(this.#world))
       marks.push({ kind: "ring", x: m.x, y: m.y, z: this.#probe, radius: m.radius, color: [0.7, 0.9, 1, 0.8], fill: [0.7, 0.9, 1, 0.12] });
     for (const m of this.#module.marks(this.#world))
-      if (m.kind === "line") marks.push({ kind: "line", from: m.from, to: m.to, z: this.#probe, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
+      if (m.kind === "line" && this.sees(m.phase)) marks.push({ kind: "line", from: m.from, to: m.to, z: this.#probe, color: [1, 0.24, 0.24, 0.9], width: 0.5, dash: [2, 1.2] });
     this.#view.marks = marks;
   }
 }

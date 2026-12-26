@@ -2921,6 +2921,7 @@ One fight per mode so far (the owner, 24 Dec 2026: implement first, test later):
 - Under Heroism she keeps her size (scale.ts, raidUnit).
 - Not verified: no AzerothCore reference run; the flight, the portal button and her HUD bar not looked at in the browser; golden and the suite not run
   since the shared changes (friendly.ts, combat.ts, healTarget.ts, view.ts, world.ts, bots.ts, director.ts); the boss lists of the tests lack her.
+- Not reliable in 25N: 7 of 10 won, 7 of 12 in the last commit (26 Dec 2026).
 
 ## Sindragosa (25 Dec 2026)
 
@@ -2953,7 +2954,6 @@ gave one override, the Raging Spirits' 18 s in the second transition.
 - [I] Which mana spells the bots keep for him and when: Innervate on the healer lowest on mana (below 50 %), Thunderstorm below 65 %, the Mana Sapphire below 65 %, Dispersion below 15 %. The balance druid still runs dry in phase three.
 - Mind Sear hit round the caster instead of the target in every fight before 25 Dec 2026, so earlier results of raids with shadow priests were measured with too little area damage.
 - The deDE rows lack Terenas Menethil's name; it is the same in both languages (tools/boss-texts.ts --same).
-- The outer ring of the platform stays drawn after Quake, though its floor is gone (seen in the browser, 25 Dec 2026).
 - Not verified: his tests (tests/engine-lichking.test.ts) cover the ways round the Defiles and out of the winter, not the turns on the Vile Spirits, Frostmourne or Chains of Ice; the whole suite not run; seen in the browser only up to the first winter; no AzerothCore reference run.
 
 ## Halion (25 Dec 2026)
@@ -2961,6 +2961,7 @@ gave one override, the Raging Spirits' 18 s in the second transition.
 Built from AzerothCore's boss_halion.cpp, with Rising Gods' timers where its logs differ (Soul Consumption every 25 s, AzerothCore 20 s). Three phases, both realms, the shared health and Corporeality.
 
 - **Not won in heroic yet.** 10H 0 of 6 (seeds 1–6, two of them lost below 6 % of his health), 25H never past phase 1 when last run: the Living Infernos and Embers overrun the raid.
+- Not reliable in 25N: 14 of 24 won (26 Dec 2026); in 10N 21 of 24.
 - What decides the lost fights: his Twilight Cutter hits those inside who are slowed or late (74769); one tank a realm dies to a breath and two hits at once; when the inside is dead he heals until the berserk.
 - [I] The orbs turn evenly round the ring; AzerothCore moves them along a waypoint path.
 - [I] A realm without players does not reset the fight. AzerothCore evades.
@@ -2978,3 +2979,20 @@ Built from AzerothCore's boss_icecrown_gunship_battle.cpp, the Alliance's side o
 - **Player:** a cannon the human sits in fires by itself; there is no vehicle bar. The human's rocket pack works at the pads only and puts him over at once, without a flight.
 - **Not built:** the Horde's side, the intro, Burning Pitch, the rocket pack's landing damage and Rocket Burst, the fall between the ships.
 - **[I] values:** the pads' places, a cannon shot's 2 s of flight, one shot a second, Bladestorm's 8 yd, the bots' places on both decks, the rocketeers' first shot on arrival, Muradin drawing no boarder.
+
+## What the views show (26 Dec 2026)
+
+Built: ground effects by the helper creatures that carry them, the rooms' objects by their state (ice, doors, the Lich King's platform, Tirion in the ice), the places of a fight (realms, the dream, Frostmourne), the ways in of the
+Lich King and Sindragosa, missiles by their motion scripts. src/training/props.ts, src/engine/roomObjects.ts, src/data/MissileMotion.ts.
+
+- Halion's Twilight Cutter is only a line on the floor, not the beam between the orbs.
+- Halion's first portal does not have its own size.
+- Missing: the talks before the fights; only the Lich King and Sindragosa come in.
+- A missile shows only while the fight plays, not after a jump into its flight. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
+- Missing: the arcs of SpellMissile.dbc (those of SpellMissileMotion.dbc are there).
+- Many client files the views ask for are answered 404; which ones was not looked into.
+- [I] The height from which a unit counts as in the air (2 yd), the cut of the top view over the gunships (18 yd), the waits before a failed file is asked for again (0.3, 1 and 3 s).
+- The Lich King's platform the owner saw missing: most probably a file whose request failed once and was never asked for again. It is asked for again now; the cause is not proven.
+- The editor once stayed without a fight after a change of boss, while source files were being changed; 18 changes in a row afterwards worked.
+- Marrowgar starts 9.4 yd from the playbook's middle and stops where the tank comes into his reach, 4 to 6.5 yd off it. The playbook allows it ("near his spot"); a placement's "Brings the boss back to the spot" would bring him onto it.
+- The boss lists name the Council "Prinz Valanar" and the Gunship "Orgrims Hammer" (their focus unit), not the encounter.

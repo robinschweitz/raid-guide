@@ -18,6 +18,8 @@ import type { Grip, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
+import { frameIn, unitIn } from "./frameUnits.ts";
+import { isLord, type RealmDef } from "../engine/boss.ts";
 import { formatNumber, type Labels } from "./labels.ts";
 import { type BuffsPart, type Editor, type GameNames, type PageData } from "./Editor.ts";
 import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
@@ -108,6 +110,9 @@ export class TacticsPage implements Editor {
 
   readonly #map2d: MapCanvas;
   #map3d: Map3D | undefined;
+  /** The place of the fight the maps show, and what the 2D map opens on. */
+  #realm: RealmDef | undefined;
+  #roomView: readonly MapPoint[] = [];
   #map: MapSurface;
   readonly #top: TopBar;
   readonly #lists: Lists;
@@ -151,7 +156,7 @@ export class TacticsPage implements Editor {
       <div class="body">
         <aside class="left"></aside>
         <main><canvas class="room"></canvas><canvas class="map"></canvas><canvas class="overlay3d" hidden></canvas><div class="map-toggles"><label class="room-toggle" hidden><input type="checkbox" checked> <span></span></label><label class="aura-toggle"><input type="checkbox"> <span></span></label><label class="add-toggle"><input type="checkbox"> <span></span></label></div>
-          <div class="view-switch"><button class="v2d" aria-pressed="true"></button><button class="v3d" disabled></button></div></main>
+          <div class="view-switch"><button class="v2d" aria-pressed="true"></button><button class="v3d" disabled></button></div><div class="realm-switch" hidden></div></main>
         <aside class="right"></aside>
       </div>
       <div class="bottom"></div>`;
@@ -202,6 +207,16 @@ export class TacticsPage implements Editor {
     this.#map2d = map;
     this.#map = map;
     const v2d = page.querySelector(".v2d") as HTMLButtonElement, v3d = page.querySelector(".v3d") as HTMLButtonElement;
+    // The places of the fight (BossModule.realms): Halion's Twilight Realm, the dream, Frostmourne.
+    const realms = bossOf(this.#book.boss).realms ?? [], places = page.querySelector(".realm-switch") as HTMLElement;
+    places.hidden = realms.length === 0;
+    this.#realm = realms[0];
+    for (const realm of realms) {
+      const button = document.createElement("button");
+      button.dataset["realm"] = realm.id;
+      button.addEventListener("click", () => this.#switchRealm(realm));
+      places.append(button);
+    }
     v2d.textContent = l.view2d; v3d.textContent = l.view3d;
     v3d.title = data.world ? l.view3dLoading : l.noWebGL;
     v2d.addEventListener("click", () => this.#switchView("2d"));
@@ -210,7 +225,8 @@ export class TacticsPage implements Editor {
     // entrance; the raid's rows stand up to 5 yd behind it.
     const [mx, my] = this.#book.middle;
     const gate = this.entrance(), away = angleTo({ x: mx, y: my }, gate);
-    map.fit([{ x: mx - 42, y: my - 42 }, { x: mx + 42, y: my + 42 }, gate, offset(gate, away, 8)]);
+    this.#roomView = [{ x: mx - 42, y: my - 42 }, { x: mx + 42, y: my + 42 }, gate, offset(gate, away, 8)];
+    map.fit(this.#roomView);
     // The hall under the map, once loaded; until then (or without WebGL2) the map is plain.
     if (data.world) {
       const canvas = page.querySelector(".room") as HTMLCanvasElement;
@@ -636,6 +652,33 @@ export class TacticsPage implements Editor {
     this.#showMoment();
   }
 
+  /** Another place of the fight on both maps. */
+  #switchRealm(realm: RealmDef): void {
+    if (realm === this.#realm) return;
+    const moved = (this.#realm?.at?.x ?? null) !== (realm.at?.x ?? null);
+    this.#realm = realm;
+    this.#world?.look(realm);
+    if (moved) {
+      const at = realm.at, r = 30;
+      const points = at ? [{ x: at.x - r, y: at.y - r }, { x: at.x + r, y: at.y + r }] : this.#roomView;
+      this.#map2d.fit(points);
+      this.#map3d?.fit(at ? points : [{ x: this.#book.middle[0], y: this.#book.middle[1] }]);
+    }
+    this.#showMoment();
+  }
+
+  /** The switch's words: each place's name, with how many players are there now. */
+  #nameRealms(frame: Frame | null): void {
+    const module = bossOf(this.#book.boss);
+    for (const realm of module.realms ?? []) {
+      const button = this.#page.querySelector(`.realm-switch [data-realm="${realm.id}"]`) as HTMLButtonElement;
+      const there = frame ? frameIn(module, realm, frame).units.filter((u) => u.kind === "player" && u.alive).length : 0;
+      const text = `${fillNames(realm.label[this.locale], this.names)}${frame ? ` (${there})` : ""}`;
+      if (button.textContent !== text) button.textContent = text;
+      button.setAttribute("aria-pressed", String(realm === this.#realm));
+    }
+  }
+
   /** Before a change: the plan as it was, for undo. */
   #remember(): void {
     this.#history.push(JSON.stringify({ book: this.#book, rotations: this.#rotations }));
@@ -776,16 +819,22 @@ export class TacticsPage implements Editor {
 
   /** The map, the timeline, the active stage and the selected group's reasons at the current moment. */
   #showMoment(): void {
-    const frame = this.frame;
+    const frame = this.frame, module = bossOf(this.#book.boss), realm = this.#realm;
+    this.#nameRealms(frame);
+    const shown = frame && frameIn(module, realm, frame);
+    if (this.#world) {
+      this.#world.showProps(module, shown?.marks ?? [], frame?.objects, realm);
+      if (this.#map === this.#map2d) this.#world.visuals.show([], this.#world.props);
+    }
     this.#map.show({
-      recording: this.#recording, t: this.#t, frame, playing: this.#playing, selectedSlot: this.#slot,
+      recording: this.#recording, realm, t: this.#t, frame: shown, playing: this.#playing, selectedSlot: this.#slot,
       ...this.handle(frame), members: this.memberSpots(), handleActive: frame?.stage === this.#stage, entrance: this.entrance(), pullLine: this.place()?.mode === "pull",
       auras: this.#aurasOverHeads ? this.#auraShow : null,
       addHealth: this.#healthOverAdds ? this.l.numbers : null,
     });
     this.#timeline.draw();
     this.#raid.show(frame, this.#t);
-    this.#bossFrames.show(frame, this.#t);
+    this.#bossFrames.show(frame && { ...frame, units: frame.units.filter((u) => isLord(module, u.kind) || unitIn(module, realm, u)) }, this.#t);
     this.#lists.markActive();
     this.#inspector.renderWhy();
     this.#inspector.renderMeter();

@@ -109,7 +109,9 @@ test("Swarming Shadows lay twelve patches, most of them along the wall", () => {
 
 test("her flight on Rising Gods: the fear at 126 s, the whirl hits everybody once, and her timers wait for the landing", () => {
   const fear = cast(heroic, S.inciteTerror)[0]!, whirl = cast(heroic, S.bloodboltWhirl)[0]!;
-  between(at(heroic, fear.t), 124.5, 127, "the fear");
+  // She walks to the hall's middle from 124 s on, so the fear comes later the farther from it her tank holds her (a yard or two since she
+  // starts at her own spawn point, 26 Dec 2026).
+  between(at(heroic, fear.t), 124, 127, "the fear");
   const bolts = cast(heroic, S.whirlBolt);
   between((damage(heroic, S.whirlBolt)[0]!.t - fear.t) / 1000, 10, 11.6, "the first whirl bolt lands");
   assert.equal(new Set(bolts.map((e) => e.target)).size, bolts.length, "nobody twice");
@@ -128,7 +130,7 @@ test("AzerothCore's own times without the Rising Gods profile", () => {
 });
 
 test("the human's first button bites the selected player while the thirst lasts, and says why it does not", () => {
-  const f = until(started("10n"), 20), me = players(f).find((u) => u.cls === "mage")!, near = players(f).find((u) => u.cls === "hunter")!, bar = { spells: [133] } as never;
+  const f = until(started("10n"), 20), me = players(f).find((u) => u.cls === "mage")!, near = players(f).find((u) => u !== me && u.role !== "tank" && !hasAura(u, S.essence))!, bar = { spells: [133] } as never;
   assert.equal(biting(f.world, me), false);
   me.auras.push({ spell: S.bloodthirst, source: queen(f).id, stacks: 1, until: f.world.time + 15000 } as Unit["auras"][number]);
   assert.equal(biting(f.world, me), true);

@@ -6,7 +6,7 @@
 
 import type { WorldObject } from "../world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
-import { createUnitObject } from "../training/unitObject.ts";
+import { airborne, createUnitObject, setAirborne } from "../training/unitObject.ts";
 import type { GearTier } from "../training/Gear.ts";
 import type { UnitAt } from "./frameUnits.ts";
 import type { UnitDef } from "../engine/boss.ts";
@@ -47,6 +47,7 @@ export class FrameObjects {
       object.path = undefined;
       delete object.movedAt;
       object.moveFlags = playing && u.alive && u.speed > 0.3 ? (u.speed < 4 ? RUN | WALKING : RUN) : 0;
+      setAirborne(object, u.alive && airborne(u.z, this.ground(u.x, u.y)));
       object.fields.set(F.UNIT_FIELD_HEALTH, u.alive ? Math.max(1, Math.round(u.hp)) : 0);
       object.fields.set(F.UNIT_FIELD_MAXHEALTH, Math.round(u.maxHp));
       object.fields.set(F.UNIT_FIELD_FLAGS, engaged && u.alive ? IN_COMBAT : 0);

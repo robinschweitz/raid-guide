@@ -17,7 +17,8 @@ const bit = (mask: number, i: number): boolean => Math.floor(mask / 2 ** i) % 2 
 const book = (boss: string): Playbook => JSON.parse(readFileSync(`server/playbooks/${boss}.json`, "utf8")) as Playbook;
 
 test("MODULE_ENTRIES is every boss module's unit entries, no more", () => {
-  const all = new Set(Object.values(BOSSES).flatMap((m) => Object.values(m.units).map((u) => u.entry)));
+  // A unit that is a game object in the game (Halion's portals, UnitDef.object) has no creature_template, so no immunities.
+  const all = new Set(Object.values(BOSSES).flatMap((m) => Object.values(m.units).filter((u) => !u.object).map((u) => u.entry)));
   assert.deepEqual([...MODULE_ENTRIES].sort((a, b) => a - b), [...all].sort((a, b) => a - b));
 });
 

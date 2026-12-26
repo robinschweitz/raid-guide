@@ -8,14 +8,16 @@
 // it, and Decay (159) once when the aura goes. A model without the attachment its slot names
 // draws nothing, as in the client. Once a model ends, its emitters stop and the particles still
 // alive play out. A world effect is planted once at the unit's feet with its facing. A missile
-// flies straight from the caster's source attachment to the target's destination attachment
-// (both from SpellVisual; the middle of the unit when it has none), turned along its flight.
+// flies from the caster's source attachment to the target's destination attachment
+// (both from SpellVisual; the middle of the unit when it has none), turned along its flight, off the
+// straight way by its motion script (MissileMotion.ts: Malleable Goo's three bounces).
 
 import { findSequence } from "./M2Animation.ts";
 import { multiply, type Mat4 } from "./Matrix.ts";
 import { ParticleEmitter, Vertices, type ParticleDraw, type ParticleRenderer } from "./Particles.ts";
 import type { EffectModel, UnitRenderer } from "./UnitRenderer.ts";
-import { WORLD_EFFECT } from "../data/SpellVisualTables.ts";
+import { WORLD_EFFECT, type KitEffect } from "../data/SpellVisualTables.ts";
+import { motionOffset } from "../data/MissileMotion.ts";
 import type { ActiveKit, Missile } from "../world/SpellVisuals.ts";
 
 const ANIMATION = { stand: 0, hold: 158, decay: 159 } as const;
@@ -28,6 +30,7 @@ interface Instance {
   model: string;
   scale: number;
   attachment: number;
+  offset: KitEffect["offset"];
   /** A world effect's place, fixed at its first frame. */
   planted: Mat4 | undefined;
   emitters: ParticleEmitter[] | undefined;
@@ -89,7 +92,7 @@ export class SpellEffects {
       let instances = this.#instances.get(active);
       if (!instances) {
         instances = active.kit.effects.map((effect) => ({
-          model: effect.model, scale: effect.scale, attachment: effect.attachment, planted: undefined, emitters: undefined, phase: "birth" as const, since: active.start, frame: [],
+          model: effect.model, scale: effect.scale, attachment: effect.attachment, offset: effect.offset, planted: undefined, emitters: undefined, phase: "birth" as const, since: active.start, frame: [],
         }));
         this.#instances.set(active, instances);
       }
@@ -129,6 +132,7 @@ export class SpellEffects {
       } else place = this.#units.attachmentMatrix(active.unit, instance.attachment);
     }
     if (!place) return now - active.start < PENDING_TIMEOUT && instance.phase !== "over";
+    if (instance.offset) place = multiply(place, offsetMatrix(instance.offset));
     const matrix = instance.scale !== 1 ? multiply(place, scaling(instance.scale)) : place;
     // Which part of its animation plays.
     const { sequence, time, over } = this.#pose(active, instance, model, now);
@@ -206,9 +210,22 @@ export class SpellEffects {
       return;
     }
     const total = Math.hypot(to[0] - missile.from[0], to[1] - missile.from[1], to[2] - missile.from[2]);
-    const travelled = ((now - missile.start) / 1000) * missile.speed;
-    const f = total > 0 ? Math.min(1, travelled / total) : 1;
-    const at: [number, number, number] = [missile.from[0] + (to[0] - missile.from[0]) * f, missile.from[1] + (to[1] - missile.from[1]) * f, missile.from[2] + (to[2] - missile.from[2]) * f];
+    const straight = (f: number): [number, number, number] => [missile.from![0] + (to[0] - missile.from![0]) * f, missile.from![1] + (to[1] - missile.from![1]) * f, missile.from![2] + (to[2] - missile.from![2]) * f];
+    const motion = missile.motion;
+    const moved = motion?.run({
+      progress: total > 0 ? Math.min(1, missile.travelled / total) : 1, time: (now - missile.start) / 1000, missileIndex: motion.index, missileCount: motion.count,
+      distanceToFirePos: Math.min(total, missile.travelled), distanceToImpactPos: Math.max(0, total - missile.travelled), startDistance: total, totalDistance: total,
+      rand1: motion.rand[0], rand2: motion.rand[1], rand3: motion.rand[2], spellID: motion.spell,
+    });
+    // The script's speed (0x700350): its own, the spell's times a factor, or the spell's and something.
+    const speed = moved ? (moved.speedOffset ? Math.max(0.01, missile.speed + moved.speedOffset) : moved.speedScalar > 0 ? missile.speed * moved.speedScalar : moved.speedAbs > 0 ? moved.speedAbs : missile.speed) : missile.speed;
+    missile.travelled += ((now - missile.last) / 1000) * speed;
+    missile.last = now;
+    const f = total > 0 ? Math.min(1, missile.travelled / total) : 1;
+    const at = straight(f);
+    const flat = Math.hypot(to[0] - missile.from[0], to[1] - missile.from[1]) || 1;
+    if (moved && f < 1) motionOffset(moved, [(to[0] - missile.from[0]) / flat, (to[1] - missile.from[1]) / flat]).forEach((v, i) => { at[i]! += v; });
+    const before = missile.at;
     missile.at = at;
     let flight = this.#flights.get(missile);
     if (!flight) this.#flights.set(missile, (flight = { emitters: undefined, frames: [], ended: false }));
@@ -220,9 +237,13 @@ export class SpellEffects {
       return;
     }
     if (!model) return;
-    const dx = to[0] - missile.from[0], dy = to[1] - missile.from[1], dz = to[2] - missile.from[2];
+    // Along its way; one with a motion along the way it really takes.
+    const along = moved && before && Math.hypot(at[0] - before[0], at[1] - before[1], at[2] - before[2]) > 1e-3 ? before : undefined;
+    const [dx, dy, dz] = along ? [at[0] - along[0], at[1] - along[1], at[2] - along[2]] : [to[0] - missile.from[0], to[1] - missile.from[1], to[2] - missile.from[2]];
     const yaw = Math.atan2(dy, dx), pitch = Math.atan2(dz, Math.hypot(dx, dy));
-    const matrix = multiply(multiply(rotationAt(at[0], at[1], at[2], yaw), pitchMatrix(pitch)), scaling(missile.scale));
+    const turned = multiply(rotationAt(at[0], at[1], at[2], yaw), pitchMatrix(pitch));
+    const own = moved && (moved.modelYaw || moved.modelPitch || moved.modelRoll) ? multiply(turned, turns(moved.modelYaw * RAD, moved.modelPitch * RAD, moved.modelRoll * RAD)) : turned;
+    const matrix = multiply(own, scaling(missile.scale * (moved && moved.scale > 0 ? moved.scale : 1)));
     let stand = findSequence(model.skeleton, ANIMATION.stand);
     if (stand < 0 && model.skeleton.sequences.length > 0) stand = 0;
     const time = (now - missile.start) % (model.skeleton.sequences[stand]?.duration || FALLBACK_SPAN);
@@ -236,6 +257,19 @@ export class SpellEffects {
     flight.emitters.forEach((emitter, i) => emitter.update(dt, flight.frames[i]!, stand, time, model.skeleton.globalSequences, false));
     emit(flight.emitters, flight.frames, missile.scale);
   }
+}
+
+const RAD = Math.PI / 180;
+
+/** Turns about the model's own z (yaw), y (pitch, forward over its nose) and x (roll), in that order (0x6feb20). */
+function turns(yaw: number, pitch: number, roll: number): Mat4 {
+  const c = Math.cos(roll), s = Math.sin(roll);
+  return multiply(multiply(rotationAt(0, 0, 0, yaw), pitchMatrix(-pitch)), Float32Array.of(1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1));
+}
+
+/** An attached effect's own place on its attachment: x, y, z, then yaw, pitch and roll (radians: the table holds 1.57 and 0.79). */
+function offsetMatrix([x, y, z, yaw, pitch, roll]: NonNullable<KitEffect["offset"]>): Mat4 {
+  return multiply(Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1), turns(yaw, pitch, roll));
 }
 
 /** A place in the world turned about z by `facing`. */

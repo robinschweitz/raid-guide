@@ -14,6 +14,9 @@ export function charmWorld(seed = 1, seconds = 20_000) {
   const playbook = JSON.parse(readFileSync("tests/golden/marrowgar.playbook.json", "utf8")) as Playbook;
   // The golden raid's bots: the reference rotations (tests/reference-rotations.ts), as the golden playbook is frozen.
   const { world, systems } = buildScenario({ profile: "azerothcore", seed, start: "pull", difficulty: "10n", playbook, rotations: REFERENCE_ROTATIONS });
+  // These tests are about the charms, not the pull: he waits on his place in the plan, where the raid fights him (at the pull he stands at his
+  // spawn point since 26 Dec 2026, which moves every draw after it).
+  world.units[0]!.pos = { x: playbook.middle[0], y: playbook.middle[1] };
   run(world, seconds, systems);
   const unit = (name: string): Unit => { const u = inWorld(world).find((x) => x.name === name); if (!u) throw new Error(`no ${name}`); return u; };
   const boss = inWorld(world).find((u) => u.kind === "boss")!;

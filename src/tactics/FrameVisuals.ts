@@ -3,7 +3,7 @@
 // Visuals feeds it from the live engine. Only what is a state at a moment can be scrubbed:
 // - auras' state kits, from the units' auras in the frame (Bone Storm's state kit whirls him for the
 //   whole storm; the Impaled aura's kit on a pinned player);
-// - the boss's zones' ground effects (their spells' area kits), one per zone id;
+// - what stands on the floor and in the room (training/props.ts): the helper creatures' auras, or a zone's own ground effect;
 // - a cast with a cast time is a state too: its precast kit is held while the moment lies inside the
 //   cast (SMSG_SPELL_START), and released when it leaves it without the go (SMSG_SPELL_FAILED_OTHER).
 // A go (the cast and impact kits, SMSG_SPELL_GO) belongs to a moment, not a state: it plays when the
@@ -12,15 +12,13 @@
 
 import { SpellVisuals } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
-import type { Mark } from "../engine/boss.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { PacketBus } from "../training/castPackets.ts";
 import { castsAt } from "./casts.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
 import type { UnitAt } from "./frameUnits.ts";
+import type { Props } from "../training/props.ts";
 
-/** The patches' dynamic object GUIDs (apart from the units'), as the training page's Visuals has them. */
-const AREA_BASE = 0x8000_0000n;
 /** The longest forward step of the timeline whose gos still play (ms): a frame of play or a slow drag, not a jump. */
 const GO_STEP = 1000;
 const guid = (id: number): bigint => GUID_BASE + BigInt(id);
@@ -35,7 +33,7 @@ export class FrameVisuals {
   readonly #records = new Map<number, SpellRecordLike>();
   #tables: SpellVisualTables | undefined;
   #units: readonly UnitAt[] = [];
-  #zones: Extract<Mark, { kind: "zone" }>[] = [];
+  #props: Props | undefined;
   readonly #bus = new PacketBus();
   /** The casts whose precast kit is held: caster → spell. */
   readonly #held = new Map<bigint, number>();
@@ -60,8 +58,11 @@ export class FrameVisuals {
       vision: () => 0,
       want,
       tables: () => this.#tables,
-      auras: () => this.#units.filter((u) => u.shown && u.alive && u.auras.length).map((u) => [GUID_BASE + BigInt(u.id), u.auras] as [bigint, readonly number[]]),
-      areas: () => this.#zones.map((z) => ({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position: { x: z.x, y: z.y, z: this.ground(z.x, z.y), facing: 0 } })),
+      auras: () => [
+        ...this.#units.filter((u) => u.shown && u.alive && u.auras.length).map((u) => [GUID_BASE + BigInt(u.id), u.auras] as [bigint, readonly number[]]),
+        ...(this.#props?.auras() ?? []),
+      ],
+      areas: () => [...(this.#props?.areas() ?? [])],
       log,
     });
   }
@@ -69,14 +70,15 @@ export class FrameVisuals {
   /** Asks for spell records ahead (an aura's state kit is looked up only once its record is there). */
   readonly want: (ids: number[]) => void;
 
-  /** The moment's units, marks and run; none when the 3D view is off (their effects end). */
-  show(units: readonly UnitAt[], marks: readonly Mark[], run?: FrameRun): void {
+  /** The moment's units, what stands about them and the run; no units and no run under the 2D map, which draws its own. */
+  show(units: readonly UnitAt[], props: Props, run?: FrameRun): void {
     this.#units = units;
-    this.#zones = marks.filter((m): m is Extract<Mark, { kind: "zone" }> => m.kind === "zone");
+    this.#props = props;
     this.#casts(run);
     const spells = new Set<number>();
     for (const u of units) for (const spell of u.auras) spells.add(spell);
-    for (const z of this.#zones) spells.add(z.spell);
+    for (const [, auras] of props.auras()) for (const spell of auras) spells.add(spell);
+    for (const area of props.areas()) spells.add(area.spellId);
     this.want([...spells]);
   }
 

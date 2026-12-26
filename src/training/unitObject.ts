@@ -9,6 +9,27 @@ import { CLASS_ID, lookFor, nativeDisplay } from "./Looks.ts";
 import { gearFor, type GearTier } from "./Gear.ts";
 import type { UnitDef } from "../engine/boss.ts";
 
+/** A game object's display and its state byte (UpdateFields.h). */
+/** [I] How far over the floor (yd) a unit counts as in the air. */
+const AIRBORNE = 2;
+const FLYING = 0x2000000;
+/** UNIT_FIELD_BYTES_1 byte 3, the animation tier: 3 flying (AzerothCore UnitDefines.h). */
+const FLY_TIER = 3 << 24;
+
+/** Whether a unit at this height is in the air over that floor. */
+export const airborne = (z: number | undefined, floor: number): boolean => z !== undefined && z - floor > AIRBORNE;
+
+/** A unit in the air holds itself so: a player swims through it (movement flag FLYING), a creature takes the flying tier. */
+export function setAirborne(object: WorldObject, up: boolean): void {
+  if (object.type === TYPE_ID.player) object.moveFlags = up ? (object.moveFlags ?? 0) | FLYING : (object.moveFlags ?? 0) & ~FLYING;
+  else {
+    object.fields.set(F.UNIT_FIELD_BYTES_1, ((object.fields.get(F.UNIT_FIELD_BYTES_1) ?? 0) & 0xffffff) | (up ? FLY_TIER : 0));
+    object.ungrounded = up;
+  }
+}
+
+export const GAMEOBJECT_DISPLAYID = 0x08, GAMEOBJECT_BYTES_1 = 0x11;
+
 /** The engine units' GUIDs in the client's world: a base plus the unit id. */
 export const GUID_BASE = 0x1000n;
 
@@ -21,7 +42,12 @@ export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): Worl
   let type: number = TYPE_ID.unit;
   if (def) {
     if (def.display === undefined) return undefined;
-    fields.set(F.UNIT_FIELD_DISPLAYID, def.display);
+    if (def.object) {
+      type = TYPE_ID.gameObject;
+      fields.set(GAMEOBJECT_DISPLAYID, def.object.display);
+      fields.set(GAMEOBJECT_BYTES_1, 1);
+      fields.set(O.OBJECT_FIELD_SCALE_X, new Uint32Array(Float32Array.of(def.object.size).buffer)[0]!);
+    } else fields.set(F.UNIT_FIELD_DISPLAYID, def.display);
   } else if (unit.kind === "player") {
     if (!unit.cls || !unit.role) return undefined;
     const look = lookFor(unit.name, unit.cls);

@@ -80,6 +80,9 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics main canvas.room.mode-3d { filter: none; }
 #tactics main canvas.overlay3d { cursor: default; }
 #tactics .view-switch { position: absolute; right: 10px; top: 8px; display: flex; gap: 2px; z-index: 2; }
+#tactics .realm-switch { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; display: flex; gap: 2px; z-index: 2; }
+#tactics .realm-switch[hidden] { display: none; }
+#tactics .realm-switch button { padding: 3px 12px; background: rgba(13,17,23,.85); }
 #tactics .view-switch button { padding: 3px 12px; background: rgba(13,17,23,.85); }
 #tactics .hint.inactive { color: #ffcc55; }
 #tactics .meter .pair button[aria-pressed="true"] { border-color: #ffd200; color: #ffd200; }

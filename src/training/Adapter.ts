@@ -2,13 +2,15 @@
 // UnitRenderer) draws them unchanged: update fields for display, health, looks and target; movement
 // as the client's own paths from the stream's move and stop events (walk and run animations included).
 
+import { bossOf } from "../engine/bosses/index.ts";
+import { arriving } from "../engine/roomObjects.ts";
 import { inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import { makePath, currentPosition } from "../world/ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
-import { GUID_BASE, createUnitObject } from "./unitObject.ts";
+import { GUID_BASE, airborne, createUnitObject, setAirborne } from "./unitObject.ts";
 import { unitDef } from "../engine/units.ts";
 
 /** UNIT_FLAG_IN_COMBAT. */
@@ -26,6 +28,7 @@ export class Adapter {
 
   /** Takes the stream events since the last call and the units' current fields. */
   sync(world: World, now: number): void {
+    this.#world = world;
     const events = world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(world, events[this.#seen]!, now);
     for (const unit of inWorld(world)) {
@@ -37,11 +40,15 @@ export class Adapter {
       object.fields.set(F.UNIT_FIELD_TARGET, Number(target & 0xffffffffn));
       object.fields.set(F.UNIT_FIELD_TARGET + 1, Number(target >> 32n));
       object.fields.set(F.UNIT_FIELD_FLAGS, world.combatStart !== null && unit.alive ? IN_COMBAT : 0);
+      if (unit.id !== this.controlled) setAirborne(object, unit.alive && airborne(unit.z, this.ground(unit.pos.x, unit.pos.y)));
       // A unit standing still sits where the engine has it (a start's placement, a stop).
       if (!object.path && unit.id !== this.controlled && object.position) {
         object.position.x = unit.pos.x;
         object.position.y = unit.pos.y;
         object.position.facing = unit.facing;
+        const way = arriving(bossOf(world.boss!), world, unit);
+        if (way) object.position = { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing };
+        else if (unit.z !== undefined && unit.kind === "boss" && world.run?.counting) object.position.z = unit.z;
       }
     }
   }
@@ -56,8 +63,13 @@ export class Adapter {
     object.movedAt = now;
   }
 
+  /** The units this page's player sees (his place of the fight); absent: all. */
+  sees: ((unit: Unit) => boolean) | undefined;
+  #world: World | undefined;
+
   objects(): Iterable<WorldObject> {
-    return [...this.#objects.values()].filter((object) => object.position !== undefined);
+    const units = this.#world?.units, sees = this.sees;
+    return [...this.#objects].filter(([id, object]) => object.position !== undefined && (!sees || !units || sees(units[id]!))).map(([, object]) => object);
   }
 
   object(id: number): WorldObject | undefined {

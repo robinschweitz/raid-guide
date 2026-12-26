@@ -5,14 +5,16 @@ import { buildScenario } from "../src/engine/scenario.ts";
 import { run, snapshot, restore } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
 import { dist } from "../src/engine/geometry.ts";
+import { MARROWGAR } from "../src/engine/bosses/marrowgar/script.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 
 const playbook: Playbook = JSON.parse(readFileSync("server/playbooks/marrowgar.json", "utf8"));
 const spot = { x: playbook.middle[0], y: playbook.middle[1] };
 const slotOf = (world: { run?: { slotOf: (string | null)[] } }, id: number) => world.run!.slotOf[id];
 
-test("a pull: a 10 s countdown, the taunt from just outside 23 yd, and he stands on his spot", () => {
+test("a pull: a 10 s countdown from his own spawn point, the taunt from just outside 23 yd, and he comes nearer to his spot", () => {
   const { world, systems } = buildScenario({ profile: "azerothcore", seed: 3, start: "pull", difficulty: "10n", playbook });
+  assert.deepEqual(world.units[0]!.pos, MARROWGAR.home);
   run(world, 25000, systems);
   const countdown = eventsOf(world.events, "countdown").map((e) => e.left);
   assert.deepEqual(countdown, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
@@ -20,7 +22,9 @@ test("a pull: a 10 s countdown, the taunt from just outside 23 yd, and he stands
   assert.ok(pulled.t >= 10000 && pulled.t <= 13000, `pulled at ${pulled.t}`);
   const taunt = eventsOf(world.events, "spell").find((e) => e.target === 0 && e.unit !== 0)!;
   assert.equal(slotOf(world, taunt.unit), "mt");
-  assert.ok(dist(world.units[0]!.pos, spot) < 2.5, `${dist(world.units[0]!.pos, spot).toFixed(1)} yd off`);
+  // His spot is 9.4 yd from his spawn point, and he stops as soon as the tank is in reach (his combat reach is 20 yd): "near his spot", as the
+  // playbook's note on the pull says. A placement's holdBoss would bring him onto it.
+  assert.ok(dist(world.units[0]!.pos, spot) < dist(MARROWGAR.home, spot) - 2, `${dist(world.units[0]!.pos, spot).toFixed(1)} yd off`);
 });
 
 test("a storm start: everyone on the spots of the moment, the off tank takes charge 1 (NH)", () => {

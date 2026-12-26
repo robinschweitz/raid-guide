@@ -34,7 +34,7 @@ test("Rising Gods: a Blood Beast's first swing comes 2.75 s after its summon at 
 
 test("a ranged player runs from the Blood Beast that is after him", () => {
   // Without the druids' Typhoon (24 Dec 2026), which keeps the beasts from coming within the 12 yd.
-  const { world, systems } = fought(39.9, 881, { ...book, rules: book.rules!.filter((r) => r.id !== "typhoon") });
+  const { world, systems } = fought(39.9, 1, { ...book, rules: book.rules!.filter((r) => r.id !== "typhoon") });
   let ran = 0;
   for (let i = 0; i < 200; i++) {
     run(world, 50, systems);

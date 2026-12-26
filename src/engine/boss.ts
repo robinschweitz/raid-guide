@@ -3,6 +3,7 @@
 // so the world stays plain data. It holds what the scenario and the director need; the reflexes,
 // units, room and texts follow in plans B and C.
 
+import type { RoomObject } from "./roomObjects.ts";
 import type { Cover, Shelter } from "./shelter.ts";
 import type { System } from "./world.ts";
 import type { Aura, Role, Unit, World } from "./types.ts";
@@ -272,6 +273,10 @@ export interface UnitDef {
   display?: number;
   /** A creature the raid fights: it keeps a threat list and takes the spell runner's and bots' hits. */
   attackable: boolean;
+  /** A game object in the game (Halion's portals): its GameObjectDisplayInfo.dbc id and size, drawn instead of `display`. */
+  object?: { display: number; size: number };
+  /** Auras it always has that only show (creature_template_addon: the Ice Sphere's glow); the views add them to its own. */
+  auras?: readonly number[];
   /** On the raid's side: a cast rule may heal it (Terenas in Frostmourne). */
   helped?: true;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
@@ -334,11 +339,46 @@ export interface ShowDef {
 
 /** A mark of the moment the views draw: burning ground, or a line (a charge to its target). */
 export type Mark =
-  | { kind: "zone"; id: number; x: number; y: number; radius: number; spell: number }
-  | { kind: "line"; from: Vec; to: Vec; target: number | null };
+  | {
+    kind: "zone"; id: number; x: number; y: number; radius: number; spell: number;
+    /** Its height, where it is not on the floor (a dream cloud). */
+    z?: number;
+    /** The phases it is seen in (Unit.phase), where the room has several; absent: every one. */
+    phase?: number;
+  }
+  | { kind: "line"; from: Vec; to: Vec; target: number | null; phase?: number };
 
 /** A check's value: a number, none, or a chain of units in order (name and slot). */
 export type CheckValue = number | null | readonly { unit: number; name: string; slot: string | null }[];
+
+/**
+ * What the native client shows where a spell burns: a helper creature AzerothCore puts there, itself mostly invisible, whose auras draw the
+ * effect (their visuals' state kits). A zone whose spell has none shows its spell's own ground effect, if it has one (Coldflame).
+ */
+export interface StandDef {
+  /** creature_template entry. */
+  entry: number;
+  /** creature_template_model's display. */
+  display: number;
+  /** Its auras (creature_template_addon, or cast on itself). */
+  auras: readonly number[];
+  /** Its object scale by the mark's radius (SetObjectScale); absent: 1. */
+  size?: (radius: number) => number;
+}
+
+/** A place of the fight of its own, which the editor's map can show: a phase, or somewhere else on the map. */
+export interface RealmDef {
+  id: string;
+  label: Words;
+  /** Who and what is seen there (Unit.phase); absent: the ordinary phase. */
+  phase?: number;
+  /** Where the views look, when it is not the room; with its floor's height. */
+  at?: { x: number; y: number; z: number };
+  /** How high over the floor the 3D view looks (yd), where the fight is in the air; absent: at the floor. */
+  up?: number;
+  /** How far round `at` the place reaches (yd): what stands beyond it is not of it. */
+  reach?: number;
+}
 
 /** One of the boss's checks of a run (the editor's results, the ten-seed line, tools/sim.ts). */
 export interface CheckDef {
@@ -415,6 +455,8 @@ export interface RoomDef {
   ground?: (x: number, y: number, nearZ: number) => number | undefined;
   /** Buildings that stand here in this fight but not in the map's own files (the two gunships, transports): the model, its place and heading. */
   buildings?: readonly { model: string; pos: readonly [number, number, number]; facing: number }[];
+  /** What else stands here and may change with the fight (roomObjects.ts). */
+  objects?: readonly RoomObject[];
 }
 
 export interface BossModule {
@@ -444,6 +486,12 @@ export interface BossModule {
   triggers: readonly TriggerDef[];
   /** Burning ground now. */
   zones(world: World): Zone[];
+  /** What stands where a zone burns, by the zone's spell (Mark.spell). */
+  stands?: Readonly<Record<number, StandDef>>;
+  /** Where he is shown this long (ms) before the pull: his way in, for the views alone (null: where he stands). */
+  arrival?: (left: number) => { pos: Vec; z: number; facing: number } | null;
+  /** The places of the fight, the room itself first; absent: only the room. */
+  realms?: readonly RealmDef[];
   /**
    * Whether the bots' healers leave this aura of a player on for now, one they could cure: Rotface's Mutated Infection, whose end calls an
    * ooze where its bearer stands (healTarget.ts hasAuraToDispel). The human cures whom they like.
@@ -536,7 +584,8 @@ export interface BossModule {
   leadsClear?: true;
   /** While this holds, a tank does not walk him back to his spot (a placement's holdBoss). */
   holdBlocked?: Condition;
-  spawn(world: World, at: Vec, facing: number): Unit;
+  /** `at` undefined: at his own spawn point. */
+  spawn: (world: World, at: Vec | undefined, facing: number) => Unit;
   /** The pull: he enters combat with `by`; the run's start (world.run.start) picks the start recipe. */
   engage(world: World, boss: Unit, by: Unit): void;
   /** His systems: `ai` runs before the bots, `effects` after the spell runner (scenario.ts systemsFor). */

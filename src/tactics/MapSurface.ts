@@ -3,6 +3,7 @@
 
 import type { Frame, Recording } from "../engine/recording.ts";
 import type { Icons } from "./Icons.ts";
+import type { RealmDef } from "../engine/boss.ts";
 import type { AuraShow } from "./auraIcons.ts";
 
 export interface MapPoint { x: number; y: number }
@@ -13,6 +14,8 @@ export type Grip = "slot" | "entrance" | `member:${number}`;
 /** One moment of the run as a map shows it. */
 export interface MapMoment {
   recording: Recording | null;
+  /** The place of the fight the map shows (BossModule.realms); absent: the room. */
+  realm?: RealmDef | undefined;
   /** The timeline's moment (ms of the run), the recorded frame nearest it, and whether it plays. */
   t: number;
   frame: Frame | null;

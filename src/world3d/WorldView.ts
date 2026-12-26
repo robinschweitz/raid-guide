@@ -53,11 +53,16 @@ export interface WorldViewHost {
   kitAnimation?(guid: bigint): { id: number; since: number; loop: boolean } | undefined;
   /** An emote's animation (Emotes.dbc field 2). */
   emoteAnimation?(emote: number): number | undefined;
+  /** An animation's variant for a unit in the air (WorldTables.animationInTier). */
+  animationInTier?(id: number, tier: number): readonly number[];
   /** Whether a unit auto attacks (its weapons drawn). */
   engaged?(guid: bigint): boolean;
   /** The seat a unit rides on a vehicle (UnitRenderer.seat). */
   seat?(object: WorldObject): Seat | undefined;
 }
+
+/** [I] How far over the cut the top view still sees units (yd): higher than any boss of the raid flies in his fight. */
+const FLIGHT_ROOM = 60;
 
 export class WorldView {
   readonly camera = new Camera();
@@ -114,6 +119,7 @@ export class WorldView {
     this.#units.marker = (guid) => host.marker?.(guid);
     this.#units.kitAnimation = (guid) => host.kitAnimation?.(guid);
     this.#units.emoteAnimation = (emote) => host.emoteAnimation?.(emote);
+    this.#units.animationInTier = (id, tier) => host.animationInTier?.(id, tier) ?? [];
     this.#units.engaged = (guid) => host.engaged?.(guid) ?? false;
     this.#units.seat = (object) => host.seat?.(object);
     this.#particles = new ParticleRenderer(host.gl, this.textures);
@@ -203,7 +209,9 @@ export class WorldView {
           this.#adts.set(key, adt);
           this.#terrainGeometry++;
           this.#terrain.add(key, adt);
-          this.#wmos.addTile(key, adt.wmos);
+          // MODF flag 0x1: a destructible building (Wintergrasp's walls, the Lich King's platform). The server's game object
+          // stands there and changes its model, so the map's own copy is not drawn (setBuildings).
+          this.#wmos.addTile(key, adt.wmos.filter((w) => !(w.flags & 0x1)));
           this.#doodads.addTile(key, adt.doodads);
           this.#water.addTile(key, adt.liquids, (x, y) => heightAt(adt, x, y));
         }).catch((error: unknown) => this.#host.log(`tile ${key}`, error)).finally(() => this.#loading.delete(key));
@@ -453,8 +461,8 @@ export class WorldView {
    * The world from straight above in an orthographic view, for the tactics editor's map: the area
    * `center` ± `halfX` yards along world x (up the screen) and ± `halfY` along world y (+y to the
    * left), as the game's map shows it. Nothing above `top` is drawn (the near plane lies there), so a
-   * room's ceiling is cut away and its floor shows; `depth` yards below it are drawn. No units, sky
-   * or effects: the editor draws its own units over it. Fog is off, so the far corners stay clear.
+   * room's ceiling is cut away and its floor shows; `depth` yards below it are drawn. No sky; the host
+   * gives what stands about (doors, ground effects) but not the units, which the editor draws over it. Fog is off, so the far corners stay clear.
    */
   renderTopDown(width: number, height: number, center: { x: number; y: number }, halfX: number, halfY: number, top: number, depth = 80): void {
     const gl = this.#host.gl;
@@ -472,16 +480,35 @@ export class WorldView {
     gl.frontFace(gl.CCW);
     gl.disable(gl.BLEND);
     // Looking down -z with world +x up the screen: the screen's right is world -y.
-    const eye = [center.x, center.y, top];
-    const viewMatrix = lookAt(eye, [center.x, center.y, top - 1], [1, 0, 0]);
-    const viewProjection = multiply(ortho(-halfY, halfY, -halfX, halfX, 0, depth), viewMatrix);
-    this.#terrain.render(viewProjection, eye, lighting);
-    this.#wmos.render(viewProjection, eye, lighting);
-    this.#doodads.render(viewProjection, eye, lighting, this.#queue);
-    this.#queue.flush();
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
-    gl.bindVertexArray(null);
+    // The room is cut open at `top`; who flies above that is still seen whole (Valithria hovers 19 yd up in the dream).
+    const eye = [center.x, center.y, top + FLIGHT_ROOM];
+    const viewMatrix = lookAt(eye, [center.x, center.y, eye[2]! - 1], [1, 0, 0]);
+    const viewProjection = multiply(ortho(-halfY, halfY, -halfX, halfX, 0, depth + FLIGHT_ROOM), viewMatrix);
+    const world = { ...lighting, clipZ: top };
+    this.#terrain.render(viewProjection, eye, world);
+    this.#wmos.render(viewProjection, eye, world);
+    const queue = this.#queue;
+    this.#doodads.render(viewProjection, eye, world, queue);
+    this.#units.queue = queue;
+    this.#units.render(this.#host.objects(), viewProjection, eye, lighting);
+    let flushed = false;
+    const flush = () => {
+      if (flushed) return;
+      flushed = true;
+      queue.flush();
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+    };
+    const visuals = this.#host.spellVisuals?.();
+    if (visuals) {
+      this.#effects.render(visuals.kits, visuals.missiles, {
+        viewProjection, right: [viewMatrix[0]!, viewMatrix[4]!, viewMatrix[8]!], up: [viewMatrix[1]!, viewMatrix[5]!, viewMatrix[9]!],
+      }, flush);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    flush();
+    this.#units.queue = undefined;
     this.#water.render(viewProjection, eye, lighting, this.outdoorLight, performance.now());
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -495,6 +522,9 @@ export class WorldView {
       model: b.model, position: [...b.pos], rotation: [0, (b.facing * 180) / Math.PI - 180, 0], uniqueId: -1 - i, scale: 1, flags: 0, doodadSet: 0,
     })));
   }
+
+  /** Buildings the fight may put there later (the broken platform): loaded ahead. */
+  preloadBuildings(models: readonly string[]): void { this.#wmos.preload(models); }
 
   /** Goes up as terrain tiles, buildings and doodads arrive (a top-down view redraws then). */
   get geometryVersion(): number { return this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry; }

@@ -5,6 +5,7 @@ import { around, behindPoint, exit } from "../src/engine/bots.ts";
 import { clearWay, frontPoint } from "../src/engine/fronts.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { simulate } from "../src/engine/recording.ts";
+import type { StreamEvent } from "../src/engine/stream.ts";
 import type { Playbook } from "../src/engine/playbook.ts";
 import type { Zone } from "../src/engine/boss.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
@@ -79,22 +80,32 @@ test("no bot hovers at a patch's edge: its walk does not turn back and forth (10
 
 test("the far-spike rule: the ranged go to a spike they cannot hit from the stack, kill it, and go back (10H pull)", () => {
   const without = { ...structuredClone(playbook), mechanics: [] };
+  const oldest = (events: readonly StreamEvent[]): number => {
+    const born = new Map<number, number>();
+    let longest = 0;
+    for (const e of events) {
+      if (e.e === "spawn" && e.kind === "spike") born.set(e.unit, e.t);
+      if (e.e === "death" && born.has(e.unit)) longest = Math.max(longest, e.t - born.get(e.unit)!);
+    }
+    return longest;
+  };
   let deathsWith = 0, deathsWithout = 0, longest = 0, ruled = 0;
   // Twelve seeds: a far spike is a matter of the draws (12 Dec 2026, Marrowgar's weapon roll: seeds 1–6 got none that mattered).
   for (let seed = 1; seed <= 12; seed++) {
     const a = simulate({ profile: "azerothcore", playbook, seed, start: "pull", difficulty: "10h", seconds: 90 });
     deathsWith += a.summary.deaths.length;
     deathsWithout += simulate({ profile: "azerothcore", playbook: without, seed, start: "pull", difficulty: "10h", seconds: 90 }).summary.deaths.length;
-    const born = new Map<number, number>();
-    for (const e of a.events) {
-      if (e.e === "spawn" && e.kind === "spike") born.set(e.unit, e.t);
-      if (e.e === "death" && born.has(e.unit)) longest = Math.max(longest, e.t - born.get(e.unit)!);
+    longest = Math.max(longest, oldest(a.events));
+    for (const f of a.frames) {
+      if (!Object.values(f.orders).some((o) => o?.why.kind === "rule")) continue;
+      ruled++;
+      assert.ok(f.units.some((u) => u.kind === "spike"), `seed ${seed}: sent to a spike that is gone, at ${f.t} ms`);
     }
-    ruled += a.frames.filter((f) => Object.values(f.orders).some((o) => o?.why.kind === "rule")).length;
   }
   assert.ok(ruled > 0, "the rule moved someone");
   assert.ok(longest < 8000, `a spike lived ${longest} ms`);
-  assert.ok(deathsWith < deathsWithout, `${deathsWith} deaths with the rule, ${deathsWithout} without`);
+  // Since he starts at his spawn point (26 Dec 2026) nobody dies of a far spike in these 90 s, with the rule or without.
+  assert.ok(deathsWith <= deathsWithout, `${deathsWith} deaths with the rule, ${deathsWithout} without`);
 });
 
 test("bots put threat on any attackable unit they hit, not only the boss (10H pull: the spikes)", () => {

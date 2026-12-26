@@ -15,10 +15,15 @@
 //   CharProc 14 makes the body translucent: parameter 0 the alpha factor, parameter 2 the fade in
 //   whole ms (0: 1000), a ghost's 0.5 and stealth's 0.3 (benilla-wotlk aura_visual.rs).
 // - SpellVisualEffectName.dbc (7 fields): 2 model path (.mdx: the file is the .m2), 4 scale.
+// - SpellVisualKitModelAttach.dbc (10 fields): further effect models of a kit: 1 the kit, 2 the effect name, 3 the attachment id (-1: none; taken
+//   for the world effect [I]), 4–6 an offset from it, 7–9 its yaw, pitch and roll. Defile, the ooze puddles, the portals and most other ground
+//   effects of Icecrown have their model only here.
+// - SpellMissileMotion.dbc (5 fields): 2 the script (MissileMotion.ts), 4 how many missiles fly; SpellVisual column 21 names it.
 
 import { Dbc } from "./Dbc.ts";
+import { compileMotion, type Motion } from "./MissileMotion.ts";
 
-export const SPELL_VISUAL_FILES = ["SpellVisual.dbc", "SpellVisualKit.dbc", "SpellVisualEffectName.dbc"] as const;
+export const SPELL_VISUAL_FILES = ["SpellVisual.dbc", "SpellVisualKit.dbc", "SpellVisualEffectName.dbc", "SpellVisualKitModelAttach.dbc", "SpellMissileMotion.dbc"] as const;
 
 /** The kit columns of the attached effect slots and each slot's M2 attachment (the client's slot walk, 0x745230). */
 const KIT_SLOT_COLUMNS = [3, 4, 5, 6, 7, 8, 11, 12, 13];
@@ -37,8 +42,18 @@ export interface SpellVisual {
   /** Where the missile flies to on the target, and where it leaves the caster (attachment ids). */
   missileDestination: number | undefined;
   missileSource: number | undefined;
+  /** The missile's motion (SpellMissileMotion id), 0 for the straight way. */
+  missileMotion: number;
   casterImpact: number; targetImpact: number;
   instantArea: number; impactArea: number; persistentArea: number;
+}
+
+export interface KitEffect {
+  attachment: number;
+  model: string;
+  scale: number;
+  /** Off the attachment: x, y, z in its own axes, then yaw, pitch and roll (SpellVisualKitModelAttach). */
+  offset?: readonly [number, number, number, number, number, number];
 }
 
 export interface SpellVisualKit {
@@ -46,7 +61,7 @@ export interface SpellVisualKit {
   startAnimation: number | undefined;
   animation: number | undefined;
   /** Effect models and the attachment each hangs on (WORLD_EFFECT: in the world). */
-  effects: { attachment: number; model: string; scale: number }[];
+  effects: KitEffect[];
   /** CharProc 14: the body's alpha while the kit plays, and its fade in ms. */
   alpha?: { factor: number; fadeMs: number };
 }
@@ -58,9 +73,12 @@ export class SpellVisualTables {
   readonly #visuals: Dbc;
   readonly #kits: Dbc;
   readonly #names: Dbc;
+  readonly #attached = new Map<number, KitEffect[]>();
+  readonly #motions: Dbc;
+  readonly #motionCache = new Map<number, { run: Motion; count: number } | undefined>();
   readonly #kitCache = new Map<number, SpellVisualKit | undefined>();
 
-  constructor(visuals: Dbc, kits: Dbc, names: Dbc) {
+  constructor(visuals: Dbc, kits: Dbc, names: Dbc, attach: Dbc, motions: Dbc) {
     const expect = (dbc: Dbc, fields: number) => {
       if (dbc.fieldCount !== fields) throw new Error(`${dbc.name} has ${dbc.fieldCount} fields, not ${fields}`);
     };
@@ -70,15 +88,36 @@ export class SpellVisualTables {
     this.#visuals = visuals;
     this.#kits = kits;
     this.#names = names;
+    expect(attach, 10);
+    expect(motions, 5);
+    this.#motions = motions;
+    for (let row = 0; row < attach.recordCount; row++) {
+      const effect = this.effect(attach.u32(row, 2));
+      if (!effect) continue;
+      const at = [4, 5, 6, 7, 8, 9].map((field) => attach.f32(row, field)) as unknown as NonNullable<KitEffect["offset"]>;
+      const list = this.#attached.get(attach.u32(row, 1)) ?? [];
+      list.push({ attachment: attach.i32(row, 3), ...effect, ...(at.some((v) => v !== 0) ? { offset: at } : {}) });
+      this.#attached.set(attach.u32(row, 1), list);
+    }
+  }
+
+  /** A missile motion's script and how many missiles fly by it. */
+  motion(id: number): { run: Motion; count: number } | undefined {
+    if (this.#motionCache.has(id)) return this.#motionCache.get(id);
+    const row = id > 0 ? this.#motions.row(id) : undefined;
+    const run = row === undefined ? undefined : compileMotion(this.#motions.string(row, 2));
+    const motion = run && { run, count: Math.max(1, this.#motions.u32(row!, 4)) };
+    this.#motionCache.set(id, motion);
+    return motion;
   }
 
   static async load(read: (path: string) => Promise<Uint8Array | undefined>): Promise<SpellVisualTables> {
-    const [visuals, kits, names] = await Promise.all(SPELL_VISUAL_FILES.map(async (file) => {
+    const [visuals, kits, names, attach, motions] = await Promise.all(SPELL_VISUAL_FILES.map(async (file) => {
       const bytes = await read(`DBFilesClient\\${file}`);
       if (!bytes) throw new Error(`The client has no DBFilesClient\\${file}`);
       return new Dbc(bytes, file);
     }));
-    return new SpellVisualTables(visuals!, kits!, names!);
+    return new SpellVisualTables(visuals!, kits!, names!, attach!, motions!);
   }
 
   visual(id: number): SpellVisual | undefined {
@@ -95,6 +134,7 @@ export class SpellVisualTables {
     return {
       precast: v(1), cast: v(2), impact: v(3), state: v(4), stateDone: v(5), channel: v(6),
       missileModel: v(8), missileDestination: attachment(10), missileSource: attachment(16),
+      missileMotion: v(21),
       casterImpact: v(14), targetImpact: v(15), instantArea: v(23), impactArea: v(24), persistentArea: v(25),
     };
   }
@@ -121,6 +161,7 @@ export class SpellVisualTables {
       KIT_SLOT_COLUMNS.forEach((column, i) => add(column, KIT_SLOT_ATTACHMENTS[i]!));
       [9, 10].forEach((column, i) => add(column, WEAPON_EFFECT_ATTACHMENTS[i]!));
       add(14, WORLD_EFFECT);
+      effects.push(...(this.#attached.get(id) ?? []));
       const anim = (field: number) => {
         const value = this.#kits.i32(row, field);
         return value >= 0 ? value : undefined;

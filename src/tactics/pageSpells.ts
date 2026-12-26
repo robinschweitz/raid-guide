@@ -64,10 +64,11 @@ const UNIT_TARGET_ENEMY = 6;
 /**
  * Every client spell of the exported records that damages or heals, or lands on an enemy: a proc of a talent, a rune or an item (Razor Frost
  * 50401, its Frost Vulnerability 51714 missed at an immune target, Wild Quiver's Auto Shot 53254; 13 Dec 2026: the bot rotations' runners),
- * which the meter can name though no kit or script lists it.
+ * which the meter can name though no kit or script lists it. One with a mechanic can also be missed by an immunity to that mechanic, at
+ * oneself too: Combat Potency's energy 35548 (mechanic 11, snare) under Vanish's 18461 (IsImmunedToSpell, Unit.cpp l.9845–9853).
  */
 export const procSpells = (): number[] => recordIds().filter((id) => !isServerOnlySpell(id)
-  && recordOf(id)!.effects.some((e) => DAMAGE_OR_HEAL.includes(e.effect) || e.target === UNIT_TARGET_ENEMY));
+  && (!!recordOf(id)!.mechanic || recordOf(id)!.effects.some((e) => DAMAGE_OR_HEAL.includes(e.effect) || e.target === UNIT_TARGET_ENEMY)));
 
 /** What any class and role would bring that S5a does not build (data.ts notBuiltOf): the batch line names them (S5a3 Task 14). */
 export const notBuiltSpells = (): number[] => Object.entries(CLASS_ROLES).flatMap(([cls, roles]) => roles.flatMap((role) => specsOf(cls, role).flatMap((spec) => notBuiltOf(specKey(cls, role, spec)).map((n) => n.spell))));

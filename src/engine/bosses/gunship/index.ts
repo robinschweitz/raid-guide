@@ -21,7 +21,8 @@ export const gunshipModule: BossModule = {
     entrance: { x: -392.66, y: 2064.89 },
     floor: GUNSHIP.z,
     probe: 477,
-    cut: { top: 40, view: 60 },
+    // Both decks lie at 462–470 yd; from 18 yd above, the sails and balloons no longer hide them from the top. [I]
+    cut: { top: 18, view: 60 },
     lines: [],
     castBarHeight: 8,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
@@ -46,7 +47,7 @@ export const gunshipModule: BossModule = {
     { id: "rocketHits", show: "count", bad: 1, batch: "sum", label: { enGB: "{spell:69679}: hits on players", deDE: "{spell:69679}: Treffer auf Spieler" }, measure: hits(S.explosion) },
     { id: "stormHits", show: "count", batch: "sum", label: { enGB: "{spell:69652}: hits on players", deDE: "{spell:69652}: Treffer auf Spieler" }, measure: hits(S.bladestormHit) },
     { id: "freezes", show: "count", batch: "sum", label: { enGB: "{spell:69705}: times the cannons froze", deDE: "{spell:69705}: so oft froren die Kanonen ein" }, measure: (world) => eventsOf(world.events, "cast").filter((e) => e.spell === S.belowZero).length },
-    { id: "ownShip", show: "count", label: { enGB: "{unit:skybreaker}: health left in percent", deDE: "{unit:skybreaker}: verbliebene Gesundheit in Prozent" }, measure: (world) => { const own = skybreaker(world); return own ? Math.round((own.hp / own.maxHp) * 100) : null; } },
+    { id: "ownShip", show: "count", label: { enGB: "{unit:37540}: health left in percent", deDE: "{unit:37540}: verbliebene Gesundheit in Prozent" }, measure: (world) => { const own = skybreaker(world); return own ? Math.round((own.hp / own.maxHp) * 100) : null; } },
   ],
   texts: { names: texts.names, yells: texts.texts },
   spells: GUNSHIP.spells,
@@ -68,7 +69,7 @@ export const gunshipModule: BossModule = {
   },
   timers: { boarders: EVENT_BOARD, mage: EVENT_MAGE },
   conditionLabels: {
-    timers: { boarders: { enGB: "The next boarding party", deDE: "Der nächste Entertrupp" }, mage: { enGB: "{unit:mage} (freezes the cannons)", deDE: "{unit:mage} (friert die Kanonen ein)" } },
+    timers: { boarders: { enGB: "The next boarding party", deDE: "Der nächste Entertrupp" }, mage: { enGB: "{unit:37117} (freezes the cannons)", deDE: "{unit:37117} (friert die Kanonen ein)" } },
     counters: { frozen: { enGB: "The cannons are frozen (1) or not (0)", deDE: "Die Kanonen sind eingefroren (1) oder nicht (0)" } },
   },
   counters: { frozen: (world) => (freezing(world) ? 1 : 0) },

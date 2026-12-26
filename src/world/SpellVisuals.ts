@@ -26,12 +26,13 @@
 // x, y, z) under 0x20, the destination (packed GUID, x, y, z) under 0x40.
 //
 // Not yet: the caster and target impact kits of ranged weapons (the weapon's own visual merged in),
-// missile arcs (SpellMissile, SpellMissileMotion), chain beams, weapon trails, kit sounds and
+// missile arcs of SpellMissile.dbc, chain beams, weapon trails, kit sounds and
 // camera shakes.
 
 import { OPCODES } from "../generated/protocol.ts";
 import { PacketReader } from "../net/PacketReader.ts";
 import { readPackedGuid } from "../net/UpdateObject.ts";
+import type { Motion } from "../data/MissileMotion.ts";
 import type { SessionPort } from "../net/WorldSession.ts";
 import { KIT_SLOT_ATTACHMENTS, WORLD_EFFECT, type SpellVisualKit, type SpellVisualTables } from "../data/SpellVisualTables.ts";
 
@@ -70,6 +71,11 @@ export interface Missile {
   start: number;
   /** Yards per second. */
   speed: number;
+  /** Its motion off the straight way (SpellMissileMotion), which of its missiles it is, and its three random numbers. */
+  motion: { run: Motion; index: number; count: number; rand: readonly [number, number, number]; spell: number } | undefined;
+  /** How far along its straight way it is (yd), and when that was. */
+  travelled: number;
+  last: number;
   /** Where it started (the renderer sets it on its first frame) and where it is. */
   from: [number, number, number] | undefined;
   at: [number, number, number] | undefined;
@@ -165,7 +171,7 @@ export class SpellVisuals {
       }
       const targets = readTargets(reader);
       this.#release(caster, "precast", spellId);
-      this.#withSpell(spellId, (visual, speed) => this.#go(caster, visual, speed, hits, misses, targets));
+      this.#withSpell(spellId, (visual, speed) => this.#go(caster, spellId, visual, speed, hits, misses, targets));
     });
     const failed = (packet: { payload: Uint8Array }) => {
       const reader = new PacketReader(packet.payload);
@@ -240,7 +246,7 @@ export class SpellVisuals {
     if (animation?.hold === `${caster}`) this.#animations.delete(caster);
   }
 
-  #go(caster: bigint, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, speed: number, hits: bigint[], misses: bigint[], targets: Targets): void {
+  #go(caster: bigint, spell: number, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, speed: number, hits: bigint[], misses: bigint[], targets: Targets): void {
     this.#play(visual.cast, caster, undefined, "oneShot");
     const tables = this.#host.tables();
     const missileModel = tables?.effect(visual.missileModel);
@@ -251,10 +257,12 @@ export class SpellVisuals {
     };
     const launch = (target: bigint | undefined, to: Point | undefined, hit: boolean) => {
       if (!flies || !missileModel) { if (hit) impact(target, to); return; }
-      this.missiles.push({
+      const motion = tables?.motion(visual.missileMotion), start = this.#host.now();
+      for (let index = 0; index < (motion?.count ?? 1); index++) this.missiles.push({
         model: missileModel.model, scale: missileModel.scale, source: caster, sourceAttachment: visual.missileSource,
-        target, targetAttachment: visual.missileDestination, to, start: this.#host.now(), speed, from: undefined, at: undefined, arrived: false,
-        onArrive: () => { if (hit) impact(target, to); },
+        target, targetAttachment: visual.missileDestination, to, start, speed, from: undefined, at: undefined, arrived: false,
+        motion: motion && { run: motion.run, index, count: motion.count, rand: [Math.random(), Math.random(), Math.random()], spell }, travelled: 0, last: start,
+        onArrive: () => { if (hit && index === 0) impact(target, to); },
       });
     };
     for (const unit of hits) launch(unit, undefined, true);

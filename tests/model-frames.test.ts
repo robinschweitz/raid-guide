@@ -84,7 +84,7 @@ test("An M2 camera: its base plus its position and target tracks, interpolated o
   view.setFloat32(at + 0x0c, 0.25, true);
   // A track: interpolation, global sequence -1, one list of times and one of values.
   const track = (o: number, times: number[], values: number[][], data: number) => {
-    view.setInt16(o + 2, -1, true);
+    view.setUint16(o, 1, true); view.setInt16(o + 2, -1, true);
     view.setUint32(o + 4, 1, true); view.setUint32(o + 8, data, true);
     view.setUint32(o + 0x0c, 1, true); view.setUint32(o + 0x10, data + 8, true);
     view.setUint32(data, times.length, true); view.setUint32(data + 4, data + 16, true);

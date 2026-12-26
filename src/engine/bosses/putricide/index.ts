@@ -3,6 +3,7 @@
 // follows runs, the Unbound Plague is handed on (oozes.ts), and the tanks swap at Mutated Plague. The reflexes: out of the slime puddles,
 // Malleable Goo and the gas bombs (zones).
 
+import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
@@ -36,6 +37,21 @@ export const putricide: BossModule = {
     castBarHeight: 7,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201372, display: 9173, pos: [4356.76, 3155.91, 388.31], facing: -Math.PI / 2, size: 3.33, state: roomDoor },
+      { entry: 201584, display: 9188, pos: [4356.6, 3269.24, 390.94], facing: -Math.PI / 2 },
+      { entry: 201846, display: 9202, pos: [4389.44, 3159.79, 390.75], facing: 1.13, size: 4.1 },
+      { entry: 201847, display: 9202, pos: [4324.7, 3160.28, 390.69], facing: 1.75, size: 3.97 },
+      { entry: 201617, display: 9203, pos: [4313.16, 3041.35, 356.59], facing: Math.PI },
+      { entry: 201618, display: 9204, pos: [4400.8, 3043.07, 355.31], facing: Math.PI },
+    ],
+  },
+  stands: {
+    // Growing Ooze Puddle 37690: its scale is 1 + 0.2 a stack of Grow Stacker (its radius 2.5 yd times that, and the half yard of burning()).
+    [S.slimePuddleHit]: { entry: 37690, display: 24719, auras: [70343, 70345], size: (radius) => (radius - 0.5) / 2.5 },
+    // Choking Gas Bomb 38159: the flask that lies there until it bursts.
+    [S.gasBombBlast]: { entry: 38159, display: 27823, auras: [71259] },
   },
   // Berserk after 10 minutes.
   cap: 640,

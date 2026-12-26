@@ -24,7 +24,7 @@ const ITEM_SUBCLASS = { itemClass: 0, subclass: 1, displayName: 10, verboseName:
 const TITLE = { name: 2, femaleName: 19, bit: 36 } as const;
 
 export const WORLD_TABLE_FILES = ["PaperDollItemFrame.dbc", "Languages.dbc", "Map.dbc", "TalentTab.dbc", "SpellIcon.dbc", "SpellShapeshiftForm.dbc", "gtCombatRatings.dbc",
-  "ChatChannels.dbc", "Emotes.dbc", "EmotesText.dbc", "EmotesTextData.dbc", "CharTitles.dbc", "ItemClass.dbc", "ItemSubClass.dbc",
+  "ChatChannels.dbc", "Emotes.dbc", "EmotesText.dbc", "EmotesTextData.dbc", "AnimationData.dbc", "CharTitles.dbc", "ItemClass.dbc", "ItemSubClass.dbc",
   "SkillLine.dbc", "SkillLineCategory.dbc", "SkillRaceClassInfo.dbc", "FactionTemplate.dbc", "Faction.dbc", "CreatureType.dbc", "CreatureFamily.dbc", "MapDifficulty.dbc", "QuestSort.dbc", "WorldMapArea.dbc", "WorldMapOverlay.dbc", "DungeonEncounter.dbc", "Vehicle.dbc", "VehicleSeat.dbc", "VehicleUIIndicator.dbc", "VehicleUIIndSeat.dbc", "PetPersonality.dbc", "gtOCTRegenHP.dbc", "gtRegenHPPerSpt.dbc", "gtRegenMPPerSpt.dbc"] as const;
 type WorldTableFile = (typeof WORLD_TABLE_FILES)[number];
 
@@ -73,6 +73,8 @@ export class WorldTables {
   readonly worldMapOverlays: Dbc;
   readonly #maps: Dbc;
   readonly #emoteAnimations: Dbc;
+  readonly #animations: Dbc;
+  readonly #animationTiers = new Map<string, readonly number[]>();
   readonly #talentTabs: Dbc;
   readonly #icons: Dbc;
   readonly #forms: Dbc;
@@ -107,6 +109,7 @@ export class WorldTables {
     this.worldMapOverlays = tables["WorldMapOverlay.dbc"];
     this.#maps = tables["Map.dbc"];
     this.#emoteAnimations = tables["Emotes.dbc"];
+    this.#animations = tables["AnimationData.dbc"];
     this.#talentTabs = tables["TalentTab.dbc"];
     this.#icons = tables["SpellIcon.dbc"];
     this.#forms = tables["SpellShapeshiftForm.dbc"];
@@ -332,6 +335,23 @@ export class WorldTables {
     const row = this.#emoteAnimations.row(id);
     if (row === undefined || this.#emoteAnimations.u32(row, 4) !== 1) return undefined;
     return this.#emoteAnimations.u32(row, 5);
+  }
+
+  /**
+   * An animation's variant in an animation tier (1 swimming, 2 hovering, 3 flying: FlyStand 229 for Stand), then what stands in
+   * for it. AnimationData.dbc (3.3.5a): 5 fallback, 6 behaviour (the ground animation it varies), 7 tier.
+   */
+  animationInTier(id: number, tier: number): readonly number[] {
+    const key = `${id}:${tier}`, kept = this.#animationTiers.get(key);
+    if (kept) return kept;
+    const found: number[] = [], table = this.#animations;
+    for (let row = 0; row < table.recordCount; row++) {
+      if (table.u32(row, 6) !== id || table.u32(row, 7) !== tier) continue;
+      for (let at: number | undefined = row; at !== undefined && table.u32(at, 7) === tier && !found.includes(table.u32(at, 0)); at = table.row(table.u32(at, 5))) found.push(table.u32(at, 0));
+      break;
+    }
+    this.#animationTiers.set(key, found);
+    return found;
   }
 
   /** Emotes.dbc field 2: the animation an emote plays (SMSG_EMOTE, Wow.exe 0x73ab90), if any. */

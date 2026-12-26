@@ -8,7 +8,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
   ADDS, beamLines, beamZones, bodyOf, bossFor, burning, damageLands, died, engage, enterGate, EVENT_BREATH, EVENT_COMBUSTION, EVENT_METEOR, footing, GATE_PLACES, gateOf, gateSafe, gates, HALION, halion, halionAI, inRealm, keepOff, phaseOf,
-  spawnHalion, waitsForDistance, wheel,
+  spawnHalion, waitsForDistance, wheel, REALM
 } from "./script.ts";
 
 const S = HALION.spells;
@@ -29,7 +29,25 @@ export const halionModule: BossModule = {
     castBarHeight: 16,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\loadscreenrubysanctum",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 203007, display: 9482, pos: [3154.99, 535.64, 72.89], facing: Math.PI, size: 1.6, state: (world) => (world.combatStart === null ? 0 : 1) },
+      { entry: 203624, display: 9624, pos: [3157.37, 534, 72.89], facing: 1.03, size: 1.6, phase: 32, state: (world) => (world.combatStart === null ? 0 : 1) },
+      { entry: 203034, display: 9490, pos: [3187.96, 586.77, 73.56], facing: -3.09, size: 2.2 },
+      { entry: 203035, display: 9490, pos: [3190.34, 486.56, 71.12], facing: 1.63, size: 2.2 },
+      { entry: 203036, display: 9490, pos: [3117.12, 589.13, 71.32], facing: 2.26, size: 2.2 },
+      { entry: 203037, display: 9490, pos: [3108.75, 484.34, 71.66], facing: -2.24, size: 2.2 },
+    ],
   },
+  stands: {
+    [S.flame]: { entry: 40041, display: 11686, auras: [74718] },
+    [S.combustionGround]: { entry: 40001, display: 16946, auras: [74629], size: (radius) => radius / 6 },
+    [S.consumptionGround]: { entry: 40135, display: 16946, auras: [74803], size: (radius) => radius / 6 },
+  },
+  realms: [
+    { id: "physical", label: { enGB: "Physical Realm", deDE: "Physische Welt" } },
+    { id: "twilight", label: { enGB: "Twilight Realm", deDE: "Zwielichtreich" }, phase: 32 },
+  ],
   // Berserk after 8 minutes.
   cap: 540,
   show: {
@@ -63,8 +81,8 @@ export const halionModule: BossModule = {
     twilight: { entry: HALION.twilightEntry, display: 31952, attackable: true, staysDead: true, faction: 14 },
     inferno: { entry: ADDS.inferno.entry, display: 12129, attackable: true, staysDead: false, faction: 834 },
     ember: { entry: ADDS.ember.entry, display: 1070, attackable: true, staysDead: false, faction: 834 },
-    // The portals are game objects (202794–202796); [I] shown as the portal creature of Valithria's fight.
-    portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true },
+    // The portals are game objects (202794–202796, display 1327; the first is 2.5 times as large, not built). `display` marks the unit as one to draw.
+    portal: { entry: 202795, display: 1327, object: { display: 1327, size: 2 }, attackable: false, staysDead: false, inert: true },
   },
   lords: ["twilight"],
   timers: { breath: EVENT_BREATH, meteor: EVENT_METEOR, combustion: EVENT_COMBUSTION },
@@ -91,8 +109,8 @@ export const halionModule: BossModule = {
   ],
   zones: (world) => [...burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell, phase: z.phase, ...(z.spell === S.meteor ? { lands: true as const } : {}) })), ...beamZones(world)],
   marks: (world) => [
-    ...burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell })),
-    ...beamLines(world).map((l) => ({ kind: "line" as const, ...l, target: null })),
+    ...burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell, phase: z.phase })),
+    ...beamLines(world).map((l) => ({ kind: "line" as const, ...l, target: null, phase: REALM })),
   ],
   footing,
   staysInRange: true,

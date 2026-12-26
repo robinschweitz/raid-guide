@@ -3,6 +3,7 @@
 // Dark Nuclei for Keleseth (collect.ts), whom a ball of flame is after runs from it (oozes.ts), the bombs' slots walk into reach of a
 // Kinetic Bomb that comes down. The reflexes: out of the Shock Vortices (zones), and out of Glittering Sparks' cone for the melee (fronts).
 
+import { passage, roomDoor } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { inWorld } from "../../world.ts";
@@ -33,7 +34,17 @@ export const councilModule: BossModule = {
     castBarHeight: 5,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201376, display: 9124, pos: [4581.03, 2769.33, 361.21], facing: Math.PI, size: 0.85, state: roomDoor },
+      { entry: 201377, display: 9124, pos: [4658.27, 2709.65, 361.22], facing: -Math.PI / 2, state: passage },
+      { entry: 201378, display: 9124, pos: [4658.27, 2828.9, 361.22], facing: -Math.PI / 2, state: passage },
+      { entry: 201741, display: 8365, pos: [4573.8, 2854.84, 384.68], facing: 1.94, size: 1.5 },
+      { entry: 201741, display: 8365, pos: [4522.76, 2769.22, 351.1], facing: -3.11, size: 1.5 },
+      { entry: 201741, display: 8365, pos: [4574.18, 2683.47, 384.68], facing: -0.59, size: 1.5 },
+    ],
   },
+  stands: { [S.shockVortexHit]: { entry: 38422, display: 23258, auras: [72633] } },
   // Berserk after 10 minutes.
   cap: 640,
   show: {
@@ -87,9 +98,9 @@ export const councilModule: BossModule = {
     keleseth: { entry: 37972, display: 30857, ...prince },
     taldaram: { entry: 37973, display: 30856, ...prince },
     darkNucleus: { entry: 38369, display: 31196, attackable: true, staysDead: false },
-    flameBall: { entry: 38332, display: 26767, attackable: false, staysDead: false },
-    infernoBall: { entry: 38451, display: 26767, attackable: false, staysDead: false },
-    kineticBomb: { entry: 38454, display: 31095, attackable: true, staysDead: false },
+    flameBall: { entry: 38332, display: 26767, auras: [71706], attackable: false, staysDead: false },
+    infernoBall: { entry: 38451, display: 26767, auras: [71706], attackable: false, staysDead: false },
+    kineticBomb: { entry: 38454, display: 31095, auras: [72054], attackable: true, staysDead: false },
   },
   timers: { invocation: EVENT_INVOCATION, bomb: EVENT_KINETIC_BOMB, vortex: EVENT_SHOCK_VORTEX, nucleus: EVENT_SHADOW_RESONANCE, sparks: EVENT_SPARKS, flame: EVENT_FLAME },
   conditionLabels: {

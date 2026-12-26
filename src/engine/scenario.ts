@@ -164,7 +164,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const spot = vec(book.middle), gate = entranceOf(book, module.room);
   // He faces his spawn's way, whatever entrance the playbook names: the entrance only says where the
   // raid waits and the puller comes from.
-  const b = module.spawn(world, spot, module.room.facing);
+  // At the pull he stands where the game has him; a later start has him at the playbook's middle, where the raid fights him.
+  const b = module.spawn(world, options.start === "pull" ? undefined : spot, module.room.facing);
   // The playbook's raid (raid.ts), or the ten of before; each with its character sheet (character/sheet.ts:
   // its race from its look, its gear and talents by class and role; in ICC, map 631, Chill of the Throne).
   // Each player's raid subgroup (Group::SubGroup): five per group in the raid's order [Fable, 25 Nov 2026, decision 2]. recording.ts

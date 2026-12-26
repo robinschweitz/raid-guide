@@ -133,6 +133,9 @@ const risingGods = (world: World): boolean => world.profile === "rising-gods";
 /** His spells reach players only (SPELL_ATTR3_ONLY_TARGET_PLAYERS on each area spell of his), the living, attackable ones. */
 const players = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "player" && u.alive && !isUnattackable(u));
 
+/** How thin the gas on the floor is (0–2 inhales); null: none. */
+export const gasThinness = (world: World): number | null => { const boss = inWorld(world).find((u) => u.kind === "boss"); return boss ? his(boss).gas?.thin ?? null : null; };
+
 export function spawnFestergut(world: World, at: Vec = FESTERGUT.home, facing: number = FESTERGUT.facing): Unit {
   return addUnit(world, {
     kind: "boss", name: "Festergut", level: FESTERGUT.level, pos: at, facing,
@@ -274,7 +277,7 @@ function bloat(world: World, boss: Unit, target: Unit): void {
 function throwGoo(world: World, boss: Unit, target: Unit): void {
   const ai = his(boss), from = FESTERGUT.professor;
   const way = Math.hypot(target.pos.x - from.x, target.pos.y - from.y, (target.z ?? FESTERGUT.z) - from.z);
-  emit(world, { e: "spell", unit: boss.id, spell: S.malleableGoo, target: target.id });
+  emit(world, { e: "spell", unit: boss.id, spell: S.malleableGoo, target: null, at: { ...target.pos } });
   ai.goos.push({ id: 1_000_000 + ai.thrown++, x: target.pos.x, y: target.pos.y, at: world.time + (way / 12) * 1000 });
 }
 

@@ -38,7 +38,7 @@ export class BossFrames {
 
   show(frame: Frame | null, t: number): void {
     const units = this.#o.module.units;
-    const all = (frame?.units ?? []).filter((u) => u.alive && u.kind !== "player" && (isLord(this.#o.module, u.kind) || units[u.kind]?.display !== undefined))
+    const all = (frame?.units ?? []).filter((u) => u.alive && u.kind !== "player" && (isLord(this.#o.module, u.kind) || (units[u.kind]?.display !== undefined && !units[u.kind]!.inert)))
       .sort((a, b) => (isLord(this.#o.module, a.kind) ? 0 : 1) - (isLord(this.#o.module, b.kind) ? 0 : 1) || a.id - b.id);
     const shown = all.slice(0, 1 + MAX_ADDS);
     const key = `${this.icons ? 1 : 0}|${all.length}|${shown.map((u) => `${u.id}:${Math.round((u.hp / u.maxHp) * 1000)}:${u.power ?? ""}:${auraItems(u, this.#o.auras).map((a) => `${a.spell}/${a.end === null ? "" : Math.ceil((a.end - t) / 1000)}`).join(",")}`).join(";")}`;

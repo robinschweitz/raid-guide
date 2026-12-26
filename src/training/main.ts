@@ -4,6 +4,10 @@
 //   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass; spec: his
 //   spec's name, specs.ts SpecDef.spec, absent the class and role's default, scenario.ts controlledSpec; role: a stand-in's, raid.ts standInOf)
 
+import { Props, realmOf } from "./props.ts";
+import { fileReader, spellReader } from "./readFile.ts";
+import { roomStates } from "../engine/roomObjects.ts";
+import { trapMarks } from "../engine/bots.ts";
 import { DREAM_SPEED } from "../engine/dream.ts";
 import { fightOver, inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
@@ -152,12 +156,7 @@ async function boot(): Promise<void> {
   const locale = requireClientLocale(params.get("locale"), "The page's locale parameter");
   const gateway = import.meta.env.VITE_GATEWAY_ORIGIN;
   if (!gateway) throw new Error("VITE_GATEWAY_ORIGIN is not set (see .env.example)");
-  const readBytes = async (path: string): Promise<Uint8Array | undefined> => {
-    const response = await fetch(`${gateway}/v1/${locale}/file?path=${encodeURIComponent(path)}`);
-    if (response.status === 404) return undefined;
-    if (!response.ok) throw new Error(`gateway answered ${response.status} for ${path}`);
-    return new Uint8Array(await response.arrayBuffer());
-  };
+  const readBytes = fileReader(gateway, locale);
   const log = (message: string, error?: unknown) => console.warn(`[training] ${message}`, error ?? "");
   const iconUrlOf = async (icon: string) => {
     const bytes = await readBytes(`${icon}.blp`);
@@ -210,15 +209,27 @@ async function boot(): Promise<void> {
   const bar = spec === null ? null : barOf(spec);
   const driver = new Driver(world, systems);
   const adapter = new Adapter();
-  const visuals = new Visuals(world, module, readBytes, async (ids) => {
+  // What stands on the floor and in the room (props.ts), in the place of the fight the player is in (BossModule.realms).
+  const props = new Props();
+  const setProps = (): void => {
+    const before = props.buildings();
+    const ground = (x: number, y: number): number => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
+    props.update(module, [...module.marks(world), ...trapMarks(world)], module.room.objects && roomStates(module.room.objects, world), ground, realmOf(module, me));
+    if (props.buildings() !== before) view.setBuildings(props.buildings());
+  };
+  if (module.realms) {
+    const mine = (): number => realmOf(module, me)?.phase ?? 1;
+    adapter.sees = (unit) => ((unit.phase ?? 1) & mine()) !== 0;
+  }
+  const visuals = new Visuals(world, module, props, readBytes, async (ids) => {
     const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
     if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
     return (await response.json()) as { id: number; visual: number; speed: number; auraVision: number }[];
   }, log);
 
   const view = new WorldView({
-    gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), log,
-    objects: () => adapter.objects(),
+    gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), log,
+    objects: () => [...adapter.objects(), ...props.objects()],
     itemDisplay: (entry) => items.get(entry)?.display,
     itemLook: (entry) => items.get(entry),
     halfMinutes: () => 12 * 60 * 2,
@@ -228,16 +239,13 @@ async function boot(): Promise<void> {
   });
   adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
   const overlay = new Overlay(view, world, module.room.probe, module);
+  if (module.realms) overlay.sees = (phase) => phase === undefined || (phase & (realmOf(module, me)?.phase ?? 1)) !== 0;
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): actionBar.ts hudSpells.
   const spellIds = hudSpells(module, spec);
   const spells = new Map<number, SpellInfo>();
-  const fetchSpells = async (ids: readonly number[]): Promise<ClientSpell[]> => {
-    const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
-    if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
-    return (await response.json()) as ClientSpell[];
-  };
+  const fetchSpells = spellReader<ClientSpell>(gateway, locale);
   const records = await fetchSpells(spellIds);
   for (const record of records) spells.set(record.id, { name: record.name, icon: record.icon || undefined, record });
   const iconUrl = iconUrlOf;
@@ -317,7 +325,7 @@ async function boot(): Promise<void> {
   view.camera.pitch = watch ? 0.75 : 0.35;
   view.camera.yaw = me ? me.facing : Math.PI;
   view.place({ map: module.room.map, x: me?.pos.x ?? spot.x, y: me?.pos.y ?? spot.y, z: module.room.floor, facing: view.camera.yaw }, false);
-  if (module.room.buildings) view.setBuildings(module.room.buildings);
+  setProps();
 
   // Playing: the Mover moves the character (Wow.exe's movement); the engine reads its place each step,
   // and the inputs (the bar's presses, Tab, Escape) are used in the step they fall in, so a run stays seed plus inputs.
@@ -458,6 +466,7 @@ async function boot(): Promise<void> {
     if (panel && me && !attempt && !world.run!.counting && (fightOver(world) !== null || !mayComeBack(world, me))) endAttempt();
     panel?.endable(!attempt && !world.run!.counting);
     adapter.sync(world, now);
+    setProps();
     visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor);
     if (mover && me) {
       adapter.steer(me.id, mover.position, mover.flags, now);

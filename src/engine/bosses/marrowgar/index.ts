@@ -9,6 +9,7 @@
 // its victim; the bodies hit spikes before him (mod-playerbots' "icc spike"); the playbook's far-spike
 // rule; no walk back to his spot during the storm (he is passive, l.197).
 
+import { passage, roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark, Zone } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { hasAura } from "../../combat.ts";
@@ -54,6 +55,12 @@ export const marrowgar: BossModule = {
     }],
     castBarHeight: 12,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
+    // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
+    objects: [
+      { entry: 201911, display: 9214, pos: [-407.35, 2147.88, 42.85], facing: 0.92, size: 1.54, state: passage },
+      { entry: 201910, display: 9214, pos: [-412.97, 2285.24, 42.01], facing: -0.65, size: 1.71, state: passage },
+      { entry: 201857, display: 9174, pos: [-338.09, 2211.47, 42.97], facing: Math.PI, state: roomDoor },
+    ],
   },
   // His Berserk at 10 min (l.110, EVENT_ENRAGE 600000; +500 % damage): a fight still going then ends
   // within a minute; the pull start adds its countdown.

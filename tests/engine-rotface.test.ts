@@ -39,7 +39,7 @@ const near = (got: number[], want: number[]) => { assert.equal(got.length, want.
 const unit = (f: Fight, name: string): Unit => inWorld(f.world).find((u) => u.name === name)!;
 const players = (f: Fight) => inWorld(f.world).filter((u) => u.kind === "player" && u.alive);
 
-const heroic = fought("25h", 110), normal = fought("10n", 80);
+const heroic = fought("25h", 116), normal = fought("10n", 80);
 
 test("Rising Gods: infections every 14 s and with 25 players 2 s sooner after every fourth, a flood every 20 s, Vile Gas from 30 s on three players", () => {
   // What falls into a Slime Spray's cast and channel (6.5 s) waits for its end, so a gap is that much longer at most.
@@ -96,7 +96,7 @@ test("two Little Oozes become a Big Ooze, which does not swing for 2.5 s; the of
 test("the fifth Unstable Ooze sets the explosion off: 4 s, then a missile at 5 yd/s to where each player stood", () => {
   const { world } = heroic;
   const cast = eventsOf(world.events, "cast").find((e) => e.spell === S.unstableExplosion)!;
-  assert.ok(cast, "an explosion in the first 110 s");
+  assert.ok(cast, "an explosion in the first 105 s");
   const ooze = world.units[cast.unit]!;
   assert.equal(stacksOf(ooze, S.unstableOoze), 5);
   const lands = eventsOf(world.events, "spell").filter((e) => e.spell === S.unstableExplosionHit).map((e) => e.t - cast.t);
