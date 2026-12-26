@@ -18,8 +18,11 @@ const book = (boss: string): Playbook => JSON.parse(readFileSync(`server/playboo
 
 test("MODULE_ENTRIES is every boss module's unit entries, no more", () => {
   // A unit that is a game object in the game (Halion's portals, UnitDef.object) has no creature_template, so no immunities.
-  const all = new Set(Object.values(BOSSES).flatMap((m) => Object.values(m.units).filter((u) => !u.object).map((u) => u.entry)));
-  assert.deepEqual([...MODULE_ENTRIES].sort((a, b) => a - b), [...all].sort((a, b) => a - b));
+  // An inert creature that only a scene shows (scene.ts: Muradin, Tirion, a trigger) takes and deals no blow of the fight and needs none.
+  const units = Object.values(BOSSES).flatMap((m) => Object.values(m.units).filter((u) => !u.object)), all = new Set(units.map((u) => u.entry)), listed = new Set(MODULE_ENTRIES);
+  assert.equal(listed.size, MODULE_ENTRIES.length);
+  assert.deepEqual(units.filter((u) => !u.inert && !listed.has(u.entry)).map((u) => u.entry), []);
+  assert.deepEqual(MODULE_ENTRIES.filter((entry) => !all.has(entry)), []);
 });
 
 test("creature_immunities by entry and difficulty: bit i is mechanic i (−286: SILENCE 9 set, INTERRUPT 26 clear; Bone Spike −374 holds INTERRUPT)", () => {

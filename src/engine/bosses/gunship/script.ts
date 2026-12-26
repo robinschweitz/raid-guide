@@ -3,6 +3,7 @@
 // Hammer: only the cannons on The Skybreaker hurt it. Its crew shoots across, boards The Skybreaker, and a battle-mage freezes the cannons until
 // players jump over with their rocket packs and kill him. Figures marked [I] are inferred.
 
+import type { Link } from "../../boss.ts";
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
@@ -39,7 +40,7 @@ export const GUNSHIP = {
     wound: 69651, bladestorm: 69652, bladestormHit: 69653, resolve: 69647,
     cleave: 15284, rend: 70309, fury: 69638, taste: 69634,
     experienced: 71188, veteran: 71193, elite: 71195, berserk: 72525,
-    rocketPack: 68645, landing: 69193, channel: 43897, teleport: 70104,
+    rocketPack: 68645, landing: 69193, burst: 69192, channel: 43897, teleport: 70104,
   },
   crew: {
     axe: { entry: 36968, name: "Kor'kron Axethrower", health: hp(HP82, by(8, 16, 11.2, 22.4)), combatReach: 1.5 },
@@ -50,8 +51,8 @@ export const GUNSHIP = {
   },
   /** 36939 and Muradin 36948 with their difficulty entries. The database gives this one 114.7 in 10H and 72.6 in 25H, Muradin the other way round: his is the order the logs show (10H 14278, 25H 31440 on tanks) [I]. */
   captain: { entry: 36939, health: hp(HP83, by(175, 350, 350, 500)), damage: by(47, 90, 72.6, 114.7), attackTime: 1500, combatReach: 2.25, runSpeed: 12 },
-  texts: { board: 7, reavers: 8, axes: 9, rocketeers: 10, mage: 11, victory: 13, wipe: 12 },
-  muradinTexts: { pull: 7, victory: 13, wipe: 14 },
+  texts: { intro: 6, board: 7, reavers: 8, axes: 9, rocketeers: 10, mage: 11, victory: 13, wipe: 12 },
+  muradinTexts: { pull: 5, answer: 6, board: 8, victory: 13, wipe: 14 },
 } as const;
 const S = GUNSHIP.spells;
 type CrewKind = keyof typeof GUNSHIP.crew;
@@ -79,7 +80,7 @@ const RANKS = [
   { spell: S.elite, after: 230000, damage: 1.2, haste: 0.8 }, { spell: S.berserk, after: 320000, damage: 2.4, haste: 1.6 },
 ] as const;
 
-const EVENT_BOARD = 1, EVENT_MAGE = 2;
+const EVENT_BOARD = 1, EVENT_MAGE = 2, EVENT_INTRO_A_6 = 3, EVENT_INTRO_A_7 = 4, EVENT_BOARD_YELL = 5;
 export { EVENT_BOARD, EVENT_MAGE };
 /** The first boarding party 12 s in, then every minute (l.1000); the first mage not before 45 s (l.1290). */
 const BOARDING = { first: 12000, every: 60000, apart: 3000, run: 1400 } as const;
@@ -96,7 +97,11 @@ interface ShipState {
   /** The places of the shooters: who holds each, and from when a new one comes. */
   slots: { kind: "axe" | "rocketeer"; place: number; unit: number | null; from: number }[];
   /** The boarders on their way. */
+  /** When he may call each kind of shooter again. */
+  called: Partial<Record<string, number>>;
   coming: { kind: "reaver" | "sergeant"; place: number; at: number }[];
+  /** Who is in the air with a rocket pack: its burst (69192, l.2004) shows as he lands. */
+  flying: number[];
   mageSaid: boolean; shots: Shot[]; rockets: Rocket[]; laid: number;
 }
 interface CrewState { script: "gunshipCrew"; place: number; ready: number | null; next: number; aim: Vec | null; storm: { next: number; until: number } | null; stormAt: number; woundAt: number; resolved: boolean }
@@ -123,7 +128,7 @@ export function spawnShips(world: World): Unit {
     kind, name, level: 83, pos: at(ship, place), z: floor(at(ship, place)), facing: ship.facing, combatReach: 1, runSpeed: 0, maxHp: Math.ceil(GUNSHIP.shipHealth[world.difficulty]), ai,
   });
   const boss = hull("boss", "Orgrim's Hammer", HAMMER, [3.84, 0.18], {
-    script: "gunship", engaged: false, timers: [], coming: [], mageSaid: false, shots: [], rockets: [], laid: 0,
+    script: "gunship", engaged: false, timers: [], coming: [], flying: [], called: {}, mageSaid: false, shots: [], rockets: [], laid: 0,
     slots: [...AXES.slice(0, is25(world) ? 8 : 4).map((_, place) => ({ kind: "axe" as const, place, unit: null, from: 0 })), ...ROCKETEERS.slice(0, is25(world) ? 4 : 2).map((_, place) => ({ kind: "rocketeer" as const, place, unit: null, from: 0 }))],
   } satisfies ShipState as unknown as Record<string, unknown>);
   hull("skybreaker", "The Skybreaker", SKYBREAKER, [-13.14, -0.37], {});
@@ -163,7 +168,10 @@ export function engage(world: World, boss: Unit): void {
   schedule(ai.timers, world.rng, t, EVENT_BOARD, BOARDING.first);
   schedule(ai.timers, world.rng, t, EVENT_MAGE, 45000);
   emit(world, { e: "combat", on: true });
+  // ACTION_ENEMY_GUNSHIP_TALK (l.1170–1172): SAY_MURADIN_INTRO_6, then Saurfang's SAY_SAURFANG_INTRO_A and SAY_MURADIN_INTRO_7.
   say(world, inWorld(world).find((u) => u.kind === "muradin"), GUNSHIP.muradinTexts.pull);
+  schedule(ai.timers, world.rng, t, EVENT_INTRO_A_6, 5000);
+  schedule(ai.timers, world.rng, t, EVENT_INTRO_A_7, 11000);
 }
 
 // ---- The cannons ----
@@ -229,6 +237,7 @@ function promote(world: World, unit: Unit): { damage: number; haste: number } {
   const rank = rankOf(world, unit);
   if (rank && !hasAura(unit, rank.spell)) {
     for (const r of RANKS) if (hasAura(unit, r.spell)) removeAura(world, unit, r.spell);
+    emit(world, { e: "spell", unit: unit.id, spell: rank.spell, target: unit.id });
     addAura(world, unit, rank.spell, Infinity, unit);
   }
   return { damage: 1 + (rank?.damage ?? 0), haste: 1 + (rank?.haste ?? 0) + (hasAura(unit, S.resolve) ? 0.6 : 0) };
@@ -344,16 +353,22 @@ function muster(world: World, boss: Unit): void {
     if (slot.unit !== null || t < slot.from) continue;
     const unit = recruit(world, boss, slot.kind, slot.place, at(HAMMER, SPAWN));
     slot.unit = unit.id;
+    // EVENT_CHECK_RIFLEMAN and _MORTAR (l.1021–1042): he calls them, each at most every 5 s.
+    if (t >= (ai.called[slot.kind] ?? 0)) { say(world, captain(world), GUNSHIP.texts[slot.kind === "axe" ? "axes" : "rocketeers"]); ai.called[slot.kind] = t + 5000; }
     movePoint(world, unit, at(HAMMER, (slot.kind === "axe" ? AXES : ROCKETEERS)[slot.place]!), unit.runSpeed);
   }
   const event = due(ai.timers, t);
   if (event === EVENT_BOARD) {
     schedule(ai.timers, world.rng, t, EVENT_BOARD, BOARDING.every);
     say(world, captain(world), GUNSHIP.texts.reavers);
+    schedule(ai.timers, world.rng, t, EVENT_BOARD_YELL, 6000);
     const reavers = is25(world) ? 4 : 2, sergeants = is25(world) ? 2 : 1;
     const held = new Set(of(world, "reaver", "sergeant").map((u) => crew(u).place));
     for (let place = 0; place < reavers + sergeants; place++) if (!held.has(place)) ai.coming.push({ kind: place < reavers ? "reaver" : "sergeant", place, at: t + place * BOARDING.apart + BOARDING.run });
-  } else if (event === EVENT_MAGE) {
+  } else if (event === EVENT_INTRO_A_6) say(world, captain(world), GUNSHIP.texts.intro);
+  else if (event === EVENT_INTRO_A_7) say(world, of(world, "muradin")[0], GUNSHIP.muradinTexts.answer);
+  else if (event === EVENT_BOARD_YELL) say(world, of(world, "muradin")[0], GUNSHIP.muradinTexts.board);
+  else if (event === EVENT_MAGE) {
     if (boss.hp >= boss.maxHp * 0.9) schedule(ai.timers, world.rng, t, EVENT_MAGE, 1000);
     else {
       say(world, captain(world), GUNSHIP.texts.mage);
@@ -366,6 +381,7 @@ function muster(world: World, boss: Unit): void {
     const unit = recruit(world, boss, c.kind, c.place, pos);
     crew(unit).ready = t;
     emit(world, { e: "teleport", unit: unit.id, pos: { ...pos }, z: unit.z ?? GUNSHIP.z, facing: unit.facing });
+    emit(world, { e: "spell", unit: unit.id, spell: S.teleport, target: unit.id }); // l.1636
   }
   ai.coming = ai.coming.filter((x) => t < x.at);
 }
@@ -436,6 +452,12 @@ export const gunshipAI: System = (world) => {
   shotStep(world, boss);
   if (!boss.alive) return;
   rocketStep(world, boss);
+  const ai = his(boss);
+  for (const id of ai.flying) {
+    const who = world.units[id]!;
+    if (who.alive && who.move.kind !== "point") emit(world, { e: "spell", unit: id, spell: S.burst, target: null });
+  }
+  ai.flying = ai.flying.filter((id) => world.units[id]!.alive && world.units[id]!.move.kind === "point");
   const saurfang = captain(world);
   if (saurfang) captainStep(world, saurfang);
   muradinStep(world);
@@ -463,7 +485,7 @@ export function died(world: World, unit: Unit): void {
   say(world, of(world, "muradin")[0], won ? GUNSHIP.muradinTexts.victory : GUNSHIP.muradinTexts.wipe);
   say(world, captain(world), won ? GUNSHIP.texts.victory : GUNSHIP.texts.wipe);
   for (const c of of(world, "cannon")) dismount(world, c);
-  Object.assign(his(boss), { shots: [], rockets: [], coming: [] });
+  Object.assign(his(boss), { shots: [], rockets: [], coming: [], flying: [] });
   for (const u of of(world, ...Object.keys(GUNSHIP.crew), "channeler")) despawn(world, u);
 }
 
@@ -497,8 +519,10 @@ export function use(world: World, who: Unit, what: Unit): boolean {
     // [I] The human's own movement does not fly yet: he is over at once.
     who.pos = { ...spot }; who.z = floor(spot);
     emit(world, { e: "teleport", unit: who.id, pos: { ...spot }, z: who.z, facing: who.facing });
+    emit(world, { e: "spell", unit: who.id, spell: S.burst, target: null });
   } else {
     moveJump(world, who, spot, 28);
+    his(boss).flying.push(who.id);
     if (who.move.kind === "point") who.move.over = true;
   }
   return true;
@@ -513,3 +537,6 @@ export function burning(world: World): { id: number; pos: Vec; radius: number; s
     ...of(world, "sergeant").filter((u) => crew(u).storm).map((u) => ({ id: u.id, pos: u.pos, radius: STORM + 1.5, spell: S.bladestorm })),
   ];
 }
+
+/** The mages in their houses, channelling at nobody (43897, l.1821). */
+export const links = (world: World): Link[] => of(world, "channeler").map((u) => ({ from: u.id, to: [], spell: S.channel, kit: "channel" }));

@@ -37,6 +37,14 @@
       "enGB": "Vile Spirit",
       "deDE": "Widerwärtiger Geist"
     },
+    "38579": {
+      "enGB": "Terenas Menethil",
+      "deDE": "Terenas Menethil"
+    },
+    "38995": {
+      "enGB": "Highlord Tirion Fordring",
+      "deDE": "Hochlord Tirion Fordring"
+    },
     "39190": {
       "enGB": "Wicked Spirit",
       "deDE": "Boshafter Geist"
@@ -58,6 +66,7 @@
       "id": 0,
       "type": 14,
       "sound": 17350,
+      "emote": 22,
       "enGB": "You'll learn of that first hand. When my work is complete, you will beg for mercy -- and I will deny you. Your anguished cries will be testament to my unbridled power...",
       "deDE": "Ihr werdet ihre Qualen bald am eigenen Leib erfahren. Ihr werdet um Gnade BETTELN - vergebens! Eure Schmerzensschreie werden meine grenzenlose Macht bezeugen!"
     },
@@ -175,8 +184,8 @@
       "id": 0,
       "type": 42,
       "sound": 0,
-      "enGB": " |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t You have been infected by |cFFBC05FFNecrotic Plague|r! |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t",
-      "deDE": " |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t Ihr wurdet von der |cFFBC05FFnekrotischen Seuche|r infiziert! |TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t"
+      "enGB": " |TInterface\\Icons\\ability_creature_disease_02.blp:16|t You have been infected by |cFFBC05FFNecrotic Plague|r! |TInterface\\Icons\\ability_creature_disease_02.blp:16|t",
+      "deDE": " |TInterface\\Icons\\ability_creature_disease_02.blp:16|t Ihr wurdet von der |cFFBC05FFnekrotischen Seuche|r infiziert! |TInterface\\Icons\\ability_creature_disease_02.blp:16|t"
     },
     {
       "creature": 36597,
@@ -276,6 +285,70 @@
       "sound": 17396,
       "enGB": "Aid me in destroying these tortured souls! Together we will loosen Frostmourne's hold and weaken the Lich King from within!",
       "deDE": "Helft mir, diese gequälten Seelen zu vernichten! Gemeinsam lösen wir den Griff Frostgrams und schwächen den Lichkönig von innen heraus!"
+    },
+    {
+      "creature": 38579,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17397,
+      "emote": 1,
+      "enGB": "Free at last! It is over, my son. This is the moment of reckoning.",
+      "deDE": "Endlich frei! Es ist vorbei, mein Sohn. Dies ist der Moment der Abrechnung."
+    },
+    {
+      "creature": 38579,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17398,
+      "enGB": "Rise up, champions of the Light!",
+      "deDE": "Erhebt Euch, Champions des Lichts!"
+    },
+    {
+      "creature": 38995,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17390,
+      "enGB": "We'll grant you a swift death, Arthas. More than can be said for the thousands you've tortured and slain.",
+      "deDE": "Wir werden Euch schnell töten, Arthas. Eine Gnade, die Ihr den Zahllosen versagtet, die Ihr ermordet habt."
+    },
+    {
+      "creature": 38995,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17391,
+      "enGB": "So be it. Champions, attack!",
+      "deDE": "So sei es denn. Champions, ANGRIFF!"
+    },
+    {
+      "creature": 38995,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17392,
+      "enGB": "LIGHT GRANT ME ONE FINAL BLESSING! GIVE ME THE STRENGTH... TO SHATTER THESE BONDS!",
+      "deDE": "LICHT, SCHENK MIR EINEN LETZTEN SEGEN! GIB MIR DIE STÄRKE... DIESE FESSELN ZU ZERREISSEN!"
+    },
+    {
+      "creature": 38995,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17393,
+      "enGB": "No more, Arthas! No more lives will be consumed by your hatred!",
+      "deDE": "Genug, Arthas! Euer Hass wird keine Leben mehr verzehren!"
+    },
+    {
+      "creature": 38995,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17389,
+      "enGB": "The Lich King must fall!!",
+      "deDE": "Der Lichkönig muss fallen!"
     }
   ]
 }

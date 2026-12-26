@@ -4,6 +4,10 @@
     "36626": {
       "enGB": "Festergut",
       "deDE": "Fauldarm"
+    },
+    "36678": {
+      "enGB": "Professor Putricide",
+      "deDE": "Professor Seuchenmord"
     }
   },
   "texts": [
@@ -87,6 +91,155 @@
       "sound": 16904,
       "enGB": "Da ... Ddy...",
       "deDE": "Pa... pi..."
+    },
+    {
+      "creature": 36678,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17119,
+      "emote": 432,
+      "enGB": "Just an ordinary gas cloud, but watch out because that's no ordinary gas cloud!",
+      "deDE": "Eine ganz normale Gaswolke - aber Vorsicht, das ist keine ganz normale Gaswolke!"
+    },
+    {
+      "creature": 36678,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 17124,
+      "enGB": "Oh Festergut, you were always my favorite -- next to Rotface.  The good news is that you left behind so much gas. I can practically taste it!",
+      "deDE": "Oh Fauldarm, du warst immer mein Liebling - neben Modermiene. Die gute Nachricht ist, dass du soviel Gas hinterlassen hast. Ich kann es praktisch schmecken!"
+    },
+    {
+      "creature": 36678,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 17126,
+      "emote": 1,
+      "enGB": "Great news, everyone! The slime is flowing again!",
+      "deDE": "Gute Nachricht, Freunde! Der Schleim fließt wieder!"
+    },
+    {
+      "creature": 36678,
+      "group": 2,
+      "id": 1,
+      "type": 14,
+      "sound": 17123,
+      "emote": 1,
+      "enGB": "Good news, everyone! I've fixed the poison slime pipes!",
+      "deDE": "Gute Nachricht, Freunde! Die Giftschleim-Rohre sind repariert!"
+    },
+    {
+      "creature": 36678,
+      "group": 3,
+      "id": 0,
+      "type": 14,
+      "sound": 17146,
+      "enGB": "Terrible news, everyone. Rotface is dead, but great news everyone! He left behind plenty of ooze for me to use! What? I'm a poet and I didn't know it... Astounding!",
+      "deDE": "Schreckliche Nachricht, Freunde. Modermiene ist tot, aber großartige Nachricht, Freunde! Er hat mir Schleim hinterlassen, und zwar in Massen! Huch? Ein Reim! Oh, wie fein."
+    },
+    {
+      "creature": 36678,
+      "group": 4,
+      "id": 0,
+      "type": 14,
+      "sound": 17114,
+      "enGB": "Good news, everyone! I think I've perfected a plague that will destroy all life on Azeroth!",
+      "deDE": "Gute Nachricht, Freunde! Ich habe eine Seuche perfektioniert, die alles Leben Azeroths auslöscht!"
+    },
+    {
+      "creature": 36678,
+      "group": 5,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s begins to cast Unstable Experiment!",
+      "deDE": "%s beginnt, 'Instabiles Experiment' zu wirken!"
+    },
+    {
+      "creature": 36678,
+      "group": 6,
+      "id": 0,
+      "type": 14,
+      "sound": 17122,
+      "enGB": "Two oozes, one room. So many delightful possibilities!",
+      "deDE": "Zwei Schleime, ein Raum. So viele reizende Möglichkeiten!"
+    },
+    {
+      "creature": 36678,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 17120,
+      "emote": 15,
+      "enGB": "Hrm, I don't feel a thing. Wha?! Where'd those come from?",
+      "deDE": "Hm, ich spüre gar nichts. Nanu?! Wo kommen die denn her?"
+    },
+    {
+      "creature": 36678,
+      "group": 8,
+      "id": 0,
+      "type": 14,
+      "sound": 17121,
+      "emote": 15,
+      "enGB": "Tastes like... Cherry! OH! Excuse me!",
+      "deDE": "Schmeckt nach... Kirsche! OH! Verzeihung!"
+    },
+    {
+      "creature": 36678,
+      "group": 9,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "|TInterface\\Icons\\inv_misc_herb_evergreenmoss.blp:16|t%s cast |cFF00FF00Malleable Goo!|r",
+      "deDE": "|TInterface\\Icons\\inv_misc_herb_evergreenmoss.blp:16|t %s wirkt |cFF00FF00'Formbarer Glibber'!|r"
+    },
+    {
+      "creature": 36678,
+      "group": 10,
+      "id": 0,
+      "type": 41,
+      "sound": 0,
+      "enGB": "%s cast |cFFFF7F00Choking Gas Bomb!|r",
+      "deDE": "%s wirkt |cFFFF7F00'Erstickende Gasbombe'!|r"
+    },
+    {
+      "creature": 36678,
+      "group": 11,
+      "id": 0,
+      "type": 14,
+      "sound": 17115,
+      "enGB": "Hrm, interesting...",
+      "deDE": "Hm, interessant..."
+    },
+    {
+      "creature": 36678,
+      "group": 11,
+      "id": 1,
+      "type": 14,
+      "sound": 17116,
+      "enGB": "That was unexpected!",
+      "deDE": "Das war unerwartet!"
+    },
+    {
+      "creature": 36678,
+      "group": 12,
+      "id": 0,
+      "type": 14,
+      "sound": 17118,
+      "enGB": "Great news, everyone!",
+      "deDE": "Großartige Nachricht, Freunde!"
+    },
+    {
+      "creature": 36678,
+      "group": 13,
+      "id": 0,
+      "type": 14,
+      "sound": 17117,
+      "enGB": "Bad news, everyone... I don't think I'm going to make it...",
+      "deDE": "Schlechte Nachricht, Freunde... Ich glaube nicht, dass ich es schaffen werde…"
     }
   ]
 }

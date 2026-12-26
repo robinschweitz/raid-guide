@@ -12,7 +12,7 @@ import { WorldTextures } from "./WorldTextures.ts";
 import { WmoRenderer, type Furniture } from "./WmoRenderer.ts";
 import { M2Renderer } from "./M2Renderer.ts";
 import { m2Path } from "./M2.ts";
-import type { Swing } from "./MeleeAnimation.ts";
+import type { Swing, SwingTimes } from "./MeleeAnimation.ts";
 import { UnitRenderer, type ItemLook, type Placed, type Seat } from "./UnitRenderer.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { CharacterModels } from "../data/CharacterModels.ts";
@@ -66,6 +66,8 @@ export interface WorldViewHost {
   kitAnimation?(guid: bigint): { id: number; since: number; loop: boolean } | undefined;
   /** An emote's animation (Emotes.dbc field 2). */
   emoteAnimation?(emote: number): number | undefined;
+  /** A unit's swing began, with the moments of its animation (MeleeAnimation.ts). */
+  swingBegan?(attacker: WorldObject, swing: Swing, times: SwingTimes, since: number): void;
   /** An animation's variant for a unit in the air (WorldTables.animationInTier). */
   animationInTier?(id: number, tier: number): readonly number[];
   /** What stands in for an animation a model lacks (WorldTables.animationFallbacks). */
@@ -140,6 +142,7 @@ export class WorldView {
     this.#units.marker = (guid) => host.marker?.(guid);
     this.#units.kitAnimation = (guid) => host.kitAnimation?.(guid);
     this.#units.emoteAnimation = (emote) => host.emoteAnimation?.(emote);
+    this.#units.swingBegan = (...swing) => host.swingBegan?.(...swing);
     this.#units.animationInTier = (id, tier) => host.animationInTier?.(id, tier) ?? [];
     this.#units.animationFallbacks = (id) => host.animationFallbacks?.(id) ?? [];
     this.#units.engaged = (guid) => host.engaged?.(guid) ?? false;

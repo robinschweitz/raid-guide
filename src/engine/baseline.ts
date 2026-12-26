@@ -9,7 +9,7 @@
 // request carries the page's locale: unset or unknown is an error, never a fallback (AGENTS.md; [Fable, 7 Dec 2026]).
 
 import { buildScenario, type Start } from "./scenario.ts";
-import { run } from "./world.ts";
+import { fightOver, run } from "./world.ts";
 import { requireWords, type Playbook } from "./playbook.ts";
 import type { World } from "./types.ts";
 import type { ResolvedRotation } from "./rotation.ts";
@@ -34,7 +34,7 @@ export function botBaseline(request: BaselineRequest): BotBaseline {
   run(world, Math.max(0, request.span.to - world.time), systems);
   return {
     name: bot.name,
-    output: outputOf(world.events, bot.id, specKeyOf(bot), request.span),
+    output: outputOf(world.events, bot.id, specKeyOf(bot), request.span, fightOver(world)),
     keptUp: keptUpOf(world.events, bot.id, keptUpList(rotation), holdersOf(world.events, bot.id, world.run!.mainTank), request.span),
   };
 }

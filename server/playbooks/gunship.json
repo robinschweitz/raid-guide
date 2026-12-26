@@ -12,6 +12,7 @@
   ],
   "sources": [
     "https://warcraft.wiki.gg/wiki/Icecrown_Gunship_Battle",
+    "https://www.warcrafttavern.com/wotlk/guides/gunship-battle-10/",
     "https://github.com/mod-playerbots/mod-playerbots"
   ],
   "allow": [
@@ -183,13 +184,45 @@
           ]
         },
         "ranged": {
-          "mode": "spread",
-          "at": [
-            -371.09,
-            2062.78
-          ],
-          "radius": 9,
-          "angle": 0
+          "mode": "each",
+          "spots": [
+            [
+              -387.28,
+              2050.01
+            ],
+            [
+              -393.06,
+              2048.41
+            ],
+            [
+              -383.42,
+              2051.07
+            ],
+            [
+              -397.88,
+              2047.08
+            ],
+            [
+              -391.37,
+              2053.55
+            ],
+            [
+              -379.56,
+              2052.14
+            ],
+            [
+              -396.19,
+              2052.21
+            ],
+            [
+              -386.55,
+              2054.88
+            ],
+            [
+              -402,
+              2046.97
+            ]
+          ]
         },
         "healers": {
           "mode": "spread",
@@ -272,13 +305,45 @@
           ]
         },
         "ranged": {
-          "mode": "spread",
-          "at": [
-            -374.42,
-            2059.79
-          ],
-          "radius": 8,
-          "angle": 0
+          "mode": "each",
+          "spots": [
+            [
+              -387.28,
+              2050.01
+            ],
+            [
+              -393.06,
+              2048.41
+            ],
+            [
+              -383.42,
+              2051.07
+            ],
+            [
+              -397.88,
+              2047.08
+            ],
+            [
+              -391.37,
+              2053.55
+            ],
+            [
+              -379.56,
+              2052.14
+            ],
+            [
+              -396.19,
+              2052.21
+            ],
+            [
+              -386.55,
+              2054.88
+            ],
+            [
+              -402,
+              2046.97
+            ]
+          ]
         },
         "healers": {
           "mode": "spread",
@@ -306,8 +371,8 @@
         "deDE": "Feuer auf den Hammer"
       },
       "notes": {
-        "enGB": "The gunners fire until the heat stands at 90, then Incinerating Blast. The tanks hold the boarders in the middle of the deck, the ranged shoot the axethrowers. Out of the rockets' marks.",
-        "deDE": "Die Kanoniere schießen, bis die Hitze bei 90 steht, dann Verbrennungsschlag. Die Tanks halten die Enterer mitten auf dem Deck, der Fernkampf schießt auf die Axtwerfer. Raus aus den Markierungen der Raketen."
+        "enGB": "The gunners fire until the heat stands at 90, then Incinerating Blast. The tanks hold the boarders in the middle of the deck. The ranged stand at the rail and kill the axethrowers first, then the boarders; the cannons hit the rocketeers. Out of the rockets' marks.",
+        "deDE": "Die Kanoniere schießen, bis die Hitze bei 90 steht, dann Verbrennungsschlag. Die Tanks halten die Enterer mitten auf dem Deck. Der Fernkampf steht an der Reling und tötet zuerst die Axtwerfer, dann die Enterer; die Raketenschützen treffen die Kanonen. Raus aus den Markierungen der Raketen."
       },
       "places": {
         "mt": {
@@ -353,13 +418,49 @@
           ]
         },
         "ranged": {
-          "mode": "spread",
-          "at": [
-            -371.09,
-            2062.78
+          "mode": "each",
+          "spots": [
+            [
+              -387.28,
+              2050.01
+            ],
+            [
+              -393.06,
+              2048.41
+            ],
+            [
+              -383.42,
+              2051.07
+            ],
+            [
+              -397.88,
+              2047.08
+            ],
+            [
+              -391.37,
+              2053.55
+            ],
+            [
+              -379.56,
+              2052.14
+            ],
+            [
+              -396.19,
+              2052.21
+            ],
+            [
+              -386.55,
+              2054.88
+            ],
+            [
+              -402,
+              2046.97
+            ]
           ],
-          "radius": 9,
-          "angle": 0
+          "notes": {
+            "enGB": "At the rail, within reach of the axethrowers on the other ship: kill them as soon as they stand there, they grow stronger with time.",
+            "deDE": "An der Reling, in Reichweite der Axtwerfer auf dem anderen Schiff: Tötet sie, sobald sie dort stehen, sie werden mit der Zeit stärker."
+          }
         },
         "healers": {
           "mode": "spread",
@@ -413,6 +514,49 @@
         "enGB": "Heroism",
         "deDE": "Heldentum"
       }
+    }
+  ],
+  "targets": [
+    {
+      "unit": "mage",
+      "slots": [
+        "melee",
+        "gunner-rogue",
+        "gunner-warriors",
+        "ranged",
+        "gunner-hunter"
+      ]
+    },
+    {
+      "unit": "axe",
+      "slots": [
+        "ranged",
+        "gunner-hunter"
+      ]
+    },
+    {
+      "unit": "sergeant",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "gunner-rogue",
+        "gunner-warriors",
+        "ranged",
+        "gunner-hunter"
+      ]
+    },
+    {
+      "unit": "reaver",
+      "slots": [
+        "mt",
+        "ot",
+        "melee",
+        "gunner-rogue",
+        "gunner-warriors",
+        "ranged",
+        "gunner-hunter"
+      ]
     }
   ],
   "rules": [

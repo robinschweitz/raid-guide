@@ -7,7 +7,7 @@ import { BookReads, type ReadTimes } from "./bookReads.ts";
 import { bossOf } from "./bosses/index.ts";
 import { boss as findBoss } from "./director.ts";
 import type { Playbook } from "./playbook.ts";
-import { END_TAIL, frameOf, summarise, type Frame, type SimulateOptions, type Summary } from "./recording.ts";
+import { endAfter, frameOf, summarise, type Frame, type SimulateOptions, type Summary } from "./recording.ts";
 import { buildScenario, runBook, systemsFor } from "./scenario.ts";
 import type { StreamEvent } from "./stream.ts";
 import type { World } from "./types.ts";
@@ -78,7 +78,7 @@ export class LiveRun {
   }
 
   #wake(options: SimulateOptions, away: PutAway): void {
-    this.#systems = systemsFor(bossOf(options.playbook.boss));
+    this.#systems = systemsFor(bossOf(options.playbook.boss), { scenes: options.scenes === true && options.start === "pull" });
     this.#frames = away.frames;
     this.#kept = away.kept.map((k) => ({ ...k, log: away.events }));
     this.#reads = BookReads.from(runBook(options.playbook, options.difficulty), away.reads, () => this.#world.time);
@@ -111,7 +111,7 @@ export class LiveRun {
     let reads: BookReads | null = null;
     const { world, systems } = buildScenario({
       seed: options.seed, start: options.start, difficulty: options.difficulty, profile: options.profile, playbook: options.playbook,
-      ...(options.casters === false ? { casters: false } : {}), ...(options.consumables ? { consumables: true } : {}), ...(options.rotations ? { rotations: options.rotations } : {}),
+      ...(options.casters === false ? { casters: false } : {}), ...(options.consumables ? { consumables: true } : {}), ...(options.scenes ? { scenes: true } : {}), ...(options.rotations ? { rotations: options.rotations } : {}),
       onBook: (book, made) => { reads = new BookReads(book, () => made.time); },
     });
     this.#world = world;
@@ -184,7 +184,7 @@ export class LiveRun {
     run(world, Math.min(every, this.#end - world.time), this.#systems);
     if (!this.#bossAt && world.combatStart !== null && world.time >= world.combatStart + 10000) this.#bossAt = { ...findBoss(world)!.pos };
     this.#frames.push(frameOf(this.#world));
-    if (this.#options.toEnd && !this.#over && (this.#over = fightOver(world))) this.#end = Math.min(this.#end, world.time + END_TAIL);
+    if (this.#options.toEnd && !this.#over && (this.#over = fightOver(world)) || this.#end === Infinity) this.#end = endAfter(world, this.#end);
     if (world.time >= this.#end) this.#summary = this.#measure();
     else if (world.time % KEEP === 0) { this.#keep(); while (this.#stale[0] && this.#stale[0].time <= world.time) this.#stale.shift(); }
   }

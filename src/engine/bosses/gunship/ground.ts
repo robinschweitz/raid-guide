@@ -23,4 +23,11 @@ export function shipAt(at: Vec): "skybreaker" | "hammer" {
   return -Math.sin(SKYBREAKER.facing) * dx + Math.cos(SKYBREAKER.facing) * dy > -38 ? "skybreaker" : "hammer";
 }
 
-export const ground = heightField(data).at;
+const baked = heightField(data).at;
+/** The decks. What the bake found of The Skybreaker's side below her rail (her deck there lies at 466.6 yd and more) is no floor to stand on. */
+export function ground(x: number, y: number, nearZ: number): number | undefined {
+  const z = baked(x, y, nearZ);
+  if (z === undefined || z >= 466.6) return z;
+  const across = -Math.sin(SKYBREAKER.facing) * (x - SKYBREAKER.pos[0]) + Math.cos(SKYBREAKER.facing) * (y - SKYBREAKER.pos[1]);
+  return across < -24 && across > -38 ? undefined : z;
+}

@@ -1,0 +1,110 @@
+// The talks before the fights and the endings (src/engine/scene.ts), Putricide on his balcony, Valithria's portals and the gestures of both views.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { bossOf, hasScenes } from "../src/engine/bosses/index.ts";
+import { arrives, endingPlays, placeAt, skipScene, skippable } from "../src/engine/scene.ts";
+import { simulate } from "../src/engine/recording.ts";
+import { buildScenario, type ScenarioOptions } from "../src/engine/scenario.ts";
+import { step } from "../src/engine/world.ts";
+import { Gestures } from "../src/training/gestures.ts";
+import type { StreamEvent } from "../src/engine/stream.ts";
+
+const SCENES = ["marrowgar", "deathwhisper", "gunship", "saurfang", "council", "halion", "lichking"];
+const book = (boss: string) => JSON.parse(readFileSync(new URL(`../server/playbooks/${boss}.json`, import.meta.url), "utf8"));
+const options = (boss: string, more: Partial<ScenarioOptions> = {}) =>
+  ({ profile: "rising-gods", consumables: true, playbook: book(boss), seed: 1, start: "pull", difficulty: "10n", scenes: true, ...more }) as ScenarioOptions;
+const says = (events: readonly StreamEvent[]) => events.filter((e) => e.e === "say");
+
+test("an actor walks his ways one after the other and turns where he stands", () => {
+  const start = { at: [0, 0, 0] as const, facing: 0 };
+  const actor = { id: "a", ways: [{ from: 1000, to: [10, 0, 0] as const, speed: 5 }, { from: 0, to: [10, 10, 5] as const, speed: 5, glides: true as const }], faces: [{ at: 500, facing: 2 }] };
+  assert.equal(placeAt(actor, start, 0).facing, 0);
+  assert.equal(placeAt(actor, start, 600).facing, 2);
+  const walking = placeAt(actor, start, 2000);
+  assert.deepEqual([walking.pos.x, walking.speed, walking.facing], [5, 5, 0]);
+  assert.equal(placeAt(actor, start, 3500).speed, 0, "he glides");
+  const end = arrives(actor, start);
+  assert.deepEqual(placeAt(actor, start, end + 1).pos, { x: 10, y: 10 });
+  assert.equal(Math.round(end), Math.round(3000 + Math.hypot(10, 5) * 200));
+});
+
+for (const boss of SCENES) {
+  test(`${boss}: the talk runs before the pull, its people have names and lines, and without scenes nothing of it is there`, () => {
+    // Marrowgar's one line takes no time: the editor has no switch for it.
+    assert.equal(hasScenes(boss), boss !== "marrowgar");
+    const module = bossOf(boss), { world, systems } = buildScenario(options(boss));
+    const spoken = new Set<string>();
+    let steps = 0;
+    while (world.run!.counting && steps++ < 4000) step(world, systems);
+    assert.equal(world.run!.counting, false, "the pull comes");
+    for (const e of says(world.events)) {
+      if (e.e !== "say") continue;
+      const entry = module.units[world.units[e.unit]!.kind]?.entry ?? module.units.boss?.entry;
+      assert.ok(module.texts.yells.some((y) => y.creature === entry && y.group === e.text), `${boss}: line ${e.text} of ${world.units[e.unit]!.kind} (${entry})`);
+      spoken.add(`${entry} ${e.text}`);
+    }
+    if (boss !== "marrowgar") assert.ok(spoken.size > 1, `${spoken.size} lines`);
+    const alone = buildScenario(options(boss, { scenes: false }));
+    let quick = 0;
+    while (alone.world.run!.counting && quick++ < 4000) step(alone.world, alone.systems);
+    assert.ok(quick <= steps);
+    assert.equal(alone.world.run!.scene, undefined);
+  });
+}
+
+test("a skipped talk leaves nobody behind and the pull comes after the countdown", () => {
+  const module = bossOf("saurfang"), { world, systems } = buildScenario(options("saurfang"));
+  for (let i = 0; i < 200; i++) step(world, systems);
+  assert.equal(skippable(world), true);
+  const people = Object.values(world.run!.scene!.units);
+  assert.ok(people.length > 0);
+  skipScene(world, module, 5000);
+  assert.equal(skippable(world), false);
+  assert.ok(people.every((id) => !world.present.includes(id)));
+  assert.ok(world.run!.countdownEnd <= world.time + 5000);
+  const at = world.time;
+  while (world.run!.counting) step(world, systems);
+  assert.ok(world.time - at <= 5100);
+  assert.equal(endingPlays(world, module), false, "the fight is not won");
+});
+
+test("the Lich King's ending plays after his fall although his talk before the fight is over", () => {
+  // Seed 5 of 10N is won; the fight itself is played to its end.
+  const run = simulate({ ...options("lichking", { seed: 5 }), seconds: bossOf("lichking").cap, toEnd: true });
+  const music = run.events.filter((e) => e.e === "music").map((e) => (e.e === "music" ? e.sound : 0));
+  assert.ok(music.includes(17459) && music.includes(17460), `the ending's music: ${music.join(" ")}`);
+  const raised = run.events.filter((e) => e.e === "resurrect" && e.t > run.events.find((x) => x.e === "music" && x.sound === 17459)!.t);
+  assert.ok(raised.length >= 10, `Terenas raises the raid: ${raised.length}`);
+  assert.ok(run.frames.at(-1)!.units.some((u) => u.kind === "tirion"));
+});
+
+test("Putricide comes to his balcony at Festergut and speaks there", () => {
+  const run = simulate({ ...options("festergut", { scenes: false }), seconds: 40 });
+  const him = run.frames.at(-1)!.units.find((u) => u.kind === "professor");
+  assert.ok(him);
+  assert.ok(Math.hypot(him.x - 4324.82, him.y - 3166.03) < 1);
+});
+
+test("Valithria's portals are announced first and open later, as the same place", () => {
+  const run = simulate({ ...options("valithria"), seconds: 75 });
+  const kinds = new Map<number, string[]>();
+  for (const f of run.frames) for (const u of f.units) if (u.kind === "portalSoon" || u.kind === "portal") {
+    const seen = kinds.get(u.id) ?? [];
+    if (seen.at(-1) !== u.kind) kinds.set(u.id, [...seen, u.kind]);
+  }
+  assert.ok(kinds.size > 0);
+  assert.ok([...kinds.values()].some((k) => k.join() === "portalSoon,portal"));
+  assert.ok([...kinds.values()].every((k) => k[0] === "portalSoon"));
+});
+
+test("gestures: an emote and a line's own play once, a step ends them", () => {
+  const gestures = new Gestures((emote) => emote + 100);
+  const events = [{ t: 0, e: "emote", unit: 1, emote: 5 }, { t: 0, e: "say", unit: 2, text: 3 }] as StreamEvent[];
+  gestures.take(events, 0, 2, BigInt, [{ creature: 9, group: 3, emote: 7 }], (unit) => (unit === 2 ? 9 : undefined), 50);
+  assert.deepEqual(gestures.of(1n), { id: 105, since: 50, loop: false });
+  assert.equal(gestures.of(2n)?.id, 107);
+  gestures.take([{ t: 1, e: "move", unit: 2, to: { x: 0, y: 0 }, speed: 7 }] as StreamEvent[], 0, 1, BigInt, [], () => undefined, 60);
+  assert.equal(gestures.of(2n), undefined);
+});

@@ -38,6 +38,8 @@ export interface UnitAt {
   auraEnds: readonly (number | null)[];
   /** Harmful spells leave its body's colour alone (training/creatureFlags.ts). */
   untinted: boolean;
+  /** How a scene has it look. */
+  shows?: FrameUnit["shows"];
   /** Whether the 3D view draws it at all. */
   shown: boolean;
 }
@@ -84,7 +86,7 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
       hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: def?.auras ? [...def.auras, ...now.auras] : now.auras, auraEnds: now.auraEnds,
-      untinted: untinted(def?.entry),
+      untinted: untinted(def?.entry), ...(now.shows ? { shows: now.shows } : {}),
       shown: u.kind === "player" || def?.staysDead === true ? true : now.alive,
     };
   };

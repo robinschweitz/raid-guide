@@ -9,6 +9,7 @@ import { addThreat, ENGAGE, expireAuras, threatUpdates } from "./combat.ts";
 import { movementWith } from "./movement.ts";
 import { bossOf } from "./bosses/index.ts";
 import { startOf, type BossModule } from "./boss.ts";
+import { beginScene, resting, sceneOf, sceneSystem } from "./scene.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
 import { enableCaster, spellRunner } from "./spells/runner.ts";
@@ -72,6 +73,8 @@ export interface ScenarioOptions {
   casters?: boolean;
   /** The raid's flasks, food and potions (consumables.ts, 20 Dec 2026): the product's runs have them; absent: none, as the reference and golden runs. */
   consumables?: boolean;
+  /** The talk before the fight and the ending after it (scene.ts), for a run from the pull; absent: the fight alone. */
+  scenes?: boolean;
   /** The rotations by KITS key (S1d's editor passes the one being edited); absent: rotations.ts ROTATIONS. */
   rotations?: Readonly<Record<string, ResolvedRotation>>;
   /** Called with the run's own playbook once it is checked, before anything of the run reads it (liveRun.ts). */
@@ -87,7 +90,8 @@ const starter: System = (world) => {
   const run = world.run, b = boss(world);
   if (!run || !b || !run.counting) return;
   const left = Math.ceil((run.countdownEnd - world.time) / 1000);
-  if (left > 0 && left !== run.announced) { run.announced = left; emit(world, { e: "countdown", left }); }
+  // A talk before the fight goes on through the countdown; only its last seconds are counted.
+  if (left > 0 && left !== run.announced && left * 1000 <= startOf(bossOf(world.boss!), run.start).countdown) { run.announced = left; emit(world, { e: "countdown", left }); }
   if (world.time < run.countdownEnd) return;
   const puller = run.puller === null ? null : world.units[run.puller]!;
   // The taunt waits for a puller still a step short of its spot, for up to 3 s (BeginWhenReady).
@@ -114,11 +118,15 @@ const starter: System = (world) => {
  * (summons.ts, 17 Dec 2026) after the pets and before the raid's buffs, so that a totem gone this step leaves the next map. The combo trainer's coach (coach.ts, T1)
  * last: it reads the world as the step leaves it, the world the HUD draws.
  * The runner's advise (advice.ts clientCastAdvice, T2) puts the combo trainer's advice into the stream with each client cast.
+ * `scenes`: the run plays the talk and the ending (ScenarioOptions.scenes).
  * `coach: false` (tests only) leaves out the coach and the advise: the run is the same (purity).
  */
-export const systemsFor = (module: BossModule, opts: { coach?: boolean } = {}): readonly System[] => {
+export const systemsFor = (module: BossModule, opts: { coach?: boolean; scenes?: boolean } = {}): readonly System[] => {
   const coached = opts.coach !== false;
-  return [starter, director, threatUpdates, ...module.systems.ai, bots, drinkPotions, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, summons, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
+  const systems = [starter, director, threatUpdates, ...module.systems.ai, bots, drinkPotions, spellRunner(casterDecider, casterOffGcdDecider, coached ? clientCastAdvice : undefined), petAI, summons, raidBuffs, ...module.systems.effects, expireAuras, movementWith(module.room.ground), ...(coached ? [coach] : [])];
+  if (!opts.scenes || !module.intro && !module.outro) return systems;
+  // The scenes before and after the fight (scene.ts): while an ending rests, nothing else runs.
+  return [sceneSystem(module), ...systems.map((system): System => (world) => { if (world.run?.scene === undefined || !resting(world, module)) system(world); })];
 };
 
 /**
@@ -186,6 +194,7 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   const run = newRunState(world, options.start);
   world.run = run;
   if (options.consumables) world.consumables = true;
+  if (options.scenes && options.start === "pull") run.scenes = true;
   assign(world, book, run);
   // The puller: the first member of the first tank slot (PullTank).
   const tankSlot = book.slots.find((s) => s.who.role === "tank");
@@ -260,7 +269,11 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   // after them.
   initRaidBuffs(world);
   run.nextTick = 0;
-  return { world, systems: systemsFor(module) };
+  if (run.scenes && module.intro) {
+    beginScene(world, module, "intro", b);
+    run.countdownEnd = world.time + Math.max(startDef.countdown, sceneOf(world, module, run.scene!).length);
+  }
+  return { world, systems: systemsFor(module, { scenes: run.scenes === true }) };
 }
 
 /** One director pass with the stage chosen at once (a start places everyone before time runs). */

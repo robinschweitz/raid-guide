@@ -42,6 +42,9 @@ for (const module of Object.values(BOSSES)) {
   charmTables[module.id] = module; // the module itself: its charms read live, as friendly.ts charmerOf reads them through bossOf
 }
 
+/** Whether the boss has a talk before his fight or an ending after it (scene.ts). */
+export const hasScenes = (id: string): boolean => { const m = bossOf(id); return (m.intro !== undefined && (typeof m.intro === "function" || m.intro.length > 0)) || m.outro !== undefined; };
+
 export function bossOf(id: string): BossModule {
   const module = BOSSES[id];
   if (!module) throw new Error(`no boss module "${id}" (src/engine/bosses/index.ts)`);

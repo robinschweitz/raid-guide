@@ -3,6 +3,7 @@
 // so the world stays plain data. It holds what the scenario and the director need; the reflexes,
 // units, room and texts follow in plans B and C.
 
+import type { SceneDef, SceneStart } from "./scene.ts";
 import type { RoomObject } from "./roomObjects.ts";
 import type { Cover, Shelter } from "./shelter.ts";
 import type { System } from "./world.ts";
@@ -469,6 +470,8 @@ export interface RoomDef {
   lines: readonly RoomLine[];
   /** How high over the floor an enemy's cast bar hangs in 3D (yd). */
   castBarHeight: number;
+  /** What one hears here (SoundAmbience.dbc, ZoneMusic.dbc ids; 0 none), and in its other places by their realm; absent: nothing. */
+  sounds?: { ambience: number; music: number; realms?: Readonly<Record<string, { ambience: number; music: number }>> };
   /** The training's loading screen (an Interface path without ".blp"). */
   loadingScreen: string;
   /**
@@ -517,6 +520,9 @@ export interface BossModule {
   stands?: Readonly<Record<number, StandDef>>;
   /** Where he is shown this long (ms) before the pull: his way in, for the views alone (null: where he stands). */
   arrival?: (left: number) => { pos: Vec; z: number; facing: number } | null;
+  /** The talk before the fight, up to the pull, and the ending after it is won (scene.ts), for the runs that play them. */
+  intro?: SceneDef | ((world: World, start: SceneStart) => SceneDef);
+  outro?: SceneDef | ((world: World, start: SceneStart) => SceneDef);
   /** The places of the fight, the room itself first; absent: only the room. */
   realms?: readonly RealmDef[];
   /**

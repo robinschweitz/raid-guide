@@ -220,3 +220,10 @@ test("his death: its time in the review [Fable, 7 Dec 2026, Q3 (a)]; uptime and 
   assert.equal(review.output.deaths, 1);
   assert.equal(reviewOf(events, { unit: ME, spec: "deathknight:tank", rotation: DK, span: { from: 10000, to: 13000 }, mainTank: null }).died, null, "a death after the span is not his attempt's");
 });
+
+test("the fight's own result stands before the deaths: Valithria is healed, not killed", () => {
+  const events = [{ e: "spawn", t: 0, unit: 1, kind: "boss", name: "Valithria" }, { e: "spawn", t: 0, unit: 2, kind: "player", name: "Me" }] as never;
+  const span = { from: 0, to: 1000 };
+  assert.equal(outputOf(events, 2, "deathknight:tank", span).result, null);
+  assert.equal(outputOf(events, 2, "deathknight:tank", span, "boss").result, "boss");
+});

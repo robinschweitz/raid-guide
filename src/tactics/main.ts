@@ -165,7 +165,7 @@ async function boot(params: URLSearchParams): Promise<boolean> {
       }));
       // The spells' visual records (state kits, area kits) from the locale's Spell.dbc.
       const fetchSpells = spellReader<SpellRecordLike>(gateway, locale);
-      return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, module.room, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
+      return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, module, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
     },
     save: async (playbook) => {
       const response = await fetch(`/__playbook/${playbook.boss}`, { method: "POST", body: JSON.stringify(playbook) });

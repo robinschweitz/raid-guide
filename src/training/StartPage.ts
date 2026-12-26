@@ -69,9 +69,9 @@ const OWN: Record<ClientLocale, Record<string, string>> = {
 };
 
 const CSS = `
-#start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #050608 center/cover no-repeat; font: 14px system-ui, sans-serif; color: #e8e8e8; pointer-events: auto; }
-#start::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.85)); }
-#start .card { position: relative; width: min(760px, 94vw); background: rgba(12,15,20,.86); border: 1px solid #4a5260; border-radius: 12px; padding: 26px 30px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+#start { position: fixed; inset: 0; display: flex; overflow-y: auto; background: #050608 center/cover no-repeat; font: 14px system-ui, sans-serif; color: #e8e8e8; pointer-events: auto; }
+#start::before { content: ""; position: fixed; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.85)); }
+#start .card { position: relative; box-sizing: border-box; margin: auto; width: min(820px, 94vw); background: rgba(12,15,20,.86); border: 1px solid #4a5260; border-radius: 12px; padding: 26px 30px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 #start h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: .5px; color: #ffd200; text-shadow: 0 2px 6px #000; }
 #start .sub { color: #9aa4b2; margin-bottom: 18px; }
 #start h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: #8fb3d9; margin: 18px 0 8px; }

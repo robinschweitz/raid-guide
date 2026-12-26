@@ -1,6 +1,6 @@
 // The Lich King, ported from AzerothCore's script (.pb-build/src/server/scripts/Northrend/IcecrownCitadel/boss_the_lich_king.cpp, "l."
 // below) with the spell data from Spell.dbc and SpellDifficulty.dbc. Three phases with two transitions between them, each under Remorseless
-// Winter; at 10 % the raid has won (the outro's Fury of Frostmourne is not played). Figures marked [I] are inferred.
+// Winter; at 10 % the raid has won (scene.ts has the ending). Figures marked [I] are inferred.
 
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
 import type { Front, Link } from "../../boss.ts";
@@ -19,6 +19,7 @@ import { raidUnits } from "../../pet.ts";
 import { samePhase } from "../../phase.ts";
 import { reach } from "../../models.ts";
 import { CENTRE, ground } from "./ground.ts";
+import { falls } from "./scene.ts";
 import { formationFor, kiteFormation, placeIn, stepAside, straightOut, TANK_SIDE, wayOut, winterFormation, type Circle, type Formation, type Goer } from "./defile.ts";
 import { meleeModifier } from "../risingGodsMelee.ts";
 
@@ -60,7 +61,12 @@ export const LICH_KING = {
     soulReaper: 69409, soulReaperHaste: 69410,
     valkyr: 69037, carry: 68985, lifeSiphon: 73488,
     vileSpirits: 70498, spiritBurst: 70503,
+    ghouls: 70358, horror: 70372, // what he casts to raise them (l.1051, l.1056)
     harvestSoul: 68980, harvestSouls: 73654, harvestedSoul: 72679,
+    harvestVisual: 71372,       // as the sword takes someone in (l.3025)
+    inSword: 72546,             // on whoever is inside (l.3030); heroic: 73655 (l.3032)
+    inSwordHeroic: 73655,
+    terenasLoses: 72572,        // l.3126, l.3159
     lightsFavor: 69382, darkHunger: 69383, soulRip: 69397, restoreSoul: 72595, restoreSouls: 73650, destroySoul: 74086,
     explosion: 73576,
     shockwave: 72149, enrage: 72143, frenzy: 28747,
@@ -162,6 +168,8 @@ interface KingState {
   /** The outer ring stands; when it falls and when it is back. */
   outer: boolean; shatterAt: number | null; rebuildAt: number | null;
   ghoulsLeft: number; ghoulNext: number;
+  /** He raises ghouls until this moment (70358's channel, 3 s): he does nothing else. */
+  raising: number;
   valkyrsLeft: number; valkyrNext: number;
   vileLeft: number; vileNext: number;
   infest: Dot[]; pain: Dot[];
@@ -185,6 +193,9 @@ interface KingState {
   falling: Record<number, number>;
   laid: number;
   doneAt: number | null;
+  /** The ending's: since when he falls, and whether Tirion has called out (scene.ts falls). */
+  fellAt?: number;
+  called?: true;
 }
 interface SwordState {
   heroic: boolean;
@@ -202,7 +213,7 @@ interface SwordState {
   /** Soul Rip: its ticks. */
   rip: { target: number; next: number; tick: number } | null;
   bombs: { id: number; x: number; y: number; at: number }[];
-  bombNext: number; aimedNext: number; wakeNext: number; woken: number;
+  gnaw: number; bombNext: number; aimedNext: number; wakeNext: number; woken: number;
 }
 interface AddState { script: "lichkingAdd"; timers: Timer[]; wake: number; prey?: number; grabbed?: boolean; siphon?: boolean; nonAttackable?: boolean; pulse?: number; rising?: number; dropAt?: number; gone?: number; frenzy?: true; castFacing?: number }
 
@@ -239,7 +250,7 @@ export function spawnLichKing(world: World, at: Vec = LICH_KING.home, facing: nu
     maxHp: Math.ceil(LICH_KING.health[world.difficulty]),
     ai: {
       script: "lichking", engaged: false, timers: [], phase: 1, mode: "fight", castFacing: facing, winterUntil: 0, winterNext: 0, outer: true, shatterAt: null, rebuildAt: null,
-      ghoulsLeft: 0, ghoulNext: 0, valkyrsLeft: 0, valkyrNext: 0, vileLeft: 0, vileNext: 0, infest: [], pain: [], plagues: [], traps: [], defiles: [], defileTarget: null, spheres: [], formation: null, reapers: [],
+      ghoulsLeft: 0, ghoulNext: 0, raising: 0, valkyrsLeft: 0, valkyrNext: 0, vileLeft: 0, vileNext: 0, infest: [], pain: [], plagues: [], traps: [], defiles: [], defileTarget: null, spheres: [], formation: null, reapers: [],
       harvest: null, harvestAll: null, sword: null, marked: {}, falling: {}, laid: 0, doneAt: null,
     } satisfies KingState as unknown as Record<string, unknown>,
   });
@@ -543,6 +554,16 @@ function finishCast(world: World, boss: Unit, spell: number): void {
     // Ten ticks of half a second; with ten players the first and the sixth bring none (spell_the_lich_king_vile_spirits_aura, l.2785).
     ai.vileLeft = 10;
     ai.vileNext = t + 500;
+  } else if (spell === S.horror) {
+    const at = offset(boss.pos, boss.facing + Math.PI, 5 + next(world.rng) * 5);
+    const u = spawnAdd(world, boss, "horror", clear(at), angleTo(at, boss.pos), 5000);
+    schedule(add(u).timers, world.rng, t + 5000, 1, 20000, 25000);
+    schedule(add(u).timers, world.rng, t + 5000, 2, 11000, 14000);
+  } else if (spell === S.ghouls) {
+    // 70358: a channel of 3 s that raises one a second (70359).
+    ai.ghoulsLeft = 3;
+    ai.ghoulNext = t + 1000;
+    ai.raising = t + 3000;
   }
 }
 
@@ -559,17 +580,16 @@ function execute(world: World, boss: Unit, event: number): void {
       say(world, boss, LICH_KING.texts.berserk);
       addAura(world, boss, S.berserk, Infinity, boss);
       break;
-    case EVENT_HORROR: {
-      const at = offset(boss.pos, boss.facing + Math.PI, 5 + next(rng) * 5);
-      const u = spawnAdd(world, boss, "horror", clear(at), angleTo(at, boss.pos), 5000);
-      schedule(add(u).timers, rng, t + 5000, 1, 20000, 25000);
-      schedule(add(u).timers, rng, t + 5000, 2, 11000, 14000);
+    case EVENT_HORROR:
+      stopMoving(world, boss);
+      ai.castFacing = boss.facing;
+      startCast(world, boss, S.horror, 1000, null);
       again(EVENT_HORROR, 60000);
       break;
-    }
     case EVENT_GHOULS:
-      ai.ghoulsLeft = 3;
-      ai.ghoulNext = t + 1000;
+      stopMoving(world, boss);
+      ai.castFacing = boss.facing;
+      startCast(world, boss, S.ghouls, 500, null);
       again(EVENT_GHOULS, 30000);
       break;
     case EVENT_INFEST:
@@ -996,12 +1016,14 @@ function enterSword(world: World, boss: Unit, who: Unit[]): void {
   if (!who.length) return;
   const state: SwordState = {
     heroic, since: t, who: who.map((p) => p.id), back: heroic ? t + 42000 : t + 61000, favor: t + 1000, said: 0, hate: 0, restore: null, rip: null,
-    bombs: [], bombNext: t + 1000, aimedNext: t + 2000, wakeNext: t + 3000, woken: 0,
+    bombs: [], gnaw: t + 1000, bombNext: t + 1000, aimedNext: t + 2000, wakeNext: t + 3000, woken: 0,
   };
   for (const p of who) {
     for (const spell of [S.harvestSoul, S.harvestSouls]) if (hasAura(p, spell)) removeAura(world, p, spell);
     const at = heroic ? offset(SWORD.middle, next(rng) * 2 * Math.PI, 2 + next(rng) * 18) : SWORD.arrive;
+    emit(world, { e: "spell", unit: p.id, spell: S.harvestVisual, target: null });
     for (const u of withPets(world, p)) cross(world, u, true, at);
+    addAura(world, p, heroic ? S.inSwordHeroic : S.inSword, Infinity, p);
   }
   ai.sword = state;
   const put = (kind: AddKind, at: Vec, facing: number, z: number): Unit => { const u = spawnAdd(world, boss, kind, at, facing, 2000, z); u.phase = SWORD_PHASE; return u; };
@@ -1034,7 +1056,7 @@ function leaveSword(world: World, boss: Unit): void {
   for (const kind of ["wickedSpirit", "warden", "terenas"]) for (const u of inWorld(world)) if (u.kind === kind) despawn(world, u);
   for (const id of state.who) {
     const p = world.units[id]!;
-    if (hasAura(p, S.soulRip)) removeAura(world, p, S.soulRip);
+    for (const spell of [S.soulRip, S.inSword, S.inSwordHeroic]) if (hasAura(p, spell)) removeAura(world, p, spell);
     // Harvest Soul 72597 sets them down before him, wherever he stands.
     const at = clear(offset(boss.pos, next(world.rng) * 2 * Math.PI, 6), 42);
     for (const u of [p, ...inWorld(world).filter((x) => x.kind === "pet" && x.owner === p.id)]) if (inSword(u)) cross(world, u, false, at);
@@ -1065,6 +1087,8 @@ function swordStep(world: World, boss: Unit, s: SwordState): void {
       leaveSword(world, boss);
       return;
     }
+    // The sword gnaws at every soul in it: 73655, 2000 shadow a second.
+    if (t >= s.gnaw) { s.gnaw += 1000; for (const p of alive) hurt(world, boss, p, S.inSwordHeroic, 2000, true); }
     // One bomb a second somewhere within 25 yd, one every two seconds over a player's head (73581, 74300).
     const bomb = (at: Vec) => s.bombs.push({ id: 3_000_000 + his(boss).laid++, ...at, at: t + BOMB_MS });
     if (t >= s.bombNext) { s.bombNext += 1000; bomb(offset(SWORD.middle, next(world.rng) * 2 * Math.PI, next(world.rng) * 25)); }
@@ -1101,6 +1125,7 @@ function swordStep(world: World, boss: Unit, s: SwordState): void {
   // Terenas falls or the minute is over: Destroy Soul.
   if (!terenas || t >= s.back) {
     emit(world, { e: "spell", unit: warden.id, spell: S.destroySoul, target: null });
+    if (terenas) emit(world, { e: "spell", unit: terenas.id, spell: S.terenasLoses, target: null });
     for (const p of alive) kill(world, p, warden);
     return;
   }
@@ -1149,7 +1174,7 @@ export function damageLands(world: World, source: Unit, unit: Unit, amount: numb
   }
   if (unit.kind !== "boss" || unit.ai.script !== "lichking") return amount;
   const ai = his(unit);
-  if (ai.doneAt !== null) return 0;
+  if (ai.doneAt !== null) return world.run?.scene?.which === "outro" ? Math.max(0, Math.min(amount, unit.hp - 1)) : 0;
   // While they are in Frostmourne he cannot be hurt from outside (l.815).
   if (ai.sword?.heroic && !inSword(source)) return 0;
   return Math.min(amount, unit.hp - 1);
@@ -1160,7 +1185,7 @@ export function died(world: World, unit: Unit): void {
   if (!boss) return;
   if (unit.kind === "valkyr") { letGo(world, unit); return; }
   if (unit.kind === "player") {
-    if (his(boss).engaged) say(world, boss, LICH_KING.texts.kill);
+    if (his(boss).engaged && his(boss).doneAt === null) say(world, boss, LICH_KING.texts.kill);
     // The dead of Frostmourne lie on the platform again.
     if (inSword(unit)) cross(world, unit, false, clear(boss.pos, 42));
   }
@@ -1171,7 +1196,7 @@ export const lichKingAI: System = (world) => {
   const boss = king(world);
   if (!boss?.alive) return;
   const ai = his(boss), t = world.time;
-  if (ai.doneAt !== null) return;
+  if (ai.doneAt !== null) { if (world.run?.scene?.which === "outro") falls(world, boss, ai); return; }
   if (!ai.engaged) {
     if (!world.run || world.run.counting) return;
     const attacker = victim(world, boss);
@@ -1196,7 +1221,7 @@ export const lichKingAI: System = (world) => {
   const done = endCast(world, boss);
   if (done) finishCast(world, boss, done.spell);
   if (boss.cast) boss.facing = ai.castFacing;
-  if (boss.cast && ai.mode === "fight") return;
+  if ((boss.cast || t < ai.raising) && ai.mode === "fight") return;
   if (ai.mode === "walk") return;
   const event = due(ai.timers, t);
   if (event !== null) execute(world, boss, event);
@@ -1413,12 +1438,15 @@ export function spared(unit: Unit, target: Unit, world?: World): boolean {
 
 /** The sphere's channel, whose ticks 69099 hurt. */
 const ICE_PULSE_CHANNEL = 69091;
-/** His channels: Quake (72262, 5 s), the soul he draws out (68980, 73654), a sphere's pulse at its prey (69091), the warden's Soul Rip (69397). */
+/** His channels: Quake (72262, 5 s), the ghouls he raises (70358, 3 s), the soul he draws out (68980, 73654), a sphere's pulse at its prey (69091), the warden's Soul Rip (69397). */
 export function links(world: World): Link[] {
   const boss = king(world), out: Link[] = [];
   if (!boss?.alive) return out;
   const ai = his(boss), channel = (from: Unit, to: number[], spell: number) => out.push({ from: from.id, to, spell, kit: "channel" });
+  // The ending's Raise Dead (scene.ts).
+  if (hasAura(boss, 71769)) channel(boss, [], 71769);
   if (ai.mode === "quake" && ai.shatterAt !== null) channel(boss, [], S.quake);
+  if (world.time < ai.raising && ai.mode === "fight") channel(boss, [], S.ghouls);
   if (ai.harvest) channel(boss, [ai.harvest.target], S.harvestSoul);
   if (ai.harvestAll) channel(boss, players(world).filter((p) => hasAura(p, S.harvestSouls)).map((p) => p.id), S.harvestSouls);
   for (const u of inWorld(world)) {

@@ -170,7 +170,7 @@ test("the client's tables: spell records, chat channels and emotes (enGB, deDE)"
   assert.equal(spell?.attributesEx4, 0);
   // Item.dbc: the Worn Shortsword (25) is a one-handed sword with its inventory icon.
   const [sword] = await new ItemRecords(new ClientFiles(CLIENT_DIR)).records("enGB", [25]);
-  assert.deepEqual(sword, { id: 25, itemClass: 2, subclass: 7, inventoryType: 21, icon: "Interface\\Icons\\INV_Sword_04", display: 1542, sheath: 3 });
+  assert.deepEqual(sword, { id: 25, itemClass: 2, subclass: 7, inventoryType: 21, icon: "Interface\\Icons\\INV_Sword_04", display: 1542, sheath: 3, material: 1 });
 
   const chain = await ClientArchives.open(CLIENT_DIR, "deDE");
   try {

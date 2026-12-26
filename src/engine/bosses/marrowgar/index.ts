@@ -16,6 +16,7 @@ import { hasAura } from "../../combat.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { inWorld } from "../../world.ts";
+import { intro } from "./scene.ts";
 import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, died, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
 
 /** His burning ground: the Coldflame patches (69146, 3 yd). */
@@ -54,6 +55,7 @@ export const marrowgar: BossModule = {
       label: { enGB: "Bone Storm charges no one past this line", deDE: "Hinter dieser Linie greift der Knochensturm niemanden an" },
     }],
     castBarHeight: 12,
+    sounds: { ambience: 500, music: 551 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
     objects: [
@@ -132,6 +134,7 @@ export const marrowgar: BossModule = {
     counters: { charges: { enGB: "his charges in this {spell:69076}", deDE: "seine Anstürme in diesem {spell:69076}" } },
   },
   counters: { charges: (_world, boss) => stormCharges(boss) },
+  intro,
   spawn: (world, at, facing) => spawnMarrowgar(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by, world.run?.start ?? "pull"),
   systems: { ai: [marrowgarAI], effects: [marrowgarHazards] },

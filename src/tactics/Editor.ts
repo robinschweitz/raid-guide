@@ -115,7 +115,11 @@ export interface Editor {
   readonly bosses: readonly { id: string; name: string }[];
   /** Opens another boss's page, in the same mode. */
   openBoss(id: string): void;
-  setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number }>): void;
+  setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number; scenes: boolean }>): void;
+  /** Whether the run has the talk before the fight and the ending after it (engine/scene.ts). */
+  readonly scenes: boolean;
+  /** Whether the 3D view is heard while it plays. */
+  sound: boolean;
   selectStage(id: string): void;
   selectSlot(id: string): void;
   selectRule(id: string): void;

@@ -61,8 +61,8 @@
       "id": 0,
       "type": 41,
       "sound": 0,
-      "enGB": "|TInterface\\\\Icons\\\\spell_shadow_unstableaffliction_2.blp:16|t%s begins to cast |cFFFF0000Unstable Ooze Explosion!|r",
-      "deDE": "|TInterface\\\\Icons\\\\spell_shadow_unstableaffliction_2.blp:16|t %s beginnt, |cFFFF0000'Instabile Schlammexplosion'|r zu wirken!"
+      "enGB": "|TInterface\\Icons\\spell_shadow_unstableaffliction_2.blp:16|t%s begins to cast |cFFFF0000Unstable Ooze Explosion!|r",
+      "deDE": "|TInterface\\Icons\\spell_shadow_unstableaffliction_2.blp:16|t %s beginnt, |cFFFF0000'Instabile Schlammexplosion'|r zu wirken!"
     },
     {
       "creature": 36627,
@@ -115,8 +115,8 @@
       "id": 0,
       "type": 42,
       "sound": 0,
-      "enGB": "|TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|tYou have |cFF00FF00Mutated Infection!|r",
-      "deDE": "|TInterface\\\\Icons\\\\ability_creature_disease_02.blp:16|t Ihr habt eine |cFF00FF00mutierte Infektion!|r"
+      "enGB": "|TInterface\\Icons\\ability_creature_disease_02.blp:16|tYou have |cFF00FF00Mutated Infection!|r",
+      "deDE": "|TInterface\\Icons\\ability_creature_disease_02.blp:16|t Ihr habt eine |cFF00FF00mutierte Infektion!|r"
     },
     {
       "creature": 36678,
@@ -124,6 +124,7 @@
       "id": 0,
       "type": 14,
       "sound": 17119,
+      "emote": 432,
       "enGB": "Just an ordinary gas cloud, but watch out because that's no ordinary gas cloud!",
       "deDE": "Eine ganz normale Gaswolke - aber Vorsicht, das ist keine ganz normale Gaswolke!"
     },
@@ -142,6 +143,7 @@
       "id": 0,
       "type": 14,
       "sound": 17126,
+      "emote": 1,
       "enGB": "Great news, everyone! The slime is flowing again!",
       "deDE": "Gute Nachricht, Freunde! Der Schleim fließt wieder!"
     },
@@ -151,6 +153,7 @@
       "id": 1,
       "type": 14,
       "sound": 17123,
+      "emote": 1,
       "enGB": "Good news, everyone! I've fixed the poison slime pipes!",
       "deDE": "Gute Nachricht, Freunde! Die Giftschleim-Rohre sind repariert!"
     },
@@ -196,6 +199,7 @@
       "id": 0,
       "type": 14,
       "sound": 17120,
+      "emote": 15,
       "enGB": "Hrm, I don't feel a thing. Wha?! Where'd those come from?",
       "deDE": "Hm, ich spüre gar nichts. Nanu?! Wo kommen die denn her?"
     },
@@ -205,6 +209,7 @@
       "id": 0,
       "type": 14,
       "sound": 17121,
+      "emote": 15,
       "enGB": "Tastes like... Cherry! OH! Excuse me!",
       "deDE": "Schmeckt nach... Kirsche! OH! Verzeihung!"
     },
@@ -214,8 +219,8 @@
       "id": 0,
       "type": 41,
       "sound": 0,
-      "enGB": "|TInterface\\\\Icons\\\\inv_misc_herb_evergreenmoss.blp:16|t%s cast |cFF00FF00Malleable Goo!|r",
-      "deDE": "|TInterface\\\\Icons\\\\inv_misc_herb_evergreenmoss.blp:16|t %s wirkt |cFF00FF00'Formbarer Glibber'!|r"
+      "enGB": "|TInterface\\Icons\\inv_misc_herb_evergreenmoss.blp:16|t%s cast |cFF00FF00Malleable Goo!|r",
+      "deDE": "|TInterface\\Icons\\inv_misc_herb_evergreenmoss.blp:16|t %s wirkt |cFF00FF00'Formbarer Glibber'!|r"
     },
     {
       "creature": 36678,
@@ -295,8 +300,8 @@
       "id": 0,
       "type": 41,
       "sound": 0,
-      "enGB": "|TInterface\\\\Icons\\\\spell_shadow_unstableaffliction_2.blp:16|t%s begins to cast |cFFFF0000Unstable Ooze Explosion!|r",
-      "deDE": "|TInterface\\\\Icons\\\\spell_shadow_unstableaffliction_2.blp:16|t %s beginnt, |cFFFF0000'Instabile Schlammexplosion'|r zu wirken!"
+      "enGB": "|TInterface\\Icons\\spell_shadow_unstableaffliction_2.blp:16|t%s begins to cast |cFFFF0000Unstable Ooze Explosion!|r",
+      "deDE": "|TInterface\\Icons\\spell_shadow_unstableaffliction_2.blp:16|t %s beginnt, |cFFFF0000'Instabile Schlammexplosion'|r zu wirken!"
     },
     {
       "creature": 36899,
@@ -304,8 +309,8 @@
       "id": 0,
       "type": 41,
       "sound": 0,
-      "enGB": "|TInterface\\\\Icons\\\\spell_shadow_unstableaffliction_2.blp:16|t%s begins to cast |cFFFF0000Unstable Ooze Explosion!|r",
-      "deDE": "|TInterface\\\\Icons\\\\spell_shadow_unstableaffliction_2.blp:16|t %s beginnt, |cFFFF0000'Instabile Schlammexplosion'|r zu wirken!"
+      "enGB": "|TInterface\\Icons\\spell_shadow_unstableaffliction_2.blp:16|t%s begins to cast |cFFFF0000Unstable Ooze Explosion!|r",
+      "deDE": "|TInterface\\Icons\\spell_shadow_unstableaffliction_2.blp:16|t %s beginnt, |cFFFF0000'Instabile Schlammexplosion'|r zu wirken!"
     }
   ]
 }

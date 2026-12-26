@@ -85,6 +85,11 @@ export type StreamEvent =
    */
   | { t: number; e: "decision"; unit: number; at: number; entry: string | null; spell?: number; target?: number; hold?: Hold; above: TraceItem[] }
   | { t: number; e: "say"; unit: number; text: number }
+  // A gesture (SMSG_EMOTE; Emotes.dbc) and the zone's music (Map::SetZoneMusic, SMSG_PLAY_MUSIC; SoundEntries.dbc), 0 for its end.
+  | { t: number; e: "emote"; unit: number; emote: number }
+  /** A sound of its own at a unit (SoundEntries.dbc), without words. */
+  | { t: number; e: "sound"; unit: number; sound: number }
+  | { t: number; e: "music"; sound: number }
   /**
    * A client's cast request the server refused (SMSG_CAST_FAILED, Spell::SendCastResult; spells/spellQueue.ts): its spell and
    * castable.ts's reason. A bot's refused request logs nothing (no client to answer).

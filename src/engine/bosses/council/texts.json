@@ -13,6 +13,10 @@
       "enGB": "Prince Taldaram",
       "deDE": "Prinz Taldaram"
     },
+    "38004": {
+      "enGB": "Blood-Queen Lana'thel",
+      "deDE": "Blutkönigin Lana'thel"
+    },
     "38332": {
       "enGB": "Ball of Flame",
       "deDE": "Flammenkugel"
@@ -145,7 +149,7 @@
       "id": 0,
       "type": 16,
       "sound": 16726,
-      "enGB": "%s cackles maniacally.\\n",
+      "enGB": "%s cackles maniacally.\n",
       "deDE": "%s lacht höhnisch."
     },
     {
@@ -219,6 +223,25 @@
       "sound": 16856,
       "enGB": "%s laughs.",
       "deDE": "%s lacht."
+    },
+    {
+      "creature": 38004,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16795,
+      "emote": 1,
+      "enGB": "Foolish mortals. You thought us defeated so easily? The San'layn are the Lich King's immortal soldiers! Now you shall face their might combined!",
+      "deDE": "Törichte Sterbliche. Ihr glaubt, wir wären so einfach besiegt? Die San'layn sind die unsterblichen Soldaten des Lichkönigs! Seht nun ihre vereinte Macht!"
+    },
+    {
+      "creature": 38004,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16796,
+      "enGB": "Rise up, brothers, and destroy our enemies!",
+      "deDE": "Erhebt Euch, Brüder, und vernichtet unsere Feinde!"
     }
   ]
 }

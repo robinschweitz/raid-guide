@@ -3,6 +3,7 @@
 // Little Ooze after him brings it there (lead-ooze); everyone steps out of Slime Spray's cone (fronts), off the flooded quarter, the puddles
 // and the places where the explosion comes down (zones); the healers cure Mutated Infection with their rotations' disease dispels.
 
+import { PROFESSOR, professorAI } from "../professor.ts";
 import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark } from "../../boss.ts";
 import type { World } from "../../types.ts";
@@ -35,9 +36,10 @@ export const rotface: BossModule = {
     // A flat floor over the whole round room (as Festergut's, its twin), so no height field.
     floor: 360.4,
     probe: 364,
-    cut: { top: 14, view: 22 },
+    cut: { top: 14, view: 31 },
     lines: [],
     castBarHeight: 7,
+    sounds: { ambience: 501, music: 557 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
     objects: [
@@ -100,6 +102,7 @@ export const rotface: BossModule = {
     boss: { entry: 36627, display: 31005, attackable: true, staysDead: true },
     littleOoze: { entry: 36897, display: 12349, attackable: true, staysDead: false },
     bigOoze: { entry: 36899, display: 30491, attackable: true, staysDead: false },
+    professor: PROFESSOR,
   },
   timers: { spray: EVENT_SLIME_SPRAY, infection: EVENT_MUTATED_INFECTION, flood: EVENT_ROTFACE_OOZE_FLOOD, vileGas: EVENT_ROTFACE_VILE_GAS },
   conditionLabels: {
@@ -120,7 +123,7 @@ export const rotface: BossModule = {
   },
   spawn: (world, at, facing) => spawnRotface(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
-  systems: { ai: [rotfaceAI, oozesAI], effects: [] },
+  systems: { ai: [rotfaceAI, oozesAI, professorAI], effects: [] },
   hooks: { died },
   triggers: [
     { id: "explosion", edge: true, label: { enGB: "{unit:36899} casts {spell:69839}", deDE: "{unit:36899} wirkt {spell:69839}" }, when: { counter: "stacks", atLeast: 5 } },

@@ -4,11 +4,12 @@
 // what stands on the floor and in the room comes from props.ts.
 
 import { inWorld } from "../engine/world.ts";
-import { SpellVisuals, type VisualSpell } from "../world/SpellVisuals.ts";
+import { SpellVisuals, type ActiveKit, type VisualSpell } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import { PacketBus } from "./castPackets.ts";
 import { playGos } from "./gos.ts";
 import { playSwings } from "./swings.ts";
+import type { Gestures } from "./gestures.ts";
 import type { Swing } from "../world3d/MeleeAnimation.ts";
 import { looksLike } from "./spellLooks.ts";
 import { untinted } from "./creatureFlags.ts";
@@ -35,9 +36,11 @@ export class Visuals {
   #seen = 0;
   /** The room's floor under a point, as the last sync gave it (the areas stand on it). */
   readonly #world: World;
+  readonly #module: BossModule;
 
-  constructor(world: World, module: BossModule, props: Props, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
+  constructor(world: World, module: BossModule, props: Props, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void, began?: (kit: ActiveKit) => void) {
     this.#world = world;
+    this.#module = module;
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
     const look = (id: number): number => looksLike(id, world.difficulty);
     const defOf = (u: Unit) => (isCompanion(u) ? companionDef(companionEntry(u), u.id, world.units[u.owner!]!) : module.units[u.kind]);
@@ -62,17 +65,20 @@ export class Visuals {
       ],
       areas: () => [...props.areas()],
       links: () => linkGuids(linksOf(world)),
+      ...(began ? { began } : {}),
       untinted: (g) => { const unit = world.units[Number(g - GUID_BASE)]; return unit !== undefined && untinted(module.units[unit.kind]?.entry); },
       log,
     });
   }
 
   /** Takes the stream's casts since the last call into the visual system, and its white swings to the view. */
-  sync(ground: (x: number, y: number) => number, swing: (attacker: bigint, swing: Swing) => void): void {
+  sync(ground: (x: number, y: number) => number, swing: (attacker: bigint, swing: Swing) => void, gestures: Gestures): void {
     const events = this.#world.events, from = this.#seen;
     // The gos first: a cast begun again in the same frame must not be released by the one before it.
     playGos(events, from, events.length, this.#bus, this.system, guid, ground);
     playSwings(events, from, events.length, guid, swing);
+    const module = this.#module;
+    gestures.take(events, from, events.length, guid, module.texts.yells, (id) => module.units[this.#world.units[id]!.kind]?.entry, performance.now());
     for (; this.#seen < events.length; this.#seen++) this.#start(events[this.#seen]!);
     this.system.update();
   }

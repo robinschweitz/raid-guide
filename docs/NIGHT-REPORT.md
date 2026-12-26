@@ -8332,3 +8332,36 @@ What differed from AzerothCore, the client or the Rising Gods logs, and is right
 ## Gaps and not verified
 
 docs/GAPS.md, "The second audit against the game". No AzerothCore reference runs for the changes. The Twilight Realm was not looked at on the training page. The bots' play was not adapted to the harder numbers: the Lich King 10N is won less often.
+
+# Sounds, the talks and the Lich King's ending, show spells, the gunship's shooters (27 Dec 2026)
+
+Owner: "Ne gehe das hier an : Geräusche, die Gespräche vor den Kämpfen und das Ende beim Lichkönig fehlen. Rund 35 reine Schau-Zauber werden nicht gezeigt. Beim Kanonenschiff greifen die Bots die feindlichen Schützen nicht an."
+
+## Built
+
+- **Sounds** (src/world/Sounds.ts, src/data/SoundTables.ts, src/training/soundscape.ts), by the rules read from Wow.exe: the spells' sounds, swings, hits, parries and blocks by weapon and armour, cries, deaths, the bosses' voices, each room's
+  ambience and music, the scripts' own music. On the training page and in the editor's 3D view while it plays (switch "Ton").
+- **The talks before the fights** (src/engine/scene.ts and a scene.ts per boss): Marrowgar, Lady Deathwhisper, the gunship, Saurfang, the Council, Halion, the Lich King; on the training page with a button to skip, in the editor by the switch "Szenen".
+  Professor Putricide stands on his balcony at Festergut and Rotface.
+- **The Lich King's ending:** at 10 % everyone falls, Tirion breaks free and shatters Frostmourne, Terenas raises the raid, the fight goes on to his death.
+- **Show spells:** those with something to see in the client's tables are drawn; docs/GAPS.md lists which stay out and why.
+- **The gunship:** the ranged stand at the rail and kill the Axethrowers (server/playbooks/gunship.json, after Warcraft Tavern's guide). Three faults of ours found on the way:
+  - Who flew over with the rocket pack sank to the hull's height on the way and landed 5 yd inside the deck: out of the mage's reach, he struck the captain. A jump over a gap now stays in the air (movement.ts).
+  - Gunners walked back to their cannons through the air; they take the rocket pack now (portals.ts manOrder).
+  - The Skybreaker's side below her rail counted as floor (gunship/ground.ts).
+- The review names the fight's own result (the Lich King's ending and Valithria's healing read "nicht entschieden").
+- The start page scrolls: on small screens the boss list and the start button were cut off. The editor's top bar wraps instead of hiding the save button.
+
+## Checked
+
+- The gunship on seeds 501 to 505, all four modes: 20 of 20 won; before the three corrections 17 of 20, the other three ran into the time limit.
+- The whole suite: 3861 pass, 3 skipped, 1 marked as open, and three failed with old expectations (the swing's moment for its sound, an item's material, Vile Gas now cast by the professor); brought in line, they pass.
+  A run before it had found that the scenes' layer also wrapped runs without scenes; only runs with scenes carry it now.
+- One fight each, seed 801: Festergut and Rotface 10H, Saurfang, the Council, Halion, Valithria and Sindragosa 10N won. The Lich King 10N on seeds 1 to 10: 6 won (4 in the last report).
+- The 36 reference runs are identical.
+- New tests: world-sounds, engine-scenes, engine-gunship-shooters.
+- Looked at: the editor with the gunship (the talk, the boarding party on the deck), Saurfang, the professor on his balcony, Valithria's portals opening; the training page with Saurfang's talk, Deathwhisper's talk and its skip button, the Lich King's whole ending (his health set to 10 % by hand).
+
+## Gaps and not verified
+
+docs/GAPS.md, "Sounds, scenes and show spells". Nobody listened to the sounds: which entries start was read from the page. No AzerothCore reference run. The other bosses' win rates were not measured again beyond these.

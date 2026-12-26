@@ -118,7 +118,7 @@ export function heldAttachment(slot: 0 | 1 | 2, inventoryType: number, itemSheat
 export { blendedOrder } from "./BatchOrder.ts";
 
 /** What the renderer needs of an item from the client's Item.dbc (its look, its kind, where it hangs). */
-export interface ItemLook { display: number; inventoryType: number; sheath: number; itemClass?: number; subclass?: number }
+export interface ItemLook { display: number; inventoryType: number; sheath: number; itemClass?: number; subclass?: number; material?: number; soundSubclass?: number }
 
 /** An item model on one of the body's attachment points. */
 interface Held { attach: number; model: string; texture: string | undefined }
@@ -290,6 +290,8 @@ export class UnitRenderer {
   kitAnimation: (guid: bigint) => { id: number; since: number; loop: boolean } | undefined = () => undefined;
   /** An emote's animation (Emotes.dbc field 2), for an NPC's emote state. */
   emoteAnimation: (emote: number) => number | undefined = () => undefined;
+  /** A swing's animation began (its sounds). */
+  swingBegan: (attacker: WorldObject, swing: Swing, times: SwingTimes, since: number) => void = () => undefined;
   /** An animation's variants in an animation tier, the best first (AnimationData.dbc). */
   animationInTier: (id: number, tier: number) => readonly number[] = () => [];
   /** Each unit's stand state as last seen, the one before, and since when (the transitions). */
@@ -352,6 +354,7 @@ export class UnitRenderer {
       const { swing } = swung;
       const action = this.#action(model, attackAnimation(this.#inHand(object, 0), this.#inHand(object, 1), swing.offhand === true), swung.at);
       const times = action && model.swings.get(action.sequence);
+      if (times) this.swingBegan(object, swing, times, swung.at);
       if (action && free) state.action = { ...action, ...(slowed(swing) && times?.hit !== undefined ? { slowAt: times.hit } : {}) };
       if (swing.victim !== undefined && times) {
         const waiting = (this.#reactions.get(swing.victim) ?? []).filter((r) => now - r.at < FIGHTING), avoided = avoidance(swing);

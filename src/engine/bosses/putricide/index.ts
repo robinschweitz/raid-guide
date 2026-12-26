@@ -35,6 +35,7 @@ export const putricide: BossModule = {
     cut: { top: 14, view: 22 },
     lines: [],
     castBarHeight: 7,
+    sounds: { ambience: 501, music: 557 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).

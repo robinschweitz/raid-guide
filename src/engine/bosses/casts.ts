@@ -20,10 +20,12 @@ export const MODULE_CASTS: readonly number[] = [
   71405, 71815, 71718, 72040, 72053, 72037, 72039,
   // Valithria's scourge: Frostbolt Volley, Fireball, Suppression, Acid Burst.
   70759, 70754, 70588, 70744,
+  // Valithria: Dreamslip.
+  71196,
   // Sindragosa: Frost Breath (both), Tail Smash, Blistering Cold.
   69649, 73061, 71077, 70123,
-  // The Lich King: Infest, Remorseless Winter, Quake, Pain and Suffering, Defile, Vile Spirits; Soul Shriek, Shockwave, Enrage, Life Siphon, Soul Rip.
-  70541, 68981, 72262, 72133, 72762, 70498, 69242, 72149, 72143, 73488, 69397,
+  // The Lich King: Infest, Remorseless Winter, Quake, Pain and Suffering, Defile, Vile Spirits; Soul Shriek, Shockwave, Enrage, Life Siphon, Soul Rip; Summon Drudge Ghouls, Summon Shambling Horror.
+  70358, 70372, 70541, 68981, 72262, 72133, 72762, 70498, 69242, 72149, 72143, 73488, 69397,
   // Halion: Flame Breath, Dark Breath, Twilight Phasing, Twilight Division.
   74525, 74806, 74808, 75063,
   // The gunships: Hurl Axe, Rocket Artillery, Below Zero.

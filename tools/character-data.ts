@@ -47,6 +47,29 @@ const dbc = (file: string): Dbc => {
   return new Dbc(bytes, file);
 };
 
+// `node tools/character-data.ts casts`: the boss modules' casts alone, from the client's Spell.dbc, into the file there is (no database).
+function moduleCastRecords(spellDbc: Dbc) {
+  const out: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number;
+    attributes: number; attributesEx: number[]; effects: { effect: number; aura: number; target: number; targetB: number }[] }> = {};
+  for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS, ...MODULE_DEBUFFS, ...CROWD_CONTROL_CASTS]) {
+    const row = spellDbc.row(id);
+    if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
+    out[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),
+      interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33), dispel: spellDbc.u32(row, 2), attributes: spellDbc.u32(row, 4),
+      attributesEx: [5, 6, 7, 8, 9, 10, 11].map((f) => spellDbc.u32(row, f)),
+      effects: [0, 1, 2].filter((e) => spellDbc.u32(row, 71 + e) !== 0).map((e) => ({ effect: spellDbc.u32(row, 71 + e), aura: spellDbc.u32(row, 95 + e), target: spellDbc.u32(row, 86 + e), targetB: spellDbc.u32(row, 89 + e) })) };
+  }
+  return out;
+}
+
+if (process.argv[2] === "casts") {
+  const data = JSON.parse(readFileSync(OUT, "utf8"));
+  data.moduleCasts = moduleCastRecords(dbc("Spell.dbc"));
+  writeFileSync(OUT, `${JSON.stringify(data, null, 1)}\n`);
+  console.log(`${OUT}: ${Object.keys(data.moduleCasts).length} module casts`);
+  process.exit(0);
+}
+
 // ---- base stats (ObjectMgr.cpp l.4765, l.4791) ----
 const classes: Record<string, { id: number; hp: number; mana: number; stats: number[] }> = {};
 const byId = new Map(Object.entries(CLASS_IDS).map(([cls, id]) => [id, cls]));
@@ -1888,16 +1911,7 @@ for (const [key, s] of Object.entries(specs)) {
 // Spell::CheckCasterAuras' reads of a module's cast (S l.7144–7216: SPELL_ATTR6_NOT_AN_ATTACK, SPELL_ATTR1_IMMUNITY_PURGES_EFFECT,
 // SPELL_ATTR5_ALLOW_WHILE_STUNNED, _CONFUSED, _FLEEING; creature.ts moduleCastRefusal; the crowd control on the cultists, 17 Dec 2026).
 // SpellInfoCorrections touches none of MODULE_INSTANTS' cultist spells nor the cultists' casts (read 17 Dec 2026).
-const moduleCasts: Record<number, { name: string; school: number; preventionType: number; interruptFlags: number; channelInterruptFlags: number; dispel: number;
-  attributes: number; attributesEx: number[]; effects: { effect: number; aura: number; target: number; targetB: number }[] }> = {};
-for (const id of [...MODULE_CASTS, ...MODULE_INSTANTS, ...MODULE_DEBUFFS, ...CROWD_CONTROL_CASTS]) {
-  const row = spellDbc.row(id);
-  if (row === undefined) throw new Error(`module cast ${id} (bosses/casts.ts) is not in Spell.dbc`);
-  moduleCasts[id] = { name: spellDbc.localized(row, 136, "enGB"), school: spellDbc.u32(row, 225), preventionType: spellDbc.u32(row, 214),
-    interruptFlags: spellDbc.u32(row, 31), channelInterruptFlags: spellDbc.u32(row, 33), dispel: spellDbc.u32(row, 2), attributes: spellDbc.u32(row, 4),
-    attributesEx: [5, 6, 7, 8, 9, 10, 11].map((f) => spellDbc.u32(row, f)),
-    effects: [0, 1, 2].filter((e) => spellDbc.u32(row, 71 + e) !== 0).map((e) => ({ effect: spellDbc.u32(row, 71 + e), aura: spellDbc.u32(row, 95 + e), target: spellDbc.u32(row, 86 + e), targetB: spellDbc.u32(row, 89 + e) })) };
-}
+const moduleCasts = moduleCastRecords(spellDbc);
 // The boss modules' creatures (src/engine/bosses/entries.ts) and their other difficulties' entries (creature_template
 // difficulty_entry_1–3, by Difficulty RAID_DIFFICULTY_10MAN_NORMAL 0 … 25MAN_HEROIC 3; Creature::InitEntry takes the difficulty's
 // template, whose CreatureImmunitiesId LoadTemplateImmunities applies, CR l.700, l.2271–2305), each with its creature_immunities row (SpellMgr::LoadCreatureImmunities SM l.65–106: MechanicsMask is a

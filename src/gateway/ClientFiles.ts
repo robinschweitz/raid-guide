@@ -5,7 +5,7 @@
 import { ClientArchives } from "./ClientArchives.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 
-/** Which file types each served root holds. Anything else in the archives (other sound, music, movies) is not served. */
+/** Which file types each served root holds. Anything else in the archives (movies) is not served. */
 const ROOTS: readonly [root: string, extensions: ReadonlySet<string>][] = [
   // Models too: the quest markers (Interface\Buttons\TalkToMe.m2 & co.) and the glue screens' scenes.
   ["interface\\", new Set([".lua", ".xml", ".toc", ".blp", ".xsd", ".m2", ".skin", ".anim"])],
@@ -25,8 +25,8 @@ const ROOTS: readonly [root: string, extensions: ReadonlySet<string>][] = [
   // Particle and effect textures and models (Particles\Green_Glow3.blp, the teleport's Particles\LoginFX.m2).
   ["particles\\", new Set([".m2", ".skin", ".anim", ".blp"])],
   ["environments\\", new Set([".m2", ".skin", ".anim", ".blp"])],
-  // Creature sounds: the bosses' voices (SoundEntries.dbc names them; a locale's archive holds its own).
-  ["sound\\creature\\",new Set([".wav", ".ogg", ".mp3"])],
+  // Voices (a locale's archive holds its own), spells, weapons, ambience and music, as SoundEntries.dbc names them.
+  ["sound\\", new Set([".wav", ".ogg", ".mp3"])],
 ];
 /** Single archive files outside those roots (read from the MPQ chain, never from the client's WTF folder). */
 const ARCHIVE_FILES = new Set(["wtf\\defaultbindings.wtf"]);

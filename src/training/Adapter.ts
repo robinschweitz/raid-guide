@@ -4,6 +4,8 @@
 
 import { bossOf } from "../engine/bosses/index.ts";
 import { arriving } from "../engine/roomObjects.ts";
+import { scenePlace } from "../engine/scene.ts";
+import { dress } from "./gestures.ts";
 import { inWorld } from "../engine/world.ts";
 import { pace } from "../engine/movement.ts";
 import type { World, Unit } from "../engine/types.ts";
@@ -18,32 +20,43 @@ import { companionDef, wearsOwner } from "./companions.ts";
 
 /** UNIT_FLAG_IN_COMBAT. */
 const IN_COMBAT = 0x80000;
+const RUN = 0x1, WALKING = 0x100;
+/** [I] A scene's creature walks up to this speed (yd/s: the Lich King's walk is 5), else it runs. */
+const WALK_BELOW = 5;
 
 export const guidOf = (unit: Unit): bigint => GUID_BASE + BigInt(unit.id);
 
 export class Adapter {
   readonly #objects = new Map<number, WorldObject>();
+  /** The kind each unit was drawn as. */
+  readonly #kinds = new Map<number, string>();
   #seen = 0;
   /** The floor height under a point (the view's ground), for the engine's flat positions. */
   ground: (x: number, y: number) => number = () => 42;
   /** The unit the player moves itself (the Mover draws it); its paths are not taken from the stream. */
   controlled: number | null = null;
 
-  /** Takes the stream events since the last call and the units' current fields. */
-  sync(world: World, now: number): void {
+  /** Takes the stream events since the last call and the units' current fields; `ahead`: how long (ms) after the world's last step this frame is. */
+  sync(world: World, now: number, ahead = 0): void {
     this.#world = world;
     const events = world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(world, events[this.#seen]!, now);
     this.#rides = bossOf(world.boss!).rides?.(world) ?? {};
     for (const unit of inWorld(world)) {
-      const object = this.#objects.get(unit.id);
+      let object = this.#objects.get(unit.id);
       if (!object) continue;
+      // Another kind of creature now (a portal that has opened).
+      if (this.#kinds.get(unit.id) !== unit.kind) {
+        const next = this.#create(unit, world);
+        if (next) { this.#objects.set(unit.id, next); object = next; }
+      }
       object.fields.set(F.UNIT_FIELD_HEALTH, Math.max(0, Math.round(unit.hp)));
       object.fields.set(F.UNIT_FIELD_MAXHEALTH, Math.round(unit.maxHp));
       const target = unit.target === null ? 0n : GUID_BASE + BigInt(unit.target);
       object.fields.set(F.UNIT_FIELD_TARGET, Number(target & 0xffffffffn));
       object.fields.set(F.UNIT_FIELD_TARGET + 1, Number(target >> 32n));
       object.fields.set(F.UNIT_FIELD_FLAGS, world.combatStart !== null && unit.alive ? IN_COMBAT : 0);
+      dress(object, unit.shows);
       if (unit.id !== this.controlled) setAirborne(object, unit.alive && (unitDef(world, unit)?.flies === true || airborne(unit.z, this.ground(unit.pos.x, unit.pos.y))));
       if (object.path && unit.id !== this.controlled) this.#repace(unit, object, now);
       // A unit standing still sits where the engine has it (a start's placement, a stop).
@@ -51,10 +64,17 @@ export class Adapter {
         object.position.x = unit.pos.x;
         object.position.y = unit.pos.y;
         object.position.facing = unit.facing;
-        const way = arriving(bossOf(world.boss!), world, unit);
-        if (way) object.position = { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing };
+        const module = bossOf(world.boss!), way = scenePlace(world, module, unit, ahead) ?? arriving(module, world, unit);
+        if (way) {
+          object.position = { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing };
+          // The legs of a scene's walk.
+          const speed = "speed" in way ? way.speed : 0;
+          object.moveFlags = speed > 0 ? (speed <= WALK_BELOW ? RUN | WALKING : RUN) : 0;
+        }
         else if (unit.z !== undefined && this.#rides[unit.id] !== undefined) object.position.z = unit.z;
         else if (unit.z !== undefined && unit.kind === "boss" && world.run?.counting) object.position.z = unit.z;
+        // What the boss's script has in the air without a way of its own (the professor over his balcony).
+        else if (unit.z !== undefined && unit.fly && unit.kind !== "player") object.position.z = unit.z;
       }
     }
   }
@@ -155,6 +175,7 @@ export class Adapter {
   }
 
   #create(unit: Unit, world: World): WorldObject | undefined {
+    this.#kinds.set(unit.id, unit.kind);
     // A creature that wears a player's look is drawn as that player.
     const own = isCompanion(unit) ? { entry: companionEntry(unit), owner: world.units[unit.owner!]! } : undefined;
     const def = own ? companionDef(own.entry, unit.id, own.owner) : unitDef(world, unit), worn = own && wearsOwner(own.entry) ? own.owner.id : def?.wears?.(unit), look = worn === undefined ? unit : world.units[worn]!;

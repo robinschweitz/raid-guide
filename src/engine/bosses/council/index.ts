@@ -10,6 +10,7 @@ import { inWorld } from "../../world.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
+import { intro } from "./scene.ts";
 import {
   COUNCIL, EVENT_FLAME, EVENT_INVOCATION, EVENT_KINETIC_BOMB, EVENT_SHADOW_RESONANCE, EVENT_SHOCK_VORTEX, EVENT_SPARKS, ballPursuits, burning, councilAI, damageTaken, died,
   empowered, engage, harmless, lowestBomb, marks, nucleiOnTank, sparkFront, spawnCouncil, vortexIn, links,
@@ -32,6 +33,7 @@ export const councilModule: BossModule = {
     cut: { top: 14, view: 22 },
     lines: [],
     castBarHeight: 5,
+    sounds: { ambience: 502, music: 561 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
@@ -97,6 +99,9 @@ export const councilModule: BossModule = {
     boss: { entry: 37970, display: 30858, ...prince },
     keleseth: { entry: 37972, display: 30857, ...prince },
     taldaram: { entry: 37973, display: 30856, ...prince },
+    // Who wakes them (scene.ts); her bytes1 50331648 is the flying tier. The orb is a trigger, NPC_FLOATING_TRIGGER, with display 11686.
+    queen: { entry: 38004, display: 31093, flies: true, attackable: false, staysDead: false, inert: true },
+    bloodOrb: { entry: 30298, display: 11686, flies: true, attackable: false, staysDead: false, inert: true },
     darkNucleus: { entry: 38369, display: 31196, attackable: true, staysDead: false },
     flameBall: { entry: 38332, display: 26767, flies: true, auras: [71706], attackable: false, staysDead: false },
     infernoBall: { entry: 38451, display: 26767, flies: true, auras: [71706, 71709], attackable: false, staysDead: false },
@@ -129,6 +134,7 @@ export const councilModule: BossModule = {
     bombHeight: lowestBomb,
     vortexIn,
   },
+  intro,
   spawn: (world, at, facing) => spawnCouncil(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [councilAI], effects: [] },

@@ -10,7 +10,7 @@
 // timeline runs over it, playing or dragged forward in small steps (up to GO_STEP), not after a jump.
 // The kits play on wall time, so a whirl keeps turning while the timeline is paused.
 
-import { SpellVisuals } from "../world/SpellVisuals.ts";
+import { SpellVisuals, type ActiveKit } from "../world/SpellVisuals.ts";
 import type { SpellRecordLike } from "../training/Visuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import type { StreamEvent } from "../engine/stream.ts";
@@ -51,6 +51,12 @@ export class FrameVisuals {
   #lastT: number | null = null;
   /** Takes a white swing the timeline ran over (set by WorldMap: the view animates it). */
   swing: (attacker: bigint, swing: Swing) => void = () => undefined;
+  /** Takes the gestures among the events the timeline ran over (set by WorldMap). */
+  gestures: (events: readonly StreamEvent[], from: number, to: number) => void = () => undefined;
+  /** The timeline went elsewhere (set by WorldMap: what sounded is past). */
+  jumped: (events: readonly StreamEvent[], to: number) => void = () => undefined;
+  /** Takes a spell kit that began (set by WorldMap: its sound). */
+  began: (kit: ActiveKit) => void = () => undefined;
   /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
   ground: (x: number, y: number) => number = () => { throw new Error("FrameVisuals.ground is set by WorldMap"); };
 
@@ -80,6 +86,7 @@ export class FrameVisuals {
       ],
       areas: () => [...(this.#props?.areas() ?? [])],
       links: () => linkGuids(this.#links),
+      began: (kit) => this.began(kit),
       untinted: (g) => this.#units.some((u) => u.untinted && guid(u.id) === g),
       log,
     });
@@ -114,9 +121,10 @@ export class FrameVisuals {
       const from = firstAfter(run.events, last), to = firstAfter(run.events, run.t);
       const gos = playGos(run.events, from, to, this.#bus, this.system, guid, this.ground);
       playSwings(run.events, from, to, guid, this.swing);
+      this.gestures(run.events, from, to);
       // A go ends its caster's cast (SpellVisuals releases the precast kit).
       for (const go of gos) if (this.#held.get(guid(go.unit)) === go.spell) this.#held.delete(guid(go.unit));
-    }
+    } else if (run && last !== null && run.t !== last) this.jumped(run.events, firstAfter(run.events, run.t));
     const now = new Map<bigint, number>();
     if (run) for (const cast of castsAt(run.events, run.t, () => true, [])) if (cast.ms > 0 && !this.#channels(cast.unit, cast.spell)) now.set(guid(cast.unit), cast.spell);
     for (const [caster, spell] of this.#held) {

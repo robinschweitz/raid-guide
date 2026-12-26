@@ -42,6 +42,10 @@ export const VALITHRIA = {
   spells: {
     corruption: 70904,          // on her for the whole fight
     suppression: 70588,         // a Suppresser's channel: she takes 10 % less healing for each
+    // What stands where a portal will be, and what it glows with once open (creature_template_addon 38186, 37945; heroic 38429, 38430).
+    portalSoon: 71304, portalOpen: 70763, portalSoonHeroic: 71986, portalOpenHeroic: 71994,
+    archmageChannel: 70602,     // the first archmages' hold on her (l.717)
+    dreamSlip: 71196,           // she leaves (l.447)
     dreamPortal: 72224,         // three (25 players: eight) portals announce themselves
     dreamState: DREAM_STATE,    // who has gone through: 20 s in the dream, flying
     emeraldVigor: 70873,        // a dream cloud: mana, healing and damage, a stack each
@@ -165,6 +169,8 @@ interface HerState {
   nightmareAt: number;
   /** Fully healed: Dreamwalker's Rage has begun. */
   doneAt: number | null;
+  /** She has begun to leave (Dream Slip). */
+  slipped?: boolean;
   high: boolean;
 }
 interface AddState { script: "valithriaAdd"; timers: Timer[]; opened?: boolean; wasteAt?: number; bursting?: number; first?: true }
@@ -287,15 +293,16 @@ function announcePortals(world: World, boss: Unit): void {
   for (let i = 0; i < VALITHRIA.portals[size(world)]; i++) {
     const angle = (3 * Math.PI) / 2 + (range(world.rng, 0, 10000) / 10000) * (is25(world) ? 2 * Math.PI : Math.PI);
     const pos = offset(boss.pos, angle, p.near + (range(world.rng, 0, 10000) / 10000) * (p.far - p.near));
-    addUnit(world, {
-      kind: "portal", name: "Dream Portal", level: 80, pos, z: floor(pos), facing: angle, combatReach: 0, runSpeed: 0, maxHp: 1, summoner: boss.id,
+    const gate = addUnit(world, {
+      kind: "portalSoon", name: "Dream Portal", level: 80, pos, z: floor(pos), facing: angle, combatReach: 0, runSpeed: 0, maxHp: 1, summoner: boss.id,
       ai: { script: "valithriaPortal", opens: world.time + p.announced, until: world.time + p.announced + p.open } satisfies PortalState as unknown as Record<string, unknown>,
     });
+    addAura(world, gate, isHeroic(world) ? S.portalSoonHeroic : S.portalSoon, Infinity, gate);
   }
   emit(world, { e: "spell", unit: boss.id, spell: S.dreamPortal, target: null });
 }
 export const portals = (world: World): { unit: Unit; opens: number; until: number }[] =>
-  inWorld(world).filter((u) => u.kind === "portal").map((unit) => ({ unit, opens: portal(unit).opens, until: portal(unit).until }));
+  inWorld(world).filter((u) => u.kind === "portal" || u.kind === "portalSoon").map((unit) => ({ unit, opens: portal(unit).opens, until: portal(unit).until }));
 /** Whether `who` may step through now, and does (npc_spellclick_spells: 70766 on who clicks; the portal is used up). */
 export function stepThrough(world: World, who: Unit, gate: Unit): boolean {
   if (gate.kind !== "portal" || !inWorld(world).includes(gate) || portal(gate).opens > world.time || !who.alive || dreaming(who)) return false;
@@ -356,12 +363,17 @@ export const valithriaAI: System = (world) => {
     if (!ai.engaged && healer) engage(world, boss, healer);
     if (!ai.engaged) return;
   }
-  if (ai.doneAt !== null) return;
+  if (ai.doneAt !== null) {
+    // EVENT_DREAM_SLIP, 3.5 s after her thanks (l.338, l.447).
+    if (!ai.slipped && t >= ai.doneAt + 3500) { ai.slipped = true; startCast(world, boss, S.dreamSlip, 3000, boss.id); }
+    endCast(world, boss);
+    return;
+  }
   if (boss.hp >= boss.maxHp) {
     ai.doneAt = t;
     emit(world, { e: "say", unit: boss.id, text: VALITHRIA.texts.success });
     emit(world, { e: "spell", unit: boss.id, spell: S.dreamwalkersRage, target: null });
-    for (const u of inWorld(world)) if (isAdd(u) || u.kind === "portal") despawn(world, u);
+    for (const u of inWorld(world)) if (isAdd(u) || u.kind === "portal" || u.kind === "portalSoon") despawn(world, u);
     return;
   }
   if (!ai.high && boss.hp >= boss.maxHp * 0.75) { ai.high = true; emit(world, { e: "say", unit: boss.id, text: VALITHRIA.texts.high }); }
@@ -373,7 +385,11 @@ export const valithriaAI: System = (world) => {
       schedule(ai.timers, world.rng, t, event, waveGap(event, ++ai.waves[event]! - 1));
     }
   }
-  for (const p of portals(world)) if (t >= p.until) despawn(world, p.unit);
+  for (const p of portals(world)) {
+    if (t >= p.until) { despawn(world, p.unit); continue; }
+    const soon = isHeroic(world) ? S.portalSoonHeroic : S.portalSoon;
+    if (t >= p.opens && hasAura(p.unit, soon)) { p.unit.kind = "portal"; removeAura(world, p.unit, soon); addAura(world, p.unit, isHeroic(world) ? S.portalOpenHeroic : S.portalOpen, Infinity, p.unit); }
+  }
   dreamStep(world, boss);
   if (isHeroic(world) && t >= ai.nightmareAt) {
     ai.nightmareAt += 3000;
@@ -621,8 +637,9 @@ export const spraying = (world: World): { id: number; victim: number; pos: Vec; 
     return { id: u.id, victim: victim.id, pos: u.pos, facing: angleTo(u.pos, victim.pos), half: SPRAY_HALF, range: SPRAY_RANGE + u.combatReach + 1.5 };
   });
 
-/** The Suppressers' channels at her (70588), a beam each. */
+/** The Suppressers' channels at her (70588), a beam each; before the fight the archmages' (70602). */
 export const links = (world: World): Link[] => {
   const boss = inWorld(world).find((u) => u.kind === "valithria");
+  if (boss?.alive && !her(boss).engaged) return inWorld(world).filter((u) => u.alive && u.kind === "archmage").map((u) => ({ from: u.id, to: [boss.id], spell: S.archmageChannel, kit: "channel" }));
   return boss?.alive ? inWorld(world).filter((u) => u.alive && u.kind === "suppresser" && u.cast?.spell === S.suppression).map((u) => ({ from: u.id, to: [boss.id], spell: S.suppression, kit: "channel" })) : [];
 };

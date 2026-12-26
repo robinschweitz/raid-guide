@@ -16,6 +16,7 @@ import { stopMoving } from "../../movement.ts";
 import { zoneUnits } from "../../pet.ts";
 import type { Front, Pursuit, Zone } from "../../boss.ts";
 import { meleeModifier } from "../risingGodsMelee.ts";
+import { professorComes, professorOr, professorSays, WATCH } from "../professor.ts";
 
 export const ROTFACE = {
   entry: 36627, littleEntry: 36897, bigEntry: 36899,
@@ -68,6 +69,7 @@ export const ROTFACE = {
     stickyOozeHit: 69778,       // 6 yd, every second; −50 % speed
   },
   /** creature_text groups (ScriptTexts l.24–37). SAY_PRECIOUS_DIES 0 is the trash's. */
+  professorTexts: { flood: 2, death: 3 },
   texts: { aggro: 1, emoteSlimeSpray: 2, slimeSpray: 3, emoteExplosion: 4, explosion: 5, kill: 6, death: 8, emoteInfection: 9 },
   sprayHalf: (12 * Math.PI) / 180, floodRadius: 25, puddleRadius: 6, explosionRadius: 6, vileGasRadius: 8, radiatingRadius: 10, mergeRadius: 8,
   /**
@@ -184,6 +186,7 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   schedule(ai.timers, rng, t, EVENT_ROTFACE_OOZE_FLOOD, 8000);
   if (isHeroic(world)) { if (rg) schedule(ai.timers, rng, t, EVENT_ROTFACE_VILE_GAS, RISING_GODS.firstVileGas); else schedule(ai.timers, rng, t, EVENT_ROTFACE_VILE_GAS, 15000, 20000); }
   ai.floodStage = range(rng, 0, 3);
+  professorComes(world, "rotface");
   emit(world, { e: "combat", on: true });
   emit(world, { e: "say", unit: boss.id, text: ROTFACE.texts.aggro });
   boss.swingAt = t;
@@ -222,6 +225,7 @@ function execute(world: World, boss: Unit, event: number): void {
     }
     case EVENT_ROTFACE_OOZE_FLOOD: // l.300–309: 69783's pipes pour 5 s, then its puddles' 69789 hurts for 20 s
       emit(world, { e: "spell", unit: boss.id, spell: S.oozeFlood, target: null });
+      professorSays(world, ROTFACE.professorTexts.flood); // l.302–304
       ai.floods.push({ quarter: ai.floodStage, from: t + 5000, until: t + 25000, next: t + 5000 });
       ai.floodStage = (ai.floodStage + 1) % 4;
       schedule(ai.timers, rng, t, EVENT_ROTFACE_OOZE_FLOOD, rg ? RISING_GODS.oozeFlood : 25000);
@@ -231,8 +235,10 @@ function execute(world: World, boss: Unit, event: number): void {
       const far = all.filter((p) => dist(p.pos, boss.pos) > 5 + boss.combatReach + p.combatReach);
       const pool = far.length >= (is25(world) ? 8 : 3) ? far : all;
       for (const target of shuffle(rng, pool).slice(0, rg ? RISING_GODS.vileGasTargets : 1)) {
-        emit(world, { e: "spell", unit: boss.id, spell: S.vileGas, target: target.id });
-        ai.gasFlying.push({ target: target.id, at: t + (dist(boss.pos, target.pos) / 20) * 1000 });
+        // From the professor on his balcony (l.321–322).
+        emit(world, { e: "spell", unit: professorOr(world, boss), spell: S.vileGas, target: target.id });
+        const from = WATCH.rotface, way = Math.hypot(target.pos.x - from.x, target.pos.y - from.y, (target.z ?? ROTFACE.z) - from.z);
+        ai.gasFlying.push({ target: target.id, at: t + (way / 20) * 1000 });
       }
       if (rg) schedule(ai.timers, rng, t, EVENT_ROTFACE_VILE_GAS, RISING_GODS.vileGas[0], RISING_GODS.vileGas[1]);
       else schedule(ai.timers, rng, t, EVENT_ROTFACE_VILE_GAS, 15000, 20000);
@@ -469,6 +475,7 @@ export const oozesAI: System = (world) => {
 export function died(world: World, unit: Unit): void {
   if (unit.kind !== "boss" || unit.ai.script !== "rotface") return;
   emit(world, { e: "say", unit: unit.id, text: ROTFACE.texts.death });
+  professorSays(world, ROTFACE.professorTexts.death, 4500); // l.486
   for (const p of inWorld(world)) if (p.kind === "player") removeAura(world, p, S.mutatedInfection);
   for (const u of inWorld(world)) if (u.kind === "littleOoze" || u.kind === "bigOoze") despawn(world, u);
 }

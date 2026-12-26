@@ -68,7 +68,7 @@ test("the swing's moments are read from the model's events", () => {
     view.setUint32(list + 12, value, true);
     view.setUint32(value, times[i]!, true);
   });
-  assert.deepEqual([...parseSwingTimes(bytes, skeleton)], [[1, { avoid: 100, hit: 350 }]]);
+  assert.deepEqual([...parseSwingTimes(bytes, skeleton)], [[1, { avoid: 100, hit: 350, swing: 20, custom: 1 }]]);
 });
 
 test("a missed swing goes on at half its speed once it should have landed", () => {

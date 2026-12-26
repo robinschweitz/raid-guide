@@ -37,6 +37,7 @@ export const valithriaModule: BossModule = {
     cut: { top: 14, view: 40 },
     lines: [],
     castBarHeight: 5,
+    sounds: { ambience: 500, music: 559 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
@@ -63,7 +64,7 @@ export const valithriaModule: BossModule = {
   ],
   cap: 600,
   show: {
-    casts: [S.frostboltVolley, S.fireball, S.suppression, S.acidBurst],
+    casts: [S.frostboltVolley, S.fireball, S.suppression, S.acidBurst, S.dreamSlip],
     swings: [],
     hud: [S.corruption, S.suppression, S.dreamPortal, DREAM_STATE, S.emeraldVigor, S.twistedNightmares, S.nightmares, S.frostboltVolley, S.manaVoid, S.manaBurn, S.columnOfFrost, S.columnHit, S.fireball, S.layWaste,
       S.layWasteHit, S.acidBurst, S.corrosion, S.gutSpray, S.fleshRot, S.rotWormSpawner, S.dreamwalkersRage],
@@ -109,7 +110,9 @@ export const valithriaModule: BossModule = {
     // 70904 Corruption, the dark ritual about her (creature_template_addon).
     boss: { entry: VALITHRIA.entry, display: 30318, attackable: false, staysDead: true, auras: [70904] },
     ...Object.fromEntries(ADD_KINDS.map((kind) => [kind, { entry: ADDS[kind].entry, display: DISPLAYS[kind], attackable: true, staysDead: false, controlled: true as const }])),
-    portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true, auras: [70763] },
+    // What stands where a portal is about to open (38186, an invisible one): nothing but its glow.
+    portalSoon: { entry: 37945, display: 11686, attackable: false, staysDead: false, inert: true },
+    portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true },
   },
   timers: { portals: EVENT_PORTALS, skeleton: EVENT_SKELETON, suppresser: EVENT_SUPPRESSER, archmage: EVENT_ARCHMAGE, abomination: EVENT_ABOMINATION, zombie: EVENT_ZOMBIE },
   conditionLabels: {

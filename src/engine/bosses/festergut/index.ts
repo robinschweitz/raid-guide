@@ -9,6 +9,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import { stacksOf } from "../../combat.ts";
 import texts from "./texts.json" with { type: "json" };
+import { PROFESSOR, professorAI } from "../professor.ts";
 import {
   EVENT_FESTERGUT_GOO, EVENT_GASTRIC_BLOAT, EVENT_GAS_SPORE, EVENT_INHALE_BLIGHT, EVENT_VILE_GAS, FESTERGUT, died, engage, festergutAI, gooPlaces, spawnFestergut, gasThinness
 } from "./script.ts";
@@ -30,9 +31,10 @@ export const festergut: BossModule = {
     // A flat floor over the whole round room (baked from map 631 on 24 Dec 2026: 360.4 everywhere), so no height field.
     floor: 360.4,
     probe: 364,
-    cut: { top: 14, view: 22 },
+    cut: { top: 14, view: 31 },
     lines: [],
     castBarHeight: 7,
+    sounds: { ambience: 501, music: 557 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
     objects: [
@@ -94,7 +96,7 @@ export const festergut: BossModule = {
   texts: { names: texts.names, yells: texts.texts },
   spells: FESTERGUT.spells,
   // creature_template 36626 and its creature_template_model display.
-  units: { boss: { entry: 36626, display: 31006, attackable: true, staysDead: true } },
+  units: { boss: { entry: 36626, display: 31006, attackable: true, staysDead: true }, professor: PROFESSOR },
   timers: { inhale: EVENT_INHALE_BLIGHT, spores: EVENT_GAS_SPORE, vileGas: EVENT_VILE_GAS, bloat: EVENT_GASTRIC_BLOAT, goo: EVENT_FESTERGUT_GOO },
   conditionLabels: {
     timers: {
@@ -115,7 +117,7 @@ export const festergut: BossModule = {
   },
   spawn: (world, at, facing) => spawnFestergut(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
-  systems: { ai: [festergutAI], effects: [] },
+  systems: { ai: [festergutAI, professorAI], effects: [] },
   // Gastric Bloat: +10 % damage a stack for its holder (72219 effect 1).
   hooks: { died, done: (unit) => 1 + 0.1 * stacksOf(unit, S.gastricBloat) },
   triggers: [

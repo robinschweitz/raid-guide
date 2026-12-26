@@ -9,7 +9,7 @@ import { Dbc } from "../data/Dbc.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { ClientFiles } from "./ClientFiles.ts";
 
-const ITEM = { itemClass: 1, subclass: 2, display: 5, inventoryType: 6, sheath: 7 } as const;
+const ITEM = { itemClass: 1, subclass: 2, sound: 3, material: 4, display: 5, inventoryType: 6, sheath: 7 } as const;
 const DISPLAY = { icon: 5 } as const;
 
 export interface ItemRecord {
@@ -25,6 +25,10 @@ export interface ItemRecord {
   display: number;
   /** Where the item hangs when stowed: 1 back, 2 lower back (staves), 3 hip, 4 shield on the back, 0 nowhere. */
   sheath: number;
+  /** Material.dbc: what it is made of (its sound). */
+  material: number;
+  /** The weapon subclass it sounds like, where that is another (Wow.exe 0x4d0540). */
+  soundSubclass?: number;
 }
 
 export class ItemRecords {
@@ -51,6 +55,8 @@ export class ItemRecords {
         icon: icon ? `Interface\\Icons\\${icon}` : "",
         display: items.u32(row, ITEM.display),
         sheath: items.u32(row, ITEM.sheath),
+        material: items.u32(row, ITEM.material),
+        ...(items.i32(row, ITEM.sound) >= 0 ? { soundSubclass: items.i32(row, ITEM.sound) } : {}),
       });
     }
     return records;

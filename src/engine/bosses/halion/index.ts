@@ -6,6 +6,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
+import { intro } from "./scene.ts";
 import {
   ADDS, beamLines, beamZones, bodyOf, bossFor, burning, damageLands, died, engage, enterGate, EVENT_BREATH, EVENT_COMBUSTION, EVENT_METEOR, footing, GATE_PLACES, gateOf, gateSafe, gates, HALION, halion, halionAI, inRealm, keepOff, phaseOf,
   spawnHalion, waitsForDistance, wheel, REALM, links, orbMarks,
@@ -27,6 +28,7 @@ export const halionModule: BossModule = {
     cut: { top: 40, view: 70 },
     lines: [],
     castBarHeight: 16,
+    sounds: { ambience: 363, music: 566 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\loadscreenrubysanctum",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
@@ -44,6 +46,8 @@ export const halionModule: BossModule = {
     [S.pulse]: { entry: 40083, display: 32754, auras: [], aloft: true },
     // The meteor's mark on the ground until it lands (l.239).
     [S.meteor]: { entry: 40029, display: 11686, auras: [74641] },
+    // What stands on its place afterwards and burns (74713, l.837).
+    [S.meteorFire]: { entry: 40029, display: 11686, auras: [74713] },
     [S.flame]: { entry: 40041, display: 11686, auras: [74718] },
     [S.combustionGround]: { entry: 40001, display: 16946, auras: [74629], size: (radius) => radius / 6 },
     [S.consumptionGround]: { entry: 40135, display: 16946, auras: [74803], size: (radius) => radius / 6 },
@@ -71,7 +75,7 @@ export const halionModule: BossModule = {
       { spell: S.darkBreath, mark: "bar", color: "#a05ad8" },
     ],
     icons: { meteor: S.meteor, combustion: S.combustion, consumption: S.consumption, cutter: S.cutter, realm: S.realm, leave: S.leaveRealm, division: S.division, portal: S.realm, inferno: S.blazing },
-    zones: [S.meteor, S.flame, S.combustionGround, S.consumptionGround, S.cutterHit],
+    zones: [S.meteor, S.meteorFire, S.flame, S.combustionGround, S.consumptionGround, S.cutterHit],
   },
   checks: [
     { id: "cutterHits", show: "count", bad: 1, batch: "sum", label: { enGB: "{spell:74768}: hits on players", deDE: "{spell:74768}: Treffer auf Spieler" }, measure: hits(S.cutterHit) },
@@ -87,6 +91,8 @@ export const halionModule: BossModule = {
     twilight: { entry: HALION.twilightEntry, display: 31952, attackable: true, staysDead: true, faction: 14 },
     inferno: { entry: ADDS.inferno.entry, display: 12129, attackable: true, staysDead: false, faction: 834 },
     ember: { entry: ADDS.ember.entry, display: 1070, attackable: true, staysDead: false, faction: 834 },
+    // npc_halion_controller 40146, a trigger: the pillar and the blast he comes with (scene.ts).
+    controller: { entry: 40146, display: 11686, attackable: false, staysDead: false, inert: true },
     // The portals are game objects (202794–202796, display 1327; the first is 2.5 times as large, not built). `display` marks the unit as one to draw.
     portal: { entry: 202795, display: 1327, object: { display: 1327, size: 2 }, attackable: false, staysDead: false, inert: true },
   },
@@ -104,6 +110,7 @@ export const halionModule: BossModule = {
     },
   },
   counters: { phase: (world) => { const b = halion(world); return b ? phaseOf(b) : 1; }, body: (world) => { const b = halion(world); return b ? bodyOf(b) : 50; } },
+  intro,
   spawn: (world, at, facing) => spawnHalion(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   bossFor,

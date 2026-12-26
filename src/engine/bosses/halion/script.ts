@@ -42,7 +42,7 @@ export const HALION = {
   twilightTexts: { spheres: 1, phaseThree: 2, deeper: 3, outward: 4, warn: 5, kill: 6 },
   spells: {
     cleave: 74524, tailLash: 74531, flameBreath: 74525, darkBreath: 74806,
-    meteor: 74637, meteorHit: 74648, meteorFire: 74712, flame: 74717,
+    meteor: 74637, meteorHit: 74648, meteorFire: 74712, flame: 74717, combustionSummon: 74610,
     combustion: 74562, combustionMark: 74567, combustionBlast: 74607, combustionGround: 74630, combustionBurn: 75883,
     consumption: 74792, consumptionMark: 74795, consumptionBlast: 74799, consumptionGround: 74802,
     phasing: 74808, division: 75063, realm: 74807, leaveRealm: 74812,
@@ -294,6 +294,8 @@ function endMark(world: World, boss: Unit, m: HalionState["marks"][number]): voi
     // 74607 throws away (KNOCK_BACK 350/100: 35 yd/s along, 10 up), 74799 pulls in; [I] whom it pulls is left standing: he is in the ground already.
     if (u.alive && u !== p && u.kind === "player" && m.fire) throwFrom(world, u, at, thrown(at, u.pos), 10);
   }
+  // 74610, cast by its bearer: the ring of fire round the spot (l.1340); 74800 of the other has no look.
+  if (m.fire) emit(world, { e: "spell", unit: p.id, spell: S.combustionSummon, target: null, at: { ...at } });
   // 70507: +10 % of the size a stack; 6 yd and 25 s … 74610's and 74800's minute.
   ai.pools.push({ id: 700 + ai.laid++, pos: at, radius: 6 * (1 + 0.1 * stacks), next: t + 1000, until: t + 60000, fire: m.fire });
 }
@@ -643,7 +645,7 @@ export function burning(world: World): { id: number; pos: Vec; radius: number; s
   const ai = his(boss), both = isHeroic(world) ? 1 | REALM : 0;
   return [
     ...(ai.meteor ? [{ id: ai.meteor.id, pos: ai.meteor.pos, radius: 13.5, spell: S.meteor, phase: 1 }] : []),
-    ...ai.fires.map((f) => ({ id: f.id, pos: f.pos, radius: FLAME.radius + 1.5, spell: S.flame, phase: 1 })),
+    ...ai.fires.map((f) => ({ id: f.id, pos: f.pos, radius: FLAME.radius + 1.5, spell: f.middle ? S.meteorFire : S.flame, phase: 1 })),
     ...ai.pools.map((p) => ({ id: p.id, pos: p.pos, radius: p.radius, spell: p.fire ? S.combustionGround : S.consumptionGround, phase: both || (p.fire ? 1 : REALM) })),
   ];
 }

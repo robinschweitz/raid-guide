@@ -235,6 +235,8 @@ function confusedStep(world: World, unit: Unit, move: Extract<Unit["move"], { ki
   }
 }
 
+/** [I] How much higher than the leap the floor of the landing may lie. */
+const LANDING_ABOVE = 3;
 /** The ground step MovePositionToFirstCollision walks the line with here (yd) [I]. */
 const COLLISION_STEP = 0.5;
 /** PathGenerator::SetPathLengthLimit(30) (FMG l.141) as a cap on the straight path's length [I: no path generator]. */
@@ -405,6 +407,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
       if (move.to !== undefined) { delete move.to; emit(world, stopEvent(unit)); }
       continue;
     }
+    // A jump over a gap goes through the air: what lies below on the way (a ship's hull) is no floor to follow; he lands on the far side's.
+    const airborne = move.kind === "point" && move.jump === true && move.over === true;
     if (move.kind === "point") {
       const step = move.speed * (move.jump || move.charge !== undefined ? 1 : pace(unit)) * seconds;
       if (unit.fly && move.z !== undefined && unit.z !== undefined) {
@@ -473,7 +477,9 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
       unit.facing = angleTo(unit.pos, target.pos);
     }
     // A walker stands on the floor wherever it is (a flier keeps its height).
-    if (ground && unit.z !== undefined && !unit.fly) unit.z = ground(unit.pos.x, unit.pos.y, unit.z) ?? unit.z;
+    if (!ground || unit.z === undefined || unit.fly) continue;
+    if (!airborne) unit.z = ground(unit.pos.x, unit.pos.y, unit.z) ?? unit.z;
+    else if (unit.move !== move) unit.z = ground(unit.pos.x, unit.pos.y, unit.z + LANDING_ABOVE) ?? unit.z;
   }
 }
 

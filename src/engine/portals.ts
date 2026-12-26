@@ -89,5 +89,8 @@ export function manOrder(world: World, run: RunState, portals: PortalDef, rule: 
   if (!crew.includes(unit.id)) return null;
   const free = seats.filter((s) => s.driver === null || !crew.includes(s.driver)), standing = crew.filter((id) => !seats.some((s) => s.driver === id));
   const seat = free[standing.indexOf(unit.id)];
-  return seat ? { ...order, mode: "mechanic", rule: rule.id, spot: { ...seat.unit.pos }, leash: 2, portal: seat.unit.id, urgent: true, why } : null;
+  if (!seat) return null;
+  // From another part of the room he comes through its portal first (acrossOrder), not straight over the gap.
+  const near = !portals.side || portals.side(unit.pos) === portals.side(seat.unit.pos);
+  return { ...order, mode: "mechanic", rule: rule.id, spot: { ...seat.unit.pos }, leash: 2, ...(near ? { portal: seat.unit.id } : {}), urgent: true, why };
 }

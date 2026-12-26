@@ -280,7 +280,7 @@ export interface Output {
   result: "boss" | "raid" | null;
   casts: { spell: number; count: number }[];
 }
-export function outputOf(events: readonly StreamEvent[], unit: number, spec: string, span: ReviewSpan): Output {
+export function outputOf(events: readonly StreamEvent[], unit: number, spec: string, span: ReviewSpan, ended: Output["result"] = resultOf(events, span)): Output {
   const kit = KITS[spec];
   if (!kit) throw new Error(`the review: no kit for ${spec} (specs.ts KITS)`);
   const kinds = new Map(eventsOf(events, "spawn").map((e) => [e.unit, e.kind]));
@@ -298,13 +298,15 @@ export function outputOf(events: readonly StreamEvent[], unit: number, spec: str
   return {
     combatMs: total(combatIntervals(events, span)), damage, healing, overheal, taken,
     deaths: eventsOf(events, "death").filter((e) => e.unit === unit && inSpan(span, e.t)).length,
-    result: resultOf(events, span),
+    result: ended,
     casts: [...casts].map(([spell, count]) => ({ spell, count })).sort((a, b) => b.count - a.count),
   };
 }
 
 /** What the review needs beside the stream: his unit and spec, his advisor's rotation, the span, the run's main tank at its end. */
-export interface ReviewInput { unit: number; spec: string; rotation: ResolvedRotation; span: ReviewSpan; mainTank: number | null }
+export interface ReviewInput { unit: number; spec: string; rotation: ResolvedRotation; span: ReviewSpan; mainTank: number | null;
+  /** How the fight ended (world.ts fightOver): Valithria is healed, the Lich King dies only at his ending's close; without it the deaths in the span decide. */
+  ended?: Output["result"] }
 /**
  * The review of one attempt (spec "The review" 1–5; "not exercised here" is T3's). `name`: his unit's, from its `spawn` event. `died`: when
  * he died in the span and stayed dead, else null: the words say so plainly, with its time, beside every figure his death shortens (uptime, output, idle
@@ -326,6 +328,6 @@ export function reviewOf(events: readonly StreamEvent[], input: ReviewInput): Re
     idle: idleOf(events, unit, span),
     procs: procsOf(events, unit, rotation, span),
     keptUp: keptUpOf(events, unit, keptUpList(rotation), holdersOf(events, unit, input.mainTank), span),
-    output: outputOf(events, unit, spec, span),
+    output: outputOf(events, unit, spec, span, input.ended),
   };
 }

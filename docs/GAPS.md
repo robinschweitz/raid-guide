@@ -3009,7 +3009,7 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
   - A unit's flinch is that of a fight (9) if it swung in the last 5 s, else the standing one (8) [I]; the client asks for its attack target.
   - The editor's swings run on wall time and only while it plays: a jump on the timeline shows none.
   - The model bots' damage each second carries spell 0 as a creature's swing at a creature does, and would show as a swing; no raid of ours has a model bot.
-  - Not built: the swing's sounds, the victim's kit flags that hold back a parry (0x71f560, 0x722180), feigned death at a dodge.
+  - Not built: the victim's kit flags that hold back a parry (0x71f560, 0x722180), feigned death at a dodge.
   - Not seen in the browser: the Imp, the Water Elemental, the Spirit Wolves.
 - CharProc 6, 7 (feign death), 8 (weapon trails), 9 (shards) and 15 (fade) are not built, nor are models' ribbons.
 - A building's furniture moves now; the doodads outside (trees, on the terrain) still stand in their rest pose, without animation, particles or bones that face the camera.
@@ -3022,8 +3022,7 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
 - With edge smoothing a few hundred of 307 200 pixels vary between two drawings of the same moment, most by 1 to 4 of 255 and at most by 29 (NVIDIA, Direct3D 11). They began to with the bone texture that
   holds every pose at once; without edge smoothing the picture is the same as before. Why the smoothing varies was not found.
 - Buildings (WMO) are drawn from both sides; whether the client leaves out their back faces by the material was not read in Wow.exe.
-- Spells cast only for show that are still missing: Lich King 72259 (the second winter), 70358, 70372, 72546, 73655, 71372, 72572; Lana'thel 71322, 72132, 72154; Saurfang 72195, 72176; Sindragosa 69700; Valithria 71304, 71986, 71196,
-  70602; Gunship 69660, 69192, 43897, 70104, 71188, 71193, 71195, 72525, 69652, 69634; Halion 74713, 74610, 76006, 76010; Putricide 72296; Lady Deathwhisper 43897 (her intro), 71341.
+- Spells cast only for show: see "Sounds, scenes and show spells" at the end.
 - A creature with several displays always takes the first; the server draws one.
 - The Lich King's Life Siphon (73489, heroic) was not seen in a run.
 - The colour fog fades to on modulating batches (white, grey) is the neutral one, not read in Wow.exe [I].
@@ -3040,10 +3039,24 @@ Every boss's creatures, spells, damage and timers once more against AzerothCore,
 - [I] The strength of the gunship's crew on Rising Gods (CREW_RISING_GODS 45).
 - **The bots win less with the true numbers:** on seeds 1 to 10 the Lich King 10N 4 (before 9), 25N 4 (5; one fight ran into the measuring limit and counts as lost), Halion 25N 3 (5). The Lich King's lost fights end in his last phase at 10 to 20 %: a tank falls to his swings, or the raid to the Vile Spirits' bursts.
 - Putricide: the first abomination after the pull sprays 12 to 18 players with Gut Spray, on Rising Gods 1 to 4: he stands in the crowd, partly because the Army of the Dead taunts him.
-- The gunship's bots do not shoot the enemy's gunners; the size of the captain's Cleave was not compared.
+- The size of the gunship captain's Cleave was not compared.
 - Valithria's adds live longer than on Rising Gods. Rotface's Radiating Ooze comes at another rate. Halion's fights in the Twilight Realm last longer.
-- **The Twilight Realm's screen effect** (src/world3d/ScreenFog.ts): the client steps its fog once a frame, ours 60 times a second; [I] the noise's gradients are not the client's, its picture is drawn unblended and smoothed. Its ambience (ScreenEffect.dbc field 8) is silent, as all sounds are.
-- Spells the scripts cast only for show and that the views do not show: the gunship 69660, 70397, 70403, 71201; the Council 71598, 70934, 71596, 55891; Lana'thel 71952, 70994, 71445; Valithria 71304, 71986, 70913 to 70915, 70936; Sindragosa 71039, 70122;
-  the Lich King 73220, 73213, 73330, 72350, 74081, 71797, 72305, 72546; Halion 74809, 76006, 76010, 78861, 74758, 40031.
-- The Lich King's ending (everyone falls at 10 %, Tirion breaks free) is not played: the fight is won there.
+- **The Twilight Realm's screen effect** (src/world3d/ScreenFog.ts): the client steps its fog once a frame, ours 60 times a second; [I] the noise's gradients are not the client's, its picture is drawn unblended and smoothed. Its ambience (ScreenEffect.dbc field 8) is not played.
+- Spells cast only for show: see "Sounds, scenes and show spells" at the end.
 - Developing: vite.config.ts imports the engine's playbook code, so each edit of a boss script restarts the page server; many at once left it hanging once.
+
+## Sounds, scenes and show spells (27 Dec 2026)
+
+Sounds (src/world/Sounds.ts, src/training/soundscape.ts), the talks before the fights and the Lich King's ending (src/engine/scene.ts and each boss's scene.ts), and the spells cast only for show are built. Still open:
+
+- **Sounds not built:** footsteps, the thud of a falling body (0x746610), fidgets, drawing and sheathing weapons, the sounds of the models' own events, the missiles' own sounds, EAX, a zone's intro music (WMOAreaTable.dbc field 8). A model's
+  sequences that lie in .anim files have no event times here. The creatures' aggro cry exists (Sounds.fights) and is not called.
+- [I] In the editor the point looked at listens. [I] A room whose building group has no ambience takes the building's (group -1).
+- Nobody listened to the pages: which entries start, and when, was read from the page (Sounds.played); how loud they are beside each other was not judged by ear.
+- **The talks:** Festergut, Rotface, Putricide, Lana'thel, Valithria and Sindragosa have no talk before the pull here. Saurfang's ending (Muradin and Varian), the Horde's versions, Orgrim's Hammer flying in, and Halion's burning trees are not built.
+- **The Lich King's ending:** the soulstorm's light (2508) and its black snow, the knock 72405 gives the dead, and the closing film are not built; Tirion's blows are his emote 38 every 2 s, not real swings. While a human plays, the ending can be skipped.
+- The batch simulator, the measurements and the reference runs play no scenes: the fight alone.
+- **Show spells that stay out.** Nothing to see in the client's tables (no visual): 71952, 70994, 71445, 71039, 70122, 70913 to 70915, 70936, 70397, 70403, 71201, 74809, 74800, 72178, 70753, 78861, 74758, 40031, 71596, 55891, 69125. Not in our fights: 72132, 72154 (a quest),
+  71322 (an evade). 72259 looks as 68981, which is shown. The gunship's 69660 is not shown.
+- **The gunship:** the ranged at the rail shoot the Axethrowers, not the Rocketeers beyond; the place at the rail and who shoots whom are the playbook's (server/playbooks/gunship.json).
+- The scene creatures (Muradin 37200, a marine 37830, Lana'thel 38004, the blood orb 30298, Tirion 38995, Frostmourne's trigger 38584, Terenas 38579, Halion's controller 40146) are not in the export of immunities and combat data: nobody can strike them.

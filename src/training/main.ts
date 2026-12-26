@@ -16,11 +16,17 @@ import { loadGlobalStrings, parseGlobalStrings } from "./GlobalStrings.ts";
 import { loadPetTextures } from "./petBar.ts";
 import { showStartPage, type StartCharacter, type StartChoice } from "./StartPage.ts";
 import { WorldTables } from "../data/WorldTables.ts";
-import { Voice } from "./Voice.ts";
+import { Sounds } from "../world/Sounds.ts";
+import { WebOutput } from "../world/WebOutput.ts";
+import { SoundTables } from "../data/SoundTables.ts";
+import { GUID_BASE } from "./unitObject.ts";
+import { enterRoom, playSounds, voices } from "./soundscape.ts";
 import type { ItemLook } from "../world3d/UnitRenderer.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import { buildScenario } from "../engine/scenario.ts";
 import { BOSSES, bossOf } from "../engine/bosses/index.ts";
+import { endingPlays, skipScene } from "../engine/scene.ts";
+import { Gestures } from "./gestures.ts";
 import { startOf } from "../engine/boss.ts";
 import { requireWords, type Playbook } from "../engine/playbook.ts";
 import { raidField, raidOf, sizedBook, sizeOf, withStandIn, type RaidSize } from "../engine/raid.ts";
@@ -204,7 +210,7 @@ async function boot(): Promise<void> {
   const seed = Number(params.get("seed") ?? Math.floor(Math.random() * 1e9));
   const watch = params.has("watch");
   const cls = params.get("cls");
-  const { world, systems } = buildScenario({ profile: "rising-gods", consumables: true, seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}), ...(humanSpec ? { controlledSpec: humanSpec } : {}) }) });
+  const { world, systems } = buildScenario({ profile: "rising-gods", consumables: true, scenes: true, seed, start, difficulty, playbook, ...(watch ? {} : { controlled: params.get("slot") ?? "mt", ...(cls ? { controlledClass: cls } : {}), ...(humanSpec ? { controlledSpec: humanSpec } : {}) }) });
   const me = inWorld(world).find((u) => u.ai.controlled);
   // The human's bar by his spec (actionBar.ts barOf; a spec without one is an error): none for a watcher, nor for a character
   // without a runner state (scenario.ts: no kit), who moves and nothing else.
@@ -228,8 +234,11 @@ async function boot(): Promise<void> {
     const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
     if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
     return (await response.json()) as SpellRecordLike[];
-  }, log);
+  }, log, (kit) => sounds?.kit(kit));
+  // Set once its tables are read (below).
+  let sounds: Sounds | undefined;
 
+  const gestures = new Gestures((emote) => tables.emoteAnimation(emote));
   const view = new WorldView({
     gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), animationFallbacks: (id) => tables.animationFallbacks(id), log,
     objects: () => [...adapter.objects(), ...props.objects()],
@@ -239,10 +248,12 @@ async function boot(): Promise<void> {
     halfMinutes: () => 12 * 60 * 2,
     screen: () => realmOf(module, me)?.screen,
     spellVisuals: () => visuals.system,
-    kitAnimation: (guid) => visuals.system.animation(guid),
+    kitAnimation: (guid) => visuals.system.animation(guid) ?? gestures.of(guid),
+    emoteAnimation: (emote) => tables.emoteAnimation(emote),
     unitAlpha: (guid) => visuals.system.alpha(guid),
     unitTint: (guid) => visuals.system.tint(guid),
     unitRate: (guid) => visuals.system.rate(guid),
+    swingBegan: (...swing) => sounds?.swing(...swing),
   });
   adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
   const overlay = new Overlay(view, world, module.room.probe, module);
@@ -258,11 +269,16 @@ async function boot(): Promise<void> {
   const iconUrl = iconUrlOf;
   await itemsReady.catch((error: unknown) => log("item records", error));
   const strings = await loadGlobalStrings(readBytes);
-  // His voice: the yells' sound files from the locale's archive (SoundEntries.dbc), on unless switched off.
-  const voice = await Voice.load([...new Set(module.texts.yells.map((t) => t.sound).filter((id) => id > 0))], readBytes, log)
-    .catch((error: unknown) => { log("voice", error); return undefined; });
+  // The sounds (world/Sounds.ts), on unless switched off; the listener is the player's character, else the spot watched, turned as the camera is.
   const SOUND_KEY = "wotlk-training.sound";
-  if (voice) voice.enabled = storedSound(SOUND_KEY);
+  sounds = await SoundTables.load(readBytes).then((soundTables) => new Sounds({
+    tables: soundTables, output: new WebOutput(readBytes, log), now: () => performance.now(), random: Math.random,
+    object: (guid) => [...adapter.objects()].find((o) => o.guid === guid) ?? props.objects().find((o) => o.guid === guid),
+    listener: () => { const [x, y, z] = view.camera.target; return { x, y, z, facing: view.camera.yaw }; },
+    own: () => (me ? GUID_BASE + BigInt(me.id) : undefined),
+    item: (entry) => items.get(entry),
+  })).catch((error: unknown) => { log("sounds", error); return undefined; });
+  if (sounds) { sounds.enabled = storedSound(SOUND_KEY); sounds.prepare(voices(module)); }
   // Targeting mode's cursor (Hud.ts): cursor 0x1c of the client's table, Interface\Cursor\UnableCast.blp (0x80d7fc, 0x6163f0).
   const targetingCursor = bar ? await iconUrlOf("Interface\\Cursor\\UnableCast") : undefined;
   if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
@@ -289,9 +305,9 @@ async function boot(): Promise<void> {
     advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
     entryOf: (unit) => unitDef(world, unit)?.entry,
     nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
-    ...(voice ? {
-      voice: (sound: number) => voice.play(sound),
-      sound: { on: voice.enabled, set: (on: boolean) => { voice.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },
+    ...(sounds ? {
+      voice: (sound: number) => { sounds!.play(sound, undefined, "speech"); },
+      sound: { on: sounds.enabled, set: (on: boolean) => { sounds!.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },
     } : {}),
   });
 
@@ -315,16 +331,23 @@ async function boot(): Promise<void> {
   const endAttempt = (): void => {
     if (attempt || !me || !advisor || spec === null || !panel || world.run!.counting) return;
     driver.paused = true;
-    const span = attemptSpan(world.events, world.run!.countdownEnd, world.time);
-    const current = { review: reviewOf(world.events, { unit: me.id, spec, rotation: advisor.rotation, span, mainTank: world.run!.mainTank }), bot: { state: "computing" } as BaselineState };
+    const span = attemptSpan(world.events, world.run!.countdownEnd, world.run!.wonAt ?? world.time);
+    // The bot's run is the fight alone, without the talk before it: its pull comes that much sooner.
+    const talk = world.run!.countdownEnd - startOf(module, start).countdown, fight = { from: span.from - talk, to: span.to - talk };
+    const current = { review: reviewOf(world.events, { unit: me.id, spec, rotation: advisor.rotation, span, mainTank: world.run!.mainTank, ended: fightOver(world) }), bot: { state: "computing" } as BaselineState };
     attempt = current;
     drawReview();
     const worker = new Worker(new URL("./baselineWorker.ts", import.meta.url), { type: "module" });
     const done = (bot: BaselineState): void => { worker.terminate(); current.bot = bot; drawReview(); };
     worker.addEventListener("message", (event: MessageEvent<BaselineAnswer>) => done(event.data.ok ? { state: "done", baseline: event.data.baseline } : { state: "failed", error: event.data.error }));
     worker.addEventListener("error", (event) => done({ state: "failed", error: event.message }));
-    worker.postMessage({ locale, playbook, seed, start, difficulty, profile: world.profile, consumables: true, unit: me.id, name: me.name, span } satisfies BaselineRequest);
+    worker.postMessage({ locale, playbook, seed, start, difficulty, profile: world.profile, consumables: true, unit: me.id, name: me.name, span: fight } satisfies BaselineRequest);
   };
+
+  // The talk before the fight and the ending can be left out (between two steps, as the inputs are taken).
+  // What was being said ends with the talk.
+  hud.onSkip = () => { skipAsked = true; sounds?.jump(0); };
+  let skipAsked = false;
 
   // The camera: in watch mode high over the room at the boss's spot; playing, behind the character.
   const spot = { x: playbook.middle[0], y: playbook.middle[1] };
@@ -459,6 +482,8 @@ async function boot(): Promise<void> {
 
   const frameTimes: number[] = [];
   let last = performance.now();
+  // The events already heard.
+  let heard = 0;
   const frame = (now: number) => {
     const elapsed = now - last;
     last = now;
@@ -470,13 +495,22 @@ async function boot(): Promise<void> {
       mover.update(Math.min(0.25, elapsed / 1000));
       view.camera.yaw += mover.position.facing - facing;
     }
+    if (skipAsked) { skipAsked = false; skipScene(world, module, startOf(module, start).countdown); }
     driver.advance(elapsed, now);
     // The attempt ends by itself when the fight is over or the human died and cannot come back (T2; ownRules.ts mayComeBack, 23 Dec 2026); the end button only between the pull and its end.
-    if (panel && me && !attempt && !world.run!.counting && (fightOver(world) !== null || !mayComeBack(world, me))) endAttempt();
+    // The Lich King's ending plays first (scene.ts), with its deaths.
+    if (panel && me && !attempt && !world.run!.counting && !endingPlays(world, module) && (fightOver(world) !== null || !mayComeBack(world, me))) endAttempt();
     panel?.endable(!attempt && !world.run!.counting);
-    adapter.sync(world, now);
+    adapter.sync(world, now, driver.ahead);
     setProps();
-    visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor, (attacker, swing) => view.swing(attacker, swing));
+    visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor, (attacker, swing) => view.swing(attacker, swing), gestures);
+    if (sounds) {
+      sounds.running = !driver.paused;
+      enterRoom(sounds, module, realmOf(module, me)?.id);
+      playSounds(sounds, module, world.events, heard, world.events.length, (id) => GUID_BASE + BigInt(id));
+      sounds.update(visuals.system.kits);
+    }
+    heard = world.events.length;
     if (mover && me) {
       adapter.steer(me.id, mover.position, mover.flags, now);
       view.place(mover.position);
@@ -504,7 +538,7 @@ async function boot(): Promise<void> {
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
   };
-  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, voice, endAttempt, attempt: () => attempt } });
+  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, sounds, endAttempt, attempt: () => attempt } });
 }
 
 /** The viewer's sound switch from the browser's store; on when unset or unreadable. */

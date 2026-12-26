@@ -509,6 +509,7 @@ function pact(world: World, boss: Unit): void {
   if (!rg && ai.pact.ticks % 2 === 0) return;
   const amount = rg ? RISING_GODS.pactDamage[size(world)] : 5000 * (0.5 + (isHeroic(world) ? 0.2 : 0) + 0.1 * Math.floor(ai.pact.ticks / 10));
   for (const u of bearers) {
+    emit(world, { e: "spell", unit: u.id, spell: S.pactDamage, target: null }); // each casts it himself (l.615)
     const near = players(world).filter((p) => (rg ? p !== u : p === u || !hasAura(p, S.pact)) && dist(p.pos, u.pos) <= LANATHEL.pactRadius);
     for (const p of near) dealDamage(world, boss, p, S.pactDamage, amount);
   }

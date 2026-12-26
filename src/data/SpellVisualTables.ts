@@ -70,6 +70,8 @@ export interface SpellVisualKit {
   animation: number | undefined;
   /** Effect models and the attachment each hangs on (WORLD_EFFECT: in the world). */
   effects: KitEffect[];
+  /** Field 15: its sound (SoundEntries.dbc). */
+  sound?: number;
   /** CharProc 14: the body's alpha while the kit plays, and its fade in ms. */
   alpha?: { factor: number; fadeMs: number };
   /** CharProc 1: the colour the body is multiplied with (0–1 each). */
@@ -196,7 +198,7 @@ export class SpellVisualTables {
         const value = this.#kits.i32(row, field);
         return value >= 0 ? value : undefined;
       };
-      kit = { startAnimation: anim(1), animation: anim(2), effects };
+      kit = { startAnimation: anim(1), animation: anim(2), effects, ...(this.#kits.u32(row, 15) ? { sound: this.#kits.u32(row, 15) } : {}) };
       for (let slot = 0; slot < 4; slot++) {
         const type = this.#kits.i32(row, 17 + slot), p = (k: number) => this.#kits.f32(row, 21 + slot + 4 * k);
         if (type === CHAR_PROC.alpha) kit.alpha ??= { factor: p(0), fadeMs: Math.trunc(p(2)) || 1000 };

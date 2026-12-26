@@ -11,6 +11,8 @@ export class Driver {
   /** 1 is real time; the training's slow motion and fast forward later. */
   speed = 1;
   #pending = 0;
+  /** How long (ms of the world) after its last step the frame is. */
+  get ahead(): number { return this.#pending; }
   /** Wall time (performance.now) of the last engine step, for interpolation. */
   lastStepAt = 0;
   /** Runs before each step: the page writes the player's input into the world here. */

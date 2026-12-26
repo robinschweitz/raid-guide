@@ -18,6 +18,8 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .status.dirty { color: #ffcc55; }
 @media (max-width: 1279px) { #tactics .status { display: none; } }
 @media (max-width: 1099px) { #tactics .top h1 { display: none; } }
+/* The run's switches take a second line rather than push the save button out. */
+@media (max-width: 1399px) { #tactics .top { flex-wrap: wrap; } }
 #tactics .body { display: grid; grid-template-columns: 270px minmax(0, 1fr) 330px; min-height: 0; }
 #tactics aside { overflow: auto; padding: 8px 10px; background: #10141b; }
 #tactics aside.left { border-right: 1px solid #262e3a; }

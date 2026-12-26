@@ -4,6 +4,7 @@
 
 import { bossUnit as findBoss } from "./world.ts";
 import type { Unit, World } from "./types.ts";
+import { scenePlace } from "./scene.ts";
 import type { BossModule } from "./boss.ts";
 
 export interface RoomObject {
@@ -34,8 +35,10 @@ export const roomStates = (objects: readonly RoomObject[], world: World): number
   objects.map((o) => (o.state ? o.state(world) ?? -1 : o.creature === undefined ? 1 : 0));
 
 /** Where the views show a boss who is still on his way in (BossModule.arrival); null: where he stands. */
-export function arriving(module: BossModule, world: World, unit: Unit): { pos: { x: number; y: number }; z: number; facing: number } | null {
+export function arriving(module: BossModule, world: World, unit: Unit): { pos: { x: number; y: number }; z: number; facing: number; speed?: number } | null {
   const run = world.run;
+  // The talk before the fight has him on its own way (scene.ts).
+  if (unit.kind === "boss" && run?.scene?.which === "intro" && !run.scene.over) return scenePlace(world, module, unit);
   if (!module.arrival || unit.kind !== "boss" || !run?.counting || run.start !== "pull") return null;
   return module.arrival(Math.max(0, run.countdownEnd - world.time));
 }

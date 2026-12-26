@@ -15,6 +15,8 @@ const WEAPONS: Readonly<Record<number, readonly [number, number, number]>> = {
   37813: [49886, 0, 0], 37970: [52062, 0, 0], 37972: [50225, 0, 0], 37973: [52042, 0, 0], 37955: [52037, 0, 0],
   // The Lich King's Frostmourne, Terenas, Tirion's Ashbringer.
   36597: [49706, 0, 0], 36823: [39659, 0, 0], 38995: [13262, 0, 0],
+  // Saurfang's Alliance: Muradin and his marines; Terenas free of the sword.
+  37200: [49775, 49774, 0], 37830: [21573, 0, 0], 38579: [39659, 0, 0],
   // The warlock's Felguard.
   17252: [22199, 0, 0],
 };
@@ -30,5 +32,8 @@ export function arm(object: WorldObject, entry: number): void {
   object.fields.set(F.UNIT_FIELD_BYTES_2, ((object.fields.get(F.UNIT_FIELD_BYTES_2) ?? 0) & ~0xff) | SHEATH_MELEE);
 }
 
+/** What the scenes put in their hands (Unit.shows): the glowing Ashbringer and the broken Frostmourne. */
+const SCENE_ITEMS = [50442, 50840];
+
 /** Every item they hold, for the item records' request. */
-export const creatureWeaponEntries = (): number[] => [...new Set(Object.values(WEAPONS).flat())].filter((entry) => entry > 0);
+export const creatureWeaponEntries = (): number[] => [...new Set([...Object.values(WEAPONS).flat(), ...SCENE_ITEMS])].filter((entry) => entry > 0);

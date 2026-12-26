@@ -26,7 +26,7 @@
 // x, y, z) under 0x20, the destination (packed GUID, x, y, z) under 0x40.
 //
 // Not yet: the caster and target impact kits of ranged weapons (the weapon's own visual merged in),
-// missile arcs of SpellMissile.dbc, weapon trails, kit sounds and camera shakes.
+// missile arcs of SpellMissile.dbc, weapon trails, the missiles' own sounds and camera shakes.
 //
 // A kit's beams (CharProc 0 and 12, Wow.exe 0x7265c0 on to 0x7fc5f0) run from the caster over the units its go hit, or from a channel's
 // caster to its object for as long as it lasts. The training's views tell the lasting ones as states (`links`), which a timeline can scrub;
@@ -141,6 +141,8 @@ export interface SpellVisualsHost {
   links?(): Iterable<Link>;
   /** Whether a harmful spell's colour or flash leaves this unit's body alone (creature_template.type_flags 0x40: Wow.exe 0x7265c0). */
   untinted?(guid: bigint): boolean;
+  /** A kit began (its sound). */
+  began?(kit: ActiveKit): void;
   log(message: string, error?: unknown): void;
 }
 
@@ -267,6 +269,7 @@ export class SpellVisuals {
     const plain = (kit.flash ?? kit.tint) !== undefined && unit !== undefined && record !== undefined && harmful(record) && (this.#host.untinted?.(unit) ?? false);
     const active: ActiveKit = { plain, kit, unit, point, start: this.#host.now(), stage, ended: undefined, done: false };
     this.kits.push(active);
+    this.#host.began?.(active);
     if (kit.flash && unit !== undefined && !plain) this.#flashes.set(unit, { colour: kit.flash.colour, until: active.start + kit.flash.stay, fade: kit.flash.fade });
     // A unit plays the kit's animation: a hold's while held, an aura's state kit's while the aura
     // lasts (the unit's live state kit anims, Wow.exe 0x73b30d; benilla-wotlk creature_anim
@@ -460,8 +463,9 @@ export class SpellVisuals {
       const kit = tables?.kit(tables.visual(record.visual)?.persistentArea ?? 0);
       const effect = kit?.effects.find((each) => each.attachment === WORLD_EFFECT) ?? kit?.effects.find((each) => each.attachment === BASE_SLOT);
       if (!kit || !effect) { this.#areas.set(area.guid, undefined); continue; }
-      const active: ActiveKit = { kit: { startAnimation: undefined, animation: undefined, effects: [effect] }, unit: undefined, point: area.position, start: now, stage: "hold", ended: undefined, done: false };
+      const active: ActiveKit = { kit: { startAnimation: undefined, animation: undefined, effects: [effect], ...(kit.sound ? { sound: kit.sound } : {}) }, unit: undefined, point: area.position, start: now, stage: "hold", ended: undefined, done: false };
       this.kits.push(active);
+      this.#host.began?.(active);
       this.#areas.set(area.guid, active);
     }
     for (const [guid, active] of this.#areas) {

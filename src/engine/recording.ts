@@ -4,6 +4,7 @@
 
 import { buildScenario, type ScenarioOptions, type Start } from "./scenario.ts";
 import { fightOver, inWorld, run } from "./world.ts";
+import { endingPlays } from "./scene.ts";
 import { eventsOf, type StreamEvent } from "./stream.ts";
 import { bossOf } from "./bosses/index.ts";
 import type { CheckValue, Link, Mark } from "./boss.ts";
@@ -48,6 +49,8 @@ export interface FrameUnit {
   auras: number[];
   /** When each of them runs out (ms of the run, as `auras`); null for one without an end. */
   auraEnds: (number | null)[];
+  /** How a scene has it look (Unit.shows), only then. */
+  shows?: NonNullable<Unit["shows"]>;
 }
 
 /** A player's own creature: its creature_template entry and its owner's id. Its power and when its auras run out are left out (nothing shows them). */
@@ -126,12 +129,17 @@ export interface SimulateOptions {
   casters?: boolean;
   /** The raid's flasks, food and potions (scenario.ts ScenarioOptions.consumables). */
   consumables?: boolean;
+  /** The talk before the fight and the ending after it (scenario.ts ScenarioOptions.scenes); the ending may go on past `seconds`. */
+  scenes?: boolean;
   /** The rotations by KITS key (scenario.ts ScenarioOptions.rotations): the tactics editor's drafts; absent, the files'. */
   rotations?: ScenarioOptions["rotations"];
 }
 
 /** How long a run goes on after the fight is over (ms): his death or the last player's is seen. */
 export const END_TAIL = 5000;
+
+/** When a run whose fight is over ends: a little later, or with an ending when that has played (scene.ts). */
+export const endAfter = (world: World, end: number): number => (endingPlays(world, bossOf(world.boss!)) ? Infinity : Math.min(end, world.time + END_TAIL));
 
 
 /** A frame unit's power kind: a runner caster's own power type, else its definition's (mana when it names none). */
@@ -145,7 +153,7 @@ function framePowerType(world: World, u: Unit): NonNullable<FrameUnit["powerType
 }
 
 function frameUnit(world: World, u: Unit, slot: string | null, wears: number | undefined): FrameUnit {
-  return { id: u.id, kind: u.kind, ...(wears !== undefined ? { wears } : {}), name: u.name, slot, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined && !isCompanion(u) ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) };
+  return { id: u.id, kind: u.kind, ...(u.shows ? { shows: u.shows } : {}), ...(wears !== undefined ? { wears } : {}), name: u.name, slot, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined && !isCompanion(u) ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) };
 }
 
 export function frameOf(world: World): Frame {
@@ -169,7 +177,9 @@ export function frameOf(world: World): Frame {
 }
 
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */
-export function summarise(world: World, playbook: Playbook, bossAt: { x: number; y: number } | null): Summary {
+export function summarise(whole: World, playbook: Playbook, bossAt: { x: number; y: number } | null): Summary {
+  // An ending's deaths and blows are no part of the fight.
+  const won = whole.run?.wonAt, world = won === undefined ? whole : { ...whole, events: whole.events.filter((e) => e.t < won) };
   const boss = findBoss(world)!;
   const engaged = eventsOf(world.events, "combat").find((e) => e.on)?.t ?? null;
   const at = bossAt ?? boss.pos;
@@ -194,7 +204,7 @@ function notBuiltOf(world: World): { notBuilt?: NonNullable<Summary["notBuilt"]>
 /** Plays a scenario to its end and records it. */
 export function simulate(options: SimulateOptions): Recording {
   const every = options.every ?? 250;
-  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, profile: options.profile, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.consumables ? { consumables: true } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
+  const { world, systems } = buildScenario({ seed: options.seed, start: options.start, difficulty: options.difficulty, profile: options.profile, playbook: options.playbook, ...(options.casters === false ? { casters: false } : {}), ...(options.consumables ? { consumables: true } : {}), ...(options.scenes ? { scenes: true } : {}), ...(options.rotations ? { rotations: options.rotations } : {}) });
   const frames: Frame[] = [frameOf(world)];
   let bossAt: { x: number; y: number } | null = null;
   let end = options.seconds * 1000;
@@ -203,7 +213,8 @@ export function simulate(options: SimulateOptions): Recording {
     run(world, Math.min(every, end - world.time), systems);
     if (!bossAt && world.combatStart !== null && world.time >= world.combatStart + 10000) bossAt = { ...findBoss(world)!.pos };
     frames.push(frameOf(world));
-    if (options.toEnd && !over && (over = fightOver(world))) end = Math.min(end, world.time + END_TAIL);
+    if (options.toEnd && !over && (over = fightOver(world))) end = endAfter(world, end);
+    else if (end === Infinity) end = endAfter(world, end);
   }
   return { boss: world.boss!, difficulty: world.difficulty, frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: world.time / 1000 };
 }

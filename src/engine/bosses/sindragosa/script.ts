@@ -50,6 +50,7 @@ export const SINDRAGOSA = {
     icyGrip: 70117,            // everyone but her tanks to her, 1 s later
     blisteringCold: 70123,     // 5 s cast: 25 yd round her
     frostBeacon: 70126,        // 7 s, then
+    inTheIce: 69700,           // on whoever is in it, with the ice (l.229): the shards round him
     iceTomb: 70157,            // its bearer and everyone within 10 yd in ice
     asphyxiation: 71665,       // after 22.5 s in the ice: 8 % of his health a second
     iceTombThrown: 69675,      // the orb she spits at the one marked in the last phase (l.660)
@@ -302,7 +303,7 @@ function freeze(world: World, boss: Unit, target: Unit): void {
 interface TombState { script: "tomb"; target: number; since: number; nextTick: number }
 
 function free(world: World, target: Unit): void {
-  for (const spell of [S.iceTomb, S.asphyxiation]) if (hasAura(target, spell)) removeAura(world, target, spell);
+  for (const spell of [S.iceTomb, S.inTheIce, S.asphyxiation]) if (hasAura(target, spell)) removeAura(world, target, spell);
 }
 
 /** The beacons that run out, the ice that forms, the tombs (npc_ice_tomb, l.690–790) and the bombs. */
@@ -317,6 +318,7 @@ function ice(world: World, boss: Unit): void {
   for (const forming of ai.tombs.filter((x) => t >= x.at)) {
     const p = world.units[forming.target]!;
     if (!p.alive || !entombed(p)) continue;
+    addAura(world, p, S.inTheIce, Infinity, p);
     addUnit(world, {
       kind: "tomb", name: "Ice Tomb", level: 80, pos: { ...p.pos }, z: floor(p.pos), facing: 0, combatReach: SINDRAGOSA.tomb.combatReach, runSpeed: 0,
       maxHp: SINDRAGOSA.tomb.health[size(world)], summoner: boss.id,
@@ -530,7 +532,7 @@ export function died(world: World, unit: Unit): void {
   for (const u of tombs(world)) despawn(world, u);
   for (const p of inWorld(world)) {
     if (p.kind !== "player") continue;
-    for (const spell of [S.frostBeacon, S.iceTomb, S.asphyxiation, S.unchainedMagic, S.instability, S.chilled, S.buffetStack]) if (hasAura(p, spell)) removeAura(world, p, spell);
+    for (const spell of [S.frostBeacon, S.iceTomb, S.inTheIce, S.asphyxiation, S.unchainedMagic, S.instability, S.chilled, S.buffetStack]) if (hasAura(p, spell)) removeAura(world, p, spell);
   }
 }
 

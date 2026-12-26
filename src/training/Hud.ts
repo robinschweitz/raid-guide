@@ -30,6 +30,7 @@ import type { BossText } from "../engine/boss.ts";
 import { unitDef } from "../engine/units.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { biting, portalAhead } from "./inputs.ts";
+import { skippable } from "../engine/scene.ts";
 import { LABELS as TACTICS_LABELS } from "../tactics/labels.ts";
 import { HINT_WORDS, hintLine, shownDecision } from "./adviceWords.ts";
 import { fillNames } from "../engine/names.ts";
@@ -40,8 +41,8 @@ import { PET_NAME_KEY, PET_TEXTURE_KEY, petBarOf, petButtonStates, petFrameOf, t
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
 const LABELS: Record<ClientLocale, Record<string, string>> = {
-  enGB: { yourSpot: "Your place", onSpot: "on your place", away: "yd off", assistFull: "Full", assistHints: "Hints only", assistNone: "None (exam)" },
-  deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben", assistFull: "Voll", assistHints: "Nur Hinweise", assistNone: "Keine (Prüfung)" },
+  enGB: { yourSpot: "Your place", onSpot: "on your place", away: "yd off", assistFull: "Full", assistHints: "Hints only", assistNone: "None (exam)", skipScene: "Skip" },
+  deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben", assistFull: "Voll", assistHints: "Nur Hinweise", assistNone: "Keine (Prüfung)", skipScene: "Überspringen" },
 };
 
 /** A spell's name and icon from the locale's Spell.dbc; `record`: the gateway's whole record (the aura frames read it: SpellRecords.ts). */
@@ -144,7 +145,8 @@ const CSS = `
 #hud .bite { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
 #hud .bite button { font: 16px system-ui, sans-serif; padding: 10px 20px; background: rgba(60,8,12,.9); color: #ffd6d6; border: 1px solid #c03040; border-radius: 6px; cursor: pointer; }
 #hud .selfres { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
-#hud .selfres button { font: 14px system-ui, sans-serif; padding: 8px 18px; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
+#hud .skip { position: absolute; right: 14px; bottom: 112px; }
+#hud .skip button, #hud .selfres button { font: 14px system-ui, sans-serif; padding: 8px 18px; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
 #hud .action .count { position: absolute; bottom: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud .action .left { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud .action.unusable { filter: grayscale(.85) brightness(.55); }
@@ -252,6 +254,8 @@ export class Hud {
   onResurrect: ((accept: boolean) => void) | null = null;
   /** The death dialog's Use Soulstone clicked (main.ts's input "selfRes"). */
   onSelfRes: (() => void) | undefined;
+  /** The scene's skip button. */
+  onSkip: (() => void) | undefined;
   /** The portal button. */
   onPortal: (() => void) | undefined;
   /** A pet bar button's left click (CastPetAction; main.ts's input "pet"). */
@@ -363,6 +367,14 @@ export class Hud {
     selfRes.append(useStone);
     selfRes.hidden = true;
     this.#els.selfres = selfRes;
+    // The talk before the fight, or the ending, is left out (engine/scene.ts).
+    const skip = el("skip interactive");
+    const skipButton = document.createElement("button");
+    skipButton.textContent = LABELS[options.locale].skipScene!;
+    skipButton.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onSkip?.(); });
+    skip.append(skipButton);
+    skip.hidden = true;
+    this.#els.skip = skip;
     // The bite a thirsty vampire has to give (inputs.ts biting): the first button's place while the thirst lasts.
     const bite = el("bite interactive");
     const biteButton = document.createElement("button");
@@ -629,6 +641,7 @@ export class Hud {
     const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : `${Math.round(n)}`);
 
     // The player.
+    this.#els.skip!.hidden = !skippable(world);
     const player = this.#els.player!;
     player.hidden = !me;
     this.#me = me;

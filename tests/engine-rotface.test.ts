@@ -34,7 +34,7 @@ function fought(difficulty: Mode, until: number, profile: "rising-gods" | "azero
   return f;
 }
 const times = (f: Fight, spell: number, e: "spell" | "cast" = "spell") =>
-  eventsOf(f.world.events, e).filter((x) => x.unit === f.him.id && x.spell === spell).map((x) => (x.t - f.world.combatStart!) / 1000);
+  eventsOf(f.world.events, e).filter((x) => (x.unit === f.him.id || f.world.units[x.unit]!.kind === "professor") && x.spell === spell).map((x) => (x.t - f.world.combatStart!) / 1000);
 const near = (got: number[], want: number[]) => { assert.equal(got.length, want.length, `${got}`); got.forEach((t, i) => assert.ok(Math.abs(t - want[i]!) <= 0.3, `${got} for ${want}`)); };
 const unit = (f: Fight, name: string): Unit => inWorld(f.world).find((u) => u.name === name)!;
 const players = (f: Fight) => inWorld(f.world).filter((u) => u.kind === "player" && u.alive);

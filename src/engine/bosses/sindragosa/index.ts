@@ -30,6 +30,7 @@ export const sindragosaModule: BossModule = {
     cut: { top: 20, view: 40 },
     lines: [],
     castBarHeight: 14,
+    sounds: { ambience: 466, music: 560 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).

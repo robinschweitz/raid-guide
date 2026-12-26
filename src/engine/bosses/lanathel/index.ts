@@ -28,6 +28,7 @@ export const lanathelModule: BossModule = {
     cut: { top: 14, view: 24 },
     lines: [],
     castBarHeight: 6,
+    sounds: { ambience: 500, music: 561 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).

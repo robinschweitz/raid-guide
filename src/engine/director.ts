@@ -21,6 +21,7 @@ import { bossOf } from "./bosses/index.ts";
 import { hisShare } from "./sharing.ts";
 import type { BossModule, Front } from "./boss.ts";
 import { holds, trackEnded } from "./conditions.ts";
+import { finale } from "./scene.ts";
 import { timeUntil, type Timer } from "./timers.ts";
 import { ruleHolds } from "./ownRules.ts";
 import { clearPlace, inFront, inside } from "./fronts.ts";
@@ -272,7 +273,7 @@ export const director: System = (world) => {
   // Once the fight is over (he died, or every player did) no stage holds and no bot has an order: the
   // stage ends once, in the log too. His timers run on after his death (Bone Storm's among them), which
   // would otherwise still switch stages.
-  if (fightOver(world)) {
+  if (fightOver(world) && !(run.scene && finale(world, module))) {
     if (run.stage !== null) {
       run.stage = null;
       run.stageSince = world.time;

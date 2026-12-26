@@ -5,9 +5,10 @@
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
+import { intro } from "./scene.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground, HAMMER, shipAt, SKYBREAKER } from "./ground.ts";
-import { bossFor, burning, damageLands, died, engage, EVENT_BOARD, EVENT_MAGE, freezing, GUNSHIP, gunshipAI, over, pads, seats, skybreaker, spawnShips, use } from "./script.ts";
+import { bossFor, burning, damageLands, died, engage, EVENT_BOARD, EVENT_MAGE, freezing, GUNSHIP, gunshipAI, links, over, pads, seats, skybreaker, spawnShips, use } from "./script.ts";
 
 const S = GUNSHIP.spells, C = GUNSHIP.crew;
 const hits = (...spells: number[]) => (world: World) => { const p = new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id)); return eventsOf(world.events, "damage").filter((e) => spells.includes(e.spell) && p.has(e.unit)).length; };
@@ -25,6 +26,7 @@ export const gunshipModule: BossModule = {
     cut: { top: 18, view: 18 },
     lines: [],
     castBarHeight: 8,
+    sounds: { ambience: 499, music: 0 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     buildings: [SKYBREAKER, HAMMER],
@@ -73,6 +75,8 @@ export const gunshipModule: BossModule = {
     counters: { frozen: { enGB: "The cannons are frozen (1) or not (0)", deDE: "Die Kanonen sind eingefroren (1) oder nicht (0)" } },
   },
   counters: { frozen: (world) => (freezing(world) ? 1 : 0) },
+  intro,
+  links,
   spawn: (world) => spawnShips(world),
   engage: (world, boss) => engage(world, boss),
   bossFor,

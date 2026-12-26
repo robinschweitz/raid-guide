@@ -4,13 +4,14 @@
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import type { Editor } from "./Editor.ts";
-import { bossOf } from "../engine/bosses/index.ts";
+import { bossOf, hasScenes } from "../engine/bosses/index.ts";
 
 export class TopBar {
   readonly #editor: Editor;
   readonly #difficulty: HTMLElement;
   readonly #start: HTMLElement;
   readonly #seed: HTMLInputElement;
+  readonly #scenes: HTMLElement;
   readonly #undo: HTMLButtonElement;
   readonly #save: HTMLButtonElement;
   readonly #training: HTMLButtonElement;
@@ -19,8 +20,8 @@ export class TopBar {
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h1></h1><select class="boss"></select><div class="group difficulty"></div><div class="group start"></div>
-      <label class="seed"><span></span> <input type="number" style="width: 70px"></label>
+    root.innerHTML = `<h1></h1><select class="boss"></select><div class="group difficulty"></div><div class="group start"></div><label class="scenes"><input type="checkbox"> <span></span></label>
+      <label class="sound"><input type="checkbox"> <span></span></label><label class="seed"><span></span> <input type="number" style="width: 70px"></label>
       <span class="spacer"></span><span class="status"></span><button class="undo"></button><button class="save primary"></button><button class="training"></button>`;
     root.querySelector("h1")!.textContent = l.title;
     const boss = root.querySelector<HTMLSelectElement>(".boss")!;
@@ -38,6 +39,16 @@ export class TopBar {
     this.#undo.textContent = l.undo;
     this.#save.textContent = l.save;
     this.#training.textContent = l.playInTraining;
+    this.#scenes = root.querySelector(".scenes")!;
+    this.#scenes.title = l.scenesTitle;
+    this.#scenes.querySelector("span")!.textContent = l.scenes;
+    const box = this.#scenes.querySelector("input")!;
+    box.addEventListener("change", () => editor.setRun({ scenes: box.checked }));
+    const sound = root.querySelector<HTMLElement>(".sound")!, heard = sound.querySelector("input")!;
+    sound.title = l.soundTitle;
+    sound.querySelector("span")!.textContent = l.sound;
+    heard.checked = editor.sound;
+    heard.addEventListener("change", () => { editor.sound = heard.checked; });
     this.#seed.addEventListener("change", () => editor.setRun({ seed: Number(this.#seed.value) || 1 }));
     this.#undo.addEventListener("click", () => editor.undo());
     this.#save.addEventListener("click", () => editor.save());
@@ -61,6 +72,8 @@ export class TopBar {
     const starts: [string, string][] = [["pull", l.pull], ...bossOf(e.book.boss).starts.map((s): [string, string] =>
       [s.id, !s.label ? s.id : "spell" in s.label ? n.spell(s.label.spell) : s.label.words[e.locale]])];
     group(this.#start, starts, e.start, (v) => e.setRun({ start: v as Start }));
+    this.#scenes.hidden = e.start !== "pull" || !hasScenes(e.book.boss);
+    this.#scenes.querySelector("input")!.checked = e.scenes;
     if (document.activeElement !== this.#seed) this.#seed.value = String(e.seed);
     this.#undo.disabled = !e.canUndo;
     this.#save.disabled = !e.dirty || e.invalid;

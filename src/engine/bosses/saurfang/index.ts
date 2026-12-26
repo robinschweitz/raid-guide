@@ -12,6 +12,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
+import { intro } from "./scene.ts";
 import { EVENT_RUNE_OF_BLOOD, EVENT_SUMMON_BLOOD_BEAST, SAURFANG, beastPursuits, beastsAI, damageTaken, died, engage, saurfangAI, spawnSaurfang } from "./script.ts";
 
 const S = SAURFANG.spells;
@@ -29,6 +30,7 @@ export const saurfang: BossModule = {
     cut: { top: 14, view: 22 },
     lines: [],
     castBarHeight: 4,
+    sounds: { ambience: 499, music: 542 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
@@ -84,6 +86,8 @@ export const saurfang: BossModule = {
   units: {
     // Blood Power is his energy (Reset: SetPower(POWER_ENERGY, 0)).
     boss: { entry: 37813, display: 30790, attackable: true, staysDead: true, power: "energy" },
+    muradin: { entry: 37200, display: 30582, attackable: false, staysDead: false, inert: true },
+    marine: { entry: 37830, display: 30598, attackable: false, staysDead: false, inert: true },
     beast: { entry: 38508, display: 31107, attackable: true, staysDead: false, places: [
       { enGB: "at his right", deDE: "rechts von ihm" }, { enGB: "at his left", deDE: "links von ihm" },
       { enGB: "behind him, left", deDE: "hinten links" }, { enGB: "behind him, right", deDE: "hinten rechts" }, { enGB: "in front of him", deDE: "vor ihm" }] },
@@ -93,6 +97,7 @@ export const saurfang: BossModule = {
   timers: { beasts: EVENT_SUMMON_BLOOD_BEAST, rune: EVENT_RUNE_OF_BLOOD },
   conditionLabels: { timers: { beasts: { enGB: "{spell:72172}", deDE: "{spell:72172}" }, rune: { enGB: "{spell:72410}", deDE: "{spell:72410}" } }, counters: {} },
   counters: {},
+  intro,
   spawn: (world, at, facing) => spawnSaurfang(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [saurfangAI, beastsAI], effects: [] },

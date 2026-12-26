@@ -1,7 +1,7 @@
 // Festergut, ported from AzerothCore's script
 // (.pb-build/src/server/scripts/Northrend/IcecrownCitadel/boss_festergut.cpp, "l." below) with the
 // spell data from Spell.dbc and SpellDifficulty.dbc. Professor Putricide, who stands on his balcony over
-// the room and throws the heroic Malleable Goo, is no unit here: his goo comes from his place there.
+// the room and throws the heroic Malleable Goo, flies there at the pull (../professor.ts).
 // Stinky (npc_stinky_icc) is trash before the fight and left out. Figures marked [I] are inferred.
 
 import { addUnit, emit, inWorld, type System } from "../../world.ts";
@@ -14,6 +14,7 @@ import { addAura, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, 
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { meleeModifier } from "../risingGodsMelee.ts";
+import { professorComes, professorOr, professorSays, WATCH } from "../professor.ts";
 
 export const FESTERGUT = {
   entry: 36626,
@@ -34,7 +35,7 @@ export const FESTERGUT = {
   z: 360.593,
   facing: 4.67748,
   /** boss_professor_putricide.cpp l.150 festergutWatchPos: where Putricide stands during the fight. */
-  professor: { x: 4324.82, y: 3166.03, z: 389.3831 },
+  professor: WATCH.festergut,
   spells: {
     inhaleBlight: 69165,        // 3.5 s cast; triggers Inhaled Blight on him
     inhaledBlight: 69166,       // up to 3: his physical damage +25 % (25 players 71912: +30 %) and his attack speed the same, each
@@ -57,6 +58,7 @@ export const FESTERGUT = {
    * creature_text groups (ScriptTexts l.32–43). EMOTE_GAS_SPORE 2 and EMOTE_PUNGENT_BLIGHT 6 have no text in the database (2 is a sound alone,
    * 16911): left out.
    */
+  professorTexts: { gas: 0, death: 1 },
   texts: { aggro: 1, warnGasSpore: 3, pungentBlight: 4, warnPungentBlight: 5, kill: 7, berserk: 8, death: 9 },
   sporeRadius: 8, vileGasRadius: 8, gooRadius: 5,
 } as const;
@@ -172,6 +174,7 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   if (isHeroic(world)) schedule(ai.timers, rng, t, EVENT_FESTERGUT_GOO, 15000, 20000);
   // Putricide flies to his balcony and opens the valves there (boss_professor_putricide.cpp l.425–432); the time is the logs' in both profiles.
   ai.gasAt = t + RISING_GODS.firstGas;
+  professorComes(world, "festergut");
   emit(world, { e: "combat", on: true });
   emit(world, { e: "say", unit: boss.id, text: FESTERGUT.texts.aggro });
   boss.swingAt = t;
@@ -278,7 +281,7 @@ function bloat(world: World, boss: Unit, target: Unit): void {
 function throwGoo(world: World, boss: Unit, target: Unit): void {
   const ai = his(boss), from = FESTERGUT.professor;
   const way = Math.hypot(target.pos.x - from.x, target.pos.y - from.y, (target.z ?? FESTERGUT.z) - from.z);
-  emit(world, { e: "spell", unit: boss.id, spell: S.malleableGoo, target: null, at: { ...target.pos } });
+  emit(world, { e: "spell", unit: professorOr(world, boss), spell: S.malleableGoo, target: null, at: { ...target.pos } });
   ai.goos.push({ id: 1_000_000 + ai.thrown++, x: target.pos.x, y: target.pos.y, at: world.time + (way / 12) * 1000 });
 }
 
@@ -291,7 +294,12 @@ export const gooPlaces = (world: World): HisState["goos"] => {
 /** What runs on the players: the gas, the spores, Vile Gas and the goo. */
 function hazards(world: World, boss: Unit): void {
   const ai = his(boss), t = world.time;
-  if (ai.gasAt !== null && t >= ai.gasAt) { ai.gasAt = null; release(world, boss, 0); }
+  if (ai.gasAt !== null && t >= ai.gasAt) {
+    ai.gasAt = null;
+    release(world, boss, 0);
+    // ACTION_FESTERGUT_GAS (l.478–480; its 69125 shows nothing).
+    professorSays(world, FESTERGUT.professorTexts.gas);
+  }
   if (ai.gas && t >= ai.gas.next) {
     const key = (["gas0", "gas1", "gas2"] as const)[ai.gas.thin];
     ai.gas.next += 2000;
@@ -378,6 +386,7 @@ function finishCast(world: World, boss: Unit, spell: number): void {
 export function died(world: World, unit: Unit): void {
   if (unit.kind !== "boss" || unit.ai.script !== "festergut") return;
   emit(world, { e: "say", unit: unit.id, text: FESTERGUT.texts.death });
+  professorSays(world, FESTERGUT.professorTexts.death, 4000); // l.476
 }
 
 /** UpdateAI (l.166–245). */

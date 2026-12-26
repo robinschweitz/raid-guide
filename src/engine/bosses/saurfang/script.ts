@@ -49,6 +49,8 @@ export const SAURFANG = {
   spells: {
     bloodPower: 72371,          // +1 % damage done (and size) per point of his energy
     bloodLinkFlies: 72202,
+    bloodLinkPower: 72195,      // on him as it arrives, 20 yd/s
+    bloodLinkBeast: 72176,      // each beast's own link to him, for its look
     bloodLink: 72178,           // his damage gives him Blood Power (spell_deathbringer_blood_link_aura)
     markOfTheFallenChampion: 72293, // at 100: 1.5 s cast on a player who is no tank (Rising Gods #16112); his melee also hits the marked; a marked death heals him 5 %
     markDamage: 72255,          // 4275–4725 (physical) to every marked player at each swing of his, landed or not (Rising Gods #17939)
@@ -89,6 +91,8 @@ interface HisState {
   timers: Timer[];
   frenzied: boolean;
   marks: number;
+  /** When the blood in the air reaches him. */
+  bloodArrives: number[];
   /** Boiling Blood on its targets: who, the next tick, the end. */
   boiling: { target: number; next: number; until: number }[];
   /** The marked players whose death he has already been healed for. */
@@ -112,7 +116,7 @@ export function spawnSaurfang(world: World, at: Vec = SAURFANG.home, facing: num
     kind: "boss", name: "Deathbringer Saurfang", level: SAURFANG.level, pos: at, z: floor(at.x, at.y, SAURFANG.z), facing,
     combatReach: SAURFANG.combatReach, runSpeed: SAURFANG.runSpeed, maxHp: SAURFANG.health[world.difficulty],
     power: 0, maxPower: SAURFANG.maxPower,
-    ai: { script: "saurfang", engaged: false, timers: [], frenzied: false, marks: 0, boiling: [], healedFor: [] },
+    ai: { script: "saurfang", engaged: false, timers: [], frenzied: false, marks: 0, bloodArrives: [], boiling: [], healedFor: [] },
   });
 }
 
@@ -149,6 +153,7 @@ export function engage(world: World, boss: Unit, by: Unit): void {
 function gainPower(world: World, boss: Unit, amount: number, from: Unit): void {
   // The blood flies to him: 72202 by the one hurt, 72195 on him as it arrives (l.1737, l.1760).
   emit(world, { e: "spell", unit: from.id, spell: S.bloodLinkFlies, target: boss.id });
+  his(boss).bloodArrives.push(world.time + (dist(from.pos, boss.pos) / 20) * 1000);
   boss.power = Math.min(SAURFANG.maxPower, (boss.power ?? 0) + amount);
 }
 
@@ -286,6 +291,7 @@ function summonBeasts(world: World, boss: Unit): void {
       combatReach: SAURFANG.beast.combatReach, runSpeed: SAURFANG.beast.runSpeed, maxHp: SAURFANG.beast.health[world.difficulty], summoner: boss.id,
       ai: { script: "beast", place: i + 1, rootedUntil: world.time + (risingGods(world) ? RISING_GODS.beastRoot : 1500) },
     });
+    emit(world, { e: "spell", unit: beast.id, spell: S.bloodLinkBeast, target: beast.id }); // l.459
     addAura(world, beast, S.resistantSkin, Infinity, beast);
     for (const p of zoneUnits(world)) addThreat(beast, p, 0); // DoZoneInCombat (CAI l.142–158)
     const first = nonTank(world, boss);
@@ -442,6 +448,10 @@ export const saurfangAI: System = (world) => {
     if (boss.kind !== "boss" || boss.ai.script !== "saurfang") continue;
     const ai = his(boss);
     if (!boss.alive) continue;
+    if (ai.bloodArrives.some((at) => world.time >= at)) {
+      ai.bloodArrives = ai.bloodArrives.filter((at) => world.time < at);
+      emit(world, { e: "spell", unit: boss.id, spell: S.bloodLinkPower, target: boss.id });
+    }
     if (!ai.engaged) {
       if (!world.run || world.run.counting) continue;
       const attacker = victim(world, boss);

@@ -61,10 +61,10 @@ export const wounds = (swing: Swing): boolean => swing.avoided !== "miss" && swi
 /** Whether the swing's rest goes on at half its speed. */
 export const slowed = (swing: Swing): boolean => swing.avoided === "miss" || swing.avoided === "dodge";
 
-/** The moments (ms) of a sequence at which the victim avoids the swing and at which the hit arrives. */
-export interface SwingTimes { avoid?: number; hit?: number }
+/** The moments (ms) of a sequence at which the weapon is heard ($CSS), the victim avoids the swing and the hit arrives; `custom`: which of the attacker's own sounds the hit has ($AH0 to $AH3). */
+export interface SwingTimes { swing?: number; avoid?: number; hit?: number; custom?: number }
 
-const CPP = 0x24435050, HITS = new Set([0x24414830, 0x24414831, 0x24414832, 0x24414833, 0x24434148]);
+const CSS = 0x24435353, CPP = 0x24435050, OWN = 0x24414830, HITS = new Set([0x24414830, 0x24414831, 0x24414832, 0x24414833, 0x24434148]);
 
 /** The swing events of a model by sequence (header 0x100: 0x24 bytes each, name, data, bone, position, then the times per sequence at 0x1c). */
 export function parseSwingTimes(bytes: Uint8Array, skeleton: Skeleton): Map<number, SwingTimes> {
@@ -73,7 +73,7 @@ export function parseSwingTimes(bytes: Uint8Array, skeleton: Skeleton): Map<numb
   const count = view.getUint32(0x100, true), first = view.getUint32(0x104, true);
   for (let i = 0; i < count && first + (i + 1) * 0x24 <= bytes.byteLength; i++) {
     const at = first + i * 0x24, name = view.getUint32(at, false);
-    if (name !== CPP && !HITS.has(name)) continue;
+    if (name !== CPP && name !== CSS && !HITS.has(name)) continue;
     const lists = view.getUint32(at + 0x1c, true), offset = view.getUint32(at + 0x20, true);
     for (let s = 0; s < lists && s < skeleton.sequences.length && offset + (s + 1) * 8 <= bytes.byteLength; s++) {
       // The times of a sequence kept in an .anim file are in that file, which is not read for them.
@@ -81,7 +81,12 @@ export function parseSwingTimes(bytes: Uint8Array, skeleton: Skeleton): Map<numb
       const times = view.getUint32(offset + s * 8, true), where = view.getUint32(offset + s * 8 + 4, true);
       if (times === 0 || where + 4 > bytes.byteLength) continue;
       const time = view.getUint32(where, true), entry = found.get(s) ?? {};
-      if (name === CPP) entry.avoid = Math.min(time, entry.avoid ?? Infinity); else entry.hit = Math.min(time, entry.hit ?? Infinity);
+      if (name === CSS) entry.swing = Math.min(time, entry.swing ?? Infinity);
+      else if (name === CPP) entry.avoid = Math.min(time, entry.avoid ?? Infinity);
+      else {
+        if (name - OWN >= 0 && name - OWN < 4 && time < (entry.hit ?? Infinity)) entry.custom = name - OWN;
+        entry.hit = Math.min(time, entry.hit ?? Infinity);
+      }
       found.set(s, entry);
     }
   }

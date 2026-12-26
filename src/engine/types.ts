@@ -233,6 +233,11 @@ export interface Unit {
    * aura went or its entry was made (hitTime, ms), and how many of its auras it holds (stack). spells/diminishing.ts; charmed runners Task 11.
    */
   diminishing?: Record<string, { hitCount: number; hitTime: number; stack: number }>;
+  /**
+   * How a scene has it look now, for the views alone (scene.ts): the item in its main hand (0: none), its emote state (Emotes.dbc,
+   * UNIT_NPC_EMOTESTATE), its stand state (UNIT_FIELD_BYTES_1 byte 0), and whether it lies as dead.
+   */
+  shows?: { holds?: number; emote?: number; stand?: number; lies?: boolean };
   /** Its cast: the spell, when it goes off, at whom, and when it began. */
   cast: { spell: number; until: number; target: number | null; started?: number } | null;
   /** Creature::m_ProhibitSchoolTime by school index (0 physical … 6 arcane): the ms until which a school is locked (CR l.2970–2979); absent: none. */
@@ -335,6 +340,11 @@ export interface Order {
 
 /** The run's director state (docs/TRAINING-DESIGN.md §2.2), plain data, indexed by unit id. */
 export interface RunState {
+  /** The run plays the talk before the fight and the ending after it (scene.ts); absent: the fight alone. */
+  scenes?: true;
+  scene?: import("./scene.ts").SceneState;
+  /** When the fight was won, once an ending goes on after it: the run's checks count up to here. */
+  wonAt?: number;
   /** The run's start ("pull" or one of the boss's). */
   start: string;
   counting: boolean;

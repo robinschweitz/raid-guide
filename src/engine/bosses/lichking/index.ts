@@ -6,6 +6,7 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
+import { frozenTirion, intro, outro } from "./scene.ts";
 import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
   EVENT_VILE, footing, healFirst, hunts, rides, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival, links,
@@ -27,6 +28,8 @@ export const lichkingModule: BossModule = {
     cut: { top: 25, view: 60 },
     lines: [],
     castBarHeight: 14,
+    // The Frozen Throne has neither of its own; inside Frostmourne (WMOAreaTable.dbc 5642).
+    sounds: { ambience: 0, music: 0, realms: { frostmourne: { ambience: 504, music: 544 } } },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
@@ -47,8 +50,11 @@ export const lichkingModule: BossModule = {
       // Bolvar in his chains above the throne.
       { entry: 202436, display: 9331, pos: [426.56, -2123.86, 864.89], facing: -3.12 },
       { entry: 202437, display: 9332, pos: [425.09, -2123.31, 858.67], facing: 0, size: 2.75 },
-      // Tirion, whom he froze before the fight (TirionIntro and Ice Lock 71614, boss_the_lich_king.cpp l.309, l.1436).
-      { entry: 38995, creature: 31286, auras: [[71614]], pos: [488.297, -2124.84, 840.857], facing: Math.PI },
+      // Tirion, whom he froze before the fight (Ice Lock 71614, where scene.ts has it stop him); in a scene he is a unit.
+      {
+        entry: 38995, creature: 31286, auras: [[71614]], pos: [...frozenTirion.pos], facing: frozenTirion.facing,
+        state: (world) => (world.present.some((id) => world.units[id]!.kind === "tirion") ? null : 0),
+      },
     ],
   },
   stands: {
@@ -66,7 +72,7 @@ export const lichkingModule: BossModule = {
   // Berserk after 15 minutes.
   cap: 960,
   show: {
-    casts: [S.infest, S.winter, S.quake, S.pain, S.defile, S.vileSpirits, S.soulShriek, S.shockwave, S.enrage, S.lifeSiphon, S.soulRip],
+    casts: [S.ghouls, S.horror, S.infest, S.winter, S.quake, S.pain, S.defile, S.vileSpirits, S.soulShriek, S.shockwave, S.enrage, S.lifeSiphon, S.soulRip],
     swings: [S.soulReaper],
     hud: [S.plague, S.infest, S.pain, S.soulReaper, S.defile, S.carry, S.harvestSoul, S.harvestSouls, S.soulRip, S.plagueSiphon, S.harvestedSoul],
     timeline: [
@@ -117,6 +123,10 @@ export const lichkingModule: BossModule = {
   spells: LICH_KING.spells,
   units: {
     boss: { entry: LICH_KING.entry, display: 30721, attackable: true, staysDead: true, faction: 974 },
+    // The people of his scenes (scene.ts): Tirion, the broken blade (NPC_FROSTMOURNE_TRIGGER) and Terenas, free (creature_template_addon: 72372).
+    tirion: { entry: 38995, display: 31286, attackable: false, staysDead: false, inert: true },
+    brokenBlade: { entry: 38584, display: 11686, attackable: false, staysDead: false, inert: true },
+    terenasFree: { entry: 38579, display: 31021, auras: [72372], attackable: false, staysDead: false, inert: true },
     horror: { entry: ADDS.horror.entry, display: 25297, attackable: true, staysDead: false, faction: 21, controlled: true },
     ghoul: { entry: ADDS.ghoul.entry, display: 24999, attackable: true, staysDead: false, faction: 21, controlled: true },
     // 69197 and 69198 (l.2228-2239): the ghostly copy of the one he took it from.
@@ -170,6 +180,8 @@ export const lichkingModule: BossModule = {
     ripping: (world) => Number(ripping(world)),
   },
   arrival,
+  intro,
+  outro,
   spawn: (world, at, facing) => spawnLichKing(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   over,

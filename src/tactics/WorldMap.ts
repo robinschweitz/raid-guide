@@ -12,6 +12,12 @@ import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
 import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
 import { Props } from "../training/props.ts";
+import { GUID_BASE } from "../training/unitObject.ts";
+import { Gestures } from "../training/gestures.ts";
+import { enterRoom, musicAt, playSounds, voices } from "../training/soundscape.ts";
+import { Sounds } from "../world/Sounds.ts";
+import { WebOutput } from "../world/WebOutput.ts";
+import { SoundTables } from "../data/SoundTables.ts";
 import { firstSeat } from "../training/seats.ts";
 import { FrameVisuals } from "./FrameVisuals.ts";
 import type { SpellRecordLike } from "../training/Visuals.ts";
@@ -21,7 +27,7 @@ import type { HeightFieldBox } from "../engine/heightField.ts";
 /** What the 2D map shows: its centre (world yards), canvas pixels per yard and its size in pixels. */
 export interface MapView { center: { x: number; y: number }; scale: number; width: number; height: number }
 
-export interface ItemRecord { display: number; inventoryType: number; sheath: number; itemClass: number; subclass: number }
+export interface ItemRecord { display: number; inventoryType: number; sheath: number; itemClass: number; subclass: number; material?: number; soundSubclass?: number }
 
 
 export class WorldMap {
@@ -30,6 +36,8 @@ export class WorldMap {
   readonly units = new FrameObjects();
   readonly props = new Props();
   readonly visuals: FrameVisuals;
+  /** What the 3D view sounds like while the timeline plays (world/Sounds.ts); none if the client's tables could not be read. */
+  sounds: Sounds | undefined;
   readonly #middle: { x: number; y: number };
   /** The place shown (BossModule.realms) and its middle: the boss's spot, or somewhere else on the map. */
   #realm: RealmDef | undefined;
@@ -43,6 +51,8 @@ export class WorldMap {
   #drawn = "";
   #lastDraw = 0;
   #closed = false;
+  readonly #closing = new AbortController();
+  #sound = true;
   /** Called after each 3D frame is drawn (the 3D view's overlay follows the camera). */
   afterDraw: (() => void) | undefined;
 
@@ -87,13 +97,19 @@ export class WorldMap {
   }
 
   static async load(canvas: HTMLCanvasElement, read: (path: string) => Promise<Uint8Array | undefined>, locale: Parameters<typeof WorldTables.load>[0],
-    middle: { x: number; y: number }, room: RoomDef, items: ReadonlyMap<number, ItemRecord>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>,
+    middle: { x: number; y: number }, module: BossModule, items: ReadonlyMap<number, ItemRecord>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>,
     log: (message: string, error?: unknown) => void): Promise<WorldMap> {
     const gl = canvas.getContext("webgl2", { antialias: true, premultipliedAlpha: false });
     if (!gl) throw new Error("no WebGL2");
     const tables = await WorldTables.load(locale, read);
     let map: WorldMap | undefined;
     const visuals = new FrameVisuals(read, fetchSpells, log);
+    const gestures = new Gestures((emote) => tables.emoteAnimation(emote));
+    const entryOf = (id: number) => module.units[map?.units.kindOf(id) ?? ""]?.entry, guid = (id: number) => GUID_BASE + BigInt(id);
+    visuals.gestures = (events, from, to) => {
+      gestures.take(events, from, to, guid, module.texts.yells, entryOf, performance.now());
+      if (map?.sounds) playSounds(map.sounds, module, events, from, to, guid, entryOf);
+    };
     const view = new WorldView({
       gl, read, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), animationFallbacks: (id) => tables.animationFallbacks(id), log,
       // Under the 2D map only what stands about: it draws the units itself.
@@ -105,24 +121,54 @@ export class WorldMap {
       halfMinutes: () => 12 * 60 * 2,
       screen: () => map?.screen,
       spellVisuals: () => visuals.system,
-      kitAnimation: (guid) => visuals.system.animation(guid),
+      kitAnimation: (guid) => visuals.system.animation(guid) ?? gestures.of(guid),
+      emoteAnimation: (emote) => tables.emoteAnimation(emote),
       unitAlpha: (guid) => visuals.system.alpha(guid),
       unitTint: (guid) => visuals.system.tint(guid),
       unitRate: (guid) => visuals.system.rate(guid),
+      swingBegan: (...swing) => map?.sounds?.swing(...swing),
     });
     visuals.swing = (attacker, swing) => view.swing(attacker, swing);
-    map = new WorldMap(canvas, view, visuals, middle, room);
+    map = new WorldMap(canvas, view, visuals, middle, module.room);
+    const shown = map, closing = shown.#closing.signal;
+    void SoundTables.load(read).then((soundTables) => {
+      if (closing.aborted) return;
+      const sounds = new Sounds({
+        tables: soundTables, output: new WebOutput(read, log, closing), now: () => performance.now(), random: Math.random,
+        object: (guid) => shown.units.objects().find((o) => o.guid === guid) ?? shown.props.objects().find((o) => o.guid === guid),
+        // The point looked at listens [I]: nobody here is the player's character.
+        listener: () => { const [x, y, z] = view.camera.target; return { x, y, z, facing: view.camera.yaw }; },
+        own: () => undefined, item: (entry) => items.get(entry),
+      });
+      sounds.enabled = shown.#sound;
+      sounds.running = false;
+      sounds.prepare(voices(module));
+      shown.sounds = sounds;
+    }).catch((error: unknown) => log("sounds", error));
+    visuals.began = (kit) => shown.sounds?.kit(kit);
+    visuals.jumped = (events, to) => shown.sounds?.jump(musicAt(events, to));
     return map;
   }
 
   /** Draws no more and gives the graphics memory back (the browser keeps only a few WebGL contexts). */
   close(): void {
     this.#closed = true;
+    this.sounds?.silence();
+    this.#closing.abort();
     this.view.dispose();
     (this.canvas.getContext("webgl2") as WebGL2RenderingContext).getExtension("WEBGL_lose_context")?.loseContext();
   }
 
   get mode(): "top" | "3d" { return this.#mode; }
+
+  /** The viewer's sound switch. */
+  set sound(on: boolean) { this.#sound = on; if (this.sounds) this.sounds.enabled = on; }
+  /** The timeline plays or stands, and where one listens. Heard in the 3D view only: the 2D map runs over no events. */
+  listen(playing: boolean, module: BossModule, realm: string | undefined): void {
+    if (!this.sounds) return;
+    this.sounds.running = playing && this.#mode === "3d";
+    enterRoom(this.sounds, module, realm);
+  }
 
   /** The floor under the boss's spot (the hall's floor once loaded; the room's declared floor before). */
   get floor(): number { return this.view.groundAt(this.#spot.x, this.#spot.y, this.probe) ?? this.#realm?.at?.z ?? this.room.floor; }
@@ -168,6 +214,7 @@ export class WorldMap {
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       this.visuals.update();
+      this.sounds?.update(this.visuals.system.kits);
       this.view.render(w, h);
       this.afterDraw?.();
       return;

@@ -1,9 +1,17 @@
 {
   "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
   "names": {
+    "37200": {
+      "enGB": "Muradin Bronzebeard",
+      "deDE": "Muradin Bronzebart"
+    },
     "37813": {
       "enGB": "Deathbringer Saurfang",
       "deDE": "Todesbringer Saurfang"
+    },
+    "37830": {
+      "enGB": "Skybreaker Marine",
+      "deDE": "Marinesoldat der Himmelsbrecher"
     },
     "38508": {
       "enGB": "Blood Beast",
@@ -12,12 +20,132 @@
   },
   "texts": [
     {
+      "creature": 37200,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 16974,
+      "enGB": "Let's get a move on then! Move ou...",
+      "deDE": "Dann beeilen wir uns! Brechen wir au..."
+    },
+    {
+      "creature": 37200,
+      "group": 1,
+      "id": 0,
+      "type": 14,
+      "sound": 16970,
+      "enGB": "A lone orc against the might of the Alliance???",
+      "deDE": "Ein einzelner Orc gegen die Macht der Allianz???"
+    },
+    {
+      "creature": 37200,
+      "group": 2,
+      "id": 0,
+      "type": 14,
+      "sound": 16971,
+      "enGB": "Charge!!!\n",
+      "deDE": "Angriff!!!"
+    },
+    {
+      "creature": 37200,
+      "group": 3,
+      "id": 0,
+      "type": 16,
+      "sound": 16975,
+      "enGB": "%s gasps for air.",
+      "deDE": "%s schnappt nach Luft."
+    },
+    {
+      "creature": 37200,
+      "group": 4,
+      "id": 0,
+      "type": 12,
+      "sound": 16976,
+      "enGB": "That was Saurfang's boy - the Horde commander at the Wrath Gate. Such a tragic end...",
+      "deDE": "Das war Saurfangs Junge... Hordenkommandant an der Pforte des Zorns. Welch tragisches Ende..."
+    },
+    {
+      "creature": 37200,
+      "group": 5,
+      "id": 0,
+      "type": 12,
+      "sound": 16977,
+      "enGB": "What in the... There, in the distance!\n",
+      "deDE": "Was zur... da, am Horizont!"
+    },
+    {
+      "creature": 37200,
+      "group": 7,
+      "id": 0,
+      "type": 14,
+      "sound": 16978,
+      "enGB": "Soldiers, fall in! Looks like the Horde are comin' to take another shot!\n",
+      "deDE": "Soldaten, Aufstellung! Sieht aus, als würde die Horde noch einen Anlauf wagen!"
+    },
+    {
+      "creature": 37200,
+      "group": 9,
+      "id": 0,
+      "type": 12,
+      "sound": 16972,
+      "enGB": "Don't force me hand, orc. We can't let ye pass.",
+      "deDE": "Zwingt mich nicht, Orc... Wir können Euch nicht durchlassen."
+    },
+    {
+      "creature": 37200,
+      "group": 10,
+      "id": 0,
+      "type": 12,
+      "sound": 16973,
+      "enGB": "I... I can't do it. Get back on yer ship and we'll spare yer life. ",
+      "deDE": "Ich... Ich kann das nicht tun. Kehrt zurück auf Euer Schiff und wir verschonen Euer Leben."
+    },
+    {
+      "creature": 37200,
+      "group": 12,
+      "id": 0,
+      "type": 12,
+      "sound": 16979,
+      "enGB": "Right away, yer majesty!",
+      "deDE": "Sofort, Euer Majestät!"
+    },
+    {
+      "creature": 37200,
+      "group": 13,
+      "id": 0,
+      "type": 12,
+      "sound": 16980,
+      "emote": 6,
+      "enGB": "Could it be, Lord Fordring? If Bolvar lives, mayhap there is hope fer peace between the Alliance and the Horde. We must reach the top o' this cursed place and free the paladin!",
+      "deDE": "Kann das sein, Lord Fordring? Wenn Bolvar lebt, besteht noch Hoffnung auf Frieden zwischen Allianz und Horde. Wir müssen zur Spitze der Zitadelle und den Paladin befreien!"
+    },
+    {
+      "creature": 37200,
+      "group": 14,
+      "id": 0,
+      "type": 14,
+      "sound": 16981,
+      "emote": 5,
+      "enGB": "Prepare the Skybreaker fer an aerial assault on the citadel!",
+      "deDE": "Macht die Himmelsbrecher für den Angriff auf die Zitadelle bereit!"
+    },
+    {
+      "creature": 37200,
+      "group": 15,
+      "id": 0,
+      "type": 14,
+      "sound": 16982,
+      "emote": 22,
+      "enGB": "Heroes, ye must fight yer way to a clear extraction point within Icecrown. We'll try an' rendezvous on the ramparts!",
+      "deDE": "Helden, Ihr müsst Euch zu einem möglichen Landeplatz innerhalb Eiskrones durchschlagen. Wir versuchen, Euch auf dem Wall zu treffen!"
+    },
+    {
       "creature": 37813,
       "group": 0,
       "id": 0,
       "type": 14,
       "sound": 16701,
-      "enGB": "For every Horde soldier that you killed -- for every Alliance dog that fell, the Lich King's armies grew. Even now the val'kyr work to raise your fallen as Scourge.\\n",
+      "enGB": "For every Horde soldier that you killed -- for every Alliance dog that fell, the Lich King's armies grew. Even now the val'kyr work to raise your fallen as Scourge.\n",
       "deDE": "Mit jedem Krieger der Horde, den Ihr getötet habt, mit jedem dieser Allianzhunde, der fiel, wuchsen die Armeen des Lichkönigs. Selbst in diesem Moment erwecken die Val'kyr Eure Gefallenen als Diener der Geißel."
     },
     {
@@ -53,6 +181,7 @@
       "id": 0,
       "type": 14,
       "sound": 16705,
+      "emote": 5,
       "enGB": "Stubborn and old. What chance do you have? I am stronger, and more powerful than you ever were.",
       "deDE": "Störrisch und alt. Was bleibt Euch übrig? Ich bin stärker und mächtiger als Ihr es je wart."
     },
@@ -62,6 +191,7 @@
       "id": 0,
       "type": 14,
       "sound": 16706,
+      "emote": 15,
       "enGB": "Pathetic old orc! Come then, heroes. Come and face the might of the Scourge!",
       "deDE": "Jämmerlicher alter Orc! Kommt nun, Helden. Kommt, und stellt Euch der Macht der Geißel!"
     },

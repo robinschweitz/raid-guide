@@ -10,7 +10,7 @@ import { entranceOf, type Phase, type Placement, type Playbook, type TargetOrder
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { type Frame, type Recording, type Summary, checkValue } from "../engine/recording.ts";
-import { bossOf } from "../engine/bosses/index.ts";
+import { bossOf, hasScenes } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
 import { MapCanvas } from "./MapCanvas.ts";
@@ -45,6 +45,8 @@ const RULE_SPELLS: Readonly<Record<string, number>> = { heroism: HEROISM, "divin
 export type { GameNames, PageData } from "./Editor.ts";
 
 const ROOM_KEY = "wotlk-tactics.room";
+const SCENES_KEY = "wotlk-tactics.scenes";
+const SOUND_KEY = "wotlk-tactics.sound";
 const AURAS_KEY = "wotlk-tactics.auras-over-heads";
 /** The lengths of the whole fights seen, by boss, mode and start: the timeline's length while one plays. */
 const SPAN_KEY = "wotlk-tactics.spans";
@@ -75,6 +77,8 @@ export class TacticsPage implements Editor {
   #difficulty: World["difficulty"];
   #start: Start;
   #seed: number;
+  #scenes = false;
+  #sound = true;
   #recording: Recording | null = null;
   #simMs: number | null = null;
   readonly #runs: Runs;
@@ -178,6 +182,7 @@ export class TacticsPage implements Editor {
     const auraToggle = page.querySelector(".aura-toggle") as HTMLLabelElement;
     const auraBox = auraToggle.querySelector("input")!;
     auraToggle.querySelector("span")!.textContent = l.aurasOverHeads;
+    try { this.#scenes = localStorage.getItem(SCENES_KEY) === "1"; this.#sound = localStorage.getItem(SOUND_KEY) !== "0"; } catch { /* default */ }
     try { this.#aurasOverHeads = localStorage.getItem(AURAS_KEY) === "1"; } catch { /* default */ }
     auraBox.checked = this.#aurasOverHeads;
     auraBox.addEventListener("change", () => {
@@ -243,6 +248,7 @@ export class TacticsPage implements Editor {
       });
       void data.world(canvas).then((world) => {
         this.#world = world;
+        world.sound = this.#sound;
         if (this.#closed.signal.aborted) { world.close(); return; }
         toggle.hidden = false;
         map.onView = (view) => world.showTop(view);
@@ -268,6 +274,7 @@ export class TacticsPage implements Editor {
         if (this.#t >= this.#span) { this.#playing = false; this.#top.render(); }
         this.#showMoment();
       }
+      this.#world?.listen(this.#playing, bossOf(this.#book.boss), this.#realm?.id);
       this.#lastTick = now;
       requestAnimationFrame(tick);
     };
@@ -311,6 +318,13 @@ export class TacticsPage implements Editor {
   get difficulty(): World["difficulty"] { return this.#difficulty; }
   get start(): Start { return this.#start; }
   get seed(): number { return this.#seed; }
+  get scenes(): boolean { return this.#scenes; }
+  get sound(): boolean { return this.#sound; }
+  set sound(on: boolean) {
+    this.#sound = on;
+    if (this.#world) this.#world.sound = on;
+    try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* not remembered */ }
+  }
   get stage(): string { return this.#stage; }
   get slot(): string { return this.#slot; }
   get rule(): string | null { return this.#rule; }
@@ -358,7 +372,7 @@ export class TacticsPage implements Editor {
     this.#style.remove();
   }
 
-  setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number }>): void {
+  setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number; scenes: boolean }>): void {
     if (change.difficulty) {
       // Another raid size is another raid (raid or raid25): its member selection does not carry over.
       if (sizeOf(change.difficulty) !== sizeOf(this.#difficulty)) this.#member = null;
@@ -366,6 +380,11 @@ export class TacticsPage implements Editor {
     }
     if (change.start && change.start !== this.#start) { this.#start = change.start; this.#t = 0; }
     if (change.seed !== undefined) this.#seed = change.seed;
+    if (change.scenes !== undefined && change.scenes !== this.#scenes) {
+      this.#scenes = change.scenes;
+      this.#t = 0;
+      try { localStorage.setItem(SCENES_KEY, change.scenes ? "1" : "0"); } catch { /* not remembered */ }
+    }
     this.#changed(true);
   }
 
@@ -447,7 +466,7 @@ export class TacticsPage implements Editor {
     this.#inspector.renderChecks();
     const book = structuredClone(this.#book), rotations = { ...this.#used };
     const seeds = Array.from({ length: 10 }, (_, i) => this.#seed + i + 1);
-    void Promise.all(seeds.map((seed) => this.#runs.summary({ ...this.#options(this.#difficulty), playbook: book, seed, every: 1000 }, rotations)))
+    void Promise.all(seeds.map((seed) => this.#runs.summary({ ...this.#options(this.#difficulty), scenes: false, playbook: book, seed, every: 1000 }, rotations)))
       .then((results) => this.#batchLine(results), (error: unknown) => String(error))
       .then((line) => {
         // The plan has changed since: these are another's numbers.
@@ -697,7 +716,7 @@ export class TacticsPage implements Editor {
   }
 
   #options(difficulty: World["difficulty"]): RunOptions {
-    return { profile: "rising-gods", consumables: true, playbook: this.#book, seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true };
+    return { profile: "rising-gods", consumables: true, playbook: this.#book, seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, ...(this.#scenes && this.#start === "pull" && hasScenes(this.#book.boss) ? { scenes: true } : {}) };
   }
 
   /** Asks for the run of the plan as it stands; it comes in parts (#arrived). */

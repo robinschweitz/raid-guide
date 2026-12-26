@@ -1,5 +1,5 @@
 {
-  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale); the portal: gameobject_template(_locale)",
+  "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
   "names": {
     "39863": {
       "enGB": "Halion",
@@ -38,6 +38,7 @@
       "id": 0,
       "type": 14,
       "sound": 17499,
+      "emote": 1,
       "enGB": "Meddlesome insects! You are too late. The Ruby Sanctum is lost!",
       "deDE": "Lästige Insekten! Ihr kommt zu spät. Das Rubinsanktum ist verloren!"
     },

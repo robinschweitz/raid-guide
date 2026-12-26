@@ -6,9 +6,11 @@
 import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark, Zone } from "../../boss.ts";
 import type { World } from "../../types.ts";
+import { inWorld } from "../../world.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
+import { intro } from "./scene.ts";
 import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cleaving, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, shadesIn, spawnDeathwhisper, waveAgo, waveIn } from "./script.ts";
 
 const S = DEATHWHISPER.spells;
@@ -31,6 +33,7 @@ export const deathwhisper: BossModule = {
     cut: { top: 12, view: 20 },
     lines: [],
     castBarHeight: 4,
+    sounds: { ambience: 500, music: 552 },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
@@ -145,6 +148,9 @@ export const deathwhisper: BossModule = {
     leftWaveAgo: (world, boss) => waveAgo(world, boss, 0),
     rightWaveAgo: (world, boss) => waveAgo(world, boss, 1),
   },
+  intro,
+  // CHANNELING her Shadow Channeling 43897 until she is engaged (boss_lady_deathwhisper.cpp l.259, l.293).
+  links: (world) => inWorld(world).filter((u) => u.kind === "boss" && u.alive && world.combatStart === null).map((u) => ({ from: u.id, to: [], spell: 43897, kit: "channel" as const })),
   spawn: (world, at, facing) => spawnDeathwhisper(world, at, facing),
   engage: (world, boss, by) => engage(world, boss, by),
   systems: { ai: [deathwhisperAI, cultistsAI, shadesAI], effects: [deathwhisperGround] },
