@@ -156,40 +156,52 @@ export function sampleLife(track: LifeTrack, u: number, fallback: number[]): num
   return a.map((v, c) => v + (b[c]! - v) * t);
 }
 
-/** One component of `sampleLife` (the same value), without making arrays. */
-export function sampleLifeComponent(track: LifeTrack, u: number, component: number, fallback: number): number {
-  const { values, times } = track;
-  if (values.length === 0) return fallback;
-  if (values.length === 1) return values[0]![component] ?? fallback;
+/** Where a life channel stands at one age: between which two keys and how far (`seekLife`). */
+export const LIFE: { a: readonly number[]; b: readonly number[]; t: number } = { a: [], b: [], t: 0 };
+
+/** Finds a channel's keys at age `u` once for all its components, each then `a[c] + (b[c] − a[c]) · t` of `LIFE`; false: it has none. */
+export function seekLife(track: LifeTrack, u: number): boolean {
+  const values = track.values, times = track.times, last = values.length - 1;
+  if (last < 0) return false;
+  if (last === 0) { LIFE.a = LIFE.b = values[0]!; LIFE.t = 0; return true; }
   let lo = 0, hi = 1, t = u;
   if (times.length === 3) {
     const mid = times[1]!;
     if (u < mid) t = mid > 0 ? u / mid : 0;
     else { lo = 1; hi = 2; t = mid < 1 ? (u - mid) / (1 - mid) : 0; }
   } else if (times.length > 3) {
-    let k = 0;
-    while (k < times.length - 2 && times[k + 1]! <= u) k++;
-    lo = k; hi = k + 1;
+    while (lo < times.length - 2 && times[lo + 1]! <= u) lo++;
+    hi = lo + 1;
     const span = times[hi]! - times[lo]!;
     t = span > 0 ? (u - times[lo]!) / span : 0;
   }
-  const a = values[Math.min(lo, values.length - 1)]![component]!, b = values[Math.min(hi, values.length - 1)]![component]!;
-  return a + (b - a) * t;
+  LIFE.a = values[lo < last ? lo : last]!;
+  LIFE.b = values[hi < last ? hi : last]!;
+  LIFE.t = t;
+  return true;
+}
+
+/** One component of `sampleLife` (the same value), without making arrays. */
+export function sampleLifeComponent(track: LifeTrack, u: number, component: number, fallback: number): number {
+  if (!seekLife(track, u)) return fallback;
+  const a = LIFE.a[component] ?? fallback;
+  return a + ((LIFE.b[component] ?? fallback) - a) * LIFE.t;
 }
 
 /** A scalar track's value at a time of an animation (the default where it has no keys there). */
 export function scalarAt(track: Track, sequence: number, time: number, globals: number[], fallback: number): number {
-  const out = [fallback];
-  return sampleTrack(track, sequence, time, globals, 1, out) ? out[0]! : fallback;
+  return sampleTrack(track, sequence, time, globals, 1, ONE) ? ONE[0]! : fallback;
 }
+
+/** What the tracks are read into (asked for by every emitter and batch of a frame). */
+const ONE = [0], RGB = [0, 0, 0];
 
 /** A batch's tint: the colour's RGB and alpha times the transparency, at a time of an animation. */
 export function batchTint(effects: M2Effects, color: number, transparency: number, sequence: number, time: number, globals: number[]): [number, number, number, number] {
   const tint: [number, number, number, number] = [1, 1, 1, 1];
   const anim = color >= 0 ? effects.colors[color] : undefined;
   if (anim) {
-    const rgb = [1, 1, 1];
-    if (sampleTrack(anim.color, sequence, time, globals, 3, rgb)) { tint[0] = rgb[0]!; tint[1] = rgb[1]!; tint[2] = rgb[2]!; }
+    if (sampleTrack(anim.color, sequence, time, globals, 3, RGB)) { tint[0] = RGB[0]!; tint[1] = RGB[1]!; tint[2] = RGB[2]!; }
     tint[3] = scalarAt(anim.alpha, sequence, time, globals, 1);
   }
   const weight = transparency >= 0 ? effects.transparencies[transparency] : undefined;

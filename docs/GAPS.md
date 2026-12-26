@@ -3018,7 +3018,9 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
 - Skies: how several are blended and their flags (Wow.exe 0x7f3230, 0x7f30c0) are not followed, and the client shows the sky and other rooms' furniture only through doorways (portals), ours without that test.
 - Models with two textures take the first texture's opacity track alone, as read in our parser; whether the client uses the second's was not read in Wow.exe [I]. A single texture on the second coordinates takes its own transform [I].
 - Halion's default 3D view is partly covered by a tree of the sanctum.
-- The furniture costs 5 to 8 ms a frame; a frame of the 3D view takes 20 to 31 ms on the owner's computer.
+- A frame of the 3D view in 25-player fights takes 11 to 19 ms on the owner's computer (measured back to back at 424 x 612 and 640 x 480, the pane hidden; not watched playing at full size).
+- With edge smoothing a few hundred of 307 200 pixels vary between two drawings of the same moment, most by 1 to 4 of 255 and at most by 29 (NVIDIA, Direct3D 11). They began to with the bone texture that
+  holds every pose at once; without edge smoothing the picture is the same as before. Why the smoothing varies was not found.
 - Buildings (WMO) are drawn from both sides; whether the client leaves out their back faces by the material was not read in Wow.exe.
 - Spells cast only for show that are still missing: Lich King 72259 (the second winter), 70358, 70372, 72546, 73655, 71372, 72572; Lana'thel 71322, 72132, 72154; Saurfang 72195, 72176; Sindragosa 69700; Valithria 71304, 71986, 71196,
   70602; Gunship 69660, 69192, 43897, 70104, 71188, 71193, 71195, 72525, 69652, 69634; Halion 74713, 74610, 76006, 76010; Putricide 72296; Lady Deathwhisper 43897 (her intro), 71341.

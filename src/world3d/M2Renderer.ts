@@ -294,7 +294,6 @@ export class M2Renderer {
     gl.uniform1i(u["uFlags"]!, batch.flags);
     bindMaterial(gl, batch.blendMode, batch.flags);
     gl.drawElements(gl.TRIANGLES, batch.count, gl.UNSIGNED_SHORT, batch.start * 2);
-    unbindStages(gl);
   }
 
   /** `queue`: the frame's shared list for blended batches (else they are sorted and drawn here). */
@@ -368,6 +367,7 @@ export class M2Renderer {
       shine(draw.owner.light);
       this.#draw(draw.owner.batch);
     }
+    unbindStages(gl);
     unbindMaterial(gl);
     gl.bindVertexArray(null);
   }

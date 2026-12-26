@@ -91,9 +91,9 @@ export class SpellEffects {
       emitters.forEach((emitter, i) => {
         const frame = frames[i];
         if (!frame) return;
-        const first = vertices.length / 9;
+        const first = vertices.quads;
         emitter.quads(frame, view.right, view.up, scale, alpha, vertices);
-        const count = vertices.length / 9 - first;
+        const count = vertices.quads - first;
         if (count > 0) draws.push({ texture: emitter.def.texture, blend: emitter.def.blend, first, count });
         this.drawn.particles += emitter.particles.length;
       });
@@ -191,9 +191,9 @@ export class SpellEffects {
         band.from = from;
         band.to = to;
         band.step(dt);
-        const first = this.#vertices.length / 9;
+        const first = this.#vertices.quads;
         band.draw(eye, this.#vertices);
-        const count = this.#vertices.length / 9 - first;
+        const count = this.#vertices.quads - first;
         if (count > 0) draws.push({ texture, blend, first, count, beam: true, layer });
       }
     }

@@ -64,7 +64,7 @@ test("a beam runs from one point to the other, as wide as its row, turned to the
   assert.equal(beam.joints, 7, "20 yd in stretches of 5: 4 + 2 + 1 joints (0x9ab2e0)");
   beam.draw([10, 0, 30], out);
   const corners = Array.from({ length: out.length / 9 }, (_, i) => [...out.data.subarray(i * 9, i * 9 + 9)]);
-  assert.equal(corners.length, 6 * 6);
+  assert.equal(corners.length, 6 * 4, "a quad for each of its six stretches");
   assert.deepEqual([Math.min(...corners.map((c) => c[0]!)), Math.max(...corners.map((c) => c[0]!))], [0, 20]);
   near([Math.max(...corners.map((c) => Math.abs(c[1]!)))], [0.5], "half its width to each side");
   assert.ok(corners.every((c) => Math.abs(c[2]! - 1) < 1e-5), "flat to an eye above it");

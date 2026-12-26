@@ -26,7 +26,8 @@ import { DeathEffect } from "./DeathEffect.ts";
 import { Portraits } from "./Portraits.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import type { ActiveBeam, ActiveKit, Missile } from "../world/SpellVisuals.ts";
-import { unbindMaterial } from "./M2Material.ts";
+import { unbindMaterial, unbindStages } from "./M2Material.ts";
+import { trackState } from "./GlState.ts";
 
 export interface WorldPositionLike { map: number; x: number; y: number; z: number; facing: number }
 
@@ -116,6 +117,7 @@ export class WorldView {
 
   constructor(host: WorldViewHost) {
     this.#host = host;
+    trackState(host.gl);
     this.textures = new WorldTextures(host.gl, host.read);
     this.#terrain = new TerrainRenderer(host.gl, this.textures);
     this.#wmos = new WmoRenderer(host.gl, this.textures, host.read);
@@ -453,6 +455,7 @@ export class WorldView {
       if (flushed) return;
       flushed = true;
       queue.flush();
+      unbindStages(gl);
       unbindMaterial(gl);
       gl.bindVertexArray(null);
       time("blended");
@@ -517,6 +520,7 @@ export class WorldView {
       if (flushed) return;
       flushed = true;
       queue.flush();
+      unbindStages(gl);
       unbindMaterial(gl);
       gl.bindVertexArray(null);
     };

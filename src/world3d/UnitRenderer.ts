@@ -20,7 +20,7 @@ import type { CharacterLook, CharacterModels, ItemModelKind, Worn } from "../dat
 import { currentPosition, groundedZ, ownMovement, pathFacing, pathSpeed } from "../world/ObjectMovement.ts";
 import { TYPE_ID, type WorldObject } from "../world/WorldState.ts";
 import { parseM2, parseM2Collision, skinPath, type M2Batch, type M2Collision, type M2Texture } from "./M2.ts";
-import { animFilePath, axesInModel, boneMatrices, cameraAxes, findSequence, loadAnimFile, needsAnimFile, parseAttachments, parsePortraitCamera, parseSkeleton, type Track, type Attachment, type CameraAxes, type Layer, type M2Camera, type Skeleton } from "./M2Animation.ts";
+import { animFilePath, axesInModel, boneMatrices, cameraAxes, facesCamera, findSequence, loadAnimFile, needsAnimFile, parseAttachments, parsePortraitCamera, parseSkeleton, type Track, type Attachment, type CameraAxes, type Layer, type M2Camera, type Skeleton } from "./M2Animation.ts";
 import {
   actionTime, attackAnimation, avoidance, COMBAT_CRITICAL, COMBAT_WOUND, DODGE, parryAnimation, parseSwingTimes, pickSequence, SHIELD_BLOCK, slowed, STAND_WOUND, upperBody, wounds,
   type Action, type HeldKind, type Swing, type SwingTimes,
@@ -123,17 +123,21 @@ export interface ItemLook { display: number; inventoryType: number; sheath: numb
 /** An item model on one of the body's attachment points. */
 interface Held { attach: number; model: string; texture: string | undefined }
 
+/** The bone texture: a pose a row, as many bones as a vertex can name (its indices are bytes), and more rows than a raid's frame poses. */
+const POSE_BONES = 256, POSES = 512, NO_BONES = new Float32Array(16);
+
 const VERTEX = `#version 300 es
 in vec3 aPos; in vec3 aNormal; in vec4 aWeights; in vec4 aBones;
 uniform mat4 uViewProj, uModel;
 uniform vec3 uEye;
 uniform sampler2D uBones;
+uniform int uPose;
 out vec3 vNormal; out vec3 vPos;
 ${STAGE_VERTEX}
 mat4 bone(float index) {
   int i = int(index) * 4;
-  return mat4(texelFetch(uBones, ivec2(i, 0), 0), texelFetch(uBones, ivec2(i + 1, 0), 0),
-              texelFetch(uBones, ivec2(i + 2, 0), 0), texelFetch(uBones, ivec2(i + 3, 0), 0));
+  return mat4(texelFetch(uBones, ivec2(i, uPose), 0), texelFetch(uBones, ivec2(i + 1, uPose), 0),
+              texelFetch(uBones, ivec2(i + 2, uPose), 0), texelFetch(uBones, ivec2(i + 3, uPose), 0));
 }
 void main() {
   float total = aWeights.x + aWeights.y + aWeights.z + aWeights.w;
@@ -185,6 +189,10 @@ interface GpuModel {
   buffers: WebGLBuffer[];
   batches: M2Batch[];
   skeleton: Skeleton;
+  /** Whether bones of it turn to the camera. */
+  faces: boolean;
+  /** The arrays its poses are written into, and how many this frame took (`#poseOf`). */
+  poses: { frame: number; used: number; arrays: Float32Array<ArrayBuffer>[] };
   radius: number;
   /** The top of the model's mesh above its origin (unscaled, in its rest pose): the bounding box can reach far higher. */
   top: number;
@@ -395,13 +403,14 @@ export class UnitRenderer {
     this.#read = read;
     this.#tables = tables;
     this.#program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uViewProj", "uModel", "uBones", ...STAGE_UNIFORMS, "uBlend", "uFlags", "uTint", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uLightDir", "uLightColor", "uLightCount"]) {
+    for (const name of ["uViewProj", "uModel", "uBones", "uPose", ...STAGE_UNIFORMS, "uBlend", "uFlags", "uTint", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uLightDir", "uLightColor", "uLightCount"]) {
       this.#u[name] = gl.getUniformLocation(this.#program, name);
     }
     this.#boneTexture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, POSE_BONES * 4, POSES);
     this.#white = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.#white);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.of(200, 200, 200, 255));
@@ -587,7 +596,7 @@ export class UnitRenderer {
       const batches = [...model.batches].sort((a, b) => Number(a.blendMode >= 2) - Number(b.blendMode >= 2));
       const effects = parseM2Effects(bytes, skeleton.sequences);
       for (const emitter of effects.emitters) if (emitter.texture) this.#textures.request(emitter.texture, false);
-      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
+      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, faces: facesCamera(skeleton), poses: { frame: 0, used: 0, arrays: [] }, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
     }).catch((error: unknown) => {
       this.#models.set(key, "failed");
       this.log(`model ${path}`, error);
@@ -596,18 +605,40 @@ export class UnitRenderer {
 
   /** The frame's shared list for blended batches (WorldView); without one each model sorts its own. */
   queue: BlendedQueue | undefined;
-  /** The bones last put into the bone texture by a queued draw (any other upload clears it). */
-  #uploaded: Float32Array | undefined;
+  /** The pose each row of the bone texture holds, and the row the next one takes. */
+  readonly #poses: (Float32Array | undefined)[] = [];
+  readonly #rows = new WeakMap<Float32Array, number>();
+  #nextRow = 0;
 
-  #uploadBones(bones: Float32Array, count: number): void {
-    if (this.#uploaded === bones) return;
+  /**
+   * Makes `bones` the pose what is drawn next takes. Each pose has a row of its own in the bone texture and is uploaded once: a model's
+   * blended batches draw long after its opaque ones, between those of others. The rows are taken in turn; a pose whose row went to
+   * another before it was drawn again is uploaded again.
+   */
+  #usePose(bones: Float32Array): void {
     const gl = this.#gl;
+    let row = this.#rows.get(bones);
+    if (row === undefined || this.#poses[row] !== bones) {
+      row = this.#nextRow;
+      this.#nextRow = (row + 1) % POSES;
+      this.#rows.set(bones, row);
+      this.#poses[row] = bones;
+      const data = bones.length === 0 ? NO_BONES : bones.length > POSE_BONES * 16 ? bones.subarray(0, POSE_BONES * 16) : bones;
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.length / 4, 1, gl.RGBA, gl.FLOAT, data);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.uniform1i(this.#u["uPose"]!, row);
+  }
+
+  /** The bone texture where the shader reads it (no other renderer uses this unit between a frame's units and its blended batches). */
+  #bindBones(): void {
+    const gl = this.#gl;
+    gl.uniform1i(this.#u["uBones"]!, 1);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, count * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
     gl.activeTexture(gl.TEXTURE0);
-    this.#uploaded = bones;
   }
 
   /** The eye and view of the last render (or portrait): the blended batches sort by them. */
@@ -617,6 +648,7 @@ export class UnitRenderer {
   render(objects: Iterable<WorldObject>, viewProjection: Mat4, eye: readonly number[], lighting: Lighting): void {
     const gl = this.#gl;
     const u = this.#u;
+    this.#frame++;
     this.#eye = eye;
     this.#viewProjection = viewProjection;
     this.#axes = cameraAxes(viewProjection);
@@ -638,7 +670,7 @@ export class UnitRenderer {
       gl.uniform3fv(u["uLightColor"]!, colors);
     }
     setStageCamera(gl, u, this.#axes);
-    gl.uniform1i(u["uBones"]!, 1);
+    this.#bindBones();
     gl.disable(gl.CULL_FACE);
     this.drawn = 0;
     this.#placed.clear();
@@ -794,10 +826,7 @@ export class UnitRenderer {
       const unitMatrix = seated ?? (placed ? multiply(placed, Float32Array.of(c * k, s * k, 0, 0, -s * k, c * k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1)) : local);
       const bones = this.#bones(model, sequence, animationTime, unitMatrix, over);
       this.#shine(this.#light = this.#indoors(object, at) ?? lighting);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
+      this.#usePose(bones);
       gl.uniformMatrix4fv(u["uModel"]!, false, unitMatrix);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(model.vao);
@@ -939,10 +968,7 @@ export class UnitRenderer {
       const sequence = findSequence(model.skeleton, ANIMATION.stand);
       const length = model.skeleton.sequences[sequence]?.duration || 1;
       const bones = this.#bones(model, sequence, now % length, matrix);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
+      this.#usePose(bones);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
       gl.bindVertexArray(model.vao);
@@ -973,10 +999,7 @@ export class UnitRenderer {
     const u = this.#u;
     const length = model.skeleton.sequences[0]?.duration || 1;
     const bones = this.#bones(model, 0, now % length, matrix);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
+    this.#usePose(bones);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
     gl.bindVertexArray(model.vao);
@@ -1017,11 +1040,11 @@ export class UnitRenderer {
       const uv = batch.uvTransform >= 0 ? uvMatrix(model.effects, batch.uvTransform, sequence, time, globals) : IDENTITY3;
       const uv2 = batch.second && batch.second.uvTransform >= 0 ? uvMatrix(model.effects, batch.second.uvTransform, sequence, time, globals) : IDENTITY3;
       if (queue && place && blends(batch.blendMode, tint[3])) {
-        const { vao } = model, { bones, matrix } = place, count = model.skeleton.bones.length, light = this.#light;
+        const { vao } = model, { bones, matrix } = place, light = this.#light;
         queue.push(batch, index, modelDistance, batchDistance(batch, bones, matrix, this.#eye, this.#viewProjection), () => {
           gl.useProgram(this.#program);
           gl.bindVertexArray(vao);
-          this.#uploadBones(bones, count);
+          this.#usePose(bones);
           this.#shine(light);
           gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
           this.#drawBatch(batch, texture, second, tint, uv, uv2);
@@ -1030,6 +1053,7 @@ export class UnitRenderer {
       }
       this.#drawBatch(batch, texture, second, tint, uv, uv2);
     });
+    unbindStages(gl);
     unbindMaterial(gl);
   }
 
@@ -1067,7 +1091,6 @@ export class UnitRenderer {
     gl.uniform4fv(u["uTint"]!, tint as number[]);
     bindMaterial(gl, batch.blendMode, batch.flags, tint[3]);
     gl.drawElements(gl.TRIANGLES, batch.count, gl.UNSIGNED_SHORT, batch.start * 2);
-    unbindStages(gl);
   }
 
   /** Batches left out because their texture was still loading (the portraits redraw until none are). */
@@ -1115,14 +1138,11 @@ export class UnitRenderer {
     gl.uniform2fv(u["uFog"]!, [1000, 2000]);
     gl.uniform1i(u["uLightCount"]!, 0);
     setStageCamera(gl, u, cameraAxes(view));
-    gl.uniform1i(u["uBones"]!, 1);
+    this.#bindBones();
     const stand = findSequence(model.skeleton, ANIMATION.stand);
     this.#axes = cameraAxes(view);
     const bones = this.#bones(model, stand, 0, IDENTITY4);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
+    this.#usePose(bones);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniformMatrix4fv(u["uModel"]!, false, IDENTITY4);
     gl.bindVertexArray(model.vao);
@@ -1148,7 +1168,22 @@ export class UnitRenderer {
 
   /** A model's bones at a moment, those that face the camera turned to it. */
   #bones(model: GpuModel, sequence: number, time: number, matrix: Mat4, over?: Layer): Float32Array {
-    return boneMatrices(model.skeleton, sequence, time, undefined, this.#axes && axesInModel(this.#axes, matrix), over);
+    return boneMatrices(model.skeleton, sequence, time, this.#poseOf(model), model.faces && this.#axes ? axesInModel(this.#axes, matrix) : undefined, over);
+  }
+
+  /** Counts `render`s: the poses of the last one are written over (0: nobody renders frames here, each pose has its own array). */
+  #frame = 0;
+
+  /** An array for a pose of `model` this frame, used again in the next: a raid poses a megabyte of bones a frame. */
+  #poseOf(model: GpuModel): Float32Array<ArrayBuffer> {
+    const size = model.skeleton.bones.length * 16;
+    if (this.#frame === 0) return new Float32Array(size);
+    const poses = model.poses;
+    if (poses.frame !== this.#frame) { poses.frame = this.#frame; poses.used = 0; }
+    const bones = poses.arrays[poses.used] ??= new Float32Array(size);
+    poses.used++;
+    this.#rows.delete(bones);
+    return bones;
   }
 
   /** The bodies and held items drawn this frame whose models have particle emitters (SpellEffects draws the particles). */
@@ -1258,7 +1293,7 @@ export class UnitRenderer {
     gl.uniform2f(u["uFog"]!, 1e8, 1e9);
     gl.uniform1i(u["uLightCount"]!, 0);
     setStageCamera(gl, u, this.#axes);
-    gl.uniform1i(u["uBones"]!, 1);
+    this.#bindBones();
     const k = Math.min(1, reach / Math.max(1, model.mesh.reach));
     const queue = this.queue;
     this.queue = undefined;
@@ -1281,10 +1316,7 @@ export class UnitRenderer {
     }
     const bones = this.#bones(model, sequence, time, matrix);
     gl.useProgram(this.#program);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
+    this.#usePose(bones);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniformMatrix4fv(this.#u["uModel"]!, false, matrix);
     gl.bindVertexArray(model.vao);

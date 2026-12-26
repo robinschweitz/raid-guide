@@ -109,7 +109,7 @@ vec4 combine(vec4 v) {
 /** The texture unit of a batch's second texture (0 its first, 1 the units' bones). */
 const SECOND_UNIT = 2;
 
-/** Binds a batch's textures, where they lie and how they are combined; `unbindStages` after its draw. */
+/** Binds a batch's textures, where they lie and how they are combined; `unbindStages` after a run of draws. */
 export function bindStages(gl: WebGL2RenderingContext, u: Record<string, WebGLUniformLocation | null>, textures: { sampler(wrap: number): WebGLSampler }, batch: M2Batch,
   first: WebGLTexture, second: WebGLTexture | undefined, transform: Float32Array, transform2: Float32Array): void {
   gl.bindTexture(gl.TEXTURE_2D, first);
@@ -125,6 +125,7 @@ export function bindStages(gl: WebGL2RenderingContext, u: Record<string, WebGLUn
   gl.activeTexture(gl.TEXTURE0);
 }
 
+/** Takes the samplers off again: what else draws reads its textures by their own settings. */
 export function unbindStages(gl: WebGL2RenderingContext): void {
   gl.bindSampler(0, null);
   gl.bindSampler(SECOND_UNIT, null);

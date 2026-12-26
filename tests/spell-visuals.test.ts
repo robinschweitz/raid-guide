@@ -148,10 +148,11 @@ test("M2 particles: rate · dt births on a plane (length along y, width along x 
   burst.update(0.016, IDENTITY, 0, 0, [], false);
   burst.update(0.016, IDENTITY, 0, 0, [], false);
   assert.equal(burst.particles.length, 7);
-  // Quads: two triangles per live particle.
+  // Quads: four corners per live particle.
   const vertices = new Vertices();
   burst.quads(IDENTITY, [1, 0, 0], [0, 0, 1], 1, 1, vertices);
-  assert.equal(vertices.length, 7 * 6 * 9);
+  assert.equal(vertices.length, 7 * 4 * 9);
+  assert.equal(vertices.quads, 7);
 });
 
 test("spell visuals: a dynamic object shows its spell's persistent area model while it exists", () => {

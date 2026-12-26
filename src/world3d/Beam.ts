@@ -182,7 +182,7 @@ export class Beam {
     });
   }
 
-  /** This frame's band, turned to the eye, as triangles (0x9aa210). */
+  /** This frame's band, turned to the eye, a quad between each two joints (0x9aa210). */
   draw(eye: readonly number[], out: Vertices): void {
     const e = this.#e, n = this.#joints.length;
     if (this.#off || n < 2) return;
@@ -217,8 +217,7 @@ export class Beam {
     };
     for (let i = 0; i < n - 1; i++) {
       if (lit[i]! <= 0 && lit[i + 1]! <= 0) continue;
-      corner(i, -1); corner(i + 1, -1); corner(i + 1, 1);
-      corner(i, -1); corner(i + 1, 1); corner(i, 1);
+      corner(i, -1); corner(i + 1, -1); corner(i + 1, 1); corner(i, 1);
     }
   }
 }

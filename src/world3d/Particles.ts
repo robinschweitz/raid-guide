@@ -17,7 +17,7 @@
 // Not yet: spline emitters (spawned as planes), twinkle, model particles (geometry and recursion
 // models), ground snapping, motion inheritance, the emission distance LOD, ribbons.
 
-import { scalarAt, sampleLifeComponent, type EmitterDef } from "./M2Effects.ts";
+import { LIFE, scalarAt, sampleLifeComponent, seekLife, type EmitterDef } from "./M2Effects.ts";
 import { link } from "./TerrainRenderer.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
 import type { Mat4 } from "./Matrix.ts";
@@ -34,8 +34,8 @@ interface Particle {
   cell: number;
 }
 
-/** The emission values of one frame (the tracks at the instance's animation time). */
-interface Now { speed: number; variation: number; latitude: number; longitude: number; gravity: number; lifespan: number; rate: number; length: number; width: number; zSource: number; enabled: boolean }
+/** What a birth reads of the emitter's tracks (at the instance's animation time). */
+interface Now { speed: number; variation: number; latitude: number; longitude: number; lifespan: number; length: number; width: number; zSource: number }
 
 /** One emitter of one effect instance: its live particles and its emission state. */
 export class ParticleEmitter {
@@ -55,13 +55,8 @@ export class ParticleEmitter {
   update(dt: number, frame: Mat4, sequence: number, time: number, globals: number[], draining: boolean): void {
     const def = this.def;
     const at = (track: EmitterDef["rate"], fallback: number) => scalarAt(track, sequence, time, globals, fallback);
-    const now: Now = {
-      speed: at(def.speed, 0), variation: at(def.speedVariation, 0), latitude: at(def.latitude, 0), longitude: at(def.longitude, 0),
-      gravity: at(def.gravity, 0), lifespan: at(def.lifespan, 1), rate: at(def.rate, 0), length: at(def.areaLength, 0), width: at(def.areaWidth, 0),
-      zSource: at(def.zSource, 0), enabled: at(def.enabled, 1) !== 0,
-    };
     const drag = def.drag !== 0 ? Math.min(dt * def.drag, 1) : 0;
-    const g = now.gravity;
+    const g = this.particles.length > 0 ? at(def.gravity, 0) : 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
       p.age += dt;
@@ -71,14 +66,20 @@ export class ParticleEmitter {
       if (drag) { p.vx -= p.vx * drag; p.vy -= p.vy * drag; p.vz -= p.vz * drag; }
     }
     // Emission.
-    const emitting = !draining && now.enabled;
+    const emitting = !draining && at(def.enabled, 1) !== 0;
     if (!emitting) this.#accumulator = 0;
-    const rate = emitting ? Math.max(0, now.rate + (def.rateVary ? S11() * def.rateVary : 0)) : 0;
+    const rate = emitting ? Math.max(0, at(def.rate, 0) + (def.rateVary ? S11() * def.rateVary : 0)) : 0;
     const gate = rate > 0;
     if (def.flags & 0x8000) {
       if (gate && !this.#gateWas) this.#accumulator = Math.trunc(rate);
     } else if (gate) this.#accumulator += rate * dt;
     this.#gateWas = gate;
+    if (this.#accumulator < 1 || this.particles.length >= MAX_PARTICLES) return;
+    // Read only for a birth: most of a frame's emitters have none.
+    const now: Now = {
+      speed: at(def.speed, 0), variation: at(def.speedVariation, 0), latitude: at(def.latitude, 0), longitude: at(def.longitude, 0),
+      lifespan: at(def.lifespan, 1), length: at(def.areaLength, 0), width: at(def.areaWidth, 0), zSource: at(def.zSource, 0),
+    };
     const local = (def.flags & 0x10) !== 0;
     while (this.#accumulator >= 1 && this.particles.length < MAX_PARTICLES) {
       this.#accumulator -= 1;
@@ -128,7 +129,7 @@ export class ParticleEmitter {
   }
 
   /**
-   * The emitter's quads as triangles (x, y, z, u, v, r, g, b, a per vertex) appended to `out`;
+   * The emitter's quads, four corners each (x, y, z, u, v, r, g, b, a per vertex), appended to `out`;
    * `frame` places particles that live in the emitter's frame, `right`/`up` are the camera's axes,
    * `scale` the instance's size for an emitter that scales with it (flag 0x20).
    */
@@ -151,24 +152,34 @@ export class ParticleEmitter {
     }
     // The camera's view direction (for the streaks' width).
     const w0 = right[1]! * up[2]! - right[2]! * up[1]!, w1 = right[2]! * up[0]! - right[0]! * up[2]!, w2 = right[0]! * up[1]! - right[1]! * up[0]!;
-    for (const p of this.particles) {
+    const particles = this.particles;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i]!;
       const u = p.age / p.life;
       const alpha = sampleLifeComponent(def.alpha, u, 0, 1) * alphaScale;
       if (alpha <= 0.002) continue;
-      const r = sampleLifeComponent(def.color, u, 0, 255) / 255, g = sampleLifeComponent(def.color, u, 1, 255) / 255, b = sampleLifeComponent(def.color, u, 2, 255) / 255;
       const a = Math.min(alpha, 1);
-      const sx = sampleLifeComponent(def.scale, u, 0, 1) * p.sizeX * sizeScale, sy = sampleLifeComponent(def.scale, u, 1, 1) * p.sizeY * sizeScale;
-      let x = p.x, y = p.y, z = p.z, vx = p.vx, vy = p.vy, vz = p.vz;
+      let r = 1, g = 1, b = 1;
+      if (seekLife(def.color, u)) {
+        const from = LIFE.a, to = LIFE.b, t = LIFE.t;
+        r = (from[0]! + (to[0]! - from[0]!) * t) / 255; g = (from[1]! + (to[1]! - from[1]!) * t) / 255; b = (from[2]! + (to[2]! - from[2]!) * t) / 255;
+      }
+      let sx = p.sizeX * sizeScale, sy = p.sizeY * sizeScale;
+      if (seekLife(def.scale, u)) {
+        const from = LIFE.a, to = LIFE.b, t = LIFE.t;
+        sx = (from[0]! + (to[0]! - from[0]!) * t) * p.sizeX * sizeScale; sy = (from[1]! + (to[1]! - from[1]!) * t) * p.sizeY * sizeScale;
+      }
+      let x = p.x, y = p.y, z = p.z;
       if (local) {
         x = m[0]! * p.x + m[4]! * p.y + m[8]! * p.z + m[12]!; y = m[1]! * p.x + m[5]! * p.y + m[9]! * p.z + m[13]!; z = m[2]! * p.x + m[6]! * p.y + m[10]! * p.z + m[14]!;
-        vx = m[0]! * p.vx + m[4]! * p.vy + m[8]! * p.vz; vy = m[1]! * p.vx + m[5]! * p.vy + m[9]! * p.vz; vz = m[2]! * p.vx + m[6]! * p.vy + m[10]! * p.vz;
       }
       if (head) {
         let ax0 = fx0, ax1 = fx1, ax2 = fx2, ay0 = fy0, ay1 = fy1, ay2 = fy2;
         const angle = p.rotation + p.spin * p.age;
         if (angle !== 0) {
           const c = Math.cos(angle), s = Math.sin(angle);
-          [ax0, ax1, ax2, ay0, ay1, ay2] = [fx0 * c + fy0 * s, fx1 * c + fy1 * s, fx2 * c + fy2 * s, fy0 * c - fx0 * s, fy1 * c - fx1 * s, fy2 * c - fx2 * s];
+          ax0 = fx0 * c + fy0 * s; ax1 = fx1 * c + fy1 * s; ax2 = fx2 * c + fy2 * s;
+          ay0 = fy0 * c - fx0 * s; ay1 = fy1 * c - fx1 * s; ay2 = fy2 * c - fx2 * s;
         }
         const cell = def.headCell.values.length ? sampleLifeComponent(def.headCell, u, 0, 0) : p.cell;
         const c = Math.max(0, Math.round(cell)) % cellCount;
@@ -176,14 +187,16 @@ export class ParticleEmitter {
         out.quad(x, y, z, ax0 * sx, ax1 * sx, ax2 * sx, ay0 * sy, ay1 * sy, ay2 * sy, col / cols, row / rows, (col + 1) / cols, (row + 1) / rows, r, g, b, a);
       }
       if (tail) {
-        const speed = Math.hypot(vx, vy, vz);
+        let vx = p.vx, vy = p.vy, vz = p.vz;
+        if (local) { vx = m[0]! * p.vx + m[4]! * p.vy + m[8]! * p.vz; vy = m[1]! * p.vx + m[5]! * p.vy + m[9]! * p.vz; vz = m[2]! * p.vx + m[6]! * p.vy + m[10]! * p.vz; }
+        const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
         if (speed > 1e-4) {
           const time = def.flags & 0x400 ? Math.min(def.tailTime, p.age) : def.tailTime;
           const length = speed * time;
           const d0 = vx / speed, d1 = vy / speed, d2 = vz / speed;
           // Across the streak: perpendicular to its direction and the camera's view.
           let s0 = d1 * w2 - d2 * w1, s1 = d2 * w0 - d0 * w2, s2 = d0 * w1 - d1 * w0;
-          const sl = Math.hypot(s0, s1, s2) || 1;
+          const sl = Math.sqrt(s0 * s0 + s1 * s1 + s2 * s2) || 1;
           s0 = (s0 / sl) * sx; s1 = (s1 / sl) * sx; s2 = (s2 / sl) * sx;
           const half = Math.max(length / 2, sy);
           const cell = sampleLifeComponent(def.tailCell, u, 0, 0);
@@ -197,51 +210,51 @@ export class ParticleEmitter {
   }
 }
 
+/** Floats a vertex: x, y, z, u, v, r, g, b, a. */
+const FLOATS = 9;
+
 /**
- * The particles' vertices for one frame: x, y, z, u, v, r, g, b, a each, in a Float32Array that
- * grows and is kept from frame to frame (no copy, no garbage per particle).
+ * The particles' vertices for one frame, four to a quad (ParticleRenderer's indices make its two
+ * triangles 0 1 2 and 0 2 3), in a Float32Array that grows and is kept from frame to frame (no copy,
+ * no garbage per particle).
  */
 export class Vertices {
-  data = new Float32Array(9 * 6 * 512);
+  data = new Float32Array(FLOATS * 4 * 512);
   /** Floats written. */
   length = 0;
 
+  /** Quads written. */
+  get quads(): number { return this.length / (FLOATS * 4); }
+
   clear(): void { this.length = 0; }
 
-  /** One corner of a triangle. */
-  push(...corner: [x: number, y: number, z: number, u: number, v: number, r: number, g: number, b: number, a: number]): void {
-    if (this.length + 9 > this.data.length) {
-      const bigger = new Float32Array(this.data.length * 2);
-      bigger.set(this.data.subarray(0, this.length));
-      this.data = bigger;
-    }
-    this.data.set(corner, this.length);
-    this.length += 9;
+  #grow(): void {
+    const bigger = new Float32Array(this.data.length * 2);
+    bigger.set(this.data.subarray(0, this.length));
+    this.data = bigger;
   }
 
-  /** A quad around `c` spanned by the half axes `ax`, `ay`, as two triangles. */
+  /** One corner of a quad, its four in turn round it. */
+  push(x: number, y: number, z: number, u: number, v: number, r: number, g: number, b: number, a: number): void {
+    if (this.length + FLOATS > this.data.length) this.#grow();
+    const d = this.data, i = this.length;
+    d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = u; d[i + 4] = v; d[i + 5] = r; d[i + 6] = g; d[i + 7] = b; d[i + 8] = a;
+    this.length = i + FLOATS;
+  }
+
+  /** A quad around `c` spanned by the half axes `ax`, `ay`; (u0, v0) lies at −ax + ay. */
   quad(cx: number, cy: number, cz: number, ax0: number, ax1: number, ax2: number, ay0: number, ay1: number, ay2: number,
     u0: number, v0: number, u1: number, v1: number, r: number, g: number, b: number, a: number): void {
-    if (this.length + 54 > this.data.length) {
-      const bigger = new Float32Array(this.data.length * 2);
-      bigger.set(this.data.subarray(0, this.length));
-      this.data = bigger;
-    }
-    const d = this.data;
-    let i = this.length;
-    for (let k = 0; k < 24; k += 4) {
-      const sx = CORNERS[k]!, sy = CORNERS[k + 1]!;
-      d[i] = cx + ax0 * sx + ay0 * sy; d[i + 1] = cy + ax1 * sx + ay1 * sy; d[i + 2] = cz + ax2 * sx + ay2 * sy;
-      d[i + 3] = CORNERS[k + 2] ? u1 : u0; d[i + 4] = CORNERS[k + 3] ? v1 : v0;
-      d[i + 5] = r; d[i + 6] = g; d[i + 7] = b; d[i + 8] = a;
-      i += 9;
-    }
-    this.length = i;
+    if (this.length + FLOATS * 4 > this.data.length) this.#grow();
+    const d = this.data, i = this.length;
+    d[i] = cx - ax0 + ay0; d[i + 1] = cy - ax1 + ay1; d[i + 2] = cz - ax2 + ay2; d[i + 3] = u0; d[i + 4] = v0;
+    d[i + 9] = cx - ax0 - ay0; d[i + 10] = cy - ax1 - ay1; d[i + 11] = cz - ax2 - ay2; d[i + 12] = u0; d[i + 13] = v1;
+    d[i + 18] = cx + ax0 - ay0; d[i + 19] = cy + ax1 - ay1; d[i + 20] = cz + ax2 - ay2; d[i + 21] = u1; d[i + 22] = v1;
+    d[i + 27] = cx + ax0 + ay0; d[i + 28] = cy + ax1 + ay1; d[i + 29] = cz + ax2 + ay2; d[i + 30] = u1; d[i + 31] = v0;
+    for (let k = i + 5; k < i + 36; k += FLOATS) { d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = a; }
+    this.length = i + FLOATS * 4;
   }
 }
-
-/** The two triangles' corners: x and y sign, then whether u and v are the far ones. */
-const CORNERS = [-1, 1, 0, 0, -1, -1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, -1, -1, 0, 1, 1, -1, 1, 1];
 
 const VERTEX = `#version 300 es
 in vec3 aPos; in vec2 aUv; in vec4 aColor;
@@ -262,7 +275,7 @@ void main() {
   color = t;
 }`;
 
-/** What one emitter contributes to a frame: its texture, blend and vertex range. */
+/** What one emitter contributes to a frame: its texture, its blend and which quads. */
 export interface ParticleDraw {
   texture: string | undefined; blend: number; first: number; count: number;
   /** A beam: `blend` is the render state's own mode (its table's), and its texture repeats. */
@@ -287,6 +300,9 @@ export class ParticleRenderer {
   readonly #textures: WorldTextures;
   readonly #u: Record<string, WebGLUniformLocation | null> = {};
   #white: WebGLTexture;
+  readonly #indices: WebGLBuffer;
+  /** How many quads the index buffer reaches. */
+  #indexed = 0;
 
   constructor(gl: WebGL2RenderingContext, textures: WorldTextures) {
     this.#gl = gl;
@@ -297,7 +313,9 @@ export class ParticleRenderer {
     this.#buffer = gl.createBuffer()!;
     gl.bindVertexArray(this.#vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
-    const stride = 9 * 4;
+    this.#indices = gl.createBuffer()!;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.#indices);
+    const stride = FLOATS * 4;
     const attribute = (name: string, size: number, offset: number) => {
       const at = gl.getAttribLocation(this.#program, name);
       if (at < 0) return;
@@ -313,7 +331,7 @@ export class ParticleRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.of(255, 255, 255, 255));
   }
 
-  /** Draws `vertices` (9 floats each) in the ranges given. */
+  /** Draws the quads of `vertices` in the ranges given. */
   render(vertices: Vertices, draws: ParticleDraw[], viewProjection: Mat4): void {
     if (draws.length === 0 || vertices.length === 0) return;
     const gl = this.#gl;
@@ -323,6 +341,7 @@ export class ParticleRenderer {
     gl.bindVertexArray(this.#vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices.data, gl.DYNAMIC_DRAW, 0, vertices.length);
+    if (vertices.quads > this.#indexed) this.#index(vertices.data.length / (FLOATS * 4));
     gl.activeTexture(gl.TEXTURE0);
     gl.disable(gl.CULL_FACE);
     for (const draw of draws) {
@@ -345,7 +364,7 @@ export class ParticleRenderer {
         gl.disable(gl.BLEND);
         gl.depthMask(true);
       }
-      gl.drawArrays(gl.TRIANGLES, draw.first, draw.count);
+      gl.drawElements(gl.TRIANGLES, draw.count * 6, gl.UNSIGNED_INT, draw.first * 24);
       if (draw.beam) wrap(gl.CLAMP_TO_EDGE);
     }
     gl.depthMask(true);
@@ -353,9 +372,21 @@ export class ParticleRenderer {
     gl.bindVertexArray(null);
   }
 
+  /** The two triangles of each of `quads` quads (the vertex array bound). */
+  #index(quads: number): void {
+    const indices = new Uint32Array(quads * 6);
+    for (let q = 0, i = 0, v = 0; q < quads; q++, i += 6, v += 4) {
+      indices[i] = v; indices[i + 1] = v + 1; indices[i + 2] = v + 2;
+      indices[i + 3] = v; indices[i + 4] = v + 2; indices[i + 5] = v + 3;
+    }
+    this.#gl.bufferData(this.#gl.ELEMENT_ARRAY_BUFFER, indices, this.#gl.STATIC_DRAW);
+    this.#indexed = quads;
+  }
+
   dispose(): void {
     const gl = this.#gl;
     gl.deleteBuffer(this.#buffer);
+    gl.deleteBuffer(this.#indices);
     gl.deleteVertexArray(this.#vao);
     gl.deleteProgram(this.#program);
     gl.deleteTexture(this.#white);

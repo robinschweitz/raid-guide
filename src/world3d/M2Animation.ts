@@ -187,8 +187,12 @@ export function sampleTrack(track: Track, sequence: number, time: number, global
   if (times.length === 1 || t <= times[0]!) { for (let c = 0; c < components; c++) out[c] = values[c]!; return true; }
   const last = times.length - 1;
   if (t >= times[last]!) { for (let c = 0; c < components; c++) out[c] = values[last * components + c]!; return true; }
+  // The first key whose next one is not before `t`.
   let k = 0;
-  while (k < last && times[k + 1]! < t) k++;
+  for (let high = last - 1; k < high;) {
+    const middle = (k + high) >> 1;
+    if (times[middle + 1]! < t) k = middle + 1; else high = middle;
+  }
   const span = times[k + 1]! - times[k]!;
   const f = track.step ? (t >= times[k + 1]! ? 1 : 0) : span > 0 ? (t - times[k]!) / span : 0;
   for (let c = 0; c < components; c++) out[c] = values[k * components + c]! + (values[(k + 1) * components + c]! - values[k * components + c]!) * f;
@@ -196,7 +200,7 @@ export function sampleTrack(track: Track, sequence: number, time: number, global
     // Keys of opposite sign are the same rotation; a linear blend between them would pass through 0.
     const dot = values[k * 4]! * values[(k + 1) * 4]! + values[k * 4 + 1]! * values[(k + 1) * 4 + 1]! + values[k * 4 + 2]! * values[(k + 1) * 4 + 2]! + values[k * 4 + 3]! * values[(k + 1) * 4 + 3]!;
     if (dot < 0) for (let c = 0; c < 4; c++) out[c] = values[k * 4 + c]! + (-values[(k + 1) * 4 + c]! - values[k * 4 + c]!) * f;
-    const length = Math.hypot(out[0]!, out[1]!, out[2]!, out[3]!) || 1;
+    const length = Math.sqrt(out[0]! * out[0]! + out[1]! * out[1]! + out[2]! * out[2]! + out[3]! * out[3]!) || 1;
     for (let c = 0; c < 4; c++) out[c] = out[c]! / length;
   }
   return true;
@@ -258,20 +262,21 @@ function faceCamera(target: Float32Array, own: readonly number[], flags: number,
   for (let r = 0; r < 3; r++) target[12 + r] = at[r]! - (target[r]! * px + target[4 + r]! * py + target[8 + r]! * pz);
 }
 
-/** The parent's matrix as a bone that leaves out some of it takes it (flags 0x7, 0x82f0f0): the pivot stays where the parent carries it. */
-function parentFor(parent: Float32Array, flags: number, pivot: readonly number[]): Float32Array {
-  const out = Float32Array.from(parent);
+/** The parent's matrix (at `at` in `all`) as a bone that leaves out some of it takes it (flags 0x7, 0x82f0f0), into `out`: the pivot stays where the parent carries it. */
+function parentFor(all: Float32Array, at: number, flags: number, pivot: readonly number[], out: Float32Array): Float32Array {
+  for (let k = 0; k < 16; k++) out[k] = all[at + k]!;
   for (let c = 0; c < 3; c++) {
-    const length = Math.hypot(parent[c * 4]!, parent[c * 4 + 1]!, parent[c * 4 + 2]!);
+    const i = at + c * 4;
+    const length = Math.sqrt(all[i]! * all[i]! + all[i + 1]! * all[i + 1]! + all[i + 2]! * all[i + 2]!);
     for (let r = 0; r < 3; r++) {
-      const direction = flags & BONE.ignoreRotation ? Number(r === c) : length > 2 ** -22 ? parent[c * 4 + r]! / length : parent[c * 4 + r]!;
+      const direction = flags & BONE.ignoreRotation ? Number(r === c) : length > 2 ** -22 ? all[i + r]! / length : all[i + r]!;
       if (flags & (BONE.ignoreRotation | BONE.ignoreScale)) out[c * 4 + r] = direction * (flags & BONE.ignoreScale ? 1 : length);
     }
   }
-  const [px, py, pz] = pivot as [number, number, number];
+  const px = pivot[0]!, py = pivot[1]!, pz = pivot[2]!;
   for (let r = 0; r < 3; r++) {
     out[12 + r] = flags & BONE.ignoreTranslate ? 0
-      : parent[r]! * px + parent[4 + r]! * py + parent[8 + r]! * pz + parent[12 + r]! - (out[r]! * px + out[4 + r]! * py + out[8 + r]! * pz);
+      : all[at + r]! * px + all[at + 4 + r]! * py + all[at + 8 + r]! * pz + all[at + 12 + r]! - (out[r]! * px + out[4 + r]! * py + out[8 + r]! * pz);
   }
   return out;
 }
@@ -284,41 +289,49 @@ export interface Layer { bones: Uint8Array; sequence: number; time: number }
  * camera's axes in the model's space, for the bones that turn to it (without them they stay as animated).
  */
 export function boneMatrices(skeleton: Skeleton, sequence: number, time: number, out = new Float32Array(skeleton.bones.length * 16), axes?: CameraAxes, over?: Layer): Float32Array {
-  const t = [0, 0, 0], r = [0, 0, 0, 1], s = [1, 1, 1];
-  skeleton.bones.forEach((bone, i) => {
+  // A raid's frame poses some 20 000 bones: nothing is made anew per bone.
+  const t = POSED.t, r = POSED.r, s = POSED.s, m = POSED.m, globals = skeleton.globalSequences, bones = skeleton.bones;
+  for (let i = 0; i < bones.length; i++) {
+    const bone = bones[i]!, flags = bone.flags, pivot = bone.pivot;
     t[0] = t[1] = t[2] = 0; r[0] = r[1] = r[2] = 0; r[3] = 1; s[0] = s[1] = s[2] = 1;
-    const layer = over?.bones[i] ? over : undefined, from = layer ? layer.sequence : sequence, at = layer ? layer.time : time;
+    const layered = over !== undefined && over.bones[i] !== 0 && over.bones[i] !== undefined;
+    const from = layered ? over.sequence : sequence, at = layered ? over.time : time;
     if (from >= 0) {
-      sampleTrack(bone.translation, from, at, skeleton.globalSequences, 3, t);
-      sampleTrack(bone.rotation, from, at, skeleton.globalSequences, 4, r);
-      sampleTrack(bone.scale, from, at, skeleton.globalSequences, 3, s);
+      sampleTrack(bone.translation, from, at, globals, 3, t);
+      sampleTrack(bone.rotation, from, at, globals, 4, r);
+      sampleTrack(bone.scale, from, at, globals, 3, s);
     }
-    const [px, py, pz] = bone.pivot;
-    const [x, y, z, w] = r as [number, number, number, number];
-    // R · S as columns, then the translation: pivot + t − (R·S)·pivot.
-    const m = [
-      (1 - 2 * (y * y + z * z)) * s[0]!, (2 * (x * y + z * w)) * s[0]!, (2 * (x * z - y * w)) * s[0]!, 0,
-      (2 * (x * y - z * w)) * s[1]!, (1 - 2 * (x * x + z * z)) * s[1]!, (2 * (y * z + x * w)) * s[1]!, 0,
-      (2 * (x * z + y * w)) * s[2]!, (2 * (y * z - x * w)) * s[2]!, (1 - 2 * (x * x + y * y)) * s[2]!, 0,
-      0, 0, 0, 1,
-    ];
+    const px = pivot[0], py = pivot[1], pz = pivot[2];
+    const x = r[0]!, y = r[1]!, z = r[2]!, w = r[3]!, sx = s[0]!, sy = s[1]!, sz = s[2]!;
+    // R · S as columns, then the translation: pivot + t − (R·S)·pivot (the bottom row stays 0, 0, 0, 1).
+    m[0] = (1 - 2 * (y * y + z * z)) * sx; m[1] = (2 * (x * y + z * w)) * sx; m[2] = (2 * (x * z - y * w)) * sx;
+    m[4] = (2 * (x * y - z * w)) * sy; m[5] = (1 - 2 * (x * x + z * z)) * sy; m[6] = (2 * (y * z + x * w)) * sy;
+    m[8] = (2 * (x * z + y * w)) * sz; m[9] = (2 * (y * z - x * w)) * sz; m[10] = (1 - 2 * (x * x + y * y)) * sz;
     m[12] = px + t[0]! - (m[0]! * px + m[4]! * py + m[8]! * pz);
     m[13] = py + t[1]! - (m[1]! * px + m[5]! * py + m[9]! * pz);
     m[14] = pz + t[2]! - (m[2]! * px + m[6]! * py + m[10]! * pz);
-    const target = out.subarray(i * 16, i * 16 + 16);
+    const to = i * 16;
     if (bone.parent >= 0 && bone.parent < i) {
-      const whole = out.subarray(bone.parent * 16, bone.parent * 16 + 16);
-      const p = bone.flags & 0x7 ? parentFor(whole, bone.flags, bone.pivot) : whole;
-      for (let col = 0; col < 4; col++) {
-        for (let row = 0; row < 4; row++) {
-          target[col * 4 + row] = p[row]! * m[col * 4]! + p[4 + row]! * m[col * 4 + 1]! + p[8 + row]! * m[col * 4 + 2]! + p[12 + row]! * m[col * 4 + 3]!;
-        }
+      let p: Float32Array = out, o = bone.parent * 16;
+      if (flags & 0x7) { p = parentFor(out, o, flags, pivot, POSED.parent); o = 0; }
+      for (let row = 0; row < 4; row++) {
+        const a = p[o + row]!, b = p[o + 4 + row]!, c = p[o + 8 + row]!, d = p[o + 12 + row]!;
+        out[to + row] = a * m[0]! + b * m[1]! + c * m[2]!;
+        out[to + 4 + row] = a * m[4]! + b * m[5]! + c * m[6]!;
+        out[to + 8 + row] = a * m[8]! + b * m[9]! + c * m[10]!;
+        out[to + 12 + row] = a * m[12]! + b * m[13]! + c * m[14]! + d;
       }
-    } else target.set(m);
-    if (axes && bone.flags & 0x78) faceCamera(target, m, bone.flags, bone.pivot, axes);
-  });
+    } else for (let k = 0; k < 16; k++) out[to + k] = m[k]!;
+    if (axes && flags & 0x78) faceCamera(out.subarray(to, to + 16), m, flags, pivot, axes);
+  }
   return out;
 }
+
+/** What `boneMatrices` works in: a bone's move, turn and size, its matrix (whose bottom row never changes) and its parent's as it takes it. */
+const POSED = { t: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1], m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], parent: new Float32Array(16) };
+
+/** Whether any bone turns to the camera (`boneMatrices`' `axes`). */
+export const facesCamera = (skeleton: Skeleton): boolean => skeleton.bones.some((bone) => (bone.flags & 0x78) !== 0);
 
 /** An attachment point: the bone it rides and its place in the model's bind pose. */
 export interface Attachment { bone: number; position: [number, number, number] }

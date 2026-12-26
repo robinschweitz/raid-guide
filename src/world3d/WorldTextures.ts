@@ -18,9 +18,16 @@ export class WorldTextures {
   }
 
   get(path: string): WebGLTexture | undefined {
+    const known = this.#ready.get(path);
+    if (known) return known;
     const texture = this.#textures.get(path.toLowerCase());
-    return texture instanceof WebGLTexture ? texture : undefined;
+    if (!(texture instanceof WebGLTexture)) return undefined;
+    this.#ready.set(path, texture);
+    return texture;
   }
+
+  /** The loaded textures by their names as they are asked for (a raid's frame asks a thousand times). */
+  readonly #ready = new Map<string, WebGLTexture>();
 
   readonly #samplers: WebGLSampler[] = [];
 
@@ -121,6 +128,7 @@ export class WorldTextures {
   dispose(): void {
     for (const texture of this.#textures.values()) if (texture instanceof WebGLTexture) this.#gl.deleteTexture(texture);
     this.#textures.clear();
+    this.#ready.clear();
     for (const sampler of this.#samplers) if (sampler) this.#gl.deleteSampler(sampler);
     this.#samplers.length = 0;
   }

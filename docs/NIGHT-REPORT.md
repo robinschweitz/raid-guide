@@ -8247,3 +8247,34 @@ frames drawn back to back).
 ## Gaps and not verified
 
 docs/GAPS.md, "What the views show": no swing during a spell's animation, no sounds, none after a jump on the timeline. Playbooks and rules are unchanged, so win rates were not measured again.
+
+# The 3D view in 25-player fights, faster (26 Dec 2026)
+
+Owner: "Ja" to making the 3D view faster for 25-player fights.
+
+## Built
+
+- A WebGL call that changes nothing no longer reaches the driver (src/world3d/GlState.ts): two thirds of the 25 000 states a frame set were already so.
+- Each pose of a frame is uploaded once, a row of one bone texture, instead of before each draw (UnitRenderer.ts); posing makes no garbage and its arrays are used again in the next frame (M2Animation.ts).
+- Particles: a life channel's keys are found once for all its components, a quad is four corners drawn by indices instead of six, and what only a birth needs is read only at a birth (Particles.ts, M2Effects.ts, Beam.ts).
+
+## Checked
+
+The old and the new renderer side by side in one page, the same moments. Milliseconds a frame, old and new:
+
+| Fight | old | new |
+| --- | --- | --- |
+| Saurfang 25H | 36 to 39 | 15 to 18 |
+| The Lich King 25H | 22 to 33 | 11 to 19 |
+| Valithria 25N | 30 to 35 | 15 to 17 |
+| Halion 25H | 22 to 33 | 13 to 17 |
+| Gunship 25H | 29 to 46 | 13 to 19 |
+
+The picture without edge smoothing (the Lich King, Valithria, the gunship, Halion): the same but for at most 2 of 307 200 pixels, by 1 of 255, which the old renderer varies by as well. Particles, beams and the sky were left out there:
+the particles' and their quads' numbers are the same as the old code's in 30 emitters of seven models, and the poses of ten models in all their sequences are bit for bit the same. The 2D map was compared with smoothing on. Looked at: the
+editor with Saurfang 25H, the training page with Marrowgar 25N. The whole suite: 3825 pass, none fail, 3 skipped, 1 still marked as open. All 36 reference runs are identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "What the views show": with edge smoothing a few hundred pixels vary slightly from one drawing to the next. The Browser pane was hidden, so frames were timed back to back and nobody watched the fight play. The engine,
+playbooks and rules are unchanged.
