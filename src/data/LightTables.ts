@@ -61,9 +61,10 @@ export interface OutdoorLight {
 
 interface Band { times: number[]; values: number[] }
 
-/** A light's LightParams per slot (Light.dbc 7–14): 0 clear, 1 clear underwater, 2 storm, 3 storm underwater, 4 death (the ghost's). */
+/** A light's LightParams per slot (Light.dbc 7–14): 0 clear, 1 clear underwater, 2 storm, 3 storm underwater, 4 death (the ghost's); 5 to 7 further ones. */
 interface LightVolume { id: number; map: number; own: boolean; x: number; y: number; z: number; inner: number; outer: number; params: number[] }
-const SLOT_CLEAR = 0, SLOT_DEATH = 4;
+const SLOT_CLEAR = 0;
+export const SLOT_DEATH = 4;
 
 export class LightTables {
   readonly #lights: LightVolume[] = [];
@@ -84,7 +85,7 @@ export class LightTables {
         z: light.f32(row, 3) / UNITS_PER_YARD,
         inner: light.f32(row, 5) / UNITS_PER_YARD,
         outer: light.f32(row, 6) / UNITS_PER_YARD,
-        params: [0, 1, 2, 3, 4].map((slot) => light.u32(row, 7 + slot)),
+        params: [0, 1, 2, 3, 4, 5, 6, 7].map((slot) => light.u32(row, 7 + slot)),
       });
     }
     this.#colors = tables["LightIntBand.dbc"];
@@ -105,11 +106,11 @@ export class LightTables {
 
   /**
    * The light on `map` at a world position, `halfMinutes` after midnight; undefined only without
-   * any light to fall back to. A ghost sees the death slot (benilla-wotlk light.rs: the ghost wins outright; an
-   * unset slot falls back to clear).
+   * any light to fall back to. `slot`: which of a light's LightParams; a ghost sees the death slot (benilla-wotlk light.rs: the ghost wins
+   * outright; an unset slot falls back to clear), a screen effect names its own (ScreenEffect.dbc field 7, Wow.exe 0x4f7020, 0x7ecec0).
    */
-  at(map: number, x: number, y: number, z: number, halfMinutes: number, ghost = false): OutdoorLight | undefined {
-    const params = (light: LightVolume) => (ghost && light.params[SLOT_DEATH]) || light.params[SLOT_CLEAR]!;
+  at(map: number, x: number, y: number, z: number, halfMinutes: number, slot = SLOT_CLEAR): OutdoorLight | undefined {
+    const params = (light: LightVolume) => light.params[slot] || light.params[SLOT_CLEAR]!;
     const own = this.#lights.findLast((light) => light.map === map && light.own) ?? this.#lights.find((light) => light.id === 1);
     const local = this.#lights
       .filter((light) => light.map === map && !light.own)

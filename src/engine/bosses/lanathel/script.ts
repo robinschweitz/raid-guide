@@ -9,7 +9,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { cancel, due, schedule, type Timer } from "../../timers.ts";
 import { pick, range, shuffle, unitRng } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
-import { addAura, addThreat, aggroRange, applyDamage, dealDamage, ENGAGE, hasAura, heal, isUnattackable, removeAura, removeAuraEntry, strike, strikeHit, victim } from "../../combat.ts";
+import { addAura, addThreat, aggroRange, applyDamage, dealDamage, ENGAGE, hasAura, heal, isUnattackable, removeAura, removeAuraEntry, strike, strikeHit, throughArmor, victim } from "../../combat.ts";
 import { creatureAttackPower, melee, rollWeapon, updateVictim } from "../../creature.ts";
 import { movePoint, stopMoving } from "../../movement.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
@@ -18,6 +18,7 @@ import { castHooks, takenHooks } from "../../spells/hooks.ts";
 import { spellInfo } from "../../spells/data.ts";
 import { isImmuneToSpell, mechanicWard } from "../../spells/immunity.ts";
 import { ground } from "./ground.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 export const LANATHEL = {
   entry: 37955,
@@ -217,7 +218,7 @@ export function bite(world: World, biter: Unit, target: Unit): boolean {
   emit(world, { e: "spell", unit: biter.id, spell: S.vampiricBite, target: target.id });
   removeAura(world, biter, S.bloodthirst);
   essence(world, boss, biter, S.essenceBiter);
-  dealDamage(world, boss, target, S.vampiricBite, roll(world, "bite"));
+  dealDamage(world, boss, target, S.vampiricBite, throughArmor(target, biter.level, roll(world, "bite"))); // physical; the logs: plate 3500–4000, a mage 7500–7900
   if (target.alive) essence(world, boss, target, S.essence);
   else her(boss).vampires.push(target.id);
   return true;
@@ -325,7 +326,7 @@ function slash(world: World, boss: Unit, target: Unit): void {
 
 const weapon = (world: World, boss: Unit): number => rollWeapon(world.rng, {
   base: LANATHEL.weapon.base, attackPower: creatureAttackPower(boss, LANATHEL.weapon.attackPower),
-  damageModifier: LANATHEL.damageModifier[world.difficulty], attackTime: LANATHEL.attackTime,
+  damageModifier: meleeModifier(world, "lanathel", LANATHEL.damageModifier), attackTime: LANATHEL.attackTime,
 }) * (hasAura(boss, S.berserk) ? 6 : 1);
 
 /** The bolts fly at 15 yd/s, the whirl's at 40 (Spell.dbc Speed). */
@@ -350,7 +351,7 @@ function execute(world: World, boss: Unit, event: number): void {
       if (!target) break;
       emit(world, { e: "spell", unit: boss.id, spell: S.bite, target: target.id });
       emit(world, { e: "say", unit: boss.id, text: LANATHEL.texts.bite });
-      dealDamage(world, boss, target, S.bite, roll(world, "bite"));
+      dealDamage(world, boss, target, S.bite, throughArmor(target, boss.level, roll(world, "bite")));
       if (target.alive) essence(world, boss, target, S.essence);
       break;
     }

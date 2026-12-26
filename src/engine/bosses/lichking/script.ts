@@ -20,6 +20,7 @@ import { samePhase } from "../../phase.ts";
 import { reach } from "../../models.ts";
 import { CENTRE, ground } from "./ground.ts";
 import { formationFor, kiteFormation, placeIn, stepAside, straightOut, TANK_SIDE, wayOut, winterFormation, type Circle, type Formation, type Goer } from "./defile.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 type Mode = World["difficulty"];
 const by = <T>(n10: T, n25: T, h10: T, h25: T): Record<Mode, T> => ({ "10n": n10, "25n": n25, "10h": h10, "25h": h25 });
@@ -283,7 +284,7 @@ export function over(world: World): "boss" | "raid" | null {
 // ---- What hurts ----
 
 const weapon = (world: World, boss: Unit): number => rollWeapon(world.rng, {
-  base: LICH_KING.weapon.base, attackPower: creatureAttackPower(boss, LICH_KING.weapon.attackPower), damageModifier: LICH_KING.damageModifier[world.difficulty], attackTime: LICH_KING.attackTime,
+  base: LICH_KING.weapon.base, attackPower: creatureAttackPower(boss, LICH_KING.weapon.attackPower), damageModifier: meleeModifier(world, "lichking", LICH_KING.damageModifier), attackTime: LICH_KING.attackTime,
 }) * fed(boss, world) * (1 + 0.02 * stacksOf(boss, S.plagueSiphon)) * (hasAura(boss, S.berserk) ? 10 : 1);
 
 /** An add's swing; Enrage and Frenzy are physical (SPELL_AURA_MOD_DAMAGE_PERCENT_DONE 79, misc 1). */
@@ -647,7 +648,10 @@ function execute(world: World, boss: Unit, event: number): void {
     case EVENT_REAPER:
       if (!target?.alive || dist(target.pos, boss.pos) > meleeRange(boss, target)) { again(EVENT_REAPER, 1000); break; }
       emit(world, { e: "spell", unit: boss.id, spell: S.soulReaper, target: target.id });
-      strike(world, boss, target, weapon(world, boss) * 0.5, S.soulReaper);
+      // Its school is physical and shadow (33), so armour takes from it in AzerothCore (Unit.cpp l.2210); on Rising Gods it lands as shadow damage,
+      // resisted in part and never lessened by armour (43 hits in 13 kills, before resists: 10N 27600, 25N 54100, 10H 55000 at the median).
+      if (risingGods(world)) dealDamage(world, boss, target, S.soulReaper, weapon(world, boss) * 0.5);
+      else strike(world, boss, target, weapon(world, boss) * 0.5, S.soulReaper);
       if (target.alive) {
         addAura(world, target, S.soulReaper, 5000, boss);
         ai.reapers.push({ target: target.id, at: t + 5000 });

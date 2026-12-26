@@ -2012,7 +2012,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
       25H) her 106.2, 144.4, 102.9, 181.1; a Fanatic 41.5, AzerothCore's 56.3, 46.5, 64.0; an Adherent AzerothCore's 10.1,
       54.4, AzerothCore's 24.8, 62.4; a Deformed Fanatic the Fanatic's (with Dark Transformation's ×2 as an aura).
     - Saurfang: fixed timers (Boiling Blood 15 s then 16 s, Nova 20 s, Rune 21 s, beasts first at 40 s); DamageModifier
-      150.5, 212.7, 223.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091); the Blood Beasts' DamageModifier
+      150.5, 212.7, 224.5, 320.9 (10N, 25N, 10H, 25H); heroic Blood Power gains (#39091); the Blood Beasts' DamageModifier
       40.7, 47.7, 102.5 (10N, 25N, 25H; AzerothCore 18.4 everywhere; 17 Dec 2026, tools/uwu-calibrate.ts beastEstimates:
       the rule below; a beast swing while any beast holds an attack-power debuff is left out, as the log does not name the
       beast, and a heroic one in a Scent of Blood window; the debuffs are Fixture.beastAuras, backfilled from data/uwu-cache by
@@ -2995,7 +2995,6 @@ Lich King and Sindragosa, missiles by their motion scripts. src/training/props.t
 - The Lich King's platform the owner saw missing: most probably a file whose request failed once and was never asked for again. It is asked for again now; the cause is not proven.
 - The editor once stayed without a fight after a change of boss, while source files were being changed; 18 changes in a row afterwards worked.
 - Marrowgar starts 9.4 yd from the playbook's middle and stops where the tank comes into his reach, 4 to 6.5 yd off it. The playbook allows it ("near his spot"); a placement's "Brings the boss back to the spot" would bring him onto it.
-- The boss lists name the Council "Prinz Valanar" and the Gunship "Orgrims Hammer" (their focus unit), not the encounter.
 
 Checked against the client's tables, Wow.exe, AzerothCore's creature tables and pictures from the web (26 Dec 2026). Built from it: the beams of spells (SpellChainEffects.dbc: src/data/ChainEffects.ts, src/world3d/Beam.ts, src/engine/links.ts),
 body colours, flashes and stopped bodies (CharProc 1, 11, 13, 14), the material switches of M2 batches (src/world3d/M2Material.ts), bones that face the camera, creatures' weapons, the look of three spells by the mode, players' looks on the
@@ -3028,3 +3027,23 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
 - A creature with several displays always takes the first; the server draws one.
 - The Lich King's Life Siphon (73489, heroic) was not seen in a run.
 - The colour fog fades to on modulating batches (white, grey) is the neutral one, not read in Wow.exe [I].
+
+## The second audit against the game (26 Dec 2026)
+
+Every boss's creatures, spells, damage and timers once more against AzerothCore, the client's tables, Wow.exe and the Rising Gods logs. What was wrong is corrected (docs/NIGHT-REPORT.md, "Everything checked once more"). Still open:
+
+- **The strength of the bosses' swings on Rising Gods** (src/engine/bosses/risingGodsMelee.ts):
+  - The Lich King's comes from Soul Reaper, half a swing no armour lessens: 10N 3 hits of one kill, 25N 13 of four, 10H 27 of eight. His plain swings agree: medians 17 200 to 18 200 there and 17 300 here in 10N, 33 600 and 32 200 in 25N,
+    28 800 and 27 400 in 10H. No 25H log: AzerothCore's value stays.
+  - Halion 10N keeps AzerothCore's: 11 swings at one tank are no evidence, and older logs are gone (404).
+- The gunship's captain swings at about 7000 at one tank in 10N; the one 10N log has 17 234. Not adopted: one tank, his armour unknown.
+- [I] The strength of the gunship's crew on Rising Gods (CREW_RISING_GODS 45).
+- **The bots win less with the true numbers:** on seeds 1 to 10 the Lich King 10N 4 (before 9), 25N 4 (5; one fight ran into the measuring limit and counts as lost), Halion 25N 3 (5). The Lich King's lost fights end in his last phase at 10 to 20 %: a tank falls to his swings, or the raid to the Vile Spirits' bursts.
+- Putricide: the first abomination after the pull sprays 12 to 18 players with Gut Spray, on Rising Gods 1 to 4: he stands in the crowd, partly because the Army of the Dead taunts him.
+- The gunship's bots do not shoot the enemy's gunners; the size of the captain's Cleave was not compared.
+- Valithria's adds live longer than on Rising Gods. Rotface's Radiating Ooze comes at another rate. Halion's fights in the Twilight Realm last longer.
+- **The Twilight Realm's screen effect** (src/world3d/ScreenFog.ts): the client steps its fog once a frame, ours 60 times a second; [I] the noise's gradients are not the client's, its picture is drawn unblended and smoothed. Its ambience (ScreenEffect.dbc field 8) is silent, as all sounds are.
+- Spells the scripts cast only for show and that the views do not show: the gunship 69660, 70397, 70403, 71201; the Council 71598, 70934, 71596, 55891; Lana'thel 71952, 70994, 71445; Valithria 71304, 71986, 70913 to 70915, 70936; Sindragosa 71039, 70122;
+  the Lich King 73220, 73213, 73330, 72350, 74081, 71797, 72305, 72546; Halion 74809, 76006, 76010, 78861, 74758, 40031.
+- The Lich King's ending (everyone falls at 10 %, Tirion breaks free) is not played: the fight is won there.
+- Developing: vite.config.ts imports the engine's playbook code, so each edit of a boss script restarts the page server; many at once left it hanging once.

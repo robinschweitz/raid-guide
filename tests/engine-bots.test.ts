@@ -103,7 +103,8 @@ test("the far-spike rule: the ranged go to a spike they cannot hit from the stac
     }
   }
   assert.ok(ruled > 0, "the rule moved someone");
-  assert.ok(longest < 8000, `a spike lived ${longest} ms`);
+  // A heroic spike has 113 400 health (creature_template 38460), not the 39 060 of 10N: the longest of these lives 8.45 s.
+  assert.ok(longest < 9000, `a spike lived ${longest} ms`);
   // Since he starts at his spawn point (26 Dec 2026) nobody dies of a far spike in these 90 s, with the rule or without.
   assert.ok(deathsWith <= deathsWithout, `${deathsWith} deaths with the rule, ${deathsWithout} without`);
 });

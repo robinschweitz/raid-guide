@@ -18,6 +18,7 @@ import { chase, throwFrom, stopMoving } from "../../movement.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
 import { isMoving } from "../../spells/reach.ts";
 import { ground } from "./ground.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 export type Prince = "boss" | "keleseth" | "taldaram";
 export const PRINCES: readonly Prince[] = ["boss", "keleseth", "taldaram"];
@@ -100,7 +101,9 @@ export const EVENT_INVOCATION = 1, EVENT_BERSERK = 2, EVENT_KINETIC_BOMB = 3, EV
  * - Glittering Sparks first at 12-15 s, then 16-29 s apart (AzerothCore 12-15, 15-25 s).
  * The other timers agree with AzerothCore's.
  */
-export const RISING_GODS = { invocation: 47000, sparks: [17000, 28000] } as const;
+export const RISING_GODS = { invocation: 47000, sparks: [17000, 28000],
+  /** The sparks' ticks in heroic: 5000 at the median of 860 in 6 kills, where the normal modes' lie at 0.89 of the client's roll; the client has 4180–4620. */
+  heroicSparks: [5060, 5600] } as const;
 
 /** The spells' rolls by difficulty (Spell.dbc base points and dice of each SpellDifficulty.dbc variant). The stream names the 10-normal ids. */
 export const ROLLS = {
@@ -382,7 +385,7 @@ function hazards(world: World, boss: Unit): void {
     dot.next += 2000;
     dot.left--;
     if (!p.alive || !hasAura(p, S.glitteringSparksHit) && dot.left > 0) { dot.left = 0; continue; }
-    dealDamage(world, taldaram, p, S.glitteringSparksHit, roll(world, "sparks"), { tick: true });
+    dealDamage(world, taldaram, p, S.glitteringSparksHit, risingGods(world) && isHeroic(world) ? range(world.rng, RISING_GODS.heroicSparks[0], RISING_GODS.heroicSparks[1]) : roll(world, "sparks"), { tick: true });
   }
   ai.sparks = ai.sparks.filter((d) => d.left > 0 && world.units[d.target]!.alive);
   for (const unit of inWorld(world)) if (unit.alive && unit.ai.script === "council") {
@@ -544,7 +547,7 @@ export const councilAI: System = (world) => {
       continue;
     }
     if (melee(world, unit, target, COUNCIL.attackTime / (berserk ? 2.5 : 1)) && target.alive) strikeHit(world, unit, target, (berserk ? 6 : 1) * rollWeapon(world.rng, {
-      base: COUNCIL.weapon.base, attackPower: creatureAttackPower(unit, COUNCIL.weapon.attackPower), damageModifier: COUNCIL.damageModifier[world.difficulty], attackTime: COUNCIL.attackTime,
+      base: COUNCIL.weapon.base, attackPower: creatureAttackPower(unit, COUNCIL.weapon.attackPower), damageModifier: meleeModifier(world, "council", COUNCIL.damageModifier), attackTime: COUNCIL.attackTime,
     }));
   }
 };

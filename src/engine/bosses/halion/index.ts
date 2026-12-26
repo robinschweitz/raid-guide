@@ -50,7 +50,9 @@ export const halionModule: BossModule = {
   },
   realms: [
     { id: "physical", label: { enGB: "Physical Realm", deDE: "Physische Welt" } },
-    { id: "twilight", label: { enGB: "Twilight Realm", deDE: "Zwielichtreich" }, phase: 32 },
+    { id: "twilight", label: { enGB: "Twilight Realm", deDE: "Zwielichtreich" }, phase: 32,
+      // 74807's SCREEN_EFFECT 747 (ScreenEffect.dbc: "Ruby Sanctum - Twilight Shift").
+      screen: { light: 4, color: 0xf57e5eda, fade: 4, grey: 0 } },
   ],
   // Berserk after 8 minutes.
   cap: 540,

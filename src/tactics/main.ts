@@ -20,7 +20,7 @@ import { BOSSES, bossOf } from "../engine/bosses/index.ts";
 import { startOf } from "../engine/boss.ts";
 import { LABELS } from "./labels.ts";
 import { castIconKey } from "./castBar.ts";
-import { creatureName } from "../engine/names.ts";
+import { creatureName, encounterName } from "../engine/names.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
 import { auraIconKey } from "./RaidFrames.ts";
 import { pageSpells, rotationSpells, spellIconKey } from "./pageSpells.ts";
@@ -62,7 +62,7 @@ async function boot(params: URLSearchParams): Promise<boolean> {
     for (const each of Object.values(BOSSES)) {
       const a = document.createElement("a");
       a.href = `?${new URLSearchParams({ ...Object.fromEntries(params), boss: each.id }).toString()}`;
-      a.textContent = creatureName(each, each.units["boss"]!.entry, locale);
+      a.textContent = encounterName(each, locale);
       a.style.cssText = "display:block;margin:12px;font:16px system-ui;color:#ffd200";
       app.append(a);
     }
@@ -115,7 +115,7 @@ async function boot(params: URLSearchParams): Promise<boolean> {
   shown?.close();
   shown = new TacticsPage(document.getElementById("app")!, {
     locale, labels: LABELS[locale], book, rotations, runs, open,
-    bosses: Object.values(BOSSES).map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })),
+    bosses: Object.values(BOSSES).map((each) => ({ id: each.id, name: encounterName(each, locale) })),
     names: {
       boss: name(module.units["boss"]!.entry),
       normal: global("RAID_DIFFICULTY1"), normal25: global("RAID_DIFFICULTY2"), heroic: global("RAID_DIFFICULTY3"), heroic25: global("RAID_DIFFICULTY4"),

@@ -7,7 +7,7 @@
 // One draw loop; a mode switch draws the other picture at once.
 
 import { WorldTables } from "../data/WorldTables.ts";
-import { WorldView } from "../world3d/WorldView.ts";
+import { WorldView, type ScreenDef } from "../world3d/WorldView.ts";
 import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
 import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
@@ -37,6 +37,8 @@ export class WorldMap {
   /** The boss's room: map, floor, the height the floor is searched from, the cut heights. */
   readonly room: RoomDef;
   #mode: "top" | "3d" = "top";
+  /** The screen effect of the place shown (RealmDef.screen): Map3D sets it. */
+  screen: ScreenDef | undefined;
   #top: MapView | undefined;
   #drawn = "";
   #lastDraw = 0;
@@ -101,6 +103,7 @@ export class WorldMap {
       itemLook: (entry) => items.get(entry),
       // Noon (Light.dbc's half minutes), as the training page lights the hall.
       halfMinutes: () => 12 * 60 * 2,
+      screen: () => map?.screen,
       spellVisuals: () => visuals.system,
       kitAnimation: (guid) => visuals.system.animation(guid),
       unitAlpha: (guid) => visuals.system.alpha(guid),

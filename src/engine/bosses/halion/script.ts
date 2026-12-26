@@ -10,15 +10,14 @@ import { is25, isHeroic } from "../../types.ts";
 import { cancel, due, schedule, type Timer } from "../../timers.ts";
 import { next, pick, range } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import {
-  addAura, addStack, addThreat, aggroRange, dealDamage, ENGAGE, hasAura, isUnattackable, kill, removeAura, stacksOf, strike, strikeHit, victim, type DamageExtra,
-} from "../../combat.ts";
+import { addAura, addStack, addThreat, aggroRange, dealDamage, ENGAGE, hasAura, isUnattackable, kill, removeAura, stacksOf, strike, strikeHit, victim, type DamageExtra, throughArmor } from "../../combat.ts";
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { stopMoving, throwFrom } from "../../movement.ts";
 import { raidUnits } from "../../pet.ts";
 import { samePhase } from "../../phase.ts";
 import type { Wheel } from "../../wheel.ts";
 import { CENTRE, ground } from "./ground.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 type Mode = World["difficulty"];
 const by = <T>(n10: T, n25: T, h10: T, h25: T): Record<Mode, T> => ({ "10n": n10, "25n": n25, "10h": h10, "25h": h25 });
@@ -73,8 +72,10 @@ const ROLLS = {
   blazing: by([3700, 4300], [3700, 4300], [3700, 4300], [6938, 8063]),
 } as const satisfies Record<string, Record<Mode, readonly [number, number]>>;
 const roll = (world: World, what: keyof typeof ROLLS): number => range(world.rng, ...ROLLS[what][world.difficulty]);
-/** Combustion's fire in heroic goes on with who left it (75883, 75884): every 2 s. */
-const BURN = by(0, 0, 2000, 3000);
+/** Dusk Shroud: 75483, 75484, 75485, 75486. */
+const DUSK = by(3000, 3000, 4000, 6000);
+/** Combustion's fire in heroic goes on with who left it (75883, 75884): every 2 s for 16 s, once more for each time the ground burnt him (99 stacks). */
+const BURN = by(0, 0, 2000, 3000), BURN_MS = 16000;
 
 export const EVENT_CLEAVE = 1, EVENT_TAIL = 2, EVENT_BREATH = 3, EVENT_METEOR = 4, EVENT_COMBUSTION = 5, EVENT_CONSUMPTION = 6, EVENT_ORBS = 7, EVENT_SHOOT = 8, EVENT_CORPOREALITY = 9, EVENT_MENDING = 10,
   EVENT_BERSERK = 11;
@@ -323,8 +324,8 @@ function groundStep(world: World, boss: Unit): void {
       dealDamage(world, boss, u, spell, roll(world, "pool"));
       if (heroic && u.alive && pool.fire && u.kind === "player") {
         const had = ai.burns.find((b) => b.target === u.id);
-        if (had) had.until = t + 8000; else ai.burns.push({ target: u.id, next: t + 2000, until: t + 8000 });
-        addAura(world, u, S.combustionBurn, 8000, boss);
+        if (had) had.until = t + BURN_MS; else ai.burns.push({ target: u.id, next: t + 2000, until: t + BURN_MS });
+        addStack(world, u, S.combustionBurn, BURN_MS, boss, 99);
       }
     }
   }
@@ -334,7 +335,7 @@ function groundStep(world: World, boss: Unit): void {
     if (!p.alive || t > b.until || !hasAura(p, S.combustionBurn)) { b.until = -1; continue; }
     if (t < b.next) continue;
     b.next += 2000;
-    dealDamage(world, boss, p, S.combustionBurn, BURN[world.difficulty], { tick: true });
+    dealDamage(world, boss, p, S.combustionBurn, BURN[world.difficulty] * Math.max(1, stacksOf(p, S.combustionBurn)), { tick: true });
   }
   ai.burns = ai.burns.filter((b) => b.until >= 0);
 }
@@ -449,7 +450,7 @@ function swing(world: World, who: Unit, id: number | null): void {
   strikeHit(world, who, target, weapon(world, who));
 }
 const weapon = (world: World, who: Unit): number => rollWeapon(world.rng, {
-  base: HALION.weapon.base, attackPower: creatureAttackPower(who, HALION.weapon.attackPower), damageModifier: HALION.damageModifier[world.difficulty], attackTime: HALION.attackTime,
+  base: HALION.weapon.base, attackPower: creatureAttackPower(who, HALION.weapon.attackPower), damageModifier: meleeModifier(world, "halion", HALION.damageModifier), attackTime: HALION.attackTime,
 }) * dealt(world, who);
 
 /** The abilities both have: Cleave (who stands in front of him in reach), Tail Lash (behind him, 30 yd: a stun of 2 s), his breath (a cone of 60 yd). */
@@ -466,7 +467,7 @@ function shared(world: World, who: Unit, timers: Timer[], event: number, aim: (f
   if (event === EVENT_TAIL) {
     schedule(timers, world.rng, t, EVENT_TAIL, 10000);
     emit(world, { e: "spell", unit: who.id, spell: S.tailLash, target: null });
-    for (const u of units(world, realm)) if (dist(u.pos, who.pos) <= 30 && inArc(who, who.facing + Math.PI, u, Math.PI / 4)) hurt(world, who, u, S.tailLash, roll(world, "tail"));
+    for (const u of units(world, realm)) if (dist(u.pos, who.pos) <= 30 && inArc(who, who.facing + Math.PI, u, Math.PI / 4)) hurt(world, who, u, S.tailLash, throughArmor(u, who.level, roll(world, "tail"))); // physical (Unit.cpp l.2210); the logs: plate 1250, a warlock 2430
     return true;
   }
   if (event === EVENT_BREATH) {
@@ -486,8 +487,8 @@ function twilightStep(world: World, boss: Unit): void {
   const self = twilight(world);
   if (!self?.alive) return;
   const ai = his(boss), own = dark(self), t = world.time;
-  // Dusk Shroud (75476): 3000 to everybody in the realm, every 2 s.
-  if (t >= ai.duskNext) { ai.duskNext += 2000; for (const u of units(world, true)) if (dist(u.pos, self.pos) <= 40 + u.combatReach) dealDamage(world, self, u, S.dusk, 3000); }
+  // Dusk Shroud (75476): everybody in the realm, every 2 s.
+  if (t >= ai.duskNext) { ai.duskNext += 2000; for (const u of units(world, true)) if (dist(u.pos, self.pos) <= 40 + u.combatReach) dealDamage(world, self, u, S.dusk, DUSK[world.difficulty]); }
   orbStep(world, boss);
   if (!own.woken) {
     if (!players(world, true).length) return;

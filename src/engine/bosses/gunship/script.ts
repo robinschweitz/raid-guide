@@ -9,7 +9,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { due, schedule, type Timer } from "../../timers.ts";
 import { next, pick, range } from "../../rng.ts";
 import { angleTo, dist, type Vec } from "../../geometry.ts";
-import { addAura, addStack, addThreat, applyDamage, dealDamage, ENGAGE, hasAura, isUnattackable, removeAura, stacksOf, strike, strikeHit } from "../../combat.ts";
+import { addAura, addStack, addThreat, applyDamage, dealDamage, ENGAGE, hasAura, isUnattackable, removeAura, stacksOf, strike, strikeHit, throughArmor } from "../../combat.ts";
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { moveJump, movePoint, stopMoving, throwFrom } from "../../movement.ts";
 import { aboard, ground, HAMMER, shipAt, SKYBREAKER, type Ship } from "./ground.ts";
@@ -20,7 +20,13 @@ const by = <T>(n10: T, n25: T, h10: T, h25: T): Record<Mode, T> => ({ "10n": n10
 /** creature_classlevelstats of a warrior at levels 82 and 83 (basehp2, damage_exp2, attackpower) and the cannon's basehp2 at level 80. */
 const W82 = { base: 173.024, attackPower: 782 }, W83 = { base: 177.074, attackPower: 805 }, HP82 = 13481, HP83 = 13945, HP80 = 12600;
 const hp = (base: number, m: Record<Mode, number>): Record<Mode, number> => by(base * m["10n"], base * m["25n"], base * m["10h"], base * m["25h"]);
+/** The crew's DamageModifier in the database (7.5, 13, 7.5, 7.5 is its placeholder; the Marines have 20). */
 const CREW = by(7.5, 13, 7.5, 7.5);
+/**
+ * On Rising Gods [I]: the boarders' swings on armoured tanks (10H Marine 5041, 25H Reaver 4633, Sergeant 4817 at the median, 7 kills) over the share of a
+ * physical hit a tank takes (risingGodsMelee.ts) give 42–64: 45, the same for all of them, as too few were seen to tell them apart.
+ */
+const CREW_RISING_GODS = 45;
 
 export const GUNSHIP = {
   entry: 37215,
@@ -42,7 +48,8 @@ export const GUNSHIP = {
     sergeant: { entry: 36960, name: "Kor'kron Sergeant", health: hp(HP82, by(20, 40, 28, 56)), combatReach: 2.25 },
     mage: { entry: 37117, name: "Kor'kron Battle-Mage", health: hp(HP82, by(15, 60, 21, 84)), combatReach: 2.625 },
   },
-  captain: { entry: 36939, health: hp(HP83, by(175, 350, 350, 500)), damage: by(47, 90, 114.7, 72.6), attackTime: 1500, combatReach: 2.25, runSpeed: 12 },
+  /** 36939 and Muradin 36948 with their difficulty entries. The database gives this one 114.7 in 10H and 72.6 in 25H, Muradin the other way round: his is the order the logs show (10H 14278, 25H 31440 on tanks) [I]. */
+  captain: { entry: 36939, health: hp(HP83, by(175, 350, 350, 500)), damage: by(47, 90, 72.6, 114.7), attackTime: 1500, combatReach: 2.25, runSpeed: 12 },
   texts: { board: 7, reavers: 8, axes: 9, rocketeers: 10, mage: 11, victory: 13, wipe: 12 },
   muradinTexts: { pull: 7, victory: 13, wipe: 14 },
 } as const;
@@ -150,6 +157,8 @@ export function engage(world: World, boss: Unit): void {
   const ai = his(boss), t = world.time;
   if (ai.engaged) return;
   ai.engaged = true;
+  // EVENT_CHECK_RIFLEMAN and _MORTAR (l.858, l.1194): the shooters are summoned 13 s in.
+  for (const slot of ai.slots) slot.from = t + 13000;
   world.combatStart = t;
   schedule(ai.timers, world.rng, t, EVENT_BOARD, BOARDING.first);
   schedule(ai.timers, world.rng, t, EVENT_MAGE, 45000);
@@ -253,7 +262,7 @@ function crewStep(world: World, boss: Unit, unit: Unit): void {
   const rank = promote(world, unit);
   if (unit.kind === "axe") {
     const there = keepList(world, unit, "skybreaker"), done = endCast(world, unit);
-    if (done && done.target !== null && world.units[done.target]!.alive) { const p = world.units[done.target]!; emit(world, { e: "spell", unit: unit.id, spell: S.axe, target: p.id }); dealDamage(world, unit, p, S.axe, roll(world, "axe") * rank.damage); }
+    if (done && done.target !== null && world.units[done.target]!.alive) { const p = world.units[done.target]!; emit(world, { e: "spell", unit: unit.id, spell: S.axe, target: p.id }); dealDamage(world, unit, p, S.axe, throughArmor(p, unit.level, roll(world, "axe") * rank.damage)); }
     if (!there.length) return;
     const id = updateVictim(world, unit, false);
     if (unit.cast || t < ai.next) return;
@@ -281,7 +290,7 @@ function crewStep(world: World, boss: Unit, unit: Unit): void {
   if (!there.length) return;
   if (!ai.resolved && unit.hp <= unit.maxHp / 4) { ai.resolved = true; emit(world, { e: "spell", unit: unit.id, spell: S.resolve, target: unit.id }); addAura(world, unit, S.resolve, 30000, unit); }
   if (id === null) { there.sort((a, b) => dist(a.pos, unit.pos) - dist(b.pos, unit.pos) || a.id - b.id); addThreat(unit, there[0]!, 1, ENGAGE); return; }
-  const target = world.units[id]!, hit = (factor: number): number => rollWeapon(world.rng, { base: W82.base, attackPower: creatureAttackPower(unit, W82.attackPower), damageModifier: CREW[world.difficulty], attackTime: 2000 }) * rank.damage * factor;
+  const target = world.units[id]!, hit = (factor: number): number => rollWeapon(world.rng, { base: W82.base, attackPower: creatureAttackPower(unit, W82.attackPower), damageModifier: world.profile === "rising-gods" ? CREW_RISING_GODS : CREW[world.difficulty], attackTime: 2000 }) * rank.damage * factor;
   if (unit.kind === "sergeant") {
     if (ai.storm) {
       if (t >= ai.storm.until) ai.storm = null;

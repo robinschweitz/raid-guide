@@ -8,6 +8,11 @@ import { meleeModifier } from "../src/engine/bosses/deathwhisper/script.ts";
 import { MARROWGAR, RISING_GODS as MARROWGAR_RG } from "../src/engine/bosses/marrowgar/script.ts";
 import { beastModifier, SAURFANG, RISING_GODS as SAURFANG_RG } from "../src/engine/bosses/saurfang/script.ts";
 import { CULTIST, DEATHWHISPER } from "../src/engine/bosses/deathwhisper/script.ts";
+import { FESTERGUT } from "../src/engine/bosses/festergut/script.ts";
+import { ROTFACE } from "../src/engine/bosses/rotface/script.ts";
+import { PUTRICIDE } from "../src/engine/bosses/putricide/script.ts";
+import { COUNCIL } from "../src/engine/bosses/council/script.ts";
+import { meleeModifier as modifierOf } from "../src/engine/bosses/risingGodsMelee.ts";
 import type { World } from "../src/engine/types.ts";
 
 const fixtures = loadFixtures();
@@ -34,6 +39,22 @@ test("Blood Nova is Spell.dbc's on Rising Gods: a mage takes about 0.6–0.8 of 
   assert.ok(shares.length >= 30 && median(shares) > 0.15 && median(shares) < 0.35, `tanks ${median(shares).toFixed(3)} (${shares.length})`);
 });
 
+/** The bosses whose modifiers come from many tanks at the raids' median share (risingGodsMelee.ts): the tool sees few of those tanks directly. */
+const LATER: Record<string, readonly [string, Record<World["difficulty"], number>]> = {
+  Festergut: ["festergut", FESTERGUT.damageModifier], Rotface: ["rotface", ROTFACE.damageModifier], Putricide: ["putricide", PUTRICIDE.damageModifier],
+  Valanar: ["council", COUNCIL.damageModifier], Taldaram: ["council", COUNCIL.damageModifier],
+};
+
+test("the later bosses' modifiers lie within 15 % of what the tool sees directly", () => {
+  const seen = calibrate(fixtures).filter((e) => LATER[e.kind]);
+  assert.ok(seen.length >= 5, String(seen.length));
+  for (const e of seen) {
+    const [boss, database] = LATER[e.kind]!, world = { profile: "rising-gods", difficulty: e.mode.toLowerCase() } as World;
+    const ours = modifierOf(world, boss, database);
+    assert.ok(Math.abs(ours / e.modifier - 1) < 0.15, `${e.kind} ${e.mode}: engine ${ours}, seen ${e.modifier.toFixed(1)}`);
+  }
+});
+
 test("every Rising Gods modifier is its calibration (3 tanks, 10 swings, AzerothCore's outside their medians), or keeps AzerothCore's", () => {
   const modes: Record<string, World["difficulty"]> = { "10N": "10n", "25N": "25n", "10H": "10h", "25H": "25h" };
   const engine = (boss: string, kind: string, d: World["difficulty"]): [number, number] => {
@@ -46,7 +67,7 @@ test("every Rising Gods modifier is its calibration (3 tanks, 10 swings, Azeroth
   const seen: string[] = [];
   for (const e of calibrate(fixtures)) {
     // The Deformed Fanatic takes the Fanatic's (too few swings of its own: 6 in three modes, each the Fanatic's).
-    if (e.kind === "deformedFanatic") continue;
+    if (e.kind === "deformedFanatic" || LATER[e.kind]) continue;
     const [rg, ac] = engine(e.boss, e.kind, modes[e.mode]!);
     const calibrated = replaces(e, ac);
     const name = `${e.kind} ${e.mode}: engine ${rg}, AzerothCore ${ac}, seen ${e.modifier.toFixed(1)} (${e.low.toFixed(1)}–${e.high.toFixed(1)}, ${e.tanks} tanks)`;
@@ -73,8 +94,9 @@ test("a Deformed Fanatic hits as a Fanatic under Dark Transformation's ×2 on Ri
 test("the Blood Beasts' Rising Gods modifier is its calibration (beastEstimates, the same rule), else AzerothCore's 18.4", () => {
   const modes: Record<string, World["difficulty"]> = { "10N": "10n", "25N": "25n", "10H": "10h", "25H": "25h" };
   const seen = new Map(beastEstimates(fixtures).map((e) => [e.mode, e]));
-  // 10H: every swing on a calibrated tank lies in a Scent of Blood window or under Vindication on some beast (none left).
-  assert.deepEqual([...seen.keys()].sort(), ["10N", "25H", "25N"]);
+  // 10H: all but one swing on a calibrated tank lies in a Scent of Blood window or under Vindication on some beast: too few, AzerothCore's stays.
+  assert.deepEqual([...seen.keys()].sort(), ["10H", "10N", "25H", "25N"]);
+  assert.ok(seen.get("10H")!.swings < 3);
   for (const [mode, d] of Object.entries(modes)) {
     const e = seen.get(mode), world = (profile: World["profile"]) => ({ profile, difficulty: d }) as World;
     assert.equal(beastModifier(world("azerothcore")), SAURFANG.beast.weapon.damageModifier);

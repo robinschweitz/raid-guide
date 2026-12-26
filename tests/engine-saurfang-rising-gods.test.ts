@@ -109,9 +109,9 @@ test("the engine, azerothcore: Boiling Blood first at 15.5 s, the beasts at 30 s
   assert.equal(eventsOf(w.events, "spell").find((e) => e.spell === SAURFANG.spells.summonBloodBeast)!.t - t0, 30000);
 });
 
-test("the engine: health and DamageModifier by difficulty (AzerothCore's rows), Rising Gods' 150.5, 223.5, 212.7, 320.9 (tools/uwu-calibrate.ts)", () => {
+test("the engine: health and DamageModifier by difficulty (AzerothCore's rows), Rising Gods' 150.5, 224.5, 212.7, 320.9 (tools/uwu-calibrate.ts)", () => {
   for (const [difficulty, profile, mod] of [
-    ["10n", "rising-gods", 150.5], ["10h", "rising-gods", 223.5], ["25n", "rising-gods", 212.7], ["25h", "rising-gods", 320.9], ["10h", "azerothcore", 84.1], ["25n", "azerothcore", 120.8],
+    ["10n", "rising-gods", 150.5], ["10h", "rising-gods", 224.5], ["25n", "rising-gods", 212.7], ["25h", "rising-gods", 320.9], ["10h", "azerothcore", 84.1], ["25n", "azerothcore", 120.8],
   ] as const) {
     const { w, boss, tank } = room(difficulty, profile, 2);
     assert.equal(boss.maxHp, SAURFANG.health[difficulty]);

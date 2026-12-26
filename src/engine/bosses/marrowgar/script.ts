@@ -60,8 +60,8 @@ export const MARROWGAR = {
     coldflameDamage: 69146,    // ground effect: 6000 a second (by difficulty: COLDFLAME_DAMAGE) within 3 yd (corrected from 5), 3 s
     berserk: 26662,            // +500 % damage, +150 % haste, 5 min
   },
-  /** creature_template 36619: basehp2 12600 × HealthModifier 3.1. */
-  spikeHealth: 12600 * 3.1,
+  /** creature_template 36619 and its difficulty entries 38233, 38459, 38460: basehp2 12600 × HealthModifier 3.1, 5.1, 9, 9 (the other two spikes of 25 players, 38712 and 38711: 5 in 38970 and 38973). */
+  spikeHealth: { "10n": 12600 * 3.1, "25n": 12600 * 5.1, "10h": 12600 * 9, "25h": 12600 * 9 },
   texts: { aggro: 1, boneStorm: 2, boneSpike: 3, kill: 4, berserk: 6, emoteBoneStorm: 7 },
 } as const;
 
@@ -271,7 +271,7 @@ function boneSpikes(world: World, boss: Unit): void {
     if (!target.alive) continue;
     addAura(world, target, S.impaled, Infinity, boss);
     stopMoving(world, target);
-    addUnit(world, { kind: "spike", name: "Bone Spike", level: 80, pos: target.pos, maxHp: MARROWGAR.spikeHealth, ai: { impaled: target.id, nextTick: world.time + 1000 } });
+    addUnit(world, { kind: "spike", name: "Bone Spike", level: 80, pos: target.pos, maxHp: Math.ceil(MARROWGAR.spikeHealth[world.difficulty]), ai: { impaled: target.id, nextTick: world.time + 1000 } });
   }
   if (count && valid.length) emit(world, { e: "say", unit: boss.id, text: MARROWGAR.texts.boneSpike });
 }

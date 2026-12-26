@@ -79,7 +79,7 @@ export interface Frame {
 export interface Summary {
   /** How the fight ended within the run: he died, every player did, or not (null). */
   over: "boss" | "raid" | null;
-  /** How far he stood from his spot 10 s after the pull (yd). */
+  /** How far he stood from his spot 10 s after the pull (yd); 0 for one that cannot walk (a ship, the dreamwalker). */
   bossOff: number;
   deaths: string[];
   /** The stage changes; null: the fight is over and no stage holds. */
@@ -175,7 +175,7 @@ export function summarise(world: World, playbook: Playbook, bossAt: { x: number;
   const at = bossAt ?? boss.pos;
   return {
     over: fightOver(world),
-    bossOff: Math.hypot(at.x - playbook.middle[0], at.y - playbook.middle[1]),
+    bossOff: boss.runSpeed === 0 ? 0 : Math.hypot(at.x - playbook.middle[0], at.y - playbook.middle[1]),
     deaths: eventsOf(world.events, "death").filter((e) => world.units[e.unit]!.kind === "player").map((e) => world.units[e.unit]!.name),
     stages: eventsOf(world.events, "stage").map((e) => ({ stage: e.stage, t: e.t })),
     bossHp: (boss.hp / boss.maxHp) * 100,

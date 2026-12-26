@@ -192,6 +192,8 @@ export const ATTACKERS: { boss: string; kind: string; names: string[]; base: num
   { boss: "blood-prince-council", kind: "Taldaram", names: ["Prince Taldaram", "Prinz Taldaram"], base: 177.074, attackPower: 805, attackTime: 2000 },
   // Lana'thel: creature_classlevelstats level 83 class 2; BaseAttackTime 0 is 2 s.
   { boss: "blood-queen-lanathel", kind: "Lana'thel", names: ["Blood-Queen Lana'thel", "Blutkönigin Lana'thel"], base: 177.438, attackPower: 783, attackTime: 2000 },
+  // Sindragosa: creature_classlevelstats level 83 class 1, BaseAttackTime 1500 (sindragosa/script.ts SINDRAGOSA).
+  { boss: "sindragosa", kind: "Sindragosa", names: ["Sindragosa"], base: 177.074, attackPower: 805, attackTime: 1500 },
   { boss: "lady-deathwhisper", kind: "Deathwhisper", names: ["Lady Deathwhisper", "Lady Todeswisper"], ...DEATHWHISPER.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "fanatic", names: ["Cult Fanatic", "Fanatischer Kultist"], ...CULTIST.fanatic!.weapon, attackTime: 2000 },
   { boss: "lady-deathwhisper", kind: "deformedFanatic", names: ["Deformed Fanatic", "Deformierter Fanatiker"], ...CULTIST.deformedFanatic!.weapon, attackTime: 2000 },
@@ -254,9 +256,11 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
     const power = f.source.boss === "deathbringer-saurfang" ? bloodPower(f) : null;
     const powerAt = power ? atTime(power.at) : null;
     const inhaled = f.source.boss === "festergut" ? inhaledAt(f) : null;
+    // Putricide's third phase: Mutated Strength (71603, +50 %) comes with the first Mutated Plague (72451, 72463, 72671, 72672) and is not in the rows.
+    const strong = f.source.boss === "professor-putricide" ? Math.min(...f.events.filter((e) => e[0] > 0 && MUTATED_PLAGUE.has(e[4])).map((e) => e[0]), Infinity) : Infinity;
     const states = new Map((f.creatures ?? []).map((c) => [c, creatureState(c)] as const));
     for (const c of f.creatures ?? []) for (const e of c.events) {
-      if (e[0] < 0 || e[4] !== 1 || !/^SWING_/.test(e[1])) continue;
+      if (e[0] < 0 || e[0] >= strong || e[4] !== 1 || !/^SWING_/.test(e[1])) continue;
       const a = ATTACKERS.find((x) => x.boss === f.source.boss && x.names.includes(e[2]));
       const tank = night.get(e[3]);
       if (!a || !tank || cd(e[3], e[0])) continue;
@@ -279,6 +283,7 @@ export function calibrate(fixtures: Fixture[]): Estimate[] {
   return estimates(xs);
 }
 
+const MUTATED_PLAGUE = new Set([72451, 72463, 72671, 72672]);
 /** Pungent Blight's hit (69195, 71219, 73031, 73032); Inhaled Blight +25 % a stack, with 25 players +30 % (69166, 71912). */
 const PUNGENT = new Set([69195, 71219, 73031, 73032]);
 /**

@@ -8,7 +8,7 @@ import { is25, isHeroic } from "../../types.ts";
 import { cancel, due, schedule, type Timer } from "../../timers.ts";
 import { next, pick, range, shuffle } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
-import { addAura, addStack, addThreat, aggroRange, dealDamage, ENGAGE, hasAura, isUnattackable, meleeRange, removeAura, stacksOf, strike, strikeHit, victim } from "../../combat.ts";
+import { addAura, addStack, addThreat, aggroRange, dealDamage, ENGAGE, hasAura, isUnattackable, meleeRange, removeAura, stacksOf, strike, strikeHit, throughArmor, victim } from "../../combat.ts";
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { moveJump, movePoint, stopMoving } from "../../movement.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
@@ -16,6 +16,7 @@ import type { DamageExtra } from "../../combat.ts";
 import { hidden, type Cover, type Shelter } from "../../shelter.ts";
 import { recordOf } from "../../spells/data.ts";
 import { ground } from "./ground.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 export const SINDRAGOSA = {
   entry: 36853,
@@ -196,7 +197,7 @@ function hurt(world: World, boss: Unit, p: Unit, spell: number, amount: number, 
 
 const weapon = (world: World, boss: Unit): number => rollWeapon(world.rng, {
   base: SINDRAGOSA.weapon.base, attackPower: creatureAttackPower(boss, SINDRAGOSA.weapon.attackPower),
-  damageModifier: SINDRAGOSA.damageModifier[world.difficulty], attackTime: SINDRAGOSA.attackTime,
+  damageModifier: meleeModifier(world, "sindragosa", SINDRAGOSA.damageModifier), attackTime: SINDRAGOSA.attackTime,
 }) * (hasAura(boss, S.berserk) ? 6 : 1);
 
 /** Cleave 19983: 150 % of her weapon at the victim and up to two others before her in melee reach. */
@@ -216,7 +217,7 @@ function finishCast(world: World, boss: Unit, spell: number): void {
     // TARGET_UNIT_CONE_BACK: a quarter circle behind her [I], thrown back.
     for (const p of players(world)) {
       if (!inArc(boss, ai.castFacing + Math.PI, p, Math.PI / 4) || dist(p.pos, boss.pos) > SINDRAGOSA.tailRadius + p.combatReach) continue;
-      dealDamage(world, boss, p, S.tailSmash, roll(world, "tailSmash"));
+      dealDamage(world, boss, p, S.tailSmash, throughArmor(p, boss.level, roll(world, "tailSmash"))); // physical (Unit.cpp l.2210)
       const to = offset(p.pos, angleTo(boss.pos, p.pos), 12);
       if (p.alive && ground(to.x, to.y, SINDRAGOSA.z) !== undefined) moveJump(world, p, to, 12);
     }

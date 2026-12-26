@@ -25,6 +25,9 @@ export function creatureName(module: BossModule, entry: number, locale: ClientLo
   return name;
 }
 
+/** What a fight is called in the lists: its encounter's name, else its boss's. */
+export const encounterName = (module: BossModule, locale: ClientLocale): string => module.texts.encounter?.[locale] ?? creatureName(module, module.units["boss"]!.entry, locale);
+
 /** Every one of our words a module carries, with a path for the locale test. */
 export function moduleWords(module: BossModule): { path: string; words: Words }[] {
   const all: { path: string; words: Words }[] = [];

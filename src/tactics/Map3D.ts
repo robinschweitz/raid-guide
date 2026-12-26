@@ -99,6 +99,7 @@ export class Map3D implements MapSurface {
     this.#world.visuals.update();
     this.#world.view.cameraCollision = true;
     this.#world.view.clipAbove = undefined;
+    this.#world.screen = undefined;
     this.#world.setMode("top");
   }
 
@@ -114,6 +115,7 @@ export class Map3D implements MapSurface {
     const elsewhere = moment.realm?.up !== this.#moment.realm?.up;
     this.#moment = moment;
     if (elsewhere && this.#active) this.#place();
+    if (this.#active) this.#world.screen = moment.realm?.screen;
     if (!this.#active || !moment.recording) return;
     const zero = moment.recording.summary.engaged;
     const module = bossOf(moment.recording.boss);

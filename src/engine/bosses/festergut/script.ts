@@ -13,6 +13,7 @@ import { dist, type Vec } from "../../geometry.ts";
 import { addAura, addStack, addThreat, ENGAGE, aggroRange, dealDamage, hasAura, isUnattackable, kill, removeAura, stacksOf, strikeHit, victim } from "../../combat.ts";
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { raidUnits, zoneUnits } from "../../pet.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 export const FESTERGUT = {
   entry: 36626,
@@ -407,7 +408,7 @@ export const festergutAI: System = (world) => {
     if (melee(world, boss, target, FESTERGUT.attackTime / bonus / (berserk ? 2.5 : 1)) && target.alive) {
       const weapon = rollWeapon(world.rng, {
         base: FESTERGUT.weapon.base, attackPower: creatureAttackPower(boss, FESTERGUT.weapon.attackPower),
-        damageModifier: FESTERGUT.damageModifier[world.difficulty], attackTime: FESTERGUT.attackTime,
+        damageModifier: meleeModifier(world, "festergut", FESTERGUT.damageModifier), attackTime: FESTERGUT.attackTime,
       });
       strikeHit(world, boss, target, weapon * bonus * (berserk ? 10 : 1));
     }

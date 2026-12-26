@@ -16,13 +16,14 @@ import type { Swing } from "./MeleeAnimation.ts";
 import { UnitRenderer, type ItemLook, type Placed, type Seat } from "./UnitRenderer.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { CharacterModels } from "../data/CharacterModels.ts";
-import { LightTables, sunDirection, type OutdoorLight } from "../data/LightTables.ts";
+import { LightTables, SLOT_DEATH, sunDirection, type OutdoorLight } from "../data/LightTables.ts";
 import { SkyRenderer } from "./Sky.ts";
 import { WaterRenderer } from "./WaterRenderer.ts";
 import { ParticleRenderer } from "./Particles.ts";
 import { SpellEffects } from "./SpellEffects.ts";
 import { BlendedQueue } from "./BatchOrder.ts";
 import { DeathEffect } from "./DeathEffect.ts";
+import { ScreenFog, type ScreenFogDef } from "./ScreenFog.ts";
 import { Portraits } from "./Portraits.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import type { ActiveBeam, ActiveKit, Missile } from "../world/SpellVisuals.ts";
@@ -30,6 +31,9 @@ import { unbindMaterial, unbindStages } from "./M2Material.ts";
 import { trackState } from "./GlState.ts";
 
 export interface WorldPositionLike { map: number; x: number; y: number; z: number; facing: number }
+
+/** A screen effect on the player (ScreenEffect.dbc): the LightParams slot that holds under it, and its fog. */
+export interface ScreenDef extends ScreenFogDef { light: number }
 
 export interface WorldViewHost {
   readonly gl: WebGL2RenderingContext;
@@ -51,6 +55,8 @@ export interface WorldViewHost {
   spellVisuals?(): { kits: readonly ActiveKit[]; missiles: readonly Missile[]; beams: readonly ActiveBeam[] } | undefined;
   /** Whether the player is a released ghost (the ghost's light and grey world). */
   ghost?(): boolean;
+  /** The screen effect on the player: its light (LightTables.at) and the fog at the edges of the picture. */
+  screen?(): ScreenDef | undefined;
   /** A unit's body alpha from its auras (a ghost's, stealth), 1 for none. */
   unitAlpha?(guid: bigint): number;
   /** The colour a spell lays on a unit's body, and how fast its body moves (SpellVisuals.tint, rate). */
@@ -100,6 +106,8 @@ export class WorldView {
   /** The frame's blended M2 batches (BatchOrder.ts). */
   readonly #queue = new BlendedQueue();
   readonly #death: DeathEffect;
+  /** Built when first asked for. */
+  #screenFog: ScreenFog | undefined;
   readonly #portraits: Portraits;
   readonly #timings = new Map<string, number>();
   /** The light last drawn with (Light.dbc), for the sky; undefined until the tables are there. */
@@ -477,6 +485,11 @@ export class WorldView {
       this.#death.apply(width, height);
       time("death");
     }
+    const screen = this.#host.screen?.();
+    if (screen) {
+      (this.#screenFog ??= new ScreenFog(gl)).apply(screen, width, height, performance.now());
+      time("screen");
+    } else this.#screenFog?.rest();
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
   }
@@ -587,7 +600,7 @@ export class WorldView {
   #updateLight(): void {
     const at = this.position;
     const time = this.#host.halfMinutes();
-    const light = at && time !== undefined ? this.#lights?.at(at.map, at.x, at.y, at.z, time, this.#host.ghost?.() ?? false) : undefined;
+    const light = at && time !== undefined ? this.#lights?.at(at.map, at.x, at.y, at.z, time, this.#host.ghost?.() ? SLOT_DEATH : this.#host.screen?.()?.light ?? 0) : undefined;
     this.outdoorLight = light;
     if (!light) return;
     this.lighting = {
@@ -606,6 +619,7 @@ export class WorldView {
     this.#particles.dispose();
     this.#groundMarks.dispose();
     this.#death.dispose();
+    this.#screenFog?.dispose();
     this.#portraits.dispose();
     this.textures.dispose();
     this.#adts.clear();

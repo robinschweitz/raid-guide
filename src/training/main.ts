@@ -63,7 +63,7 @@ function requireMapName(name: string | undefined, map: number): string {
 }
 import { Visuals, type SpellRecordLike } from "./Visuals.ts";
 import petNames from "./pet-names.json" with { type: "json" };
-import { creatureName } from "../engine/names.ts";
+import { creatureName, encounterName } from "../engine/names.ts";
 import { unitDef } from "../engine/units.ts";
 import type { BossModule } from "../engine/boss.ts";
 
@@ -135,11 +135,11 @@ async function startPage(locale: ClientLocale, readBytes: (path: string) => Prom
   const loading = await readBytes(`${module.room.loadingScreen}.blp`).then((bytes) => (bytes ? blpUrl(bytes, module.room.loadingScreen.split("\\").at(-1)!) : undefined), () => undefined);
   shown();
   const choice: StartChoice = await showStartPage(document.getElementById("hud")!, {
-    locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: creatureName(module, module.units["boss"]!.entry, locale),
+    locale, strings, raidName: requireMapName(world.mapName(module.room.map), module.room.map), bossName: encounterName(module, locale),
     starts: module.starts.map((s) => ({ id: s.id, name: !s.label ? s.id : "spell" in s.label ? spellName(s.label.spell) : s.label.words[locale] })),
     characters: { 10: startSpecs().map(preset(10)), 25: startSpecs().map(preset(25)) },
     background: loading, iconUrl,
-    bosses: fights.map((each) => ({ id: each.id, name: creatureName(each, each.units["boss"]!.entry, locale) })), boss: module.id,
+    bosses: fights.map((each) => ({ id: each.id, name: encounterName(each, locale) })), boss: module.id,
     initial: {
       difficulty: (params.get("mode") as StartChoice["difficulty"] | null) ?? "10n", start: params.get("start") ?? "pull",
       ...(params.get("slot") ? { slot: params.get("slot")! } : {}), ...(params.get("cls") ? { cls: params.get("cls")! } : {}),
@@ -237,6 +237,7 @@ async function boot(): Promise<void> {
     itemDisplay: (entry) => items.get(entry)?.display,
     itemLook: (entry) => items.get(entry),
     halfMinutes: () => 12 * 60 * 2,
+    screen: () => realmOf(module, me)?.screen,
     spellVisuals: () => visuals.system,
     kitAnimation: (guid) => visuals.system.animation(guid),
     unitAlpha: (guid) => visuals.system.alpha(guid),

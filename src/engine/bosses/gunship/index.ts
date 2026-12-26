@@ -49,7 +49,7 @@ export const gunshipModule: BossModule = {
     { id: "freezes", show: "count", batch: "sum", label: { enGB: "{spell:69705}: times the cannons froze", deDE: "{spell:69705}: so oft froren die Kanonen ein" }, measure: (world) => eventsOf(world.events, "cast").filter((e) => e.spell === S.belowZero).length },
     { id: "ownShip", show: "count", label: { enGB: "{unit:37540}: health left in percent", deDE: "{unit:37540}: verbliebene Gesundheit in Prozent" }, measure: (world) => { const own = skybreaker(world); return own ? Math.round((own.hp / own.maxHp) * 100) : null; } },
   ],
-  texts: { names: texts.names, yells: texts.texts },
+  texts: { names: texts.names, yells: texts.texts, encounter: { enGB: "Icecrown Gunship Battle", deDE: "Kanonenschiffsschlacht von Eiskrone" } }, // DungeonEncounter.dbc 847
   spells: GUNSHIP.spells,
   units: {
     // The hulls are only shot at with the cannons; the ships themselves are the room's buildings, so the units draw nothing.

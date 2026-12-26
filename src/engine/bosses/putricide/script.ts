@@ -15,6 +15,7 @@ import { movePoint, stopMoving, throwFrom } from "../../movement.ts";
 import { zoneUnits } from "../../pet.ts";
 import type { Link, Pursuit, Zone } from "../../boss.ts";
 import { ground } from "./ground.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 export const PUTRICIDE = {
   entry: 36678, oozeEntry: 37697, cloudEntry: 37562, abominationEntry: 37672,
@@ -45,7 +46,8 @@ export const PUTRICIDE = {
   /** Mutated Abomination 37672 (25 players 38285): level 80 class 4 (basehp2 12600 × 50), speed_run 2.28, model 31008 (no reach: 1.5 [I]). */
   abomination: {
     combatReach: 1.5, runSpeed: 7 * 2.28, attackTime: 2000, health: 12600 * 50, weapon: { base: 164.924, attackPower: 642 },
-    damageModifier: { "10n": 17, "25n": 7.5, "10h": 17, "25h": 7.5 },
+    /** creature_template 37672 and its difficulty entries, as db_world update 2026_08_22_01 has them. */
+    damageModifier: { "10n": 17, "25n": 30, "10h": 23, "25h": 42 },
   },
   spells: {
     slimePuddle: 70341,          // a flask at two players' places: a Growing Ooze Puddle
@@ -757,7 +759,7 @@ export const putricideAI: System = (world) => {
   const target = world.units[victimId]!, strong = hasAura(boss, S.mutatedStrength);
   if (melee(world, boss, target, strong ? PUTRICIDE.attackTime / 1.5 : PUTRICIDE.attackTime) && target.alive) strikeHit(world, boss, target, (strong ? 1.5 : 1) * rollWeapon(world.rng, {
     base: PUTRICIDE.weapon.base, attackPower: creatureAttackPower(boss, PUTRICIDE.weapon.attackPower),
-    damageModifier: PUTRICIDE.damageModifier[world.difficulty], attackTime: PUTRICIDE.attackTime,
+    damageModifier: meleeModifier(world, "putricide", PUTRICIDE.damageModifier), attackTime: PUTRICIDE.attackTime,
   }));
 };
 

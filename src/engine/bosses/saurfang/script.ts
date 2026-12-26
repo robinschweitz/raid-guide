@@ -165,7 +165,7 @@ function gainPower(world: World, boss: Unit, amount: number, from: Unit): void {
  *   damage buffs (Vampiric Might ×1.25, Dark Transformation ×2, Saurfang's Blood Power): the value is the median of the tanks'
  *   medians; it replaces AzerothCore's with 3 tanks or more, 10 swings or more and AzerothCore's outside the tanks' medians (with 6
  *   tanks or more the farthest one left out) [Fable, 13 Dec 2026]; his Blood Power rebuilt from the log): 10N 150.5 (the tanks'
- *   medians 147.6–156.0; 206 swings, 8 tanks), 10H 223.5 (191.5–238.3; 273, 8), 25N 212.7 (207.2–215.8; 119, 6), 25H 320.9
+ *   medians 147.6–156.0; 206 swings, 8 tanks), 10H 224.5 (191.5–238.3; 358, 10), 25N 212.7 (207.2–215.8; 119, 6), 25H 320.9
  *   (295.1–371.3; 385, 11); AzerothCore 50.5, 84.1, 120.8, 199. Boiling Blood lands on 3 in every 25-player cast.
  * - heroic Blood Power gains, Rising Gods #39091 (Live): a Boiling Blood tick 2, a Blood Nova hit 3, Rune of Blood's
  *   application 1, its leech 2, a beast's landed hit 6; normal keeps AzerothCore's (the 10N kills' Marks agree).
@@ -185,7 +185,7 @@ function gainPower(world: World, boss: Unit, amount: number, from: Unit): void {
  */
 export const RISING_GODS = {
   firstBoilingBlood: 15000, boilingBlood: 16000, bloodNova: 20000, runeOfBlood: 21000, firstBeasts: 40000, beastRoot: 2750,
-  damageModifier: { "10n": 150.5, "25n": 212.7, "10h": 223.5, "25h": 320.9 },
+  damageModifier: { "10n": 150.5, "25n": 212.7, "10h": 224.5, "25h": 320.9 },
   beastDamageModifier: { "10n": 40.7, "25n": 47.7, "25h": 102.5 } as Partial<Record<World["difficulty"], number>>,
   heroicGains: { boilingBlood: 2, bloodNova: 3, runeOfBlood: 1, runeLeech: 2, beast: 6 },
 } as const;

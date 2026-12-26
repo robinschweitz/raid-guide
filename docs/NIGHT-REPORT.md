@@ -8299,3 +8299,36 @@ reference runs are identical. Looked at: the editor with the Lich King 10N at a 
 ## Gaps and not verified
 
 No AzerothCore reference run for her flight. The other five creatures were not looked at in the browser, nor a Val'kyr in heroic (the raid dies in phase 1 on the seed that was opened). docs/GAPS.md: the way down when she lets go is not timed.
+
+# Everything checked once more against the game (26 Dec 2026)
+
+Owner: "Prüf nochmal alles um zu schauen ob es noch Lücken oder Ungleichheiten zum tatsächlichen Spiel und Client zu finden".
+
+## Built
+
+What differed from AzerothCore, the client or the Rising Gods logs, and is right now:
+
+- **The later bosses' swings on Rising Gods** (src/engine/bosses/risingGodsMelee.ts): most of them hit far harder there than in AzerothCore's tables (Putricide 10N 140 for 87, Halion 10H 250 for 102, the Lich King 10N 172 for 139),
+  some softer (Festergut 25H, Sindragosa 25H, the Council 25H). Each value stands only where the logs show it.
+- Bone Spikes have the health of their mode: 39 060, 64 260 and 113 400; all had 10N's.
+- Physical spells go through armour: Lana'thel's bites, Sindragosa's Tail Smash, Halion's Tail Lash, the gunship's Hurl Axe. Soul Reaper is shadow damage, which armour does not lessen.
+- Halion: Dusk Shroud by mode, Combustion's and Consumption's burn stacks and lasts 16 s. Valithria: when Acid Burst ticks, when Lay Waste is first cast. The Council: the strength of the sparks in heroic. Putricide: the abomination's swings by mode.
+- The gunship: its riflemen and gunners come 13 s after the start; the captain's strength by mode.
+- A spell that strikes and then burns counts its first hit as a hit, not a tick (src/engine/spells/aoe.ts).
+- **The Twilight Realm looks as in the client:** the light, fog and sky of its screen effect (ScreenEffect.dbc 747) and the violet fog that creeps in from the edges, read from Wow.exe and the client's shaders (src/world3d/ScreenFog.ts), in the
+  editor and on the training page.
+- The boss lists name the encounter ("Rat des Blutes", "Kanonenschiffsschlacht von Eiskrone"). The editor no longer calls the gunship 76 yd off its spot.
+
+## Checked
+
+- The whole suite: 3833 pass, 3 skipped, 1 marked as open, and five failed: four with expectations of the old numbers (the calibration's list of bosses, the Blood Beasts' 10H, a heroic spike's life, the nuclei at one instant) and the
+  reference runs. All are brought in line and pass. New: tests/engine-rising-gods-values.test.ts, tests/screen-effect.test.ts, and the later bosses against the calibration tool (within 15 %).
+- The 36 reference runs: 27 changed, those of 25N, 10H and 25H. With the spikes' old health all 36 are identical, so nothing else changed them. Rewritten.
+- The Lich King's strength a second way, by his plain swings: within 5 % of the logs in three modes.
+- Wins on seeds 1 to 10, of 10: Marrowgar 25N, 10H, 25H 10; Festergut 25H 10; Rotface 10N, 25H 10, 10H 9; Putricide 10N, 25N 10, 10H 7; the Council 10N, 25H 10; Lana'thel 10N, 25N, 25H 10, 10H 8; Valithria 10N 10, 25N 8; Sindragosa 10N 10, 25N 9;
+  the gunship 10N, 25N 10, 10H 7, 25H 8. Before and now on the same seeds: Halion 10N 10 and 9, 25N 5 and 3; the Lich King 10N 9 and 4, 25N 5 and 4.
+- Looked at in the editor: Halion's Twilight Realm, the Lich King's Vile Spirits and Frostmourne's inside, the Council's balls, the gunship with its cannons frozen, Valithria's dream.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The second audit against the game". No AzerothCore reference runs for the changes. The Twilight Realm was not looked at on the training page. The bots' play was not adapted to the harder numbers: the Lich King 10N is won less often.

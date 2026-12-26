@@ -324,6 +324,8 @@ export interface BossText { creature: number; group: number; id: number; type: n
 /** His texts: creature names by entry (creature_template_locale) and yells. */
 export interface BossTexts {
   names: Readonly<Record<string, Words>>;
+  /** The encounter's own name where it is not its focus unit's: DungeonEncounter.dbc, field 5 on (enGB and deDE client). */
+  encounter?: Words;
   yells: readonly BossText[];
 }
 
@@ -392,6 +394,11 @@ export interface RealmDef {
   at?: { x: number; y: number; z: number };
   /** How high over the floor the 3D view looks (yd), where the fight is in the air; absent: at the floor. */
   up?: number;
+  /**
+   * The screen effect of its aura (SCREEN_EFFECT 260, ScreenEffect.dbc with type 3): the LightParams slot whose light, fog and
+   * sky hold there (field 7), and the fog at the edges of the picture (fields 3 to 5, src/world3d/ScreenFog.ts).
+   */
+  screen?: { light: number; color: number; fade: number; grey: number };
   /** How far round `at` the place reaches (yd): what stands beyond it is not of it. */
   reach?: number;
 }

@@ -52,4 +52,9 @@ test("the raids' own lights stand at 0, 0, 0 with a radius and hold everywhere (
   assert.ok(close(lights.at(724, 3157, 533, 72, 1440)!.direct, [0.86, 0.55, 0.28], 0.01), "the Ruby Sanctum's fire");
   assert.match(marrowgar.skybox!, /IceCrownSky/i);
   assert.match(lights.at(724, 3157, 533, 72, 1440)!.skybox!, /RubySanctumSky/i);
+  // Halion's Twilight Realm: ScreenEffect.dbc 747 (spell 74807) sets the slot 4 of the same light: cold, with a close fog.
+  const realm = lights.at(724, 3157, 533, 72, 1440, 4)!;
+  assert.ok(realm.direct[2] > realm.direct[0] && realm.fogEnd < 200, JSON.stringify(realm));
+  assert.match(realm.skybox!, /DeathSkybox/i);
+  assert.deepEqual(lights.at(724, 3157, 533, 72, 1440, 5), lights.at(724, 3157, 533, 72, 1440), "an unset slot is clear weather");
 });

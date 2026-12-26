@@ -15,6 +15,7 @@ import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVicti
 import { stopMoving } from "../../movement.ts";
 import { zoneUnits } from "../../pet.ts";
 import type { Front, Pursuit, Zone } from "../../boss.ts";
+import { meleeModifier } from "../risingGodsMelee.ts";
 
 export const ROTFACE = {
   entry: 36627, littleEntry: 36897, bigEntry: 36899,
@@ -503,7 +504,7 @@ export const rotfaceAI: System = (world) => {
   const target = world.units[victimId]!;
   if (melee(world, boss, target, ROTFACE.attackTime) && target.alive) strikeHit(world, boss, target, rollWeapon(world.rng, {
     base: ROTFACE.weapon.base, attackPower: creatureAttackPower(boss, ROTFACE.weapon.attackPower),
-    damageModifier: ROTFACE.damageModifier[world.difficulty], attackTime: ROTFACE.attackTime,
+    damageModifier: meleeModifier(world, "rotface", ROTFACE.damageModifier), attackTime: ROTFACE.attackTime,
   }));
 };
 

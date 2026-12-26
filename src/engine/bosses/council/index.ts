@@ -90,7 +90,7 @@ export const councilModule: BossModule = {
       measure: (world) => Math.max(0, ...eventsOf(world.events, "damage").filter((e) => e.spell === S.empoweredShadowLance).map((e) => e.amount)),
     },
   ],
-  texts: { names: texts.names, yells: texts.texts },
+  texts: { names: texts.names, yells: texts.texts, encounter: { enGB: "Blood Council", deDE: "Rat des Blutes" } }, // DungeonEncounter.dbc 852
   spells: COUNCIL.spells,
   // creature_template entries and their creature_template_model displays.
   units: {

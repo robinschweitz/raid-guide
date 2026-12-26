@@ -158,7 +158,7 @@ interface HerState {
   /** The clouds: when each is there again (0: it is there), its next look round, when it bursts. */
   clouds: { back: number; look: number; burst: number | null }[];
   /** Damage over time of the adds on the raid; it ticks while its aura holds. */
-  dots: { spell: number; roll: Roll; source: number; target: number; next: number; every: number }[];
+  dots: { spell: number; roll: Roll; source: number; target: number; next: number; every: number; until?: number }[];
   zones: { id: number; spell: number; pos: Vec; from: number; until: number; next: number; ticks: number; source: number }[];
   laid: number;
   worms: { pos: Vec; next: number; left: number }[];
@@ -175,6 +175,8 @@ const add = (unit: Unit): AddState => unit.ai as unknown as AddState;
 const portal = (unit: Unit): PortalState => unit.ai as unknown as PortalState;
 const size = (world: World): 10 | 25 => (is25(world) ? 25 : 10);
 const risingGods = (world: World): boolean => world.profile === "rising-gods";
+/** Lay Waste first on Rising Gods: its first tick (2 s in) falls 4–10 s after the skeletons' waves at 30, 90 and 150 s in all 11 kills; AzerothCore 15–20 s. */
+const LAY_WASTE = [2000, 7000] as const;
 export const dreamwalker = (world: World): Unit | undefined => inWorld(world).find((u) => u.kind === "boss" && u.ai.script === "valithria");
 export const isAdd = (unit: Unit): boolean => (ADD_KINDS as readonly string[]).includes(unit.kind);
 /** Whom the scourge's spells and swings reach: the living raid that is not in the dream. */
@@ -206,7 +208,7 @@ export function spawnValithria(world: World, at: Vec = VALITHRIA.home, facing: n
 function spawnAdd(world: World, boss: Unit, kind: AddKind, pos: Vec): Unit {
   const f = ADDS[kind], t = world.time, rng = world.rng, timers: Timer[] = [];
   if (kind === "archmage") { schedule(timers, rng, t, EVENT_VOLLEY, 5000, 15000); schedule(timers, rng, t, EVENT_MANA_VOID, 20000, 25000); schedule(timers, rng, t, EVENT_COLUMN, 10000, 20000); }
-  if (kind === "skeleton") { schedule(timers, rng, t, EVENT_FIREBALL, 2000, 4000); schedule(timers, rng, t, EVENT_LAY_WASTE, 15000, 20000); }
+  if (kind === "skeleton") { schedule(timers, rng, t, EVENT_FIREBALL, 2000, 4000); const [from, to] = risingGods(world) ? LAY_WASTE : [15000, 20000]; schedule(timers, rng, t, EVENT_LAY_WASTE, from, to); }
   if (kind === "abomination") schedule(timers, rng, t, EVENT_GUT_SPRAY, 10000, 13000);
   return addUnit(world, {
     kind, name: f.name, level: 83, pos: { ...pos }, z: floor(pos), facing: angleTo(pos, boss.pos), combatReach: f.combatReach, runSpeed: f.run, maxHp: Math.ceil(f.health[world.difficulty]), summoner: boss.id,
@@ -387,14 +389,15 @@ export const valithriaAI: System = (world) => {
   suppression(world, boss);
 };
 
-function dot(ai: HerState, spell: number, key: Roll, source: Unit, target: Unit, at: number, every: number): void {
+/** until: no tick after it, though the aura stays: Acid Burst on Rising Gods ticks at 1 and 2 s only, as its zombie is gone 2 s after it burst (every one of 5 kills). */
+function dot(ai: HerState, spell: number, key: Roll, source: Unit, target: Unit, at: number, every: number, until = Infinity): void {
   const had = ai.dots.find((d) => d.spell === spell && d.source === source.id && d.target === target.id);
-  if (!had) ai.dots.push({ spell, roll: key, source: source.id, target: target.id, next: at + every, every });
+  if (!had) ai.dots.push({ spell, roll: key, source: source.id, target: target.id, next: at + every, every, ...(until < Infinity ? { until } : {}) });
 }
 function dotStep(world: World, ai: HerState): void {
   for (const d of ai.dots) {
     const target = world.units[d.target]!, aura = target.auras.find((a) => a.spell === d.spell && a.source === d.source);
-    if (!target.alive || !aura) { d.next = -1; continue; }
+    if (!target.alive || !aura || d.next > (d.until ?? Infinity)) { d.next = -1; continue; }
     if (world.time < d.next) continue;
     d.next += d.every;
     dealDamage(world, world.units[d.source]!, target, d.spell, roll(world, d.roll) * (aura.stacks ?? 1), { tick: true });
@@ -449,7 +452,7 @@ function addStep(world: World, boss: Unit, unit: Unit): void {
     if (endCast(world, unit)) {
       for (const p of units(world)) if (dist(p.pos, unit.pos) <= 15 + p.combatReach) {
         dealDamage(world, unit, p, S.acidBurst, roll(world, "acidBurst"));
-        if (p.alive) { addAuraFrom(world, p, S.acidBurst, 20000, unit); dot(her(boss), S.acidBurst, "acidBurstDot", unit, p, t, 1000); }
+        if (p.alive) { addAuraFrom(world, p, S.acidBurst, 20000, unit); dot(her(boss), S.acidBurst, "acidBurstDot", unit, p, t, 1000, risingGods(world) ? t + 2500 : Infinity); }
       }
       despawn(world, unit); // invisible and unselectable from here, gone 2 s later
     }

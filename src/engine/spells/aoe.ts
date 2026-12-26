@@ -51,10 +51,15 @@ const isAuraEffect = (e: EffectData): boolean =>
  * deals each tick as the aura's own spell id (Frost Fever 67767, Boiling Blood 72385, Impaled 69065; Coldflame 69146 and Death and Decay
  * 71001, a dynamic object's aura, whose ticks run the same AuraEffect::HandlePeriodicDamageAurasTick, SAE l.6307–6455). combat.ts
  * dealDamage deals every such hit as a tick (DamageExtra.tick: DOT).
+ * A spell that strikes and then ticks on the struck (SCHOOL_DAMAGE 2 or a weapon effect beside an APPLY_AURA: Acid Burst 70744, Gut Spray 70633,
+ * Infest 70541, Soul Reaper 69409, 26 Dec 2026) is not one: its module says which hits are ticks (`tick: true`), the first is the spell's own.
  */
 export function isPeriodicDamage(info: SpellInfo): boolean {
-  return info.effects.some((e) => isAuraEffect(e) && PERIODIC_DAMAGE_AURAS.has(e.aura));
+  const aura = info.effects.filter((e) => isAuraEffect(e) && PERIODIC_DAMAGE_AURAS.has(e.aura));
+  return aura.length > 0 && (aura.some((e) => e.effect === PERSISTENT_AREA_AURA) || !info.effects.some((e) => STRIKES.has(e.effect)));
 }
+/** SCHOOL_DAMAGE, WEAPON_DAMAGE_NOSCHOOL, WEAPON_PERCENT_DAMAGE, WEAPON_DAMAGE and NORMALIZED_WEAPON_DMG (SharedDefines.h SpellEffects). */
+const STRIKES: ReadonlySet<number> = new Set([2, 17, 31, 58, 121]);
 
 /**
  * A periodic damage spell whose aura is a dynamic object's (a PERSISTENT_AREA_AURA effect of a periodic damage aura): each of its ticks
