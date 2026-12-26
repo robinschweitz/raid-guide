@@ -432,6 +432,8 @@ async function boot(locale: ClientLocale, carry: { accountName?: string | undefi
       spellVisuals: () => { spellVisuals.update(); return spellVisuals; },
       ghost: () => client.death.state === "ghost",
       unitAlpha: (guid) => spellVisuals.alpha(guid),
+      unitTint: (guid) => spellVisuals.tint(guid),
+      unitRate: (guid) => spellVisuals.rate(guid),
       kitAnimation: (guid) => spellVisuals.animation(guid) ?? emotes.get(guid),
       emoteAnimation: (emote) => worldTables.emoteAnimation(emote),
       engaged: (guid) => client.melee.engaged(guid),

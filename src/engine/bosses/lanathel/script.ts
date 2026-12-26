@@ -2,6 +2,7 @@
 // (.pb-build/src/server/scripts/Northrend/IcecrownCitadel/boss_blood_queen_lana_thel.cpp, "l." below) with the spell data from
 // Spell.dbc and SpellDifficulty.dbc. Minchar's quest (Blood Quickening, Blood Infusion) is left out. Figures marked [I] are inferred.
 
+import type { Link } from "../../boss.ts";
 import { addUnit, emit, inWorld, type System } from "../../world.ts";
 import type { Aura, Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
@@ -47,6 +48,8 @@ export const LANATHEL = {
     essenceHeal: 70872,
     bloodthirst: 70877,         // Frenzied Bloodthirst, 15 s (71474 with 25 players: 10 s): bite someone
     frenzy: 70923,              // Uncontrollable Frenzy: hers for good
+    bloodthirstVisual: 71949,   // her own red glow while she fights (l.213)
+    mirrorVisual: 71510,        // on the tank whose blood is mirrored (l.400)
     bloodMirror: 70838,         // the mark on whoever stands nearest to the tank
     bloodMirrorDamage: 70821,   // on the tank: what he takes, the other takes too
     deliriousSlash: 71623,      // half (heroic: three quarters) of a weapon hit and a bleed
@@ -172,6 +175,7 @@ export function engage(world: World, boss: Unit, by: Unit): void {
   world.combatStart = world.time;
   addThreat(boss, by, 1, ENGAGE);
   for (const p of zoneUnits(world)) addThreat(boss, p, 0); // DoZoneInCombat
+  addAura(world, boss, S.bloodthirstVisual, Infinity, boss);
   const t = world.time, rng = world.rng, rg = risingGods(world), at = (id: number, ms: readonly [number, number]) => schedule(ai.timers, rng, t, id, ms[0], ms[1]);
   schedule(ai.timers, rng, t, EVENT_BERSERK, 330000);
   schedule(ai.timers, rng, t, EVENT_VAMPIRIC_BITE, 15000);
@@ -297,12 +301,14 @@ function mirror(world: World, boss: Unit): void {
   ai.mirror = { tank: tank.id, other: other.id };
   addAura(world, tank, S.bloodMirrorDamage, Infinity, other);
   addAura(world, other, S.bloodMirror, Infinity, tank);
+  addAura(world, tank, S.mirrorVisual, Infinity, boss);
 }
 
 function unmirror(world: World, boss: Unit): void {
   const ai = her(boss);
   if (!ai.mirror) return;
   removeAura(world, world.units[ai.mirror.tank]!, S.bloodMirrorDamage);
+  removeAura(world, world.units[ai.mirror.tank]!, S.mirrorVisual);
   removeAura(world, world.units[ai.mirror.other]!, S.bloodMirror);
   ai.mirror = null;
 }
@@ -547,7 +553,7 @@ export function died(world: World, unit: Unit): void {
   emit(world, { e: "say", unit: unit.id, text: LANATHEL.texts.death });
   for (const p of inWorld(world)) {
     if (p.kind !== "player") continue;
-    for (const spell of [S.essence, S.essenceBiter, S.bloodthirst, S.frenzy, S.bloodMirror, S.bloodMirrorDamage, S.deliriousSlash, S.pact, S.swarmingShadows]) if (hasAura(p, spell)) removeAura(world, p, spell);
+    for (const spell of [S.essence, S.essenceBiter, S.bloodthirst, S.frenzy, S.bloodMirror, S.mirrorVisual, S.bloodMirrorDamage, S.deliriousSlash, S.pact, S.swarmingShadows]) if (hasAura(p, spell)) removeAura(world, p, spell);
   }
   Object.assign(her(unit), { pact: null, swarm: null, patches: [], bolts: [], whirl: null, bleed: null, mirror: null });
 }
@@ -581,3 +587,9 @@ export const lanathelAI: System = (world) => {
 /** The point halfway between who bears the Pact, for the raid to keep clear of. */
 export const pactBearers = (world: World): Unit[] => players(world).filter((u) => hasAura(u, S.pact));
 export const facingOf = (from: Vec, to: Vec): number => angleTo(from, to);
+
+/** The Blood Mirror's red band between the tank and his mirror (70821's state kit is a beam). */
+export function links(world: World): Link[] {
+  const mirror = inWorld(world).filter((u) => u.kind === "lanathel" && u.alive).map((u) => her(u).mirror)[0];
+  return mirror ? [{ from: mirror.other, to: [mirror.tank], spell: S.bloodMirrorDamage, kit: "state" }] : [];
+}

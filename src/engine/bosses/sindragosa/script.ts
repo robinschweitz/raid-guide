@@ -51,6 +51,8 @@ export const SINDRAGOSA = {
     frostBeacon: 70126,        // 7 s, then
     iceTomb: 70157,            // its bearer and everyone within 10 yd in ice
     asphyxiation: 71665,       // after 22.5 s in the ice: 8 % of his health a second
+    iceTombThrown: 69675,      // the orb she spits at the one marked in the last phase (l.660)
+    frostBombThrown: 69846,    // the bomb on its way (l.627)
     frostBomb: 69845,          // everyone who is not behind a tomb
     mysticBuffet: 70128,       // the last phase: each 6 s a stack on everyone who sees her
     buffetStack: 70127,
@@ -348,6 +350,7 @@ function throwBomb(world: World, boss: Unit): void {
     if (!tombs(world).some((u) => dist(u.pos, at) < 3)) break;
   }
   ai.bombsThrown++;
+  emit(world, { e: "spell", unit: boss.id, spell: S.frostBombThrown, target: null, at });
   ai.bombs.push({ id: 1_000_000 + ai.thrown++, ...at, at: world.time + SINDRAGOSA.bombFall });
 }
 
@@ -440,7 +443,9 @@ function execute(world: World, boss: Unit, event: number): void {
       const pool = players(world).filter((p) => p.id !== boss.target && (ai.marked[p.id] ?? -Infinity) <= t && distance3d(p, boss) <= 80 && !hasAura(p, S.frostBeacon));
       if (pool.length) {
         emit(world, { e: "say", unit: boss.id, text: SINDRAGOSA.texts.orbEmote });
-        beacon(world, boss, pick(rng, pool));
+        const target = pick(rng, pool);
+        emit(world, { e: "spell", unit: boss.id, spell: S.iceTombThrown, target: target.id });
+        beacon(world, boss, target);
         if (left(EVENT_ICY_GRIP) < 8000) { cancel(ai.timers, EVENT_ICY_GRIP); schedule(ai.timers, rng, t, EVENT_ICY_GRIP, 8000); }
       }
       again(EVENT_ICE_TOMB, RISING_GODS.tomb, [18000, 22000]);

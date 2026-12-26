@@ -12,6 +12,7 @@ import { TacticsPage } from "./TacticsPage.ts";
 import { newSimulator, Runs } from "./runs.ts";
 import { WorldMap, type ItemRecord } from "./WorldMap.ts";
 import { allGearEntries } from "../training/Gear.ts";
+import { creatureWeaponEntries } from "../training/creatureWeapons.ts";
 import { Icons } from "./Icons.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { selectionRadius } from "../world3d/Selection.ts";
@@ -27,6 +28,7 @@ import { CharacterTables } from "../data/CharacterTables.ts";
 import { CLASS_ID } from "../training/Looks.ts";
 import { ROTATION_FILES } from "../engine/rotations.ts";
 import { loadRotation, type Rotation } from "../engine/rotation.ts";
+import type { SpellRecordLike } from "../training/Visuals.ts";
 
 const status = document.getElementById("status")!;
 
@@ -157,12 +159,12 @@ async function boot(params: URLSearchParams): Promise<boolean> {
     }))),
     // The hall (and the 3D view's world), with the item records the characters' gear needs.
     world: async (canvas) => {
-      const items = await (keep.items ??= fetch(`${gateway}/v1/${locale}/items?ids=${allGearEntries().join(",")}`).then(async (response) => {
+      const items = await (keep.items ??= fetch(`${gateway}/v1/${locale}/items?ids=${[...allGearEntries(), ...creatureWeaponEntries()].join(",")}`).then(async (response) => {
         if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
         return new Map(((await response.json()) as ({ id: number } & ItemRecord)[]).map((record) => [record.id, record]));
       }));
       // The spells' visual records (state kits, area kits) from the locale's Spell.dbc.
-      const fetchSpells = spellReader<{ id: number; visual: number; speed: number; auraVision: number }>(gateway, locale);
+      const fetchSpells = spellReader<SpellRecordLike>(gateway, locale);
       return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, module.room, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
     },
     save: async (playbook) => {

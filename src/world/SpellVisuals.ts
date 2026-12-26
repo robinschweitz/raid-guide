@@ -26,15 +26,18 @@
 // x, y, z) under 0x20, the destination (packed GUID, x, y, z) under 0x40.
 //
 // Not yet: the caster and target impact kits of ranged weapons (the weapon's own visual merged in),
-// missile arcs of SpellMissile.dbc, chain beams, weapon trails, kit sounds and
-// camera shakes.
+// missile arcs of SpellMissile.dbc, weapon trails, kit sounds and camera shakes.
+//
+// A kit's beams (CharProc 0 and 12, Wow.exe 0x7265c0 on to 0x7fc5f0) run from the caster over the units its go hit, or from a channel's
+// caster to its object for as long as it lasts. The training's views tell the lasting ones as states (`links`), which a timeline can scrub;
+// so are channels without a beam.
 
 import { OPCODES } from "../generated/protocol.ts";
 import { PacketReader } from "../net/PacketReader.ts";
 import { readPackedGuid } from "../net/UpdateObject.ts";
 import type { Motion } from "../data/MissileMotion.ts";
 import type { SessionPort } from "../net/WorldSession.ts";
-import { KIT_SLOT_ATTACHMENTS, WORLD_EFFECT, type SpellVisualKit, type SpellVisualTables } from "../data/SpellVisualTables.ts";
+import { KIT_SLOT_ATTACHMENTS, WORLD_EFFECT, type BeamDef, type Colour, type SpellVisualKit, type SpellVisualTables } from "../data/SpellVisualTables.ts";
 
 /** The base slot's attachment (kit column 5): an area's model when its kit has no world effect. */
 const BASE_SLOT = KIT_SLOT_ATTACHMENTS[2]!;
@@ -52,6 +55,8 @@ export interface ActiveKit {
   point: Point | undefined;
   start: number;
   stage: "oneShot" | "hold" | "state";
+  /** Its colour does not show on this unit (a harmful spell on an `untinted` one). */
+  plain?: boolean;
   /** When it was ended (a hold or state stops; what is left plays out). */
   ended: number | undefined;
   /** The renderer is finished with it. */
@@ -84,11 +89,45 @@ export interface Missile {
   onArrive: () => void;
 }
 
+/** A beam: from its caster over the units it reaches (each hop ends on the next, or all leave the caster). */
+export interface ActiveBeam {
+  def: BeamDef;
+  /** The caster, then whom it reaches. */
+  nodes: readonly bigint[];
+  sourceAttachment: number | undefined;
+  sourceOffset: readonly [number, number, number];
+  targetAttachment: number | undefined;
+  targetOffset: readonly [number, number, number];
+  start: number;
+  /** Over: a lasting one's channel ended, or its last hop burnt out (the renderer says so). */
+  done: boolean;
+}
+
+/** What holds between units now: a channel (its kit on the caster, its beams to its objects), or an aura whose state kit is a beam from its caster. */
+export interface Link { from: bigint; to: readonly bigint[]; spellId: number; kit: "channel" | "state" }
+
+/** What the visuals read of a spell (the gateway's SpellRecord). */
+export interface VisualSpell {
+  visual: number;
+  speed: number;
+  auraVision: number;
+  /** Targets (field 16) and EffectImplicitTargetA and B, by which the client tells a harmful spell. */
+  targets?: number;
+  implicitTargets?: readonly number[];
+  implicitTargetsB?: readonly number[];
+}
+
+/** The implicit targets that make a spell harmful, and the target masks before them: an ally's (0x100) never is, an enemy's (0x80) is. */
+const HARMFUL_TARGETS: ReadonlySet<number> = new Set([2, 6, 0xf, 0x10, 0x18, 0x1c, 0x35, 0x36, 0x5d]);
+/** Wow.exe 0x7fe1b0 answers 2. */
+export const harmful = (spell: VisualSpell): boolean => !((spell.targets ?? 0) & 0x100)
+  && (((spell.targets ?? 0) & 0x80) !== 0 || [...(spell.implicitTargets ?? []), ...(spell.implicitTargetsB ?? [])].some((target) => HARMFUL_TARGETS.has(target)));
+
 export interface SpellVisualsHost {
   readonly session: Pick<SessionPort, "on">;
   now(): number;
   /** A spell's visual, missile speed and the aura vision its state kit needs, once its record is there. */
-  spell(id: number): { visual: number; speed: number; auraVision: number } | undefined;
+  spell(id: number): VisualSpell | undefined;
   /** The player's aura vision (PLAYER_FIELD_BYTES2 byte 3): which detection auras' kits it sees. */
   vision(): number;
   /** Asks for spell records. */
@@ -98,6 +137,10 @@ export interface SpellVisualsHost {
   auras(): Iterable<[bigint, Iterable<number>]>;
   /** The dynamic objects in view: their spell and place. */
   areas(): Iterable<{ guid: bigint; spellId: number; position: Point | undefined }>;
+  /** The channels and beams that hold now (absent: channels come as packets). */
+  links?(): Iterable<Link>;
+  /** Whether a harmful spell's colour or flash leaves this unit's body alone (creature_template.type_flags 0x40: Wow.exe 0x7265c0). */
+  untinted?(guid: bigint): boolean;
   log(message: string, error?: unknown): void;
 }
 
@@ -124,6 +167,11 @@ export class SpellVisuals {
   readonly #host: SpellVisualsHost;
   readonly kits: ActiveKit[] = [];
   readonly missiles: Missile[] = [];
+  readonly beams: ActiveBeam[] = [];
+  /** The links that hold, by what they are. */
+  readonly #links = new Map<string, { link: Link; beams: ActiveBeam[] }>();
+  /** The flash running on each unit's body (CharProc 13). */
+  readonly #flashes = new Map<bigint, { colour: Colour; until: number; fade: number }>();
   /** Each caster's held kit (precast, channel), by kind. */
   readonly #holds = new Map<string, ActiveKit>();
   /** Each dynamic object's area kit. */
@@ -215,8 +263,11 @@ export class SpellVisuals {
   #play(kitId: number, unit: bigint | undefined, point: Point | undefined, stage: ActiveKit["stage"], spellId?: number): ActiveKit | undefined {
     const kit = this.#host.tables()?.kit(kitId);
     if (!kit) return undefined;
-    const active: ActiveKit = { kit, unit, point, start: this.#host.now(), stage, ended: undefined, done: false };
+    const record = spellId === undefined ? undefined : this.#host.spell(spellId);
+    const plain = (kit.flash ?? kit.tint) !== undefined && unit !== undefined && record !== undefined && harmful(record) && (this.#host.untinted?.(unit) ?? false);
+    const active: ActiveKit = { plain, kit, unit, point, start: this.#host.now(), stage, ended: undefined, done: false };
     this.kits.push(active);
+    if (kit.flash && unit !== undefined && !plain) this.#flashes.set(unit, { colour: kit.flash.colour, until: active.start + kit.flash.stay, fade: kit.flash.fade });
     // A unit plays the kit's animation: a hold's while held, an aura's state kit's while the aura
     // lasts (the unit's live state kit anims, Wow.exe 0x73b30d; benilla-wotlk creature_anim
     // StateKitAnims: Bone Storm's kit 6464 whirls the boss, AnimationData 126, for the whole storm),
@@ -232,7 +283,7 @@ export class SpellVisuals {
 
   #hold(caster: bigint, kind: "precast" | "channel", spellId: number, kitId: number): void {
     this.#release(caster, kind, undefined);
-    const active = this.#play(kitId, caster, undefined, "hold");
+    const active = this.#play(kitId, caster, undefined, "hold", spellId);
     if (active) this.#holds.set(`${kind}:${caster}`, Object.assign(active, { spellId }));
   }
 
@@ -247,12 +298,13 @@ export class SpellVisuals {
   }
 
   #go(caster: bigint, spell: number, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, speed: number, hits: bigint[], misses: bigint[], targets: Targets): void {
-    this.#play(visual.cast, caster, undefined, "oneShot");
+    const cast = this.#play(visual.cast, caster, undefined, "oneShot", spell);
+    if (cast) this.#beam(cast.kit, visual, [caster, ...hits.filter((each) => each !== caster)]);
     const tables = this.#host.tables();
     const missileModel = tables?.effect(visual.missileModel);
     const flies = speed > 0 && missileModel !== undefined;
     const impact = (unit: bigint | undefined, point: Point | undefined) => {
-      if (unit !== undefined) this.#play(visual.impact, unit, undefined, "oneShot");
+      if (unit !== undefined) this.#play(visual.impact, unit, undefined, "oneShot", spell);
       else if (point) this.#play(visual.impactArea || visual.impact, undefined, point, "oneShot");
     };
     const launch = (target: bigint | undefined, to: Point | undefined, hit: boolean) => {
@@ -272,6 +324,68 @@ export class SpellVisuals {
       if (hits.length === 0 && misses.length === 0) launch(undefined, targets.destination, true);
     }
   }
+
+  /** A spell met a unit without a go of its own in what we are fed (training/gos.ts): its impact kit on the unit. */
+  impact(unit: bigint, spellId: number): void {
+    this.#withSpell(spellId, (visual) => { if (visual.impact) this.#play(visual.impact, unit, undefined, "oneShot", spellId); });
+  }
+
+  /** A kit's beams over these units, if it has any and there is someone to reach. */
+  #beam(kit: SpellVisualKit, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, nodes: readonly bigint[]): ActiveBeam[] {
+    if (!kit.beams || nodes.length < 2) return [];
+    const beams = kit.beams.map((def): ActiveBeam => ({
+      def, nodes, sourceAttachment: visual.missileSource, sourceOffset: visual.sourceOffset,
+      targetAttachment: visual.missileDestination, targetOffset: visual.targetOffset, start: this.#host.now(), done: false,
+    }));
+    this.beams.push(...beams);
+    return beams;
+  }
+
+  /** Brings the channels and lasting beams to those that hold now. */
+  #follow(links: Iterable<Link>, tables: SpellVisualTables): void {
+    const present = new Set<string>();
+    for (const link of links) {
+      const key = `${link.kit}:${link.spellId}:${link.from}:${link.to.join(",")}`;
+      present.add(key);
+      if (this.#links.has(key)) continue;
+      const record = this.#host.spell(link.spellId);
+      if (!record) { void this.#host.want([link.spellId]).catch((error: unknown) => this.#host.log(`spell ${link.spellId} for its channel`, error)); continue; }
+      const visual = tables.visual(record.visual), kit = visual && tables.kit(visual[link.kit]);
+      if (link.kit === "channel" && visual) this.#hold(link.from, "channel", link.spellId, visual.channel);
+      this.#links.set(key, { link, beams: kit && visual ? this.#beam(kit, visual, [link.from, ...link.to]) : [] });
+    }
+    for (const [key, { link, beams }] of this.#links) {
+      if (present.has(key)) continue;
+      this.#links.delete(key);
+      for (const beam of beams) beam.done = true;
+      if (link.kit === "channel") this.#release(link.from, "channel", link.spellId);
+    }
+  }
+
+  /** The kits a unit's spells hold on it now (its auras' states, its cast and channel), the newest with `what` last. */
+  #newest<K extends "tint" | "rate">(guid: bigint, what: K): SpellVisualKit[K] | undefined {
+    let newest: ActiveKit | undefined;
+    const held = [...(this.#states.get(guid)?.values() ?? []), this.#holds.get(`precast:${guid}`), this.#holds.get(`channel:${guid}`)];
+    for (const active of held) if (active && active.ended === undefined && active.kit[what] !== undefined && !(what === "tint" && active.plain) && (!newest || active.start >= newest.start)) newest = active;
+    return newest?.kit[what];
+  }
+
+  /** The colour a unit's body is multiplied with: its flash while one runs, else its newest spell's (0x720db0). */
+  tint(guid: bigint): Colour | undefined {
+    const flash = this.#flashes.get(guid);
+    if (flash) {
+      const gone = this.#host.now() - flash.until;
+      if (gone < flash.fade) {
+        const left = gone <= 0 ? 1 : 1 - gone / flash.fade;
+        return flash.colour.map((c) => 1 + (c - 1) * left) as unknown as Colour;
+      }
+      this.#flashes.delete(guid);
+    }
+    return this.#newest(guid, "tint");
+  }
+
+  /** How fast a unit's body moves (0: an Ice Tomb holds it still). */
+  rate(guid: bigint): number { return this.#newest(guid, "rate") ?? 1; }
 
   /**
    * A unit's body alpha now: its newest live aura state kit with a CharProc alpha (only the head of
@@ -355,6 +469,8 @@ export class SpellVisuals {
       if (active) active.ended = now;
       this.#areas.delete(guid);
     }
+    if (tables && this.#host.links) this.#follow(this.#host.links(), tables);
+    for (let i = this.beams.length - 1; i >= 0; i--) if (this.beams[i]!.done) this.beams.splice(i, 1);
     if (tables) for (const [unit, states] of this.#states) if (!seen.has(unit)) for (const [spellId, active] of states) this.#endState(unit, spellId, active);
     for (let i = this.kits.length - 1; i >= 0; i--) if (this.kits[i]!.done) this.kits.splice(i, 1);
     for (let i = this.missiles.length - 1; i >= 0; i--) {
@@ -369,7 +485,7 @@ export class SpellVisuals {
     if (this.#animations.get(unit)?.hold === `state:${spellId}`) this.#animations.delete(unit);
     const record = this.#host.spell(spellId);
     const visual = record ? this.#host.tables()?.visual(record.visual) : undefined;
-    if (visual?.stateDone) this.#play(visual.stateDone, unit, undefined, "oneShot");
+    if (visual?.stateDone) this.#play(visual.stateDone, unit, undefined, "oneShot", spellId);
   }
 
   /** Leaving the world: the packets are no longer read. */
@@ -382,7 +498,9 @@ export class SpellVisuals {
     for (const active of this.kits) if (active.unit === guid) active.done = true;
     this.#states.delete(guid);
     this.#alphas.delete(guid);
+    this.#flashes.delete(guid);
     this.#animations.delete(guid);
+    for (const beam of this.beams) if (beam.nodes.includes(guid)) beam.done = true;
     for (const kind of ["precast", "channel"]) this.#holds.delete(`${kind}:${guid}`);
     for (const missile of this.missiles) if (missile.target === guid) missile.target = undefined;
   }

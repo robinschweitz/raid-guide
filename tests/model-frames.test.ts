@@ -108,7 +108,7 @@ test("An M2 camera: its base plus its position and target tracks, interpolated o
 test("Blended batches in the client's order (Wow.exe 0x81ef30): priority plane, then far first, then material layer", async () => {
   const { blendedOrder } = await import("../src/world3d/UnitRenderer.ts");
   const batch = (name: string, priority: number, center: [number, number, number], layer = 0, sortFlags = 0, sortRadius = 0) => ({
-    geoset: 0, start: 0, count: 0, texture: name, textureType: 0, blendMode: 2, flags: 0x10, color: -1, transparency: -1, uvTransform: -1,
+    geoset: 0, start: 0, count: 0, texture: name, textureType: 0, blendMode: 2, flags: 0x10, color: -1, transparency: -1, uvTransform: -1, coord: 0, wrap: 3, combiner: 0x10, second: undefined,
     sortFlags, priority, layer, sortCenter: center, sortRadius, sortBone: 0,
   });
   const identity = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -146,7 +146,7 @@ test("SetChecked reads its flag as Wow.exe 0x815500: 0 and nil uncheck, no argum
 test("Blended batches of several placements (Wow.exe 0x81ef30): the farther placement first, then plane, distance, layer", async () => {
   const { compareBlended } = await import("../src/world3d/BatchOrder.ts");
   const batch = (priority: number, layer = 0) => ({ geoset: 0, start: 0, count: 0, texture: undefined, textureType: 0, blendMode: 2, flags: 0x10, color: -1,
-    transparency: -1, uvTransform: -1, sortFlags: 0, priority, layer, sortCenter: [0, 0, 0] as [number, number, number], sortRadius: 0, sortBone: 0 });
+    transparency: -1, uvTransform: -1, coord: 0, wrap: 3, combiner: 0x10, second: undefined, sortFlags: 0, priority, layer, sortCenter: [0, 0, 0] as [number, number, number], sortRadius: 0, sortBone: 0 });
   const draws = [
     { batch: batch(0), index: 0, modelDistance: 100, distance: 100, owner: "near tree, plane 0" },
     { batch: batch(9), index: 1, modelDistance: 400, distance: 380, owner: "far lamp, plane 9" },

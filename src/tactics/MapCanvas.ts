@@ -281,7 +281,7 @@ export class MapCanvas implements MapSurface {
       g.setLineDash([]);
     };
 
-    for (const m of frame.marks) if (m.kind === "zone") ring(m, m.radius * s, "rgba(120, 200, 255, 0.85)", "rgba(80, 160, 255, 0.25)");
+    for (const m of frame.marks) if (m.kind === "zone" && !m.bare) ring(m, m.radius * s, "rgba(120, 200, 255, 0.85)", "rgba(80, 160, 255, 0.25)");
 
     // The bots' orders: a ring at the spot (its leash), a line from the unit when it is away.
     for (const u of frame.units) {

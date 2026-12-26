@@ -21,41 +21,49 @@ import { m2Path, parseM2, skinPath, type M2Batch } from "./M2.ts";
 import { frustumPlanes, sphereVisible, type Mat4, invert, transformPoint } from "./Matrix.ts";
 import { link, type Lighting } from "./TerrainRenderer.ts";
 import { batchDistance, compareBlended, type BlendedDraw, type BlendedQueue } from "./BatchOrder.ts";
-import { placementMatrix } from "./Wmo.ts";
+import { cameraAxes, parseSkeleton } from "./M2Animation.ts";
+import { batchTint, IDENTITY3, parseM2Effects } from "./M2Effects.ts";
+import { bindMaterial, bindStages, COMBINE_GLSL, MATERIAL_GLSL, setStageCamera, STAGE_UNIFORMS, STAGE_VERTEX, unbindMaterial, unbindStages } from "./M2Material.ts";
+import { INDOOR_LIGHT_DIRECTION, type IndoorLight, placementMatrix } from "./Wmo.ts";
+import type { Furniture } from "./WmoRenderer.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
 
 const VERTEX = `#version 300 es
-in vec3 aPos; in vec3 aNormal; in vec2 aUv;
+in vec3 aPos; in vec3 aNormal;
 uniform mat4 uViewProj, uModel;
-out vec3 vNormal; out vec2 vUv; out vec3 vPos;
+uniform vec3 uEye;
+out vec3 vNormal; out vec3 vPos;
+${STAGE_VERTEX}
 void main() {
   vec4 world = uModel * vec4(aPos, 1.0);
   vPos = world.xyz;
   vNormal = mat3(uModel) * aNormal;
-  vUv = aUv;
+  vUv = stageUv(uCoord.x, uUvTransform, vPos - uEye, vNormal);
+  vUv2 = stageUv(uCoord.y, uUvTransform2, vPos - uEye, vNormal);
   gl_Position = uViewProj * world;
 }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
-in vec3 vNormal; in vec2 vUv; in vec3 vPos;
-uniform sampler2D uTexture;
+in vec3 vNormal; in vec3 vPos;
 uniform int uBlend, uFlags;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uEye;
 uniform vec2 uFog;
 uniform float uClipZ;
+uniform vec4 uTint;
 out vec4 color;
+${MATERIAL_GLSL}${COMBINE_GLSL}
 void main() {
   // The tactics editor's 3D view cuts away what lies above a height (the hall's ceiling).
   if (vPos.z > uClipZ) discard;
-  vec4 t = texture(uTexture, vUv);
-  if (uBlend == 1 && t.a < 224.0 / 255.0) discard;
   vec3 light = (uFlags & 1) != 0 ? vec3(1.0) : min(uAmbient + uSunColor * max(dot(normalize(vNormal), -uSunDir), 0.0), vec3(1.0));
-  vec3 c = t.rgb * light;
+  vec4 t = combine(vec4(min(uTint.rgb * light, vec3(1.0)), uTint.a));
+  if (cutOut(uBlend, t.a, uTint.a)) discard;
+  vec3 c = t.rgb;
   if ((uFlags & 2) == 0) {
     float d = distance(vPos, uEye);
     float fog = clamp((d - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0);
-    c = mix(c, uBlend >= 3 ? vec3(0.0) : uFogColor, fog);
+    c = mix(c, fogTo(uBlend, uFogColor), fog);
   }
   color = vec4(c, uBlend >= 2 ? t.a : 1.0);
 }`;
@@ -63,10 +71,13 @@ void main() {
 /** The doodad collision grid's cell size, yards. */
 const CELL = 16;
 
+/** A batch and its colour and opacity (M2 colour and transparency tracks) in the rest pose. */
+type TintedBatch = M2Batch & { tint: number[] };
+
 interface GpuModel {
   vao: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
-  batches: M2Batch[];
+  batches: TintedBatch[];
   radius: number;
   /** The bounding box's centre in model space. */
   center: [number, number, number];
@@ -75,6 +86,8 @@ interface GpuModel {
 }
 
 interface Instance { model: string; matrix: Mat4; tile: string; at: [number, number, number]; scale: number; inverse?: Mat4 | undefined }
+/** A doodad that furnishes a building: walked through (the fight's own ground decides), lit by the building. */
+interface Piece extends Instance { light: IndoorLight | undefined }
 
 export class M2Renderer {
   readonly #gl: WebGL2RenderingContext;
@@ -85,6 +98,8 @@ export class M2Renderer {
   readonly #instances = new Map<number, Instance>();
   /** The same placements by model, so a model's buffers bind once per frame. */
   readonly #byModel = new Map<string, Set<Instance>>();
+  /** What furnishes the buildings, by model. */
+  #furniture = new Map<string, Set<Piece>>();
   readonly #u: Record<string, WebGLUniformLocation | null> = {};
   readonly #white: WebGLTexture;
   log: (message: string, error?: unknown) => void = () => {};
@@ -94,7 +109,7 @@ export class M2Renderer {
     this.#textures = textures;
     this.#read = read;
     this.#program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uViewProj", "uModel", "uTexture", "uBlend", "uFlags", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uClipZ"]) {
+    for (const name of ["uViewProj", "uModel", ...STAGE_UNIFORMS, "uBlend", "uFlags", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uClipZ", "uTint"]) {
       this.#u[name] = gl.getUniformLocation(this.#program, name);
     }
     this.#white = gl.createTexture()!;
@@ -122,6 +137,18 @@ export class M2Renderer {
       let list = this.#byModel.get(instance.model);
       if (!list) this.#byModel.set(instance.model, (list = new Set()));
       list.add(instance);
+      this.#load(model);
+    }
+  }
+
+  /** The still doodads that furnish the buildings (WmoRenderer.furniture), in place of those before. */
+  furnish(pieces: readonly Furniture[]): void {
+    this.#furniture = new Map();
+    for (const piece of pieces) {
+      const model = m2Path(piece.model), key = model.toLowerCase();
+      let list = this.#furniture.get(key);
+      if (!list) this.#furniture.set(key, (list = new Set()));
+      list.add({ model: key, matrix: piece.matrix, tile: "", at: piece.at, scale: piece.scale, light: piece.light });
       this.#load(model);
     }
   }
@@ -208,7 +235,7 @@ export class M2Renderer {
     void Promise.all([this.#read(path), this.#read(skinPath(path))]).then(([bytes, skin]) => {
       if (!bytes || !skin) throw new Error("not in the client");
       const model = parseM2(bytes, skin);
-      for (const batch of model.batches) if (batch.texture) this.#textures.request(batch.texture, true);
+      for (const batch of model.batches) for (const { texture } of [batch, ...(batch.second ? [batch.second] : [])]) if (texture) this.#textures.request(texture, true);
       const gl = this.#gl;
       const vao = gl.createVertexArray()!;
       gl.bindVertexArray(vao);
@@ -226,6 +253,7 @@ export class M2Renderer {
       attribute("aPos", model.positions, 3);
       attribute("aNormal", model.normals, 3);
       attribute("aUv", model.uvs, 2);
+      attribute("aUv2", model.uvs2, 2);
       const index = gl.createBuffer()!;
       buffers.push(index);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
@@ -233,7 +261,8 @@ export class M2Renderer {
       gl.bindVertexArray(null);
       const [ax, ay, az, bx, by, bz] = model.bounds;
       // Opaque and keyed batches first, then the blended ones.
-      const batches = [...model.batches].sort((a, b) => Number(a.blendMode >= 2) - Number(b.blendMode >= 2));
+      const skeleton = parseSkeleton(bytes), effects = parseM2Effects(bytes, skeleton.sequences);
+      const batches = model.batches.map((batch) => ({ ...batch, tint: batchTint(effects, batch.color, batch.transparency, 0, 0, skeleton.globalSequences) })).sort((a, b) => Number(a.blendMode >= 2) - Number(b.blendMode >= 2));
       this.#models.set(key, {
         vao, buffers, batches, radius: Math.hypot(bx - ax, by - ay, bz - az) / 2, center: [(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2],
         collision: (this.geometry++, parseM2Collision(bytes)),
@@ -252,30 +281,20 @@ export class M2Renderer {
   }
 
   /** One batch with the model's VAO and matrix bound (skipped while its texture loads). */
-  #draw(batch: M2Batch): void {
+  #draw(batch: TintedBatch): void {
+    if (batch.tint[3]! <= 0.002) return;
     const gl = this.#gl;
     const u = this.#u;
+    gl.uniform4fv(u["uTint"]!, batch.tint);
     const texture = batch.texture ? this.#textures.get(batch.texture) : undefined;
-    if (batch.texture && !texture) return;
-    gl.bindTexture(gl.TEXTURE_2D, texture ?? this.#white);
+    const second = batch.second?.texture ? this.#textures.get(batch.second.texture) : undefined;
+    if ((batch.texture && !texture) || (batch.second?.texture && !second)) return;
+    bindStages(gl, u, this.#textures, batch, texture ?? this.#white, batch.second ? second ?? this.#white : undefined, IDENTITY3, IDENTITY3);
     gl.uniform1i(u["uBlend"]!, batch.blendMode);
     gl.uniform1i(u["uFlags"]!, batch.flags);
-    this.#blend(batch.blendMode);
-    gl.depthMask((batch.flags & 0x10) === 0);
+    bindMaterial(gl, batch.blendMode, batch.flags);
     gl.drawElements(gl.TRIANGLES, batch.count, gl.UNSIGNED_SHORT, batch.start * 2);
-  }
-
-  #blend(mode: number): void {
-    const gl = this.#gl;
-    if (mode < 2) { gl.disable(gl.BLEND); return; }
-    gl.enable(gl.BLEND);
-    switch (mode) {
-      case 2: gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); break;
-      case 3: gl.blendFunc(gl.ONE, gl.ONE); break;
-      case 4: gl.blendFunc(gl.SRC_ALPHA, gl.ONE); break;
-      case 5: gl.blendFunc(gl.DST_COLOR, gl.ZERO); break;
-      default: gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR); break;
-    }
+    unbindStages(gl);
   }
 
   /** `queue`: the frame's shared list for blended batches (else they are sorted and drawn here). */
@@ -284,21 +303,26 @@ export class M2Renderer {
     const u = this.#u;
     gl.useProgram(this.#program);
     gl.uniformMatrix4fv(u["uViewProj"]!, false, viewProjection);
-    gl.uniform3fv(u["uSunDir"]!, lighting.sunDir);
-    gl.uniform3fv(u["uSunColor"]!, lighting.sunColor);
-    gl.uniform3fv(u["uAmbient"]!, lighting.ambient);
+    let lit: IndoorLight | undefined | null = null;
+    const shine = (light: IndoorLight | undefined) => {
+      if (light === lit) return;
+      lit = light;
+      gl.uniform3fv(u["uSunDir"]!, light ? INDOOR_LIGHT_DIRECTION : lighting.sunDir);
+      gl.uniform3fv(u["uSunColor"]!, light ? light.direct : lighting.sunColor);
+      gl.uniform3fv(u["uAmbient"]!, light ? light.ambient : lighting.ambient);
+    };
     gl.uniform3fv(u["uFogColor"]!, lighting.fogColor);
     gl.uniform3fv(u["uEye"]!, eye as number[]);
     gl.uniform2fv(u["uFog"]!, lighting.fog);
     gl.uniform1f(u["uClipZ"]!, lighting.clipZ ?? 1e9);
-    gl.uniform1i(u["uTexture"]!, 0);
+    setStageCamera(gl, u, cameraAxes(viewProjection));
     gl.activeTexture(gl.TEXTURE0);
     gl.disable(gl.CULL_FACE);
     const far = lighting.fog[1];
     const planes = frustumPlanes(viewProjection);
     this.drawn = 0;
-    const blended: BlendedDraw<{ vao: WebGLVertexArrayObject; matrix: Mat4 }>[] = [];
-    for (const [key, instances] of this.#byModel) {
+    const blended: BlendedDraw<{ vao: WebGLVertexArrayObject; matrix: Mat4; light: IndoorLight | undefined; batch: TintedBatch }>[] = [];
+    for (const [key, instances] of [...this.#byModel, ...this.#furniture]) {
       const model = this.#models.get(key);
       if (!model || typeof model === "string") continue;
       let bound = false;
@@ -311,6 +335,8 @@ export class M2Renderer {
       if (distance > Math.min(far, 60 + radius * 30) || !sphereVisible(planes, x, y, z, radius)) continue;
       if (!bound) { gl.bindVertexArray(model.vao); bound = true; }
       this.drawn++;
+      const light = (instance as Partial<Piece>).light;
+      shine(light);
       gl.uniformMatrix4fv(u["uModel"]!, false, instance.matrix);
       const modelDistance = (x - eye[0]!) ** 2 + (y - eye[1]!) ** 2 + (z - eye[2]!) ** 2;
       model.batches.forEach((batch, index) => {
@@ -319,13 +345,14 @@ export class M2Renderer {
           queue.push(batch, index, modelDistance, batchDistance(batch, undefined, matrix, eye, viewProjection), () => {
             gl.useProgram(this.#program);
             gl.bindVertexArray(vao);
+            shine(light);
             gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
             this.#draw(batch);
           });
           return;
         }
         if (batch.blendMode >= 2) {
-          blended.push({ batch, index, modelDistance, distance: batchDistance(batch, undefined, instance.matrix, eye, viewProjection), owner: { vao: model.vao, matrix: instance.matrix } });
+          blended.push({ batch, index, modelDistance, distance: batchDistance(batch, undefined, instance.matrix, eye, viewProjection), owner: { vao: model.vao, matrix: instance.matrix, light, batch } });
           return;
         }
         this.#draw(batch);
@@ -338,10 +365,10 @@ export class M2Renderer {
     for (const draw of blended) {
       if (draw.owner.vao !== vao) { vao = draw.owner.vao; gl.bindVertexArray(vao); }
       if (draw.owner.matrix !== matrix) { matrix = draw.owner.matrix; gl.uniformMatrix4fv(u["uModel"]!, false, matrix); }
-      this.#draw(draw.batch);
+      shine(draw.owner.light);
+      this.#draw(draw.owner.batch);
     }
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    unbindMaterial(gl);
     gl.bindVertexArray(null);
   }
 

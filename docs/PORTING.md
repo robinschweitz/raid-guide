@@ -21,6 +21,9 @@ only after the review in [SPEC-M1.md §6](SPEC-M1.md). Every part that did is li
 | `src/lua/Lua.ts` | — | New typed API over the same C exports, replacing the old fengari-shaped facade (`LuaApi.ts`, `LuaShapes.ts`). |
 | `src/ui/Xml.ts` | — | New XML parser for interface files; parses every GlueXML file of both locales. |
 
+| `src/world3d/Beam.ts`, `src/data/ChainEffects.ts` | Onixaz/benilla-wotlk `entities/chain_beam/lightning.rs`, `benilla-formats` `spell_visual/chain_effects.rs` | Order of the functions and names of the fields after it, written anew and read against Wow.exe 0x9a8ec0–0x9ab3b0 and 0x7fc5f0. |
+| `faceCamera`, `parentFor` in `src/world3d/M2Animation.ts` | Onixaz/benilla-wotlk `crates/benilla-world/src/billboard.rs` | The same rules, written anew after Wow.exe 0x82f0f0. |
+
 ## Reviewed and not taken
 
 | Old path | Why not |

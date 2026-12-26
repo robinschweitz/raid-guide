@@ -3,6 +3,7 @@
 // 75 %, his twilight self in the Twilight Realm to 50 %, then both at once with one health, and the raid in two halves. The realm is phase 32
 // (Unit.phase). Figures marked [I] are inferred.
 
+import type { Link, Mark } from "../../boss.ts";
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
@@ -695,3 +696,22 @@ export function waitsForDistance(world: World, unit: Unit, fire: boolean, patien
 
 export const bodyOf = (boss: Unit): number => his(boss).body * 10;
 export const footing = (world: World, at: Vec): boolean => ground(at.x, at.y, HALION.z + 2) !== undefined && (world.combatStart === null || dist(at, CENTRE) <= HALION.ring);
+
+/**
+ * The orbs' zone marks' ids, apart from the burning ones, and their height: their carrier's (creature 40081 at 72.97), the attachment 34 of its
+ * body its seats hang on (InvisibleStalker.m2: 1.88 up), and the seat's own offset (VehicleSeat 7673: 46 yd out, 2.5 down).
+ */
+const ORB_IDS = 900000, ORB_Z = 72.97 + 1.88 - 2.5;
+/** The orbs, all the time in the Twilight Realm; round them it hurts only while they shoot. */
+export function orbMarks(world: World): Mark[] {
+  const boss = halion(world);
+  if (!boss) return [];
+  const ai = his(boss), shooting = ai.shot !== null && world.time >= ai.shot.from;
+  return orbs(world, boss).map((o, i) => ({ kind: "zone", id: ORB_IDS + i, x: o.x, y: o.y, z: ORB_Z, radius: ORBIT.pulseRadius, spell: S.pulse, phase: REALM, ...(shooting ? {} : { bare: true as const }) }));
+}
+/** The Twilight Cutter (74768): a channel from one orb to the one across (npc_orb_carrier::TriggerCutter l.780-785). */
+export function links(world: World): Link[] {
+  const boss = halion(world), shot = boss && his(boss).shot;
+  if (!shot || world.time < shot.from) return [];
+  return beams(world, boss).map((_, i) => ({ from: ORB_IDS + 2 * i, to: [ORB_IDS + 2 * i + 1], spell: S.cutter, kit: "channel", zones: true }));
+}

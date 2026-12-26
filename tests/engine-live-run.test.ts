@@ -83,7 +83,7 @@ test("a change nothing has read leaves the run; another seed is another run", ()
 
 test("the page's parts make the run, with the old one standing in where the new has not come", () => {
   const book = bookOf("marrowgar"), next = moved(book, "normal", 7);
-  const run = new LiveRun(options(book, 40)), page = new Assembly("marrowgar");
+  const run = new LiveRun(options(book, 40)), page = new Assembly("marrowgar", "10n");
   const post = (until: () => boolean): void => page.slice(structuredClone({ ...run.slice(until), summary: run.soFar(), done: run.done }));
   while (!run.done) post(() => run.at % 5000 === 0);
   const old = simulate(options(book, 40)), whole = simulate(options(next, 40));

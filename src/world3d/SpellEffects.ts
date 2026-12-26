@@ -12,13 +12,15 @@
 // (both from SpellVisual; the middle of the unit when it has none), turned along its flight, off the
 // straight way by its motion script (MissileMotion.ts: Malleable Goo's three bounces).
 
-import { findSequence } from "./M2Animation.ts";
-import { multiply, type Mat4 } from "./Matrix.ts";
+import { Beam } from "./Beam.ts";
+import { CASTING_HAND, findSequence } from "./M2Animation.ts";
+import { frustumPlanes, multiply, sphereVisible, type Mat4 } from "./Matrix.ts";
 import { ParticleEmitter, Vertices, type ParticleDraw, type ParticleRenderer } from "./Particles.ts";
 import type { EffectModel, UnitRenderer } from "./UnitRenderer.ts";
+import type { Furniture } from "./WmoRenderer.ts";
 import { WORLD_EFFECT, type KitEffect } from "../data/SpellVisualTables.ts";
 import { motionOffset } from "../data/MissileMotion.ts";
-import type { ActiveKit, Missile } from "../world/SpellVisuals.ts";
+import type { ActiveBeam, ActiveKit, Missile } from "../world/SpellVisuals.ts";
 
 const ANIMATION = { stand: 0, hold: 158, decay: 159 } as const;
 /** How long a model without animations shows, in ms. */
@@ -48,7 +50,12 @@ export interface EffectView {
   /** The camera's right and up axes in the world. */
   right: readonly number[];
   up: readonly number[];
+  /** Where the camera is. */
+  eye: readonly number[];
 }
+
+/** One hop of a beam: its rows' bands and when it burns (0x7fa4d0). */
+interface Hop { from: number; to: number; bands: { band: Beam; texture: string; blend: number; layer: number; starts: number; ends: number }[] }
 
 export class SpellEffects {
   readonly #units: UnitRenderer;
@@ -56,7 +63,10 @@ export class SpellEffects {
   /** The particles' vertices, kept from frame to frame. */
   readonly #vertices = new Vertices();
   readonly #instances = new WeakMap<ActiveKit, Instance[]>();
+  readonly #hops = new WeakMap<ActiveBeam, Hop[]>();
   readonly #flights = new WeakMap<Missile, Flight>();
+  /** The emitters of each body and held item drawn (UnitRenderer.emitting). */
+  readonly #bodies = new WeakMap<object, ParticleEmitter[]>();
   /** Emitters whose model is gone: their particles play out. */
   readonly #leftovers: { emitters: ParticleEmitter[]; frames: Mat4[] }[] = [];
   #last = performance.now();
@@ -69,7 +79,7 @@ export class SpellEffects {
   }
 
   /** `beforeParticles`: runs once the effect models are queued, before the particles draw (the frame's blended list). */
-  render(kits: readonly ActiveKit[], missiles: readonly Missile[], view: EffectView, beforeParticles?: () => void): void {
+  render(kits: readonly ActiveKit[], missiles: readonly Missile[], beams: readonly ActiveBeam[], view: EffectView, beforeParticles?: () => void, furniture: readonly Furniture[] = []): void {
     const now = performance.now();
     const dt = Math.min(0.1, Math.max(0, (now - this.#last) / 1000));
     this.#last = now;
@@ -77,17 +87,27 @@ export class SpellEffects {
     vertices.clear();
     const draws: ParticleDraw[] = [];
     this.drawn = { models: 0, particles: 0 };
-    const emit = (emitters: ParticleEmitter[], frames: Mat4[], scale: number) => {
+    const emit = (emitters: ParticleEmitter[], frames: Mat4[], scale: number, alpha = 1) => {
       emitters.forEach((emitter, i) => {
         const frame = frames[i];
         if (!frame) return;
         const first = vertices.length / 9;
-        emitter.quads(frame, view.right, view.up, scale, 1, vertices);
+        emitter.quads(frame, view.right, view.up, scale, alpha, vertices);
         const count = vertices.length / 9 - first;
         if (count > 0) draws.push({ texture: emitter.def.texture, blend: emitter.def.blend, first, count });
         this.drawn.particles += emitter.particles.length;
       });
     };
+    // The particles of the bodies themselves and of what they hold (a fire elemental's flames, a glowing blade).
+    for (const body of this.#units.emitting) {
+      const { emitters: defs } = body.model.effects;
+      let emitters = this.#bodies.get(body.owner);
+      if (!emitters || emitters.length !== defs.length || emitters.some((emitter, i) => emitter.def !== defs[i])) this.#bodies.set(body.owner, (emitters = defs.map((def) => new ParticleEmitter(def))));
+      const frames = defs.map((def) => def.bone < body.model.skeleton.bones.length ? multiply(body.matrix, body.bones.subarray(def.bone * 16, def.bone * 16 + 16)) : body.matrix);
+      emitters.forEach((emitter, i) => emitter.update(dt, frames[i]!, body.sequence, body.time, body.model.skeleton.globalSequences, false));
+      emit(emitters, frames, body.scale, body.alpha);
+    }
+    this.#furnish(furniture, view, now, dt, emit);
     for (const active of kits) {
       let instances = this.#instances.get(active);
       if (!instances) {
@@ -103,6 +123,9 @@ export class SpellEffects {
       if (!alive && (active.ended !== undefined || active.stage === "oneShot" || instances.length === 0)) active.done = true;
     }
     for (const missile of missiles) this.#missile(missile, now, dt, emit);
+    const bands: (ParticleDraw & { layer: number })[] = [];
+    for (const beam of beams) this.#beam(beam, now, dt, view.eye, bands);
+    draws.push(...bands.sort((a, b) => a.layer - b.layer));
     for (let i = this.#leftovers.length - 1; i >= 0; i--) {
       const left = this.#leftovers[i]!;
       for (const [k, emitter] of left.emitters.entries()) emitter.update(dt, left.frames[k]!, 0, 0, [], true);
@@ -111,6 +134,70 @@ export class SpellEffects {
     }
     beforeParticles?.();
     this.#particles.render(vertices, draws, view.viewProjection);
+  }
+
+  readonly #fires = new WeakMap<Furniture, ParticleEmitter[]>();
+
+  /** The furniture that moves or burns (braziers, fog, chains), as far as M2Renderer draws the still ones. */
+  #furnish(pieces: readonly Furniture[], view: EffectView, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[], scale: number) => void): void {
+    if (pieces.length === 0) return;
+    const planes = frustumPlanes(view.viewProjection);
+    for (const piece of pieces) {
+      const model = this.#units.effectModel(piece.model);
+      if (!model) continue;
+      const [x, y, z] = piece.at, radius = Math.max(4, model.mesh.reach * piece.scale);
+      if (Math.hypot(x - view.eye[0]!, y - view.eye[1]!, z - view.eye[2]!) - radius > 60 + radius * 30 || !sphereVisible(planes, x, y, z, radius)) continue;
+      const time = now % (model.skeleton.sequences[0]?.duration || 1);
+      const bones = this.#units.drawEffect(piece.model, piece.matrix, 0, time, piece.light);
+      this.drawn.models++;
+      const { emitters: defs } = model.effects;
+      if (!bones || defs.length === 0) continue;
+      let emitters = this.#fires.get(piece);
+      if (!emitters) this.#fires.set(piece, (emitters = defs.map((def) => new ParticleEmitter(def))));
+      const frames = defs.map((def) => def.bone < model.skeleton.bones.length ? multiply(piece.matrix, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : piece.matrix);
+      emitters.forEach((emitter, i) => emitter.update(dt, frames[i]!, 0, time, model.skeleton.globalSequences, false));
+      emit(emitters, frames, piece.scale);
+    }
+  }
+
+  /** A beam for this frame: each hop between its two units as they stand, lasting or for its row's life. */
+  #beam(beam: ActiveBeam, now: number, dt: number, eye: readonly number[], draws: (ParticleDraw & { layer: number })[]): void {
+    let hops = this.#hops.get(beam);
+    if (!hops) {
+      hops = beam.nodes.slice(1).map((_, i) => ({
+        from: beam.def.fromCaster ? 0 : i, to: i + 1,
+        bands: beam.def.rows.map((row) => {
+          const starts = beam.start + row.delay + i * row.stagger;
+          return { band: new Beam(row), texture: /\.blp$/i.test(row.texture) ? row.texture : `${row.texture}.blp`, blend: row.blend, layer: row.layer, starts, ends: starts + row.life };
+        }),
+      }));
+      this.#hops.set(beam, hops);
+    }
+    const end = (node: number, source: boolean): [number, number, number] | undefined => {
+      const unit = beam.nodes[node]!, frame = this.#units.unitFrame(unit, true);
+      if (!frame) return undefined;
+      const [x, y, z] = source ? beam.sourceOffset : beam.targetOffset;
+      const wanted = source ? beam.sourceAttachment : beam.targetAttachment;
+      // Its attachment, the caster's casting hand, else three quarters up the body (0x7faa40, 0x7fabf0).
+      const at = (wanted !== undefined ? this.#units.attachmentMatrix(unit, wanted, true) : undefined) ?? (source ? this.#units.attachmentMatrix(unit, CASTING_HAND, true) : undefined);
+      const m = at ?? frame.matrix, up = at ? 0 : frame.top * 0.75;
+      return [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]! + up];
+    };
+    for (const hop of hops) {
+      const from = end(hop.from, hop.from === 0), to = end(hop.to, false);
+      if (!from || !to) continue;
+      for (const { band, texture, blend, layer, starts, ends } of hop.bands) {
+        if (!beam.def.lasting && (now < starts || now >= ends)) continue;
+        band.from = from;
+        band.to = to;
+        band.step(dt);
+        const first = this.#vertices.length / 9;
+        band.draw(eye, this.#vertices);
+        const count = this.#vertices.length / 9 - first;
+        if (count > 0) draws.push({ texture, blend, first, count, beam: true, layer });
+      }
+    }
+    if (!beam.def.lasting && hops.every((hop) => hop.bands.every((each) => now >= each.ends))) beam.done = true;
   }
 
   /** One effect model of a kit for this frame; false once it has ended and its particles are gone. */
@@ -198,9 +285,9 @@ export class SpellEffects {
   #missile(missile: Missile, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[], scale: number) => void): void {
     const point = (unit: bigint | undefined, attachment: number | undefined): [number, number, number] | undefined => {
       if (unit === undefined) return undefined;
-      const at = attachment !== undefined ? this.#units.attachmentMatrix(unit, attachment) : undefined;
+      const at = attachment !== undefined ? this.#units.attachmentMatrix(unit, attachment, true) : undefined;
       if (at) return [at[12]!, at[13]!, at[14]!];
-      const frame = this.#units.unitFrame(unit);
+      const frame = this.#units.unitFrame(unit, true);
       return frame && [frame.matrix[12]!, frame.matrix[13]!, frame.matrix[14]! + frame.top / 2];
     };
     missile.from ??= point(missile.source, missile.sourceAttachment);

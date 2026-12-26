@@ -11,9 +11,9 @@
 // night-glowing windows; portals and group culling; the doodads placed inside (MODD).
 
 import type { Placement } from "./Adt.ts";
-import { sphereVisible, frustumPlanes, invert, transformPoint, type Mat4 } from "./Matrix.ts";
+import { sphereVisible, frustumPlanes, invert, multiply, transformPoint, type Mat4 } from "./Matrix.ts";
 import { link, type Lighting } from "./TerrainRenderer.ts";
-import { fixVertexColors, groupPath, parseWmoGroup, parseWmoRoot, placementMatrix, WMO_GROUP, type WmoBsp, type WmoRoot } from "./Wmo.ts";
+import { fixVertexColors, groupPath, indoorLight, type IndoorLight, parseWmoGroup, parseWmoRoot, placementMatrix, WMO_GROUP, type WmoBsp, type WmoRoot } from "./Wmo.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
 
 const VERTEX = `#version 300 es
@@ -33,7 +33,7 @@ precision highp float;
 in vec3 vNormal; in vec2 vUv; in vec4 vColor; in vec3 vPos;
 uniform sampler2D uTexture;
 uniform int uBlend; uniform bool uInterior;
-uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uEye;
+uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uEye, uInside;
 uniform vec2 uFog;
 uniform float uClipZ;
 out vec4 color;
@@ -43,7 +43,9 @@ void main() {
   vec4 t = texture(uTexture, vUv);
   if (uBlend == 1 && t.a < 0.5) discard;
   vec3 light;
-  if (uInterior) light = vColor.rgb * 2.0;
+  // Indoors 2 (half the ambient colour + the vertex colour): the client's MapObjUDiffuse_T1 vertex shader with its material
+  // colour 0x7f (0x7a8940) and no sun (0x7a8b10, kind 3), doubled by the pixel shader (MapObjU.wfx, Mod2x).
+  if (uInterior) light = min(uInside * 0.5 + vColor.rgb, vec3(1.0)) * 2.0;
   else light = min(uAmbient + uSunColor * max(dot(normalize(vNormal), -uSunDir), 0.0), vec3(1.0));
   vec3 c = t.rgb * light;
   float d = distance(vPos, uEye);
@@ -61,9 +63,16 @@ interface GpuGroup {
 }
 
 /** A group's triangles for the floor query (model space). */
-export interface CollisionGroup { positions: Float32Array; indices: Uint16Array; flags: Uint8Array; bounds: number[]; bsp: WmoBsp | undefined }
+export interface CollisionGroup { positions: Float32Array; indices: Uint16Array; flags: Uint8Array; bounds: number[]; bsp: WmoBsp | undefined;
+  /** The vertex colours figures inside are lit by; none where the map's own light holds (groups with MOGP 0x8 or 0x40, 0x7c15f0). */
+  colors?: Uint8Array | undefined;
+  /** The building's ambient colour, added to them (0x7c7fe0, MOHD flag 0x2). */
+  ambient?: readonly number[] }
 
-interface Model { root: WmoRoot | undefined; groups: GpuGroup[]; collision: CollisionGroup[]; failed: boolean }
+/** A doodad that furnishes a building, as it stands in the world; its light, unless the map's own shines on it. */
+export interface Furniture { model: string; matrix: Mat4; at: [number, number, number]; scale: number; light: IndoorLight | undefined }
+
+interface Model { /** The doodads that stand in groups the sun lights. */ sunlit: Set<number>; root: WmoRoot | undefined; groups: GpuGroup[]; collision: CollisionGroup[]; failed: boolean }
 
 /** MOPY 0x04 DETAIL: the walking body passes through it (benilla-wotlk collision.rs). */
 const MOPY_DETAIL = 0x04;
@@ -77,7 +86,7 @@ export class WmoRenderer {
   readonly #read: (path: string) => Promise<Uint8Array | undefined>;
   readonly #models = new Map<string, Model>();
   /** Placements by unique id (a building on a tile border is listed in both tiles), with their tile. */
-  readonly #instances = new Map<number, { model: string; matrix: Mat4; inverse: Mat4; tile: string; bounds: number[] | undefined }>();
+  readonly #instances = new Map<number, { model: string; matrix: Mat4; inverse: Mat4; tile: string; bounds: number[] | undefined; set: number; furniture?: Furniture[] }>();
   readonly #u: Record<string, WebGLUniformLocation | null> = {};
   readonly #white: WebGLTexture;
   log: (message: string, error?: unknown) => void = () => {};
@@ -87,7 +96,7 @@ export class WmoRenderer {
     this.#textures = textures;
     this.#read = read;
     this.#program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uViewProj", "uModel", "uTexture", "uBlend", "uInterior", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uClipZ"]) {
+    for (const name of ["uViewProj", "uModel", "uTexture", "uBlend", "uInterior", "uInside", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uClipZ"]) {
       this.#u[name] = gl.getUniformLocation(this.#program, name);
     }
     this.#white = gl.createTexture()!;
@@ -104,9 +113,32 @@ export class WmoRenderer {
     for (const placement of placements) {
       if (this.#instances.has(placement.uniqueId)) continue;
       const matrix = placementMatrix(placement.position, placement.rotation, 1);
-      this.#instances.set(placement.uniqueId, { model: placement.model, matrix, inverse: invert(matrix) ?? matrix, tile, bounds: placement.bounds });
+      this.#instances.set(placement.uniqueId, { model: placement.model, matrix, inverse: invert(matrix) ?? matrix, tile, bounds: placement.bounds, set: placement.doodadSet });
       this.#load(placement.model);
     }
+  }
+
+  /** What furnishes the buildings that stand and are loaded: the first set always, and the placement's own (MODF's doodad set). */
+  furniture(): Furniture[] {
+    const all: Furniture[] = [];
+    for (const instance of this.#instances.values()) {
+      const model = this.#models.get(instance.model.toLowerCase()), root = model?.root;
+      if (!model || !root || model.groups.length < root.groupCount) continue;
+      instance.furniture ??= [...new Set([0, instance.set])].flatMap((set) => {
+        const { start, count } = root.doodadSets[set] ?? { start: 0, count: 0 };
+        return root.doodads.slice(start, start + count).flatMap((doodad, i): Furniture[] => {
+          if (!doodad.model) return [];
+          const [x, y, z, w] = doodad.rotation, k = doodad.scale;
+          const matrix = multiply(instance.matrix, Float32Array.of(
+            (1 - 2 * (y * y + z * z)) * k, 2 * (x * y + z * w) * k, 2 * (x * z - y * w) * k, 0,
+            2 * (x * y - z * w) * k, (1 - 2 * (x * x + z * z)) * k, 2 * (y * z + x * w) * k, 0,
+            2 * (x * z + y * w) * k, 2 * (y * z - x * w) * k, (1 - 2 * (x * x + y * y)) * k, 0, ...doodad.position, 1));
+          return [{ model: doodad.model, matrix, at: [matrix[12]!, matrix[13]!, matrix[14]!], scale: k, light: model.sunlit.has(start + i) ? undefined : indoorLight(doodad.color, 0x70) }];
+        });
+      });
+      all.push(...instance.furniture);
+    }
+    return all;
   }
 
   /** Loads buildings that may come to stand later, so none is missing when it does. */
@@ -124,7 +156,7 @@ export class WmoRenderer {
   #load(path: string): void {
     const key = path.toLowerCase();
     if (this.#models.has(key)) return;
-    const model: Model = { root: undefined, groups: [], collision: [], failed: false };
+    const model: Model = { root: undefined, groups: [], collision: [], failed: false, sunlit: new Set() };
     this.#models.set(key, model);
     void (async () => {
       const bytes = await this.#read(path);
@@ -136,8 +168,10 @@ export class WmoRenderer {
         const group = await this.#read(groupPath(path, index));
         if (!group) throw new Error(`group ${index} is not in the client`);
         const parsed = parseWmoGroup(group);
+        if (parsed.flags & (WMO_GROUP.exterior | WMO_GROUP.exteriorLit)) for (const doodad of parsed.doodads) model.sunlit.add(doodad);
         model.groups.push(this.#upload(parsed, root));
-        model.collision.push({ positions: parsed.positions, indices: parsed.indices, flags: parsed.triangleFlags, bounds: parsed.bounds, bsp: parsed.bsp });
+        model.collision.push({ positions: parsed.positions, indices: parsed.indices, flags: parsed.triangleFlags, bounds: parsed.bounds, bsp: parsed.bsp, ambient: root.flags & 0x2 ? root.ambient : [0, 0, 0],
+          colors: parsed.flags & (WMO_GROUP.exterior | WMO_GROUP.exteriorLit) ? undefined : root.flags & 0x8 ? parsed.colors : fixVertexColors(parsed) });
         this.geometry++;
       }));
     })().catch((error: unknown) => {
@@ -212,6 +246,43 @@ export class WmoRenderer {
   }
 
   /**
+   * The light a building gives a figure standing at a place: of the floor under its feet (0x7c2a70 looks from a tenth of a yard above
+   * them 1000 yd down), the vertex colours' mix at that point, doubled (0x7c7fe0). Undefined where the map's own light holds.
+   */
+  figureLight(x: number, y: number, z: number): IndoorLight | undefined {
+    const top = z + 0.1, bottom = z - 1000;
+    let best: { t: number; group: CollisionGroup; face: number; at: number[] } | undefined;
+    for (const instance of this.#instances.values()) {
+      const b = instance.bounds;
+      if (b && (x < b[0]! || x > b[3]! || y < b[1]! || y > b[4]! || top < b[2]! || bottom > b[5]!)) continue;
+      const model = this.#models.get(instance.model.toLowerCase());
+      if (!model) continue;
+      const from = transformPoint(instance.inverse, [x, y, top]), to = transformPoint(instance.inverse, [x, y, bottom]);
+      const dir = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!];
+      for (const group of model.collision) {
+        const g = group.bounds;
+        if (from[0]! < g[0]! || from[0]! > g[3]! || from[1]! < g[1]! || from[1]! > g[4]!) continue;
+        const faces = groupFaces(group, from, to);
+        const hit = segmentFace(group.positions, group.indices, group.flags, from, dir, MOPY_DETAIL, faces);
+        if (hit && (!best || hit.t < best.t)) best = { t: hit.t, group, face: hit.face, at: from.map((v, i) => v + dir[i]! * hit.t) };
+      }
+    }
+    const colors = best?.group.colors;
+    if (!best || !colors) return undefined;
+    const { positions: p, indices } = best.group;
+    const [a, b, c] = [0, 1, 2].map((k) => indices[best!.face * 3 + k]!) as [number, number, number];
+    // The weights in the floor's plane (the client drops the axis the face looks along, 0x7c7fe0).
+    const edge = (from: number, to: number, i: number): number => p[to * 3 + i]! - p[from * 3 + i]!;
+    const n = [0, 1, 2].map((i) => { const j = (i + 1) % 3, k = (i + 2) % 3; return Math.abs(edge(a, b, j) * edge(a, c, k) - edge(a, b, k) * edge(a, c, j)); });
+    const drop = n.indexOf(Math.max(...n)), j = (drop + 1) % 3, k = (drop + 2) % 3;
+    const area = edge(a, b, j) * edge(a, c, k) - edge(a, b, k) * edge(a, c, j);
+    const pj = best.at[j]! - p[a * 3 + j]!, pk = best.at[k]! - p[a * 3 + k]!;
+    const v = (pj * edge(a, c, k) - pk * edge(a, c, j)) / area, w = (pk * edge(a, b, j) - pj * edge(a, b, k)) / area;
+    const ambient = best.group.ambient ?? [0, 0, 0];
+    return indoorLight([0, 1, 2].map((i) => Math.min(255, ambient[i]! + 2 * (colors[a * 4 + i]! * (1 - v - w) + colors[b * 4 + i]! * v + colors[c * 4 + i]! * w))));
+  }
+
+  /**
    * Where a segment (world space) first meets a building's walkable faces, as a fraction 0..1 of the
    * way from `from` to `to`; undefined when it does not. The body's walls and the camera's pull-in.
    */
@@ -266,6 +337,8 @@ export class WmoRenderer {
       const model = this.#models.get(instance.model.toLowerCase());
       if (!model || model.groups.length === 0) continue;
       gl.uniformMatrix4fv(u["uModel"]!, false, instance.matrix);
+      const inside = model.root && model.root.flags & 0x2 ? model.root.ambient : [0, 0, 0];
+      gl.uniform3f(u["uInside"]!, inside[0]! / 255, inside[1]! / 255, inside[2]! / 255);
       for (const group of model.groups) {
         const b = group.bounds;
         const center = transformPoint(instance.matrix, [(b[0]! + b[3]!) / 2, (b[1]! + b[4]!) / 2, (b[2]! + b[5]!) / 2]);
@@ -344,7 +417,12 @@ const STACK: number[] = [];
  * triangle whose `flags` carry MOPY DETAIL is passed through.
  */
 export function segmentHit(p: Float32Array, idx: Uint16Array, flags: Uint8Array | undefined, origin: readonly number[], dir: readonly number[], skip = MOPY_DETAIL, faces?: Uint16Array): number | undefined {
-  let best: number | undefined;
+  return segmentFace(p, idx, flags, origin, dir, skip, faces)?.t;
+}
+
+/** The same with the triangle hit. */
+function segmentFace(p: Float32Array, idx: Uint16Array, flags: Uint8Array | undefined, origin: readonly number[], dir: readonly number[], skip = MOPY_DETAIL, faces?: Uint16Array): { t: number; face: number } | undefined {
+  let best: { t: number; face: number } | undefined;
   const count = faces ? faces.length : Math.floor(idx.length / 3);
   for (let i = 0; i < count; i++) {
     const t = faces ? faces[i]! : i;
@@ -364,7 +442,7 @@ export function segmentHit(p: Float32Array, idx: Uint16Array, flags: Uint8Array 
     const v = f * (dir[0]! * qx + dir[1]! * qy + dir[2]! * qz);
     if (v < 0 || u + v > 1) continue;
     const hit = f * (e2x * qx + e2y * qy + e2z * qz);
-    if (hit >= 0 && hit <= 1 && (best === undefined || hit < best)) best = hit;
+    if (hit >= 0 && hit <= 1 && (best === undefined || hit < best.t)) best = { t: hit, face: t };
   }
   return best;
 }

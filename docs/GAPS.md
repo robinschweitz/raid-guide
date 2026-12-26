@@ -2985,14 +2985,33 @@ Built from AzerothCore's boss_icecrown_gunship_battle.cpp, the Alliance's side o
 Built: ground effects by the helper creatures that carry them, the rooms' objects by their state (ice, doors, the Lich King's platform, Tirion in the ice), the places of a fight (realms, the dream, Frostmourne), the ways in of the
 Lich King and Sindragosa, missiles by their motion scripts. src/training/props.ts, src/engine/roomObjects.ts, src/data/MissileMotion.ts.
 
-- Halion's Twilight Cutter is only a line on the floor, not the beam between the orbs.
 - Halion's first portal does not have its own size.
 - Missing: the talks before the fights; only the Lich King and Sindragosa come in.
 - A missile shows only while the fight plays, not after a jump into its flight. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
 - Missing: the arcs of SpellMissile.dbc (those of SpellMissileMotion.dbc are there).
-- Many client files the views ask for are answered 404; which ones was not looked into.
+- The client files answered 404 are the clothes' texture variants (`_U` before `_M`/`_F`) that the client tries in turn too.
 - [I] The height from which a unit counts as in the air (2 yd), the cut of the top view over the gunships (18 yd), the waits before a failed file is asked for again (0.3, 1 and 3 s).
 - The Lich King's platform the owner saw missing: most probably a file whose request failed once and was never asked for again. It is asked for again now; the cause is not proven.
 - The editor once stayed without a fight after a change of boss, while source files were being changed; 18 changes in a row afterwards worked.
 - Marrowgar starts 9.4 yd from the playbook's middle and stops where the tank comes into his reach, 4 to 6.5 yd off it. The playbook allows it ("near his spot"); a placement's "Brings the boss back to the spot" would bring him onto it.
 - The boss lists name the Council "Prinz Valanar" and the Gunship "Orgrims Hammer" (their focus unit), not the encounter.
+
+Checked against the client's tables, Wow.exe, AzerothCore's creature tables and pictures from the web (26 Dec 2026). Built from it: the beams of spells (SpellChainEffects.dbc: src/data/ChainEffects.ts, src/world3d/Beam.ts, src/engine/links.ts),
+body colours, flashes and stopped bodies (CharProc 1, 11, 13, 14), the material switches of M2 batches (src/world3d/M2Material.ts), bones that face the camera, creatures' weapons, the look of three spells by the mode, players' looks on the
+Lich King's Raging Spirits, and about twenty spells the scripts cast only for show. Still open:
+
+- Not drawn in the 3D views at all: players' pets, guardians and totems.
+- CharProc 6, 7 (feign death), 8 (weapon trails), 9 (shards) and 15 (fade) are not built, nor are models' ribbons.
+- A building's furniture moves now; the doodads outside (trees, on the terrain) still stand in their rest pose, without animation, particles or bones that face the camera.
+- Of the indoor light not built: the wall batches between inside and outside, the wall materials' flags 0x1, 0x10 and 0x20, the shining and metal wall shaders, a figure's light fading as it walks, half the sun in the terrain's shadow.
+- [I] The direction of the light on furniture is the figures' (0xaeedf0). Furniture is not solid: the camera and bodies pass through it.
+- Skies: how several are blended and their flags (Wow.exe 0x7f3230, 0x7f30c0) are not followed, and the client shows the sky and other rooms' furniture only through doorways (portals), ours without that test.
+- Models with two textures take the first texture's opacity track alone, as read in our parser; whether the client uses the second's was not read in Wow.exe [I]. A single texture on the second coordinates takes its own transform [I].
+- Halion's default 3D view is partly covered by a tree of the sanctum.
+- The furniture costs 5 to 8 ms a frame; a frame of the 3D view takes 20 to 31 ms on the owner's computer.
+- Buildings (WMO) are drawn from both sides; whether the client leaves out their back faces by the material was not read in Wow.exe.
+- Spells cast only for show that are still missing: Lich King 72259 (the second winter), 70358, 70372, 72546, 73655, 71372, 72572; Lana'thel 71322, 72132, 72154; Saurfang 72195, 72176; Sindragosa 69700; Valithria 71304, 71986, 71196,
+  70602; Gunship 69660, 69192, 43897, 70104, 71188, 71193, 71195, 72525, 69652, 69634; Halion 74713, 74610, 76006, 76010; Putricide 72296; Lady Deathwhisper 43897 (her intro), 71341.
+- A creature with several displays always takes the first; the server draws one.
+- The Lich King's Life Siphon (73489, heroic) was not seen in a run.
+- The colour fog fades to on modulating batches (white, grey) is the neutral one, not read in Wow.exe [I].

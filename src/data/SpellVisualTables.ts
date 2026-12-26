@@ -13,17 +13,22 @@
 //   left and right hand, 2 and 1); 14 the world effect (planted at the unit's feet in the world);
 //   17–20 four CharProc types (-1 none), 21–24, 25–28, 29–32, 33–36 their four float parameters.
 //   CharProc 14 makes the body translucent: parameter 0 the alpha factor, parameter 2 the fade in
-//   whole ms (0: 1000), a ghost's 0.5 and stealth's 0.3 (benilla-wotlk aura_visual.rs).
+//   whole ms (0: 1000), a ghost's 0.5 and stealth's 0.3 (benilla-wotlk aura_visual.rs). The dispatcher is 0x7265c0: 0 and 12 a beam
+//   (parameter 0 the SpellChainEffects row, 2 it lasts as long as the kit, 3 every hop leaves the caster), 1 a colour the body is
+//   multiplied with (parameter 0, 0xRRGGBB) while the spell is on it, 11 how fast the body's animation runs (0: it stands still, an Ice
+//   Tomb), 13 a flash of a colour (parameter 1 how long it stays, 2 how long it fades, in s). Not built: 7 (feign death), 8 (weapon trails),
+//   9 (shards), 15 (a fade out and back).
 // - SpellVisualEffectName.dbc (7 fields): 2 model path (.mdx: the file is the .m2), 4 scale.
 // - SpellVisualKitModelAttach.dbc (10 fields): further effect models of a kit: 1 the kit, 2 the effect name, 3 the attachment id (-1: none; taken
 //   for the world effect [I]), 4–6 an offset from it, 7–9 its yaw, pitch and roll. Defile, the ooze puddles, the portals and most other ground
 //   effects of Icecrown have their model only here.
 // - SpellMissileMotion.dbc (5 fields): 2 the script (MissileMotion.ts), 4 how many missiles fly; SpellVisual column 21 names it.
 
+import { readChainEffects, type ChainEffect } from "./ChainEffects.ts";
 import { Dbc } from "./Dbc.ts";
 import { compileMotion, type Motion } from "./MissileMotion.ts";
 
-export const SPELL_VISUAL_FILES = ["SpellVisual.dbc", "SpellVisualKit.dbc", "SpellVisualEffectName.dbc", "SpellVisualKitModelAttach.dbc", "SpellMissileMotion.dbc"] as const;
+export const SPELL_VISUAL_FILES = ["SpellVisual.dbc", "SpellVisualKit.dbc", "SpellVisualEffectName.dbc", "SpellVisualKitModelAttach.dbc", "SpellMissileMotion.dbc", "SpellChainEffects.dbc"] as const;
 
 /** The kit columns of the attached effect slots and each slot's M2 attachment (the client's slot walk, 0x745230). */
 const KIT_SLOT_COLUMNS = [3, 4, 5, 6, 7, 8, 11, 12, 13];
@@ -42,6 +47,9 @@ export interface SpellVisual {
   /** Where the missile flies to on the target, and where it leaves the caster (attachment ids). */
   missileDestination: number | undefined;
   missileSource: number | undefined;
+  /** A beam's ends off those attachments, in their axes (columns 26–31, y turned round: 0x7fc6d8). */
+  sourceOffset: readonly [number, number, number];
+  targetOffset: readonly [number, number, number];
   /** The missile's motion (SpellMissileMotion id), 0 for the straight way. */
   missileMotion: number;
   casterImpact: number; targetImpact: number;
@@ -64,10 +72,27 @@ export interface SpellVisualKit {
   effects: KitEffect[];
   /** CharProc 14: the body's alpha while the kit plays, and its fade in ms. */
   alpha?: { factor: number; fadeMs: number };
+  /** CharProc 1: the colour the body is multiplied with (0–1 each). */
+  tint?: Colour;
+  /** CharProc 11: how fast the body's animation runs. */
+  rate?: number;
+  /** CharProc 13: a colour the body flashes in, how long it stays and how long it fades (ms). */
+  flash?: { colour: Colour; stay: number; fade: number };
+  /** CharProc 0 and 12: its beams, each one row of SpellChainEffects and those drawn with it. */
+  beams?: readonly BeamDef[];
 }
 
-/** The CharProc type that makes the body translucent. */
-const CHAR_PROC_ALPHA = 14;
+export type Colour = readonly [number, number, number];
+export interface BeamDef {
+  rows: readonly ChainEffect[];
+  /** It lasts as long as the kit (a channel's), not one life of its row. */
+  lasting: boolean;
+  /** Every hop leaves the caster, not the one before. */
+  fromCaster: boolean;
+}
+
+const CHAR_PROC = { beam: 0, tint: 1, rate: 11, beamToo: 12, flash: 13, alpha: 14 } as const;
+const colour = (packed: number): Colour => [((packed >>> 16) & 0xff) / 255, ((packed >>> 8) & 0xff) / 255, (packed & 0xff) / 255];
 
 export class SpellVisualTables {
   readonly #visuals: Dbc;
@@ -76,9 +101,11 @@ export class SpellVisualTables {
   readonly #attached = new Map<number, KitEffect[]>();
   readonly #motions: Dbc;
   readonly #motionCache = new Map<number, { run: Motion; count: number } | undefined>();
+  readonly #chains: ReadonlyMap<number, ChainEffect>;
   readonly #kitCache = new Map<number, SpellVisualKit | undefined>();
 
-  constructor(visuals: Dbc, kits: Dbc, names: Dbc, attach: Dbc, motions: Dbc) {
+  constructor(visuals: Dbc, kits: Dbc, names: Dbc, attach: Dbc, motions: Dbc, chains: ReadonlyMap<number, ChainEffect>) {
+    this.#chains = chains;
     const expect = (dbc: Dbc, fields: number) => {
       if (dbc.fieldCount !== fields) throw new Error(`${dbc.name} has ${dbc.fieldCount} fields, not ${fields}`);
     };
@@ -112,12 +139,13 @@ export class SpellVisualTables {
   }
 
   static async load(read: (path: string) => Promise<Uint8Array | undefined>): Promise<SpellVisualTables> {
-    const [visuals, kits, names, attach, motions] = await Promise.all(SPELL_VISUAL_FILES.map(async (file) => {
+    const [visuals, kits, names, attach, motions, chains] = await Promise.all(SPELL_VISUAL_FILES.map(async (file) => {
       const bytes = await read(`DBFilesClient\\${file}`);
       if (!bytes) throw new Error(`The client has no DBFilesClient\\${file}`);
-      return new Dbc(bytes, file);
+      return bytes;
     }));
-    return new SpellVisualTables(visuals!, kits!, names!, attach!, motions!);
+    const dbc = (bytes: Uint8Array | undefined, i: number) => new Dbc(bytes!, SPELL_VISUAL_FILES[i]!);
+    return new SpellVisualTables(dbc(visuals, 0), dbc(kits, 1), dbc(names, 2), dbc(attach, 3), dbc(motions, 4), readChainEffects(chains!));
   }
 
   visual(id: number): SpellVisual | undefined {
@@ -131,7 +159,9 @@ export class SpellVisualTables {
       if (value < 0) return undefined;
       return flags & 0x200 ? value : MISSILE_ATTACH_TABLE[value];
     };
+    const f = (field: number) => this.#visuals.f32(row, field);
     return {
+      sourceOffset: [f(26), -f(27), f(28)], targetOffset: [f(29), -f(30), f(31)],
       precast: v(1), cast: v(2), impact: v(3), state: v(4), stateDone: v(5), channel: v(6),
       missileModel: v(8), missileDestination: attachment(10), missileSource: attachment(16),
       missileMotion: v(21),
@@ -168,9 +198,15 @@ export class SpellVisualTables {
       };
       kit = { startAnimation: anim(1), animation: anim(2), effects };
       for (let slot = 0; slot < 4; slot++) {
-        if (this.#kits.i32(row, 17 + slot) !== CHAR_PROC_ALPHA) continue;
-        kit.alpha = { factor: this.#kits.f32(row, 21 + slot), fadeMs: Math.trunc(this.#kits.f32(row, 29 + slot)) || 1000 };
-        break;
+        const type = this.#kits.i32(row, 17 + slot), p = (k: number) => this.#kits.f32(row, 21 + slot + 4 * k);
+        if (type === CHAR_PROC.alpha) kit.alpha ??= { factor: p(0), fadeMs: Math.trunc(p(2)) || 1000 };
+        else if (type === CHAR_PROC.tint) kit.tint = colour(Math.round(p(0)));
+        else if (type === CHAR_PROC.rate) kit.rate = p(0);
+        else if (type === CHAR_PROC.flash) kit.flash = { colour: colour(Math.round(p(0))), stay: p(1) * 1000, fade: p(2) * 1000 };
+        else if (type === CHAR_PROC.beam || type === CHAR_PROC.beamToo) {
+          const root = this.#chains.get(Math.trunc(p(0)));
+          if (root) kit.beams = [...(kit.beams ?? []), { rows: [root, ...root.combo.map((each) => this.#chains.get(each)!)], lasting: p(2) !== 0, fromCaster: p(3) !== 0 }];
+        }
       }
     }
     this.#kitCache.set(id, kit);

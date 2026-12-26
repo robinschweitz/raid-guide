@@ -8,7 +8,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
   ADDS, beamLines, beamZones, bodyOf, bossFor, burning, damageLands, died, engage, enterGate, EVENT_BREATH, EVENT_COMBUSTION, EVENT_METEOR, footing, GATE_PLACES, gateOf, gateSafe, gates, HALION, halion, halionAI, inRealm, keepOff, phaseOf,
-  spawnHalion, waitsForDistance, wheel, REALM
+  spawnHalion, waitsForDistance, wheel, REALM, links, orbMarks,
 } from "./script.ts";
 
 const S = HALION.spells;
@@ -40,6 +40,10 @@ export const halionModule: BossModule = {
     ],
   },
   stands: {
+    // The orbs (40083 and its likes, display 32754, hovering) at the ends of the Twilight Cutter.
+    [S.pulse]: { entry: 40083, display: 32754, auras: [], aloft: true },
+    // The meteor's mark on the ground until it lands (l.239).
+    [S.meteor]: { entry: 40029, display: 11686, auras: [74641] },
     [S.flame]: { entry: 40041, display: 11686, auras: [74718] },
     [S.combustionGround]: { entry: 40001, display: 16946, auras: [74629], size: (radius) => radius / 6 },
     [S.consumptionGround]: { entry: 40135, display: 16946, auras: [74803], size: (radius) => radius / 6 },
@@ -108,8 +112,10 @@ export const halionModule: BossModule = {
     { id: "phase-two", edge: true, label: { enGB: "Phase 2: the Twilight Realm", deDE: "Phase 2: das Zwielichtreich" }, when: { counter: "phase", atLeast: 2 } },
   ],
   zones: (world) => [...burning(world).map((z) => ({ id: z.id, pos: z.pos, facing: 0, radius: z.radius, spell: z.spell, phase: z.phase, ...(z.spell === S.meteor ? { lands: true as const } : {}) })), ...beamZones(world)],
+  links,
   marks: (world) => [
     ...burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell, phase: z.phase })),
+    ...orbMarks(world),
     ...beamLines(world).map((l) => ({ kind: "line" as const, ...l, target: null, phase: REALM })),
   ],
   footing,

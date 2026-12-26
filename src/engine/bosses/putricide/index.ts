@@ -10,7 +10,7 @@ import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
   EVENT_CHOKING_GAS_BOMB, EVENT_MALLEABLE_GOO, EVENT_MUTATED_PLAGUE, EVENT_SLIME_PUDDLE, EVENT_UNBOUND_PLAGUE, EVENT_UNSTABLE_EXPERIMENT, PUTRICIDE, abominationAI, burning,
-  changingFor, damageTaken, died, engage, ground, harmless, oozesArriving, oozeGap, oozesNow, oozePursuits, oozesAI, mutatedStacks, phaseOf, plagueAge, putricideAI, spawnPutricide,
+  changingFor, damageTaken, died, engage, ground, harmless, oozesArriving, oozeGap, oozesNow, oozePursuits, oozesAI, mutatedStacks, phaseOf, plagueAge, putricideAI, spawnPutricide, links,
 } from "./script.ts";
 
 const S = PUTRICIDE.spells;
@@ -106,7 +106,7 @@ export const putricide: BossModule = {
   units: {
     boss: { entry: 36678, display: 30881, attackable: true, staysDead: true },
     volatileOoze: { entry: 37697, display: 30491, attackable: true, staysDead: false },
-    gasCloud: { entry: 37562, display: 30707, attackable: true, staysDead: false },
+    gasCloud: { entry: 37562, display: 30707, auras: [70215], attackable: true, staysDead: false },
     abomination: { entry: 37672, display: 31008, attackable: false, staysDead: false, power: "energy" },
   },
   timers: {
@@ -143,6 +143,7 @@ export const putricide: BossModule = {
   ],
   zones: burning,
   leadsClear: true,
+  links,
   marks: (world) => burning(world).map((z): Mark => ({ kind: "zone", id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell })),
   pursuits: oozePursuits,
   harmless,

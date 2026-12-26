@@ -12,7 +12,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
   COUNCIL, EVENT_FLAME, EVENT_INVOCATION, EVENT_KINETIC_BOMB, EVENT_SHADOW_RESONANCE, EVENT_SHOCK_VORTEX, EVENT_SPARKS, ballPursuits, burning, councilAI, damageTaken, died,
-  empowered, engage, harmless, lowestBomb, marks, nucleiOnTank, sparkFront, spawnCouncil, vortexIn,
+  empowered, engage, harmless, lowestBomb, marks, nucleiOnTank, sparkFront, spawnCouncil, vortexIn, links,
 } from "./script.ts";
 
 const S = COUNCIL.spells;
@@ -99,7 +99,7 @@ export const councilModule: BossModule = {
     taldaram: { entry: 37973, display: 30856, ...prince },
     darkNucleus: { entry: 38369, display: 31196, attackable: true, staysDead: false },
     flameBall: { entry: 38332, display: 26767, auras: [71706], attackable: false, staysDead: false },
-    infernoBall: { entry: 38451, display: 26767, auras: [71706], attackable: false, staysDead: false },
+    infernoBall: { entry: 38451, display: 26767, auras: [71706, 71709], attackable: false, staysDead: false },
     kineticBomb: { entry: 38454, display: 31095, auras: [72054], attackable: true, staysDead: false },
   },
   timers: { invocation: EVENT_INVOCATION, bomb: EVENT_KINETIC_BOMB, vortex: EVENT_SHOCK_VORTEX, nucleus: EVENT_SHADOW_RESONANCE, sparks: EVENT_SPARKS, flame: EVENT_FLAME },
@@ -142,6 +142,7 @@ export const councilModule: BossModule = {
   zones: burning,
   apart: COUNCIL.empoweredVortex.radius,
   fronts: sparkFront,
+  links,
   marks,
   pursuits: ballPursuits,
   harmless,

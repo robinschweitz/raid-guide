@@ -8,6 +8,7 @@ import type { FromWorker, RunOptions, ToWorker } from "./runMessages.ts";
 /** The parts of a run as they come in: the page's half of LiveRun, without the worker, for the tests. */
 export class Assembly {
   readonly #boss: string;
+  readonly #difficulty: Recording["difficulty"];
   #frames: Frame[] = [];
   #events: StreamEvent[] = [];
   /** The events of the run before the last change, and where the ones after `at` begin. */
@@ -17,7 +18,7 @@ export class Assembly {
   at = 0;
   done = false;
 
-  constructor(boss: string) { this.#boss = boss; }
+  constructor(boss: string, difficulty: Recording["difficulty"]) { this.#boss = boss; this.#difficulty = difficulty; }
 
   slice(m: { firstFrame: number; frames: readonly Frame[]; firstEvent: number; events: readonly StreamEvent[]; at: number; summary: Summary | null; done: boolean }): void {
     // The run goes back behind what it had: what it had stands in until it is there again.
@@ -50,7 +51,7 @@ export class Assembly {
     let frames = this.#frames.slice();
     const a = this.#ahead;
     if (a && a.first <= frames.length) frames = [...frames.slice(0, a.first), ...a.frames, ...frames.slice(a.first + a.frames.length)];
-    return { boss: this.#boss, frames, summary: this.#summary, events: this.#old.length ? [...this.#events, ...this.#later()] : this.#events.slice(), seconds: frames.at(-1)!.t / 1000 };
+    return { boss: this.#boss, difficulty: this.#difficulty, frames, summary: this.#summary, events: this.#old.length ? [...this.#events, ...this.#later()] : this.#events.slice(), seconds: frames.at(-1)!.t / 1000 };
   }
 }
 
@@ -103,7 +104,7 @@ export class Runs {
   /** Asks for the run of these options; `t`: the moment looked at. */
   play(options: RunOptions, rotations: NonNullable<SimulateOptions["rotations"]>, t: number): void {
     const { playbook, ...rest } = options, fight = JSON.stringify([playbook.boss, rest]), id = ++this.#id;
-    if (fight !== this.#fight) { this.#fight = fight; this.#since = id; this.#fresh = new Assembly(playbook.boss); }
+    if (fight !== this.#fight) { this.#fight = fight; this.#since = id; this.#fresh = new Assembly(playbook.boss, rest.difficulty); }
     const text = JSON.stringify(rotations), changed = text !== this.#rotations;
     this.#rotations = text;
     this.#post(this.#worker, { type: "run", id, options, t, version: this.#version, ...(changed ? { rotations } : {}) });

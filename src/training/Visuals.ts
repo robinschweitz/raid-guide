@@ -4,18 +4,22 @@
 // what stands on the floor and in the room comes from props.ts.
 
 import { inWorld } from "../engine/world.ts";
-import { SpellVisuals } from "../world/SpellVisuals.ts";
+import { SpellVisuals, type VisualSpell } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import { PacketBus } from "./castPackets.ts";
+import { playGos } from "./gos.ts";
+import { looksLike } from "./spellLooks.ts";
+import { untinted } from "./creatureFlags.ts";
 import type { World } from "../engine/types.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { BossModule } from "../engine/boss.ts";
-import type { Props } from "./props.ts";
+import { linkGuids, type Props } from "./props.ts";
+import { linksOf } from "../engine/links.ts";
 
 const GUID_BASE = 0x1000n;
 const guid = (id: number) => GUID_BASE + BigInt(id);
 
-interface SpellRecordLike { id: number; visual: number; speed: number; auraVision: number }
+export interface SpellRecordLike extends VisualSpell { id: number }
 
 export class Visuals {
   readonly system: SpellVisuals;
@@ -29,15 +33,16 @@ export class Visuals {
   constructor(world: World, module: BossModule, props: Props, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
     this.#world = world;
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
+    const look = (id: number): number => looksLike(id, world.difficulty);
     const want = async (ids: number[]) => {
-      const missing = ids.filter((id) => !this.#records.has(id));
+      const missing = ids.map(look).filter((id) => !this.#records.has(id));
       if (!missing.length) return;
       for (const record of await fetchSpells(missing)) this.#records.set(record.id, record);
     };
     this.system = new SpellVisuals({
       session: { on: (opcode, handler) => this.#bus.on(opcode, handler as (packet: { payload: Uint8Array }) => void) },
       now: () => performance.now(),
-      spell: (id) => this.#records.get(id),
+      spell: (id) => this.#records.get(look(id)),
       vision: () => 0,
       want,
       tables: () => this.#tables,
@@ -47,22 +52,24 @@ export class Visuals {
         ...props.auras(),
       ],
       areas: () => [...props.areas()],
+      links: () => linkGuids(linksOf(world)),
+      untinted: (g) => { const unit = world.units[Number(g - GUID_BASE)]; return unit !== undefined && untinted(module.units[unit.kind]?.entry); },
       log,
     });
   }
 
   /** Takes the stream's casts since the last call into the visual system. */
   sync(ground: (x: number, y: number) => number): void {
-    const events = this.#world.events;
-    for (; this.#seen < events.length; this.#seen++) this.#apply(events[this.#seen]!, ground);
+    const events = this.#world.events, from = this.#seen;
+    // The gos first: a cast begun again in the same frame must not be released by the one before it.
+    playGos(events, from, events.length, this.#bus, this.system, guid, ground);
+    for (; this.#seen < events.length; this.#seen++) this.#start(events[this.#seen]!);
     this.system.update();
   }
 
-  #apply(event: StreamEvent, ground: (x: number, y: number) => number): void {
-    if (event.e === "cast" && event.ms > 0) this.#bus.start(guid(event.unit), event.spell, event.ms);
-    else if (event.e === "spell") {
-      const at = event.at && { x: event.at.x, y: event.at.y, z: ground(event.at.x, event.at.y) };
-      this.#bus.go(guid(event.unit), event.spell, event.target === null ? null : guid(event.target), at);
-    }
+  #start(event: StreamEvent): void {
+    // A channel's start (after its go) is no cast with a cast time: it shows as a link while it holds.
+    const channel = event.e === "cast" && linksOf(this.#world).some((l) => l.kit === "channel" && l.from === event.unit && l.spell === event.spell);
+    if (event.e === "cast" && event.ms > 0 && !channel) this.#bus.start(guid(event.unit), event.spell, event.ms);
   }
 }

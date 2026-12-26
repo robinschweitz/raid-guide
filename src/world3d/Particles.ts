@@ -208,6 +208,17 @@ export class Vertices {
 
   clear(): void { this.length = 0; }
 
+  /** One corner of a triangle. */
+  push(...corner: [x: number, y: number, z: number, u: number, v: number, r: number, g: number, b: number, a: number]): void {
+    if (this.length + 9 > this.data.length) {
+      const bigger = new Float32Array(this.data.length * 2);
+      bigger.set(this.data.subarray(0, this.length));
+      this.data = bigger;
+    }
+    this.data.set(corner, this.length);
+    this.length += 9;
+  }
+
   /** A quad around `c` spanned by the half axes `ax`, `ay`, as two triangles. */
   quad(cx: number, cy: number, cz: number, ax0: number, ax1: number, ax2: number, ay0: number, ay1: number, ay2: number,
     u0: number, v0: number, u1: number, v1: number, r: number, g: number, b: number, a: number): void {
@@ -252,7 +263,20 @@ void main() {
 }`;
 
 /** What one emitter contributes to a frame: its texture, blend and vertex range. */
-export interface ParticleDraw { texture: string | undefined; blend: number; first: number; count: number }
+export interface ParticleDraw {
+  texture: string | undefined; blend: number; first: number; count: number;
+  /** A beam: `blend` is the render state's own mode (its table's), and its texture repeats. */
+  beam?: true;
+}
+
+/** The render state's blend modes a beam may name (GxBlend: 2 alpha, 3 add, 4 modulate, 5 modulate twice, 6 modulate and add). */
+function beamFactors(gl: WebGL2RenderingContext, mode: number): [number, number] {
+  if (mode === 3) return [gl.SRC_ALPHA, gl.ONE];
+  if (mode === 4) return [gl.DST_COLOR, gl.ZERO];
+  if (mode === 5) return [gl.DST_COLOR, gl.SRC_COLOR];
+  if (mode === 6) return [gl.DST_COLOR, gl.ONE];
+  return [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
+}
 
 /** Draws the frame's particle quads, blended by each emitter's mode. */
 export class ParticleRenderer {
@@ -307,10 +331,14 @@ export class ParticleRenderer {
       if (!texture) continue;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform1i(this.#u["uBlend"]!, draw.blend);
+      // A beam's texture runs along it again and again (0x7fc7a0: wrapped both ways); a particle may use the same file, which does not.
+      const wrap = (mode: number) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mode); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, mode); };
+      if (draw.beam) wrap(gl.REPEAT);
       if (draw.blend >= 2) {
         gl.enable(gl.BLEND);
         gl.depthMask(false);
-        if (draw.blend === 3) gl.blendFunc(gl.ONE, gl.ONE);
+        if (draw.beam) gl.blendFunc(...beamFactors(gl, draw.blend));
+        else if (draw.blend === 3) gl.blendFunc(gl.ONE, gl.ONE);
         else if (draw.blend === 4) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
         else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       } else {
@@ -318,6 +346,7 @@ export class ParticleRenderer {
         gl.depthMask(true);
       }
       gl.drawArrays(gl.TRIANGLES, draw.first, draw.count);
+      if (draw.beam) wrap(gl.CLAMP_TO_EDGE);
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);

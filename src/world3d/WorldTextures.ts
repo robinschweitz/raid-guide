@@ -22,6 +22,21 @@ export class WorldTextures {
     return texture instanceof WebGLTexture ? texture : undefined;
   }
 
+  readonly #samplers: WebGLSampler[] = [];
+
+  /** How a model's texture is read past its edges: 0x1 repeats across, 0x2 down (the M2 texture's flags, Wow.exe 0x81f450), whatever the file is used for elsewhere. */
+  sampler(wrap: number): WebGLSampler {
+    const known = this.#samplers[wrap & 3];
+    if (known) return known;
+    const gl = this.#gl, sampler = gl.createSampler()!;
+    gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, wrap & 1 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, wrap & 2 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    if (this.#anisotropy) gl.samplerParameterf(sampler, this.#anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    return this.#samplers[wrap & 3] = sampler;
+  }
+
   /** Starts loading a texture once; `repeat` for tiling (terrain), else clamped. */
   request(path: string, repeat = false): void {
     const key = path.toLowerCase();
@@ -106,5 +121,7 @@ export class WorldTextures {
   dispose(): void {
     for (const texture of this.#textures.values()) if (texture instanceof WebGLTexture) this.#gl.deleteTexture(texture);
     this.#textures.clear();
+    for (const sampler of this.#samplers) if (sampler) this.#gl.deleteSampler(sampler);
+    this.#samplers.length = 0;
   }
 }

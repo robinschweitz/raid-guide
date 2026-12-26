@@ -211,6 +211,7 @@ export class TacticsPage implements Editor {
     const realms = bossOf(this.#book.boss).realms ?? [], places = page.querySelector(".realm-switch") as HTMLElement;
     places.hidden = realms.length === 0;
     this.#realm = realms[0];
+    if (import.meta.env.DEV) Object.assign(window, { tacticsPage: this });
     for (const realm of realms) {
       const button = document.createElement("button");
       button.dataset["realm"] = realm.id;

@@ -128,6 +128,8 @@ export class Adapter {
   }
 
   #create(unit: Unit, world: World): WorldObject | undefined {
-    return createUnitObject({ id: unit.id, kind: unit.kind, name: unit.name, cls: unit.cls, role: unit.role, ...(unit.spec !== undefined ? { spec: unit.spec } : {}), ...(unit.sheet?.input.gear ? { gear: unit.sheet.input.gear } : {}), x: unit.pos.x, y: unit.pos.y, z: unit.z ?? this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, unitDef(world, unit));
+    // A creature that wears a player's look is drawn as that player.
+    const def = unitDef(world, unit), worn = def?.wears?.(unit), look = worn === undefined ? unit : world.units[worn]!;
+    return createUnitObject({ id: unit.id, kind: look.kind, name: look.name, cls: look.cls, role: look.role, ...(look.spec !== undefined ? { spec: look.spec } : {}), ...(look.sheet?.input.gear ? { gear: look.sheet.input.gear } : {}), x: unit.pos.x, y: unit.pos.y, z: unit.z ?? this.ground(unit.pos.x, unit.pos.y), facing: unit.facing, runSpeed: unit.runSpeed }, worn === undefined ? def : undefined);
   }
 }

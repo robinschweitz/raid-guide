@@ -3,6 +3,7 @@
 // SpellDifficulty.dbc. She is no enemy: she starts at half her health, the raid heals her to full while the Lich King's scourge pours in through
 // the side rooms. Figures marked [I] are inferred.
 
+import type { Link } from "../../boss.ts";
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
@@ -616,3 +617,9 @@ export const spraying = (world: World): { id: number; victim: number; pos: Vec; 
     const victim = world.units[u.target!]!;
     return { id: u.id, victim: victim.id, pos: u.pos, facing: angleTo(u.pos, victim.pos), half: SPRAY_HALF, range: SPRAY_RANGE + u.combatReach + 1.5 };
   });
+
+/** The Suppressers' channels at her (70588), a beam each. */
+export const links = (world: World): Link[] => {
+  const boss = inWorld(world).find((u) => u.kind === "valithria");
+  return boss?.alive ? inWorld(world).filter((u) => u.alive && u.kind === "suppresser" && u.cast?.spell === S.suppression).map((u) => ({ from: u.id, to: [boss.id], spell: S.suppression, kit: "channel" })) : [];
+};

@@ -6,7 +6,8 @@ import { OPCODES } from "../src/generated/protocol.ts";
 import { PacketWriter } from "../src/net/PacketWriter.ts";
 import type { WorldPacket } from "../src/net/WorldConnection.ts";
 import type { SpellVisual, SpellVisualKit, SpellVisualTables } from "../src/data/SpellVisualTables.ts";
-import { SpellVisuals } from "../src/world/SpellVisuals.ts";
+import { harmful, SpellVisuals } from "../src/world/SpellVisuals.ts";
+import { untinted } from "../src/training/creatureFlags.ts";
 import { sampleLife, type EmitterDef } from "../src/world3d/M2Effects.ts";
 import { ParticleEmitter, Vertices } from "../src/world3d/Particles.ts";
 import type { Track } from "../src/world3d/M2Animation.ts";
@@ -18,7 +19,7 @@ const kit = (animation: number | undefined, model: string): SpellVisualKit => ({
 const KITS = new Map<number, SpellVisualKit>([[1, kit(51, "precast.m2")], [2, kit(54, "cast.m2")], [3, kit(undefined, "impact.m2")], [4, kit(undefined, "state.m2")], [5, kit(undefined, "done.m2")]]);
 const visual = (overrides: Partial<SpellVisual>): SpellVisual => ({
   precast: 0, cast: 0, impact: 0, state: 0, stateDone: 0, channel: 0, missileModel: 0, missileDestination: undefined, missileSource: undefined,
-  casterImpact: 0, targetImpact: 0, instantArea: 0, impactArea: 0, persistentArea: 0, missileMotion: 0, ...overrides,
+  casterImpact: 0, targetImpact: 0, instantArea: 0, impactArea: 0, persistentArea: 0, missileMotion: 0, sourceOffset: [0, 0, 0], targetOffset: [0, 0, 0], ...overrides,
 });
 const VISUALS = new Map<number, SpellVisual>([[10, visual({ precast: 1, cast: 2, impact: 3, missileModel: 7 })], [20, visual({ state: 4, stateDone: 5 })], [30, visual({ state: 4 })]]);
 const TABLES = {
@@ -169,4 +170,56 @@ test("spell visuals: a dynamic object shows its spell's persistent area model wh
   areas = [];
   visuals.update();
   assert.ok(visuals.kits[0]!.ended !== undefined, "gone with its object");
+});
+
+test("a harmful spell's colour leaves a creature with type flag 0x40 alone (Wow.exe 0x7265c0, 0x7fe1b0)", () => {
+  assert.ok(harmful({ visual: 0, speed: 0, auraVision: 0, targets: 0x80 }), "aimed at an enemy");
+  assert.ok(harmful({ visual: 0, speed: 0, auraVision: 0, implicitTargets: [6, 0, 0] }), "an effect on an enemy");
+  assert.ok(harmful({ visual: 0, speed: 0, auraVision: 0, implicitTargets: [1, 0, 0], implicitTargetsB: [0, 0x10, 0] }));
+  assert.ok(!harmful({ visual: 0, speed: 0, auraVision: 0, targets: 0x100, implicitTargets: [6, 0, 0] }), "an ally's");
+  assert.ok(!harmful({ visual: 0, speed: 0, auraVision: 0, implicitTargets: [1, 0, 0] }), "one on oneself");
+  assert.ok(untinted(36612) && !untinted(36701) && !untinted(undefined), "Marrowgar has the flag, a Raging Spirit has not");
+
+  const red = [1, 0.5, 0.5] as const, BOSS = 1n, ADD = 2n, CURSE = 1, RAGE = 2;
+  const tables = { ...TABLES, visual: () => visual({ state: 9 }), kit: () => ({ ...kit(undefined, "state.m2"), tint: red }) } as unknown as SpellVisualTables;
+  let auras: [bigint, number[]][] = [[BOSS, [CURSE]], [ADD, [CURSE]]];
+  const visuals = new SpellVisuals({
+    session: { on: () => () => {} }, now: () => 0, vision: () => 0, want: async () => {}, tables: () => tables, auras: () => auras, areas: () => [], log: () => {},
+    spell: (id) => ({ visual: 1, speed: 0, auraVision: 0, implicitTargets: [id === CURSE ? 6 : 1, 0, 0] }), untinted: (guid) => guid === BOSS,
+  });
+  visuals.update();
+  assert.equal(visuals.tint(BOSS), undefined, "the raid's debuff does not colour the boss");
+  assert.deepEqual(visuals.tint(ADD), red, "but it does colour an add");
+  auras = [[BOSS, [CURSE, RAGE]]];
+  visuals.update();
+  assert.deepEqual(visuals.tint(BOSS), red, "his own enrage colours him");
+});
+
+test("what holds between units: its beams last as long as it does; a flash fades; an impact without a cast plays", () => {
+  const beam = { rows: [], lasting: true, fromCaster: true };
+  const kits: Record<number, object> = {
+    1: { ...kit(undefined, "link.m2"), beams: [beam], rate: 0 }, 2: { ...kit(undefined, "hit.m2"), flash: { colour: [0, 0, 0], stay: 100, fade: 200 } },
+  };
+  const tables = { ...TABLES, visual: () => visual({ state: 1, channel: 1, impact: 2 }), kit: (id: number) => kits[id] } as unknown as SpellVisualTables;
+  let now = 1000, links: { from: bigint; to: bigint[]; spellId: number; kit: "channel" | "state" }[] = [];
+  const visuals = new SpellVisuals({
+    session: { on: () => () => {} }, now: () => now, vision: () => 0, want: async () => {}, tables: () => tables, auras: () => new Map(), areas: () => [], log: () => {},
+    spell: () => ({ visual: 1, speed: 0, auraVision: 0 }), links: () => links,
+  });
+  links = [{ from: CASTER, to: [TARGET], spellId: SHOUT, kit: "channel" }];
+  visuals.update();
+  visuals.update();
+  assert.deepEqual(visuals.beams.map((each) => [each.def, each.nodes]), [[beam, [CASTER, TARGET]]], "one beam, not one a frame");
+  assert.equal(visuals.rate(CASTER), 0, "its kit holds on the caster: the body stands still");
+  links = [];
+  visuals.update();
+  assert.equal(visuals.beams.length, 0);
+  assert.equal(visuals.rate(CASTER), 1);
+
+  visuals.impact(TARGET, SHOUT);
+  assert.deepEqual(visuals.tint(TARGET), [0, 0, 0]);
+  now += 200;
+  assert.deepEqual(visuals.tint(TARGET), [0.5, 0.5, 0.5], "half faded");
+  now += 200;
+  assert.equal(visuals.tint(TARGET), undefined);
 });

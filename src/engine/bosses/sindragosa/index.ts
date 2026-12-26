@@ -37,7 +37,7 @@ export const sindragosaModule: BossModule = {
       { entry: 201373, display: 9172, pos: [4274.2, 2484.56, 210.46], facing: Math.PI, size: 3.33, state: roomDoor },
       { entry: 202396, display: 9214, pos: [4309.69, 2491.27, 211.17], facing: 0.21, size: 2, state: roomDoor },
       { entry: 201369, display: 9172, pos: [4356.76, 2394.81, 219.6], facing: -Math.PI / 2, size: 3.33 },
-      { entry: 201379, display: 9172, pos: [4356.76, 2438.04, 357.83], facing: -Math.PI / 2 },
+      { entry: 201379, display: 9172, pos: [4356.76, 2438.04, 357.83], facing: -Math.PI / 2, size: 3.33 },
     ],
   },
   stands: { [S.frostBomb]: { entry: 37186, display: 15880, auras: [70022] } },

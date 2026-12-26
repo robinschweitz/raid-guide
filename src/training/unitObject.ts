@@ -8,6 +8,7 @@ import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { CLASS_ID, lookFor, nativeDisplay } from "./Looks.ts";
 import { gearFor, type GearTier } from "./Gear.ts";
 import type { UnitDef } from "../engine/boss.ts";
+import { arm } from "./creatureWeapons.ts";
 
 /** A game object's display and its state byte (UpdateFields.h). */
 /** [I] How far over the floor (yd) a unit counts as in the air. */
@@ -62,9 +63,11 @@ export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): Worl
     for (const [slot, entry] of Object.entries(gearFor(unit.cls, unit.role, unit.spec, unit.gear))) fields.set(F.PLAYER_VISIBLE_ITEM_1_ENTRYID + (Number(slot) - 1) * 2, entry);
   } else return undefined;
   fields.set(O.OBJECT_FIELD_ENTRY, def?.entry ?? 0);
-  return {
+  const object: WorldObject = {
     guid: GUID_BASE + BigInt(unit.id), type, fields,
     position: { x: unit.x, y: unit.y, z: unit.z, facing: unit.facing },
     path: undefined, ...(unit.runSpeed !== undefined ? { runSpeed: unit.runSpeed } : {}),
   };
+  if (def && !def.object) arm(object, def.entry);
+  return object;
 }

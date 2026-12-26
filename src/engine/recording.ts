@@ -6,7 +6,8 @@ import { buildScenario, type ScenarioOptions, type Start } from "./scenario.ts";
 import { fightOver, inWorld, run } from "./world.ts";
 import { eventsOf, type StreamEvent } from "./stream.ts";
 import { bossOf } from "./bosses/index.ts";
-import type { CheckValue, Mark } from "./boss.ts";
+import type { CheckValue, Link, Mark } from "./boss.ts";
+import { linksOf } from "./links.ts";
 import { boss as findBoss, bossFrame } from "./director.ts";
 import type { Playbook } from "./playbook.ts";
 import type { Unit, Why, World } from "./types.ts";
@@ -26,6 +27,8 @@ export interface FrameUnit {
   y: number;
   /** Its height, only when it has one. */
   z?: number;
+  /** The player whose look it wears (UnitDef.wears). */
+  wears?: number;
   /** The phases it is in (Unit.phase), only when not the ordinary one. */
   phase?: number;
   facing: number;
@@ -61,6 +64,8 @@ export interface Frame {
   marks: Mark[];
   /** The state of each of the room's objects (RoomDef.objects, roomObjects.ts roomStates); only in a room that has some. */
   objects?: number[];
+  /** The channels and beams that hold (links.ts); only when there is one. */
+  links?: Link[];
 }
 
 export interface Summary {
@@ -89,6 +94,7 @@ export const checkValue = (summary: Summary, id: string): CheckValue | undefined
 export interface Recording {
   /** The boss module's id (the pages look up his unit definitions). */
   boss: string;
+  difficulty: World["difficulty"];
   frames: Frame[];
   summary: Summary;
   events: StreamEvent[];
@@ -137,14 +143,16 @@ export function frameOf(world: World): Frame {
   for (const u of inWorld(world)) {
     // A creature without a display (an invisible trigger) is not drawn as a unit; what it does shows as marks.
     if (u.kind !== "player" && unitDef(world, u)?.display === undefined) continue;
-    units.push({ id: u.id, kind: u.kind, name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) });
+    const wears = unitDef(world, u)?.wears?.(u);
+    units.push({ id: u.id, kind: u.kind, ...(wears !== undefined ? { wears } : {}), name: u.name, slot: run.slotOf[u.id] ?? null, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) });
   }
   const orders: Frame["orders"] = {};
   const module = bossOf(world.boss!), objects = module.room.objects;
   const way = arriving(module, world, boss), shown = units.find((u) => u.id === boss.id);
   if (way && shown) Object.assign(shown, { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing });
+  const links = linksOf(world);
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;
-  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}) };
+  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}), ...(links.length ? { links } : {}) };
 }
 
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */
@@ -184,5 +192,5 @@ export function simulate(options: SimulateOptions): Recording {
     frames.push(frameOf(world));
     if (options.toEnd && !over && (over = fightOver(world))) end = Math.min(end, world.time + END_TAIL);
   }
-  return { boss: world.boss!, frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: world.time / 1000 };
+  return { boss: world.boss!, difficulty: world.difficulty, frames, summary: summarise(world, options.playbook, bossAt), events: world.events, seconds: world.time / 1000 };
 }

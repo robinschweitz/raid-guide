@@ -35,6 +35,7 @@ import { installControls } from "./Controls.ts";
 import { Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
+import { creatureWeaponEntries } from "./creatureWeapons.ts";
 import { barOf, errorText, hudSpells } from "./actionBar.ts";
 import { rotationNotes } from "./adviceWords.ts";
 import { advisorOf } from "../engine/advice.ts";
@@ -58,7 +59,7 @@ function requireMapName(name: string | undefined, map: number): string {
   if (!name) throw new Error(`Map.dbc has no name for map ${map}`);
   return name;
 }
-import { Visuals } from "./Visuals.ts";
+import { Visuals, type SpellRecordLike } from "./Visuals.ts";
 import petNames from "./pet-names.json" with { type: "json" };
 import { creatureName } from "../engine/names.ts";
 import { unitDef } from "../engine/units.ts";
@@ -170,7 +171,7 @@ async function boot(): Promise<void> {
 
   // The gear's looks from the locale's Item.dbc (display, inventory type, sheath).
   const items = new Map<number, { display: number; inventoryType: number; sheath: number }>();
-  const itemsReady = fetch(`${gateway}/v1/${locale}/items?ids=${allGearEntries().join(",")}`).then(async (response) => {
+  const itemsReady = fetch(`${gateway}/v1/${locale}/items?ids=${[...allGearEntries(), ...creatureWeaponEntries()].join(",")}`).then(async (response) => {
     if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
     for (const record of (await response.json()) as { id: number; display: number; inventoryType: number; sheath: number }[]) items.set(record.id, record);
   });
@@ -224,7 +225,7 @@ async function boot(): Promise<void> {
   const visuals = new Visuals(world, module, props, readBytes, async (ids) => {
     const response = await fetch(`${gateway}/v1/${locale}/spells?ids=${ids.join(",")}`);
     if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
-    return (await response.json()) as { id: number; visual: number; speed: number; auraVision: number }[];
+    return (await response.json()) as SpellRecordLike[];
   }, log);
 
   const view = new WorldView({
@@ -236,6 +237,8 @@ async function boot(): Promise<void> {
     spellVisuals: () => visuals.system,
     kitAnimation: (guid) => visuals.system.animation(guid),
     unitAlpha: (guid) => visuals.system.alpha(guid),
+    unitTint: (guid) => visuals.system.tint(guid),
+    unitRate: (guid) => visuals.system.rate(guid),
   });
   adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
   const overlay = new Overlay(view, world, module.room.probe, module);

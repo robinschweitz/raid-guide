@@ -48,6 +48,7 @@ export const SAURFANG = {
   maxPower: 100,
   spells: {
     bloodPower: 72371,          // +1 % damage done (and size) per point of his energy
+    bloodLinkFlies: 72202,
     bloodLink: 72178,           // his damage gives him Blood Power (spell_deathbringer_blood_link_aura)
     markOfTheFallenChampion: 72293, // at 100: 1.5 s cast on a player who is no tank (Rising Gods #16112); his melee also hits the marked; a marked death heals him 5 %
     markDamage: 72255,          // 4275–4725 (physical) to every marked player at each swing of his, landed or not (Rising Gods #17939)
@@ -145,7 +146,9 @@ export function engage(world: World, boss: Unit, by: Unit): void {
  * (the amounts come from `gains`). At 100 the aura's periodic tick marks a player
  * (ACTION_MARK_OF_THE_FALLEN_CHAMPION, l.545–556).
  */
-function gainPower(boss: Unit, amount: number): void {
+function gainPower(world: World, boss: Unit, amount: number, from: Unit): void {
+  // The blood flies to him: 72202 by the one hurt, 72195 on him as it arrives (l.1737, l.1760).
+  emit(world, { e: "spell", unit: from.id, spell: S.bloodLinkFlies, target: boss.id });
   boss.power = Math.min(SAURFANG.maxPower, (boss.power ?? 0) + amount);
 }
 
@@ -229,7 +232,7 @@ const his_ = (boss: Unit, amount: number): number => amount * (1 + (boss.power ?
 function hit(world: World, boss: Unit, target: Unit, spell: number, amount: number, power: number): void {
   if (!target.alive) return;
   dealDamage(world, boss, target, spell, amount);
-  gainPower(boss, power);
+  gainPower(world, boss, power, target);
 }
 
 /**
@@ -338,7 +341,7 @@ function execute(world: World, boss: Unit, event: number): void {
       if (target?.alive) {
         emit(world, { e: "spell", unit: boss.id, spell: S.runeOfBlood, target: target.id });
         addAura(world, target, S.runeOfBlood, 20000, boss);
-        gainPower(boss, gains(world).runeOfBlood);
+        gainPower(world, boss, gains(world).runeOfBlood, target);
       }
       if (risingGods(world)) schedule(ai.timers, rng, t, EVENT_RUNE_OF_BLOOD, RISING_GODS.runeOfBlood);
       else schedule(ai.timers, rng, t, EVENT_RUNE_OF_BLOOD, 20000, 25000);
@@ -511,7 +514,7 @@ export const beastsAI: System = (world) => {
       const weapon = rollWeapon(world.rng, { ...SAURFANG.beast.weapon, attackPower: creatureAttackPower(unit, SAURFANG.beast.weapon.attackPower), damageModifier: beastModifier(world) });
       // 72771: MeleeDamageBonusDone's MOD_DAMAGE_PERCENT_DONE for the physical school, before armour (CalculateMeleeDamage U l.1752–1781).
       const struck = strikeHit(world, unit, target, weapon * (hasAura(unit, S.scentOfBloodBuff) ? 4 : 1));
-      if (boss?.alive && procsOnDoneHit(struck)) gainPower(boss, gains(world).beast);
+      if (boss?.alive && procsOnDoneHit(struck)) gainPower(world, boss, gains(world).beast, target);
     }
   }
 };

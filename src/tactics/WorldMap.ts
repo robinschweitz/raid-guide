@@ -12,7 +12,8 @@ import type { GroundMark } from "../world3d/GroundMarks.ts";
 import { FrameObjects } from "./FrameObjects.ts";
 import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
 import { Props } from "../training/props.ts";
-import { FrameVisuals, type SpellRecordLike } from "./FrameVisuals.ts";
+import { FrameVisuals } from "./FrameVisuals.ts";
+import type { SpellRecordLike } from "../training/Visuals.ts";
 import { bakeField } from "./groundBake.ts";
 import type { HeightFieldBox } from "../engine/heightField.ts";
 
@@ -101,6 +102,8 @@ export class WorldMap {
       spellVisuals: () => visuals.system,
       kitAnimation: (guid) => visuals.system.animation(guid),
       unitAlpha: (guid) => visuals.system.alpha(guid),
+      unitTint: (guid) => visuals.system.tint(guid),
+      unitRate: (guid) => visuals.system.rate(guid),
     });
     map = new WorldMap(canvas, view, visuals, middle, room);
     return map;

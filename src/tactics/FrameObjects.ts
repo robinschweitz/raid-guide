@@ -32,13 +32,16 @@ export class FrameObjects {
     this.#shown.clear();
     for (const u of units) {
       if (!u.shown) continue;
-      const role = u.kind === "player" ? this.roleOf(u.name) : undefined;
-      const gear = u.kind === "player" ? this.gear() : undefined;
-      const made = `${u.kind}|${u.name}|${u.cls ?? ""}|${role ?? ""}|${gear ?? ""}`;
+      // A player, or a creature that wears one's look.
+      const look = u.kind === "player" ? u : u.wears;
+      const role = look ? this.roleOf(look.name) : undefined;
+      const gear = look ? this.gear() : undefined;
+      const kind = look ? "player" : u.kind, name = look?.name ?? u.name, cls = look ? look.cls : u.cls;
+      const made = `${kind}|${name}|${cls ?? ""}|${role ?? ""}|${gear ?? ""}`;
       let object = this.#made.get(u.id) === made ? this.#objects.get(u.id) : undefined;
       if (!object) {
         this.#objects.delete(u.id);
-        object = createUnitObject({ id: u.id, kind: u.kind, name: u.name, cls: u.cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, u.kind === "player" ? undefined : defs[u.kind]);
+        object = createUnitObject({ id: u.id, kind, name, cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, look ? undefined : defs[u.kind]);
         if (!object) continue;
         this.#objects.set(u.id, object);
         this.#made.set(u.id, made);

@@ -3,7 +3,7 @@
 // Winter; at 10 % the raid has won (the outro's Fury of Frostmourne is not played). Figures marked [I] are inferred.
 
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
-import type { Front } from "../../boss.ts";
+import type { Front, Link } from "../../boss.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { cancel, due, schedule, type Timer } from "../../timers.ts";
@@ -44,13 +44,15 @@ export const LICH_KING = {
   texts: { winter: 4, quake: 5, valkyr: 6, harvest: 7, escape: 8, fed: 9, kill: 10, berserk: 11, defile: 12, plague: 13, aggro: 3 },
   spells: {
     infest: 70541,
-    plague: 70337,              // Necrotic Plague; its jumps (70338) run under the same id here [I]
+    plague: 70337,              // Necrotic Plague; its jumps run under the same id here [I]
+    plagueJump: 70338,          // a jump's own go (l.1897), for its look
     plagueSiphon: 74074,
     trapArming: 73530, iceSphere: 69104, shadowTrap: 73539, shadowTrapHit: 73529,
     winter: 68981, winterHit: 68983,
     quake: 72262,
     pain: 72133,
     ragingSpirit: 69200,
+    lifeSiphonHeal: 73489,
     soulShriek: 69242,
     icePulse: 69099, iceBurst: 69108,
     defile: 72762, defileHit: 72754,
@@ -331,6 +333,7 @@ function plagueJumps(world: World, boss: Unit, from: Unit, stacks: number, dispe
   const near = [...players(world), ...inWorld(world).filter((u) => u.alive && (u.kind === "ghoul" || u.kind === "horror"))]
     .filter((u) => u !== from && dist(u.pos, from.pos) <= 10 + u.combatReach).sort((a, b) => dist(a.pos, from.pos) - dist(b.pos, from.pos) || a.id - b.id)[0];
   if (near) {
+    emit(world, { e: "spell", unit: from.id, spell: S.plagueJump, target: near.id });
     const held = his(boss).plagues.find((x) => x.unit === near.id), own = held ? stacksOf(near, S.plague) : 0;
     // Who already carries a jumped plague adds the stacks (the aura's own stacking); the first plague is replaced, with a stack for it.
     infect(world, boss, near, held && !held.first ? own + stacks : stacks + (!dispelled || held ? 1 : 0), false);
@@ -869,6 +872,7 @@ function valkyrStep(world: World, boss: Unit, unit: Unit): void {
         const amount = roll(world, "lifeSiphon");
         dealDamage(world, unit, p, S.lifeSiphon, amount);
         unit.hp = Math.min(unit.maxHp, unit.hp + amount * 10);
+        emit(world, { e: "spell", unit: p.id, spell: S.lifeSiphonHeal, target: unit.id }); // l.2776
       }
     }
     if (unit.cast || t < ai.wake) return;
@@ -1383,4 +1387,22 @@ export function spared(unit: Unit, target: Unit, world?: World): boolean {
   if (target.kind === "terenas") return true;
   if (target.kind === "boss") { const s = his(target).sword; return s !== null && s.heroic; }
   return false;
+}
+
+/** The sphere's channel, whose ticks 69099 hurt. */
+const ICE_PULSE_CHANNEL = 69091;
+/** His channels: Quake (72262, 5 s), the soul he draws out (68980, 73654), a sphere's pulse at its prey (69091), the warden's Soul Rip (69397). */
+export function links(world: World): Link[] {
+  const boss = king(world), out: Link[] = [];
+  if (!boss?.alive) return out;
+  const ai = his(boss), channel = (from: Unit, to: number[], spell: number) => out.push({ from: from.id, to, spell, kit: "channel" });
+  if (ai.mode === "quake" && ai.shatterAt !== null) channel(boss, [], S.quake);
+  if (ai.harvest) channel(boss, [ai.harvest.target], S.harvestSoul);
+  if (ai.harvestAll) channel(boss, players(world).filter((p) => hasAura(p, S.harvestSouls)).map((p) => p.id), S.harvestSouls);
+  for (const u of inWorld(world)) {
+    if (!u.alive) continue;
+    if (u.kind === "sphere" && u.target !== null && world.units[u.target]?.alive) channel(u, [u.target], ICE_PULSE_CHANNEL);
+    else if (u.cast?.spell === S.soulRip && u.cast.target !== null) channel(u, [u.cast.target], S.soulRip);
+  }
+  return out;
 }

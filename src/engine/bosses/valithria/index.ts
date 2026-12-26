@@ -12,7 +12,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
   ADD_KINDS, ADDS, attacked, burning, clouds, damageLands, died, engage, EVENT_ABOMINATION, EVENT_ARCHMAGE, EVENT_PORTALS, EVENT_SKELETON, EVENT_SUPPRESSER, EVENT_ZOMBIE,
-  over, portals, spawnValithria, spraying, stepThrough, VALITHRIA, valithriaAI, type AddKind,
+  over, portals, spawnValithria, spraying, stepThrough, VALITHRIA, valithriaAI, type AddKind, links,
 } from "./script.ts";
 
 const S = VALITHRIA.spells;
@@ -106,7 +106,8 @@ export const valithriaModule: BossModule = {
   texts: { names: texts.names, yells },
   spells: VALITHRIA.spells,
   units: {
-    boss: { entry: VALITHRIA.entry, display: 30318, attackable: false, staysDead: true },
+    // 70904 Corruption, the dark ritual about her (creature_template_addon).
+    boss: { entry: VALITHRIA.entry, display: 30318, attackable: false, staysDead: true, auras: [70904] },
     ...Object.fromEntries(ADD_KINDS.map((kind) => [kind, { entry: ADDS[kind].entry, display: DISPLAYS[kind], attackable: true, staysDead: false, controlled: true as const }])),
     portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true, auras: [70763] },
   },
@@ -134,6 +135,7 @@ export const valithriaModule: BossModule = {
   triggers: [],
   zones: (world) => burning(world).map((z) => ({ ...z, facing: 0 })),
   fronts: spraying,
+  links,
   marks: (world) => [
     ...burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell, phase: 1 })),
     ...clouds(world).map((c) => ({ kind: "zone" as const, id: 3_000_000 + c.id, x: c.pos.x, y: c.pos.y, z: c.z, phase: 16, radius: 5, spell: isHeroic(world) ? S.twistedNightmares : S.emeraldVigor })),

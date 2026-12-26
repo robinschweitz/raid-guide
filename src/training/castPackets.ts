@@ -32,11 +32,12 @@ export class PacketBus {
   }
 
   /** SMSG_SPELL_GO: caster item, caster, cast count, spell, flags, time, hits, misses, targets. */
-  go(caster: bigint, spell: number, target: bigint | null, at: { x: number; y: number; z: number } | undefined): void {
+  go(caster: bigint, spell: number, targets: readonly bigint[], at: { x: number; y: number; z: number } | undefined): void {
     const writer = new PacketWriter().packedGuid(caster).packedGuid(caster).u8(0).u32(spell).u32(0).u32(0);
-    if (target !== null) writer.u8(1).u64(target); else writer.u8(0);
+    writer.u8(targets.length);
+    for (const target of targets) writer.u64(target);
     writer.u8(0);
-    if (target !== null) writer.u32(TARGET_UNIT).packedGuid(target);
+    if (targets.length > 0) writer.u32(TARGET_UNIT).packedGuid(targets[0]!);
     else if (at) writer.u32(TARGET_DEST).packedGuid(0n).f32(at.x).f32(at.y).f32(at.z);
     else writer.u32(0);
     this.emit(OPCODES.SMSG_SPELL_GO, writer.toUint8Array());

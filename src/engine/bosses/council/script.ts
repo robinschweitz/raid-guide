@@ -7,7 +7,7 @@
 
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
 import type { Unit, World } from "../../types.ts";
-import type { Front, Mark, Pursuit, Zone } from "../../boss.ts";
+import type { Front, Link, Mark, Pursuit, Zone } from "../../boss.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { due, schedule, timeUntil, type Timer } from "../../timers.ts";
 import { next as roll01, pick, range } from "../../rng.ts";
@@ -53,6 +53,7 @@ export const COUNCIL = {
     glitteringSparksHit: 71807, // a cone of 104 degrees at his victim: fire every 2 s, slowed
     conjureFlame: 71718,
     conjureEmpoweredFlame: 72040,
+    ballBursts: 55947,          // Flame Sphere Death Effect: only a look (l.1300)
     flames: 71393,              // 15 yd where the ball reaches its prey
     empoweredFlare: 71708,      // the Ball of Inferno Flame on its way: every 0.2 s within 10 yd
     infernoStacks: 71756,       // on the ball: 20; each flare that hits takes one away; its Flames +5 % and +3520 a stack
@@ -451,6 +452,7 @@ function ball(world: World, unit: Unit): void {
   if (unit.move.kind !== "chase" || unit.move.moving || dist(unit.pos, target.pos) > meleeRange(unit, target)) return;
   const stacks = stacksOf(unit, S.infernoStacks), at = { ...unit.pos };
   emit(world, { e: "spell", unit: unit.id, spell: S.flames, target: null });
+  emit(world, { e: "spell", unit: unit.id, spell: S.ballBursts, target: unit.id });
   for (const p of players(world)) if (dist(p.pos, at) <= d.flames) dealDamage(world, unit, p, S.flames, roll(world, "flames") + 3520 * stacks);
   despawn(world, unit);
 }
@@ -596,3 +598,8 @@ export function vortexIn(world: World): number {
   const left = timeUntil(council(boss).timers, world.time, EVENT_SHOCK_VORTEX);
   return empowered(world) === "boss" && left !== null ? left / 1000 : 99;
 }
+
+/** Each dark nucleus's channel at the player it follows (71822, without an end), while it is near enough to shield him. */
+export const links = (world: World): Link[] => inWorld(world).filter((u) => u.kind === "darkNucleus" && u.alive && u.target !== null && world.units[u.target]?.alive
+  && dist(u.pos, world.units[u.target]!.pos) <= COUNCIL.nucleus.near + u.combatReach + world.units[u.target]!.combatReach)
+  .map((u) => ({ from: u.id, to: [u.target!], spell: S.nucleusResist, kit: "channel" }));

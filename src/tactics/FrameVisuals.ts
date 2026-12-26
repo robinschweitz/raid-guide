@@ -11,22 +11,25 @@
 // The kits play on wall time, so a whirl keeps turning while the timeline is paused.
 
 import { SpellVisuals } from "../world/SpellVisuals.ts";
+import type { SpellRecordLike } from "../training/Visuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { PacketBus } from "../training/castPackets.ts";
+import { firstAfter, playGos } from "../training/gos.ts";
+import { looksLike } from "../training/spellLooks.ts";
+import type { World } from "../engine/types.ts";
 import { castsAt } from "./casts.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
 import type { UnitAt } from "./frameUnits.ts";
-import type { Props } from "../training/props.ts";
+import { linkGuids, type Props } from "../training/props.ts";
+import type { Link } from "../engine/boss.ts";
 
 /** The longest forward step of the timeline whose gos still play (ms): a frame of play or a slow drag, not a jump. */
 const GO_STEP = 1000;
 const guid = (id: number): bigint => GUID_BASE + BigInt(id);
 
 /** The run at the moment shown: its events and the moment (ms). */
-export interface FrameRun { events: readonly StreamEvent[]; t: number }
-
-export interface SpellRecordLike { id: number; visual: number; speed: number; auraVision: number }
+export interface FrameRun { difficulty: World["difficulty"]; events: readonly StreamEvent[]; t: number; links?: readonly Link[] | undefined }
 
 export class FrameVisuals {
   readonly system: SpellVisuals;
@@ -34,6 +37,9 @@ export class FrameVisuals {
   #tables: SpellVisualTables | undefined;
   #units: readonly UnitAt[] = [];
   #props: Props | undefined;
+  #links: readonly Link[] = [];
+  /** The run's mode, which a few looks go by. */
+  #difficulty: World["difficulty"] | undefined;
   readonly #bus = new PacketBus();
   /** The casts whose precast kit is held: caster → spell. */
   readonly #held = new Map<bigint, number>();
@@ -44,8 +50,9 @@ export class FrameVisuals {
 
   constructor(read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void) {
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
+    const look = (id: number): number => looksLike(id, this.#difficulty);
     const want = async (ids: number[]) => {
-      const missing = ids.filter((id) => !this.#records.has(id));
+      const missing = ids.map(look).filter((id) => !this.#records.has(id));
       if (!missing.length) return;
       for (const record of await fetchSpells(missing)) this.#records.set(record.id, record);
     };
@@ -54,7 +61,7 @@ export class FrameVisuals {
       // The recording's casts as packets (see the head of this file).
       session: { on: (opcode, handler) => this.#bus.on(opcode, handler as (packet: { payload: Uint8Array }) => void) },
       now: () => performance.now(),
-      spell: (id) => this.#records.get(id),
+      spell: (id) => this.#records.get(look(id)),
       vision: () => 0,
       want,
       tables: () => this.#tables,
@@ -63,6 +70,8 @@ export class FrameVisuals {
         ...(this.#props?.auras() ?? []),
       ],
       areas: () => [...(this.#props?.areas() ?? [])],
+      links: () => linkGuids(this.#links),
+      untinted: (g) => this.#units.some((u) => u.untinted && guid(u.id) === g),
       log,
     });
   }
@@ -74,32 +83,31 @@ export class FrameVisuals {
   show(units: readonly UnitAt[], props: Props, run?: FrameRun): void {
     this.#units = units;
     this.#props = props;
+    this.#links = run?.links ?? [];
+    this.#difficulty = run?.difficulty;
     this.#casts(run);
     const spells = new Set<number>();
     for (const u of units) for (const spell of u.auras) spells.add(spell);
     for (const [, auras] of props.auras()) for (const spell of auras) spells.add(spell);
     for (const area of props.areas()) spells.add(area.spellId);
+    for (const link of this.#links) spells.add(link.spell);
     this.want([...spells]);
   }
+
+  /** Whether a unit's cast is a channel by now, which its own kit shows (a link), not the one of a cast with a cast time. */
+  #channels(unit: number, spell: number): boolean { return this.#links.some((l) => l.kit === "channel" && l.from === unit && l.spell === spell); }
 
   /** The gos the timeline ran over since the last moment, then the held casts brought to this one. */
   #casts(run: FrameRun | undefined): void {
     const last = this.#lastT;
     this.#lastT = run ? run.t : null;
     if (run && last !== null && run.t > last && run.t - last <= GO_STEP) {
-      for (const ev of run.events) {
-        if (ev.t <= last) continue;
-        if (ev.t > run.t) break;
-        if (ev.e !== "spell") continue;
-        this.want([ev.spell]);
-        const at = ev.at && { x: ev.at.x, y: ev.at.y, z: this.ground(ev.at.x, ev.at.y) };
-        this.#bus.go(guid(ev.unit), ev.spell, ev.target === null ? null : guid(ev.target), at);
-        // A go ends its caster's cast (SpellVisuals releases the precast kit).
-        if (this.#held.get(guid(ev.unit)) === ev.spell) this.#held.delete(guid(ev.unit));
-      }
+      const gos = playGos(run.events, firstAfter(run.events, last), firstAfter(run.events, run.t), this.#bus, this.system, guid, this.ground);
+      // A go ends its caster's cast (SpellVisuals releases the precast kit).
+      for (const go of gos) if (this.#held.get(guid(go.unit)) === go.spell) this.#held.delete(guid(go.unit));
     }
     const now = new Map<bigint, number>();
-    if (run) for (const cast of castsAt(run.events, run.t, () => true, [])) if (cast.ms > 0) now.set(guid(cast.unit), cast.spell);
+    if (run) for (const cast of castsAt(run.events, run.t, () => true, [])) if (cast.ms > 0 && !this.#channels(cast.unit, cast.spell)) now.set(guid(cast.unit), cast.spell);
     for (const [caster, spell] of this.#held) {
       if (now.get(caster) === spell) continue;
       this.#bus.failed(caster, spell);

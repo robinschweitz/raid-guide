@@ -13,6 +13,31 @@
 // through the header's transparency lookup 0x90 and texture transform lookup 0x98). Blend modes: 0 opaque, 1 alpha key at 224/255 (benilla-formats
 // art_extent.rs ALPHA_KEY_REF), 2 alpha, 3 no-alpha add, 4 add, 5 mod, 6 mod 2x.
 
+export type M2Texture = Pick<M2Batch, "texture" | "textureType" | "uvTransform" | "coord" | "wrap">;
+
+/** Of two textures the first is laid by the first set and the second by the second, whatever the lookup says (Diffuse_T1_T2, 0x836600). */
+const secondSet = (texture: M2Texture): M2Texture => texture.coord === 2 ? texture : { ...texture, coord: 1 };
+
+/** Two textures (else one). */
+const TWO = 0x100;
+
+/**
+ * A batch's combiner: the first texture's operation << 4 | the second's, | 0x100 with two textures.
+ * Wow.exe 0x836980 makes the skin's shader id anew when the model loads: with the model's flag 0x8
+ * the operations stand in the header's combiner combos (0x130) from the skin's id on, else the first
+ * is 1 and the second 0; an opaque batch's first is always 0. 0x836600 names the pixel shader for
+ * them (0 Opaque, 1 Mod, 2 Decal, 3 Add, 4 Mod2x, 5 Fade, 6 Mod2xNA, 7 AddNA) and 0x836c90 falls
+ * back to Mod_Mod (0x11) for a pair that has none. The client also merges some layers over an
+ * opaque one into a single draw (0x837680); drawn one after the other they give the same colours.
+ */
+export function combinerOf(blendMode: number, operations: readonly number[], textures: number): number {
+  const first = blendMode === 0 ? 0 : (operations[0] ?? 1) & 7, second = (operations[1] ?? 0) & 7;
+  if (textures < 2) return (first >= 6 ? 1 : first) << 4;
+  if (first <= 1) return TWO | first << 4 | (second === 2 || second === 5 ? 1 : second);
+  if ((first === 3 && second === 1) || (first === 4 && second === 4)) return TWO | first << 4 | second;
+  return TWO | 0x10 | (first === 4 && second === 1 ? 4 : 1);
+}
+
 export interface M2Batch {
   /** The submesh's id: a character model's geoset (hair styles, sleeves, …). */
   geoset: number;
@@ -31,6 +56,14 @@ export interface M2Batch {
   transparency: number;
   /** The texture transform (header 0x60) through its lookup, or -1 for none. */
   uvTransform: number;
+  /** Where the texture's coordinates come from: 0 the first set, 1 the second, 2 the reflection (texture coord combos 0x88). */
+  coord: number;
+  /** The texture's flags: 0x1 repeats across, 0x2 repeats down; else its edge is drawn out. */
+  wrap: number;
+  /** How the textures and the lit colour are combined (see `combinerOf`). */
+  combiner: number;
+  /** The batch's second texture, multiplied into or added onto the first. */
+  second: M2Texture | undefined;
   /** The skin batch's flags byte (0x00): 0x1 sorts by the near side of its sphere, 0x2 by the far side. */
   sortFlags: number;
   /** The skin batch's priority plane (i8 at 0x01) and material layer (u16 at 0x0c). */
@@ -46,6 +79,8 @@ export interface M2Model {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
+  /** The second set of texture coordinates. */
+  uvs2: Float32Array;
   /** Four bone weights (0..255) and four bone indices (into the model's bones) per vertex. */
   boneWeights: Uint8Array;
   boneIndices: Uint8Array;
@@ -74,6 +109,7 @@ export function parseM2(bytes: Uint8Array, skin: Uint8Array): M2Model {
   const positions = new Float32Array(vertexCount * 3);
   const normals = new Float32Array(vertexCount * 3);
   const uvs = new Float32Array(vertexCount * 2);
+  const uvs2 = new Float32Array(vertexCount * 2);
   const boneWeights = new Uint8Array(vertexCount * 4);
   const boneIndices = new Uint8Array(vertexCount * 4);
   for (let i = 0; i < vertexCount; i++) {
@@ -86,6 +122,8 @@ export function parseM2(bytes: Uint8Array, skin: Uint8Array): M2Model {
     }
     uvs[i * 2] = view.getFloat32(at + 32, true);
     uvs[i * 2 + 1] = view.getFloat32(at + 36, true);
+    uvs2[i * 2] = view.getFloat32(at + 40, true);
+    uvs2[i * 2 + 1] = view.getFloat32(at + 44, true);
   }
   const [textureCount, textureOffset] = array(0x50);
   const textures = Array.from({ length: textureCount }, (_, i) => {
@@ -94,7 +132,7 @@ export function parseM2(bytes: Uint8Array, skin: Uint8Array): M2Model {
     const [length, offset] = array(at + 8);
     let end = offset;
     while (end < offset + length && bytes[end] !== 0) end++;
-    return { type, name: length > 1 ? new TextDecoder().decode(bytes.subarray(offset, end)) : undefined };
+    return { type, wrap: view.getUint32(at + 4, true) & 3, name: length > 1 ? new TextDecoder().decode(bytes.subarray(offset, end)) : undefined };
   });
   const [materialCount, materialOffset] = array(0x70);
   const materials = Array.from({ length: materialCount }, (_, i) => ({
@@ -108,6 +146,9 @@ export function parseM2(bytes: Uint8Array, skin: Uint8Array): M2Model {
   };
   const transparencyLookup = lookup16(0x90);
   const transformLookup = lookup16(0x98);
+  const coordLookup = lookup16(0x88);
+  // Without the header's flag 0x8 there are no combiner combos (and no array at 0x130).
+  const combos = (view.getUint32(0x10, true) & 0x8) !== 0 ? lookup16(0x130) : undefined;
   const bounds = [0, 1, 2, 3, 4, 5].map((i) => view.getFloat32(0xa0 + i * 4, true)) as M2Model["bounds"];
 
   // Skin profile 0.
@@ -137,18 +178,28 @@ export function parseM2(bytes: Uint8Array, skin: Uint8Array): M2Model {
     const submesh = submeshes[skinView.getUint16(at + 4, true)];
     if (!submesh) continue;
     const material = materials[skinView.getUint16(at + 0x0a, true)] ?? { flags: 0, blendMode: 0 };
-    const texture = textures[textureLookup[skinView.getUint16(at + 0x10, true)] ?? -1];
+    const shader = skinView.getUint16(at + 2, true), textureCount = skinView.getUint16(at + 0x0e, true);
+    // The k-th texture takes the k-th entry from the batch's combo on in each lookup (Wow.exe 0x81f450).
+    const stage = (k: number): M2Texture => {
+      const texture = textures[textureLookup[skinView.getUint16(at + 0x10, true) + k] ?? -1];
+      const coord = coordLookup[skinView.getUint16(at + 0x12, true) + k] ?? 0;
+      return {
+        texture: texture?.type === 0 ? texture.name : undefined, textureType: texture?.type ?? 0, wrap: texture?.wrap ?? 3,
+        uvTransform: transformLookup[skinView.getUint16(at + 0x16, true) + k] ?? -1,
+        coord: coord < 0 || coord > 2 ? 2 : coord === 0 ? 0 : 1,
+      };
+    };
     batches.push({
-      geoset: submesh.id, start: submesh.start, count: submesh.count, texture: texture?.type === 0 ? texture.name : undefined, textureType: texture?.type ?? 0,
+      geoset: submesh.id, start: submesh.start, count: submesh.count, ...stage(0),
+      second: textureCount > 1 ? secondSet(stage(1)) : undefined, combiner: combinerOf(material.blendMode, combos ? [combos[shader] ?? 1, combos[shader + 1] ?? 0] : [], textureCount),
       blendMode: material.blendMode, flags: material.flags,
       color: skinView.getInt16(at + 0x08, true),
       transparency: transparencyLookup[skinView.getUint16(at + 0x14, true)] ?? -1,
-      uvTransform: transformLookup[skinView.getUint16(at + 0x16, true)] ?? -1,
       sortFlags: skin[at]!, priority: skinView.getInt8(at + 1), layer: skinView.getUint16(at + 0x0c, true),
       sortCenter: submesh.center, sortRadius: submesh.radius, sortBone: submesh.bone,
     });
   }
-  return { positions, normals, uvs, boneWeights, boneIndices, indices, batches, bounds };
+  return { positions, normals, uvs, uvs2, boneWeights, boneIndices, indices, batches, bounds };
 }
 
 /** An M2's collision mesh, in model space: what the walking body and the camera meet. */

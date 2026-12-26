@@ -8,11 +8,14 @@ import { bossOf } from "../engine/bosses/index.ts";
 import type { BossModule, RealmDef } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { inRealm } from "../training/props.ts";
+import { untinted } from "../training/creatureFlags.ts";
 
 export interface UnitAt {
   id: number;
   kind: FrameUnit["kind"];
   name: string;
+  /** The player whose look it wears. */
+  wears?: { name: string; cls: string | undefined };
   slot: string | null;
   cls: string | undefined;
   x: number;
@@ -30,6 +33,8 @@ export interface UnitAt {
   /** Its auras' spells at the nearer frame, and when each runs out (null: never). */
   auras: readonly number[];
   auraEnds: readonly (number | null)[];
+  /** Harmful spells leave its body's colour alone (training/creatureFlags.ts). */
+  untinted: boolean;
   /** Whether the 3D view draws it at all. */
   shown: boolean;
 }
@@ -66,15 +71,16 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
   return a.units.map((u): UnitAt => {
     const v = later.get(u.id) ?? u;
     const moved = Math.hypot(v.x - u.x, v.y - u.y);
-    const now = f < 0.5 ? u : v;
+    const now = f < 0.5 ? u : v, worn = u.wears === undefined ? undefined : a.units.find((p) => p.id === u.wears);
     return {
-      id: u.id, kind: u.kind, name: u.name, slot: u.slot, cls: u.cls,
+      id: u.id, kind: u.kind, name: u.name, slot: u.slot, cls: u.cls, ...(worn ? { wears: { name: worn.name, cls: worn.cls } } : {}),
       x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f,
       ...(u.z !== undefined && v.z !== undefined ? { z: u.z + (v.z - u.z) * f } : {}),
       ...(now.phase !== undefined ? { phase: now.phase } : {}),
       facing: turn(u.facing, v.facing, f),
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
       hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: defs[u.kind]?.auras ? [...defs[u.kind]!.auras!, ...now.auras] : now.auras, auraEnds: now.auraEnds,
+      untinted: untinted(defs[u.kind]?.entry),
       shown: u.kind === "player" || defs[u.kind]?.staysDead === true ? true : now.alive,
     };
   });

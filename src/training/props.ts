@@ -4,14 +4,22 @@
 // - the room's objects (RoomDef.objects) in their state: game objects, creatures that look on, buildings.
 // They are the client's world objects under GUIDs of their own, so the 3D renderer and the spell visuals treat them as any other.
 
-import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
+import type { BossModule, Link, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
+import type { Link as VisualLink } from "../world/SpellVisuals.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import { TYPE_ID } from "../world/WorldState.ts";
-import { airborne, GAMEOBJECT_BYTES_1, GAMEOBJECT_DISPLAYID, setAirborne } from "./unitObject.ts";
+import { arm } from "./creatureWeapons.ts";
+import { airborne, GUID_BASE, GAMEOBJECT_BYTES_1, GAMEOBJECT_DISPLAYID, setAirborne } from "./unitObject.ts";
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
 
 /** The zones' ground effects, the props and the room's objects, each apart from the units (GUID_BASE 0x1000). */
 const AREA_BASE = 0x8000_0000n, PROP_BASE = 0x9000_0000n, ROOM_BASE = 0xa000_0000n;
+
+/** The engine's links with the views' GUIDs for their ends: units, or what stands at zone marks. */
+export const linkGuids = (links: readonly Link[]): VisualLink[] => links.map((link) => {
+  const guid = (id: number): bigint => (link.zones ? PROP_BASE : GUID_BASE) + BigInt(id);
+  return { from: guid(link.from), to: link.to.map(guid), spellId: link.spell, kit: link.kit };
+});
 
 type ZoneMark = Extract<Mark, { kind: "zone" }>;
 type Building = NonNullable<RoomDef["buildings"]>[number];
@@ -74,6 +82,7 @@ export class Props {
     const stand = module.stands?.[z.spell];
     if (!stand) { this.#areas.push({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position }); return; }
     const object = this.#object(PROP_BASE + BigInt(z.id), TYPE_ID.unit, stand.entry, stand.display, position, stand.size?.(z.radius) ?? 1);
+    if (stand.aloft) setAirborne(object, true);
     if (stand.auras.length) this.#auras.push([object.guid, stand.auras]);
   }
 
@@ -81,7 +90,7 @@ export class Props {
     let object = this.#kept.get(guid);
     if (!object || object.type !== type) {
       object = { guid, type, fields: new Map([[O.OBJECT_FIELD_ENTRY, entry]]), position, path: undefined };
-      if (type === TYPE_ID.unit) { object.fields.set(F.UNIT_FIELD_HEALTH, 1); object.fields.set(F.UNIT_FIELD_MAXHEALTH, 1); }
+      if (type === TYPE_ID.unit) { object.fields.set(F.UNIT_FIELD_HEALTH, 1); object.fields.set(F.UNIT_FIELD_MAXHEALTH, 1); arm(object, entry); }
       this.#kept.set(guid, object);
     }
     object.position = position;

@@ -9,8 +9,9 @@ import { invert, lookAt, multiply, ortho, transformPoint, type Mat4 } from "./Ma
 import { adtPath, heightAt, parseAdt, parseWdt, tileOf, wdtPath, type Adt, type Wdt } from "./Adt.ts";
 import { DEFAULT_LIGHTING, TerrainRenderer, type Lighting } from "./TerrainRenderer.ts";
 import { WorldTextures } from "./WorldTextures.ts";
-import { WmoRenderer } from "./WmoRenderer.ts";
+import { WmoRenderer, type Furniture } from "./WmoRenderer.ts";
 import { M2Renderer } from "./M2Renderer.ts";
+import { m2Path } from "./M2.ts";
 import { UnitRenderer, type Placed, type Seat } from "./UnitRenderer.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { CharacterModels } from "../data/CharacterModels.ts";
@@ -23,7 +24,8 @@ import { BlendedQueue } from "./BatchOrder.ts";
 import { DeathEffect } from "./DeathEffect.ts";
 import { Portraits } from "./Portraits.ts";
 import type { WorldObject } from "../world/WorldState.ts";
-import type { ActiveKit, Missile } from "../world/SpellVisuals.ts";
+import type { ActiveBeam, ActiveKit, Missile } from "../world/SpellVisuals.ts";
+import { unbindMaterial } from "./M2Material.ts";
 
 export interface WorldPositionLike { map: number; x: number; y: number; z: number; facing: number }
 
@@ -44,11 +46,14 @@ export interface WorldViewHost {
   /** The server's time of day in half minutes after midnight (Light.dbc's unit), once it is known. */
   halfMinutes(): number | undefined;
   /** What spells show now: the kits playing and the missiles in flight. */
-  spellVisuals?(): { kits: readonly ActiveKit[]; missiles: readonly Missile[] } | undefined;
+  spellVisuals?(): { kits: readonly ActiveKit[]; missiles: readonly Missile[]; beams: readonly ActiveBeam[] } | undefined;
   /** Whether the player is a released ghost (the ghost's light and grey world). */
   ghost?(): boolean;
   /** A unit's body alpha from its auras (a ghost's, stealth), 1 for none. */
   unitAlpha?(guid: bigint): number;
+  /** The colour a spell lays on a unit's body, and how fast its body moves (SpellVisuals.tint, rate). */
+  unitTint?(guid: bigint): readonly [number, number, number] | undefined;
+  unitRate?(guid: bigint): number;
   /** The animation a casting unit plays (a spell kit's), if any. */
   kitAnimation?(guid: bigint): { id: number; since: number; loop: boolean } | undefined;
   /** An emote's animation (Emotes.dbc field 2). */
@@ -63,6 +68,9 @@ export interface WorldViewHost {
 
 /** [I] How far over the cut the top view still sees units (yd): higher than any boss of the raid flies in his fight. */
 const FLIGHT_ROOM = 60;
+
+/** How far off the sky's model is brought (the camera sees 1000 yd). */
+const SKY_REACH = 900;
 
 export class WorldView {
   readonly camera = new Camera();
@@ -127,7 +135,10 @@ export class WorldView {
     this.#death = new DeathEffect(host.gl);
     this.#portraits = new Portraits(host.gl, this.#units);
     this.#units.unitAlpha = (guid) => host.unitAlpha?.(guid) ?? 1;
+    this.#units.unitTint = (guid) => host.unitTint?.(guid);
+    this.#units.unitRate = (guid) => host.unitRate?.(guid) ?? 1;
     this.#units.floor = (x, y, z) => this.groundAt(x, y, z);
+    this.#units.figureLight = (x, y, z) => this.#wmos.figureLight(x, y, z);
     this.#units.groundVersion = () => this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry;
     this.#units.waterLevel = (x, y) => this.#water.levelAt(x, y);
     this.#sky = new SkyRenderer(host.gl);
@@ -401,6 +412,11 @@ export class WorldView {
     if (inverse && this.outdoorLight) {
       this.#sky.render(inverse, this.outdoorLight);
       gl.enable(gl.DEPTH_TEST);
+      if (this.outdoorLight.skybox) {
+        this.#units.drawSky(m2Path(this.outdoorLight.skybox), viewProjection, eye, this.lighting, SKY_REACH);
+        unbindMaterial(gl);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+      }
     }
     // CPU time per part (submitting draws, culling, animation), averaged: the agent's `state` shows it.
     let mark = performance.now();
@@ -415,6 +431,7 @@ export class WorldView {
     time("terrain");
     this.#wmos.render(viewProjection, eye, world);
     time("wmos");
+    this.#furnish();
     // The M2s' blended batches (doodads, units, held items, effect models) go into one list, drawn
     // after all their opaque batches, back to front (BatchOrder.ts), before the particles.
     const queue = this.#queue;
@@ -432,16 +449,16 @@ export class WorldView {
       if (flushed) return;
       flushed = true;
       queue.flush();
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
+      unbindMaterial(gl);
       gl.bindVertexArray(null);
       time("blended");
     };
     const visuals = this.#host.spellVisuals?.();
-    if (visuals) {
-      this.#effects.render(visuals.kits, visuals.missiles, {
-        viewProjection, right: [viewMatrix[0]!, viewMatrix[4]!, viewMatrix[8]!], up: [viewMatrix[1]!, viewMatrix[5]!, viewMatrix[9]!],
-      }, flush);
+    if (visuals || this.#lively.length > 0) {
+      const clip = this.clipAbove;
+      this.#effects.render(visuals?.kits ?? [], visuals?.missiles ?? [], visuals?.beams ?? [], {
+        viewProjection, right: [viewMatrix[0]!, viewMatrix[4]!, viewMatrix[8]!], up: [viewMatrix[1]!, viewMatrix[5]!, viewMatrix[9]!], eye,
+      }, flush, clip === undefined ? this.#lively : this.#lively.filter((piece) => piece.at[2] < clip));
       gl.enable(gl.DEPTH_TEST);
       time("effects");
     }
@@ -496,15 +513,14 @@ export class WorldView {
       if (flushed) return;
       flushed = true;
       queue.flush();
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
+      unbindMaterial(gl);
       gl.bindVertexArray(null);
     };
     const visuals = this.#host.spellVisuals?.();
-    if (visuals) {
-      this.#effects.render(visuals.kits, visuals.missiles, {
-        viewProjection, right: [viewMatrix[0]!, viewMatrix[4]!, viewMatrix[8]!], up: [viewMatrix[1]!, viewMatrix[5]!, viewMatrix[9]!],
-      }, flush);
+    if (visuals || this.#lively.length > 0) {
+      this.#effects.render(visuals?.kits ?? [], visuals?.missiles ?? [], visuals?.beams ?? [], {
+        viewProjection, right: [viewMatrix[0]!, viewMatrix[4]!, viewMatrix[8]!], up: [viewMatrix[1]!, viewMatrix[5]!, viewMatrix[9]!], eye,
+      }, flush, this.#lively.filter((piece) => piece.at[2] < top));
       gl.enable(gl.DEPTH_TEST);
     }
     flush();
@@ -512,6 +528,25 @@ export class WorldView {
     this.#water.render(viewProjection, eye, lighting, this.outdoorLight, performance.now());
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
+  }
+
+  /** The buildings' furniture that moves or burns; the still pieces are M2Renderer's. */
+  #lively: Furniture[] = [];
+  #furnished = -1;
+  #sorting: Furniture[] = [];
+
+  /** Sorts the furniture once its buildings stand and its models are read. */
+  #furnish(): void {
+    if (this.#furnished !== this.#wmos.geometry) {
+      this.#furnished = this.#wmos.geometry;
+      this.#sorting = this.#wmos.furniture().map((piece) => ({ ...piece, model: m2Path(piece.model) }));
+    }
+    if (this.#sorting.length === 0) return;
+    const models = new Map([...new Set(this.#sorting.map((piece) => piece.model))].map((model) => [model, this.#units.lively(model)]));
+    if ([...models.values()].includes(undefined)) return;
+    this.#lively = this.#sorting.filter((piece) => models.get(piece.model));
+    this.#doodads.furnish(this.#sorting.filter((piece) => !models.get(piece.model)));
+    this.#sorting = [];
   }
 
   /** Buildings a fight puts into the map (RoomDef.buildings): they stay whatever tiles come and go. */

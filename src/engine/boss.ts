@@ -281,6 +281,8 @@ export interface UnitDef {
   helped?: true;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
+  /** It wears a player's look (a clone aura, SPELL_AURA_CLONE_CASTER): that player's id. */
+  wears?: (unit: Unit) => number | undefined;
   /** Units of this kind that come in waves at fixed places: each place's words, in the order of their numbers (Unit.ai.place, from 1). */
   places?: readonly Words[];
   /**
@@ -345,8 +347,16 @@ export type Mark =
     z?: number;
     /** The phases it is seen in (Unit.phase), where the room has several; absent: every one. */
     phase?: number;
+    /** Something that stands there and hurts nobody now (Halion's orbs between two cutters): no ring round it. */
+    bare?: true;
   }
   | { kind: "line"; from: Vec; to: Vec; target: number | null; phase?: number };
+
+/**
+ * A channel or a beam that holds at a moment, for the views (engine/links.ts): its caster, whom it reaches (nobody: only the caster's own
+ * effect shows), and which of its spell's kits draws it. `zones`: the ends are what stands at zone marks (StandDef), by the marks' ids.
+ */
+export interface Link { from: number; to: readonly number[]; spell: number; kit: "channel" | "state"; zones?: true }
 
 /** A check's value: a number, none, or a chain of units in order (name and slot). */
 export type CheckValue = number | null | readonly { unit: number; name: string; slot: string | null }[];
@@ -364,6 +374,8 @@ export interface StandDef {
   auras: readonly number[];
   /** Its object scale by the mark's radius (SetObjectScale); absent: 1. */
   size?: (radius: number) => number;
+  /** It hangs in the air (a hovering creature): drawn at the mark's height, not set on the floor. */
+  aloft?: true;
 }
 
 /** A place of the fight of its own, which the editor's map can show: a phase, or somewhere else on the map. */
@@ -486,6 +498,8 @@ export interface BossModule {
   triggers: readonly TriggerDef[];
   /** Burning ground now. */
   zones(world: World): Zone[];
+  /** His and his creatures' channels and beams now, for the views (the players' own come by themselves). */
+  links?(world: World): Link[];
   /** What stands where a zone burns, by the zone's spell (Mark.spell). */
   stands?: Readonly<Record<number, StandDef>>;
   /** Where he is shown this long (ms) before the pull: his way in, for the views alone (null: where he stands). */

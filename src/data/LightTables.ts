@@ -5,8 +5,8 @@
 // thirty-sixths of a yard on the map grid's axes (Kelsidavis/WoWee light_coords.hpp): world x =
 // 17066.67 − field 4 / 36, world y = 17066.67 − field 2 / 36, height = field 3 / 36. Checked against
 // the data here: Stormwind, Ironforge, Tirisfal and Duskwood fall inside their own lights with this
-// mapping and with no other. A light at 0, 0, 0 with no radius is the map's own (its sky everywhere
-// else; Northshire has only that one).
+// mapping and with no other. The light at 0, 0, 0 is the map's own, whatever its radius (Icecrown
+// Citadel's and the Ruby Sanctum's have one); a map without takes the light with id 1 (Wow.exe 0x7ecb30).
 //
 // LightIntBand (18 colour channels per LightParams row) and LightFloatBand (6 float channels): the
 // row for LightParams p, channel c has id (p − 1) × n + c + 1 (WoWee light_band_block.hpp; the
@@ -18,9 +18,9 @@
 // the water's alpha shallow and deep, the ocean's shallow and deep.
 // Between keys the values are linear, wrapping over midnight.
 //
-// How several lights mix (here: the map's light, then each light the position is in, from the
-// largest down, each over the last by its weight: 1 inside the inner radius, falling to 0 at the
-// outer) follows the usual reading of the client; it is not traced from Wow.exe.
+// How several lights mix (Wow.exe 0x7f1360): the map's light, then each light the position is in, from
+// the farthest to the nearest (0x7ed0a0; of two at one place, within a third of a yard, the larger inner
+// radius first), each over the last by its weight: 1 inside the inner radius, falling to 0 at the outer (0x7ee5d0).
 
 import { Dbc } from "./Dbc.ts";
 
@@ -30,7 +30,7 @@ const COLOR_CHANNELS = 18;
 const FLOAT_CHANNELS = 6;
 const HALF_MINUTES_PER_DAY = 2880;
 
-export const LIGHT_FILES = ["Light.dbc", "LightIntBand.dbc", "LightFloatBand.dbc", "LightParams.dbc"] as const;
+export const LIGHT_FILES = ["Light.dbc", "LightIntBand.dbc", "LightFloatBand.dbc", "LightParams.dbc", "LightSkybox.dbc"] as const;
 
 type Rgb = [number, number, number];
 
@@ -55,12 +55,14 @@ export interface OutdoorLight {
   /** [shallow, deep] alpha of rivers and lakes, and of the ocean. */
   riverAlpha: [number, number];
   oceanAlpha: [number, number];
+  /** The sky's model (LightParams field 2, LightSkybox.dbc field 1), if the light has one. */
+  skybox: string | undefined;
 }
 
 interface Band { times: number[]; values: number[] }
 
 /** A light's LightParams per slot (Light.dbc 7–14): 0 clear, 1 clear underwater, 2 storm, 3 storm underwater, 4 death (the ghost's). */
-interface LightVolume { map: number; x: number; y: number; z: number; inner: number; outer: number; params: number[] }
+interface LightVolume { id: number; map: number; own: boolean; x: number; y: number; z: number; inner: number; outer: number; params: number[] }
 const SLOT_CLEAR = 0, SLOT_DEATH = 4;
 
 export class LightTables {
@@ -68,12 +70,15 @@ export class LightTables {
   readonly #colors: Dbc;
   readonly #floats: Dbc;
   readonly #params: Dbc;
+  readonly #skyboxes: Dbc;
 
   constructor(tables: Readonly<Record<(typeof LIGHT_FILES)[number], Dbc>>) {
     const light = tables["Light.dbc"];
     for (let row = 0; row < light.recordCount; row++) {
       this.#lights.push({
+        id: light.u32(row, 0),
         map: light.u32(row, 1),
+        own: light.f32(row, 2) === 0 && light.f32(row, 3) === 0 && light.f32(row, 4) === 0,
         x: ZERO_POINT - light.f32(row, 4) / UNITS_PER_YARD,
         y: ZERO_POINT - light.f32(row, 2) / UNITS_PER_YARD,
         z: light.f32(row, 3) / UNITS_PER_YARD,
@@ -85,6 +90,7 @@ export class LightTables {
     this.#colors = tables["LightIntBand.dbc"];
     this.#floats = tables["LightFloatBand.dbc"];
     this.#params = tables["LightParams.dbc"];
+    this.#skyboxes = tables["LightSkybox.dbc"];
   }
 
   static async load(read: (path: string) => Promise<Uint8Array | undefined>): Promise<LightTables> {
@@ -98,18 +104,19 @@ export class LightTables {
   }
 
   /**
-   * The light on `map` at a world position, `halfMinutes` after midnight; undefined for a map
-   * without lights. A ghost sees the death slot (benilla-wotlk light.rs: the ghost wins outright; an
+   * The light on `map` at a world position, `halfMinutes` after midnight; undefined only without
+   * any light to fall back to. A ghost sees the death slot (benilla-wotlk light.rs: the ghost wins outright; an
    * unset slot falls back to clear).
    */
   at(map: number, x: number, y: number, z: number, halfMinutes: number, ghost = false): OutdoorLight | undefined {
     const params = (light: LightVolume) => (ghost && light.params[SLOT_DEATH]) || light.params[SLOT_CLEAR]!;
-    const own = this.#lights.find((light) => light.map === map && light.outer === 0 && light.x === ZERO_POINT && light.y === ZERO_POINT);
+    const own = this.#lights.findLast((light) => light.map === map && light.own) ?? this.#lights.find((light) => light.id === 1);
     const local = this.#lights
-      .filter((light) => light.map === map && light.outer > 0)
+      .filter((light) => light.map === map && !light.own)
       .map((light) => ({ light, distance: Math.hypot(light.x - x, light.y - y, light.z - z) }))
       .filter((each) => each.distance < each.light.outer)
-      .sort((a, b) => b.light.outer - a.light.outer);
+      .sort((a, b) => (Math.hypot(a.light.x - b.light.x, a.light.y - b.light.y, a.light.z - b.light.z) < 1 / 3
+        ? b.light.inner - a.light.inner : b.distance - a.distance));
     let result = own ? this.#sample(params(own), halfMinutes) : undefined;
     for (const { light, distance } of local) {
       const weight = distance <= light.inner ? 1 : 1 - (distance - light.inner) / Math.max(1e-3, light.outer - light.inner);
@@ -128,7 +135,9 @@ export class LightTables {
     const fogEnd = float(0, 18000) / UNITS_PER_YARD;
     const row = this.#params.row(params);
     const alpha = (field: number, fallback: number) => (row === undefined ? fallback : this.#params.f32(row, field));
+    const skybox = row === undefined ? undefined : this.#skyboxes.row(this.#params.u32(row, 2));
     return {
+      skybox: skybox === undefined ? undefined : this.#skyboxes.string(skybox, 1) || undefined,
       direct: color(0), ambient: color(1), skyTop: color(2), skyMiddle: color(3), skyBand1: color(4), skyBand2: color(5),
       smog: color(6), fogColor: color(7), fogStart: fogEnd * float(1, 0.25), fogEnd,
       oceanNear: color(14), oceanFar: color(15), riverNear: color(16), riverFar: color(17),
@@ -180,6 +189,7 @@ export function colorAt(band: Band, time: number): Rgb {
 function mixLight(a: OutdoorLight, b: OutdoorLight, t: number): OutdoorLight {
   const rgb = (x: Rgb, y: Rgb): Rgb => [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
   return {
+    skybox: t >= 0.5 ? b.skybox : a.skybox,
     direct: rgb(a.direct, b.direct), ambient: rgb(a.ambient, b.ambient), fogColor: rgb(a.fogColor, b.fogColor),
     skyTop: rgb(a.skyTop, b.skyTop), skyMiddle: rgb(a.skyMiddle, b.skyMiddle), skyBand1: rgb(a.skyBand1, b.skyBand1),
     skyBand2: rgb(a.skyBand2, b.skyBand2), smog: rgb(a.smog, b.smog),

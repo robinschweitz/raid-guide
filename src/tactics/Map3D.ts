@@ -119,7 +119,7 @@ export class Map3D implements MapSurface {
     const module = bossOf(moment.recording.boss);
     const units = unitsAt(moment.recording, moment.t).filter((u) => unitIn(module, moment.realm, u));
     this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, module.units);
-    this.#world.visuals.show(units, this.#world.props, { events: moment.recording.events, t: moment.t });
+    this.#world.visuals.show(units, this.#world.props, { difficulty: moment.recording.difficulty, events: moment.recording.events, t: moment.t, links: moment.frame?.links });
     this.#world.marks = this.#marks(moment);
   }
 
@@ -137,7 +137,7 @@ export class Map3D implements MapSurface {
     const frame = m.frame;
     if (!frame) return marks;
     // One in the air (a dream cloud) has no ring on the floor: the overlay draws it at its height.
-    for (const z of frame.marks) if (z.kind === "zone" && z.z === undefined) marks.push({ kind: "ring", x: z.x, y: z.y, z: probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
+    for (const z of frame.marks) if (z.kind === "zone" && z.z === undefined && !z.bare) marks.push({ kind: "ring", x: z.x, y: z.y, z: probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
     for (const u of frame.units) {
       const order = frame.orders[u.id];
       if (u.kind !== "player" || !u.alive || !order || u.slot !== m.selectedSlot) continue;

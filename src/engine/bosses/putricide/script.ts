@@ -13,7 +13,7 @@ import { shouldBeSuppressed, addAura, addStack, addThreat, applyDamage, ENGAGE, 
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { movePoint, stopMoving, throwFrom } from "../../movement.ts";
 import { zoneUnits } from "../../pet.ts";
-import type { Pursuit, Zone } from "../../boss.ts";
+import type { Link, Pursuit, Zone } from "../../boss.ts";
 import { ground } from "./ground.ts";
 
 export const PUTRICIDE = {
@@ -804,3 +804,7 @@ export const oozeGap = (world: World): number => {
 export const plagueHolder = (boss: Unit): number | null => his(boss).plague?.target ?? null;
 export const plagueSafe = (world: World, boss: Unit, id: number): boolean => world.time >= (his(boss).plagueSafe[id] ?? 0);
 export { ground };
+
+/** The oozes hold their victims by a channel without an end (70447, 70672: duration -1), a beam that lasts as long as the hold. */
+export const links = (world: World): Link[] => inWorld(world).filter((u) => (u.kind === "volatileOoze" || u.kind === "gasCloud") && u.alive && !u.cast && oozeOf(u).prey !== null)
+  .map((u) => ({ from: u.id, to: [oozeOf(u).prey!], spell: u.kind === "volatileOoze" ? S.adhesive : S.bloat, kit: "channel" }));

@@ -9,7 +9,7 @@ import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
   airborne, bitable, bite, damageLands, died, done, engage, EVENT_AIR_PHASE, EVENT_DELIRIOUS_SLASH, EVENT_PACT, EVENT_SWARMING_SHADOWS, EVENT_TWILIGHT_BLOODBOLT,
-  inBiteRange, LANATHEL, lanathelAI, patches, spawnLanathel, spreads, thirsts, vampireCount,
+  inBiteRange, LANATHEL, lanathelAI, patches, spawnLanathel, spreads, thirsts, vampireCount, links,
 } from "./script.ts";
 
 const S = LANATHEL.spells;
@@ -113,6 +113,7 @@ export const lanathelModule: BossModule = {
   ],
   zones: (world) => patches(world).map((p) => ({ id: p.id, pos: { x: p.x, y: p.y }, facing: 0, radius: LANATHEL.patchRadius, spell: S.swarmingPatch })),
   apart: LANATHEL.splashRadius,
+  links,
   marks: (world) => patches(world).map((p) => ({ kind: "zone", id: p.id, x: p.x, y: p.y, radius: LANATHEL.patchRadius, spell: S.swarmingPatch })),
   pursuits: () => [],
   incapacitating: [],

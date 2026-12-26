@@ -20,9 +20,16 @@ export interface WmoRoot {
   groupCount: number;
   /** MOHD's model-space bounding box, [min x, y, z, max x, y, z]. */
   bounds: [number, number, number, number, number, number];
-  /** MOHD flags (u16 at 0x3c): 0x8 the vertex colours are used as stored (no fixVertexColors). */
+  /** MOHD flags (u16 at 0x3c): 0x2 the ambient colour is added when drawing, 0x8 the vertex colours are used as stored (no fixVertexColors). */
   flags: number;
+  /** MOHD's ambient colour, 0..255. */
+  ambient: [number, number, number];
+  /** What furnishes it (MODD), and which of them make up each set (MODS: first, count). */
+  doodads: WmoDoodad[];
+  doodadSets: { start: number; count: number }[];
 }
+/** MODD, 40 bytes: name (24 bits, into MODN), position, rotation x y z w, scale, colour BGRA. */
+export interface WmoDoodad { model: string; position: [number, number, number]; rotation: [number, number, number, number]; scale: number; color: [number, number, number] }
 /** MOBA: first index, index count, the batch's highest vertex (u16 at 0x14), material. */
 export interface WmoBatch { start: number; count: number; maxIndex: number; material: number }
 export interface WmoGroup {
@@ -42,6 +49,8 @@ export interface WmoGroup {
   transitionalBatches: number;
   /** The collision BSP tree (MOBN nodes, MOBR face lists), or undefined when the group has none. */
   bsp: WmoBsp | undefined;
+  /** MODR: the root's doodads that stand in this group. */
+  doodads: Uint16Array;
 }
 
 /**
@@ -77,7 +86,24 @@ function readBsp(mobn: Uint8Array, mobr: Uint8Array): WmoBsp | undefined {
 }
 
 /** MOGP flag 0x8: outdoors (lit by the sun); 0x2000: indoors (lit by its vertex colours). */
-export const WMO_GROUP = { exterior: 0x8, interior: 0x2000 } as const;
+export const WMO_GROUP = { exterior: 0x8, exteriorLit: 0x40, interior: 0x2000 } as const;
+
+/** What lights a figure indoors: a directional and an ambient colour (0..1). */
+export interface IndoorLight { direct: [number, number, number]; ambient: [number, number, number] }
+
+/** The way an indoor figure's light travels (Wow.exe 0xaeedf0). */
+export const INDOOR_LIGHT_DIRECTION: readonly [number, number, number] = [-0.30822, -0.30822, -0.9];
+
+/**
+ * A figure's light from the colour of the floor under it (0..255, as doubled by 0x7c7fe0): the directional colour is raised until its
+ * brightest channel is 0xa8, the ambient one lowered until its brightest is 0x60 (0x7a0d60, 0x7c1ad0). A building's furniture is lit the
+ * same way by the colour stored with it, with 0x70 for the directional one (0x7bef40).
+ */
+export function indoorLight(floor: readonly number[], directAtLeast = 0xa8): IndoorLight {
+  const brightest = Math.max(1, floor[0]!, floor[1]!, floor[2]!);
+  const by = (factor: number): [number, number, number] => [(floor[0]! * factor) / 255, (floor[1]! * factor) / 255, (floor[2]! * factor) / 255];
+  return { direct: by(Math.max(1, directAtLeast / brightest)), ambient: by(Math.min(1, 0x60 / brightest)) };
+}
 
 function* chunks(bytes: Uint8Array, start: number, end: number): Generator<{ magic: string; offset: number; size: number }> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -98,6 +124,10 @@ export function parseWmoRoot(bytes: Uint8Array): WmoRoot {
   let groupCount = 0;
   let bounds: WmoRoot["bounds"] = [0, 0, 0, 0, 0, 0];
   let rootFlags = 0;
+  let ambient: WmoRoot["ambient"] = [0, 0, 0];
+  let modn: Uint8Array = new Uint8Array();
+  const placed: (Omit<WmoDoodad, "model"> & { name: number })[] = [];
+  const doodadSets: WmoRoot["doodadSets"] = [];
   let motx: Uint8Array = new Uint8Array();
   const raw: { flags: number; shader: number; blendMode: number; textureOffset: number }[] = [];
   for (const chunk of chunks(bytes, 0, bytes.byteLength)) {
@@ -106,6 +136,15 @@ export function parseWmoRoot(bytes: Uint8Array): WmoRoot {
       // nTextures, nGroups, nPortals, nLights, nDoodadNames, nDoodadDefs, nDoodadSets, ambient, id, then the box.
       bounds = [0, 1, 2, 3, 4, 5].map((i) => view.getFloat32(chunk.offset + 0x24 + i * 4, true)) as WmoRoot["bounds"];
       rootFlags = view.getUint16(chunk.offset + 0x3c, true);
+      ambient = [2, 1, 0].map((i) => bytes[chunk.offset + 0x1c + i]!) as WmoRoot["ambient"];
+    }
+    if (chunk.magic === "MODN") modn = bytes.subarray(chunk.offset, chunk.offset + chunk.size);
+    if (chunk.magic === "MODS") for (let at = chunk.offset; at + 32 <= chunk.offset + chunk.size; at += 32) doodadSets.push({ start: view.getUint32(at + 20, true), count: view.getUint32(at + 24, true) });
+    if (chunk.magic === "MODD") {
+      for (let at = chunk.offset; at + 40 <= chunk.offset + chunk.size; at += 40) {
+        const f = (i: number) => view.getFloat32(at + 4 + i * 4, true);
+        placed.push({ name: view.getUint32(at, true) & 0xffffff, position: [f(0), f(1), f(2)], rotation: [f(3), f(4), f(5), f(6)], scale: f(7), color: [bytes[at + 38]!, bytes[at + 37]!, bytes[at + 36]!] });
+      }
     }
     if (chunk.magic === "MOTX") motx = bytes.slice(chunk.offset, chunk.offset + chunk.size);
     if (chunk.magic === "MOMT") {
@@ -114,13 +153,15 @@ export function parseWmoRoot(bytes: Uint8Array): WmoRoot {
       }
     }
   }
-  const nameAt = (offset: number): string | undefined => {
-    if (offset >= motx.byteLength) return undefined;
+  const nameIn = (names: Uint8Array, offset: number): string | undefined => {
+    if (offset >= names.byteLength) return undefined;
     let end = offset;
-    while (end < motx.byteLength && motx[end] !== 0) end++;
-    return end > offset ? new TextDecoder().decode(motx.subarray(offset, end)) : undefined;
+    while (end < names.byteLength && names[end] !== 0) end++;
+    return end > offset ? new TextDecoder().decode(names.subarray(offset, end)) : undefined;
   };
-  return { groupCount, bounds, flags: rootFlags, materials: raw.map((each) => ({ flags: each.flags, shader: each.shader, blendMode: each.blendMode, texture: nameAt(each.textureOffset) })) };
+  const nameAt = (offset: number) => nameIn(motx, offset);
+  const doodads = placed.map(({ name, ...each }) => ({ ...each, model: nameIn(modn, name) ?? "" }));
+  return { groupCount, bounds, ambient, doodads, doodadSets, flags: rootFlags, materials: raw.map((each) => ({ flags: each.flags, shader: each.shader, blendMode: each.blendMode, texture: nameAt(each.textureOffset) })) };
 }
 
 export function parseWmoGroup(bytes: Uint8Array): WmoGroup {
@@ -178,7 +219,9 @@ export function parseWmoGroup(bytes: Uint8Array): WmoGroup {
   const triangleFlags = new Uint8Array(indices.length / 3);
   for (let i = 0; i < triangleFlags.length && i * 2 < mopy.byteLength; i++) triangleFlags[i] = mopy[i * 2]!;
   const bsp = readBsp(join("MOBN"), join("MOBR"));
-  return { flags, positions, normals: normals.length === positions.length ? normals : new Float32Array(positions.length), uvs, colors, indices, batches, triangleFlags, bounds, transitionalBatches, bsp };
+  const modr = join("MODR");
+  const doodads = new Uint16Array(modr.slice(0, modr.byteLength - (modr.byteLength % 2)).buffer);
+  return { flags, positions, normals: normals.length === positions.length ? normals : new Float32Array(positions.length), uvs, colors, indices, batches, doodads, triangleFlags, bounds, transitionalBatches, bsp };
 }
 
 /** The model matrix of an MDDF/MODF placement (WoWee's order; see the top of this file). */

@@ -39,5 +39,17 @@ test("Northshire takes map 0's own light; Duskwood its own", withClient, async (
   const duskwood = lights.at(0, -10560, -1180, 30, 1440)!;
   assert.ok(duskwood.direct[2] > duskwood.direct[0], "blue, not Elwynn's orange");
   assert.ok(Math.abs(duskwood.fogEnd - 180.56) < 0.01, String(duskwood.fogEnd));
-  assert.equal(lights.at(9999, 0, 0, 0, 0), undefined);
+  assert.deepEqual(lights.at(9999, 0, 0, 0, 1440), lights.at(0, 0, 0, -5000, 1440), "a map without its own light takes the one with id 1 (0x7ecb30)");
+});
+
+test("the raids' own lights stand at 0, 0, 0 with a radius and hold everywhere (Wow.exe 0x7ecb30); the sword has its own", withClient, async () => {
+  const chain = await ClientArchives.open(CLIENT_DIR, "deDE");
+  const lights = await LightTables.load(async (path) => chain.read(path));
+  const marrowgar = lights.at(631, -390, 2215, 42, 1440)!, throne = lights.at(631, 503, -2124, 840, 1440)!;
+  assert.ok(close(marrowgar.ambient, [0.12, 0.32, 0.49], 0.01), JSON.stringify(marrowgar.ambient));
+  assert.deepEqual(throne, marrowgar);
+  assert.notDeepEqual(lights.at(631, 495, -2523, 1050, 1440), marrowgar, "inside Frostmourne");
+  assert.ok(close(lights.at(724, 3157, 533, 72, 1440)!.direct, [0.86, 0.55, 0.28], 0.01), "the Ruby Sanctum's fire");
+  assert.match(marrowgar.skybox!, /IceCrownSky/i);
+  assert.match(lights.at(724, 3157, 533, 72, 1440)!.skybox!, /RubySanctumSky/i);
 });

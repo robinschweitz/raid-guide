@@ -21,8 +21,8 @@ export const gunshipModule: BossModule = {
     entrance: { x: -392.66, y: 2064.89 },
     floor: GUNSHIP.z,
     probe: 477,
-    // Both decks lie at 462–470 yd; from 18 yd above, the sails and balloons no longer hide them from the top. [I]
-    cut: { top: 18, view: 60 },
+    // Both decks lie at 462–470 yd; from 18 yd above, the sails and balloons no longer hide them, nor the camera within one. [I]
+    cut: { top: 18, view: 18 },
     lines: [],
     castBarHeight: 8,
     loadingScreen: "Interface\\Glues\\LoadingScreens\\LoadScreenIcecrownCitadel",

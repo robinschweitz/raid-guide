@@ -8164,3 +8164,39 @@ Wins, Rising Gods profile, in brackets the last commit on the same seeds:
 ## Gaps and not verified
 
 docs/GAPS.md, "What the views show". No AzerothCore reference run. The playbooks are unchanged.
+
+# The views against real sources (26 Dec 2026)
+
+Owner: check by real sources, in the client and online, whether everything looks as it has to.
+
+Sources: the client's tables and models (SpellVisual, SpellVisualKit, SpellChainEffects, CreatureDisplayInfo, the M2 files), Wow.exe (addresses in the code), AzerothCore's creature tables and boss scripts, and pictures and texts from
+warcraft.wiki.gg and warcrafttavern.com. Good pictures were found for Marrowgar, Lady Deathwhisper, Saurfang, Putricide, the Council, Valithria, Sindragosa, the gunships and Halion; Festergut and Rotface have only drawings, Lana'thel's
+picture shows another model, and the Lich King was compared with texts and the client's data.
+
+## Built
+
+- Models leave out their back faces unless the material says so, and take the depth test and the depth write from its flags alone (Wow.exe 0x81fe90; src/world3d/M2Material.ts). Before, every surface was drawn from both sides: a player in
+  Sindragosa's ice could not be seen.
+- A harmful spell's colour leaves alone a creature with type flag 0x40 (0x7265c0, 0x7fe1b0): the bosses were red from the raid's debuffs.
+- The beams of spells: Halion's Twilight Cutter between its orbs, channels, blood links (SpellChainEffects.dbc).
+- Bones that face the camera (0x82f0f0), flashes, bodies that stand still, translucent bodies.
+- Weapons in the creatures' hands (Saurfang's axe, Frostmourne, the cultists' and the crews'), a Raging Spirit in the look of the player it came from.
+- About twenty spells the scripts cast only for show; three spells whose look depends on the mode.
+- The gunship in 3D: sails and balloons above the deck are cut away, as in the top view.
+- The light indoors as the client makes it: walls by their vertex colours and the building's ambient (0x7a9380, 0x7a8b10), figures by the floor under them (0x7a1bc0, 0x7c2a70), furniture by its own colour (0x7bef40); the map's lights
+  are chosen and blended as in 0x7ecb30, 0x7f1360 and 0x7ee5d0.
+- The rooms are furnished: the buildings' doodads (lamps, banners, barrels, fires) stand and move, and the skies are drawn. Still models keep the colour and the opacity their batches are stored with (a light shaft of 5 % was a solid
+  beige column in Lady Deathwhisper's room).
+- Models with two textures (0x836980, 0x836600, 0x81f450 and the client's Combiners shaders): the second texture, reflections, and textures that end at their edge instead of repeating. Without the mask of the lab's lamps it snowed in
+  Putricide's laboratory.
+
+## Checked
+
+In the browser, editor in 3D: all thirteen bosses, one or a few moments each; after the last change (two textures) again Marrowgar, Lady Deathwhisper, Putricide, the Council, Lana'thel, Valithria's hall, Sindragosa, the Lich King and both
+of Halion's realms. The training page with Putricide and Saurfang up to the pull. With the new light not looked at again: Valithria's dream and the inside of Frostmourne. The whole suite: 3812 pass, none fail, 3 skipped, 1 still marked
+as open. The 36 reference runs have the same events and summaries as the last commit; their frames differ by the new `links` alone (compared in four runs), and the reference was renewed for that.
+
+## Gaps and not verified
+
+docs/GAPS.md, "What the views show": pets, guardians and totems are not drawn, weapon trails and ribbons are not built, the rooms' doodads do not move, and the spells for show that are still missing are listed there. No comparison with
+the running native client (owner's rule). The playbooks are unchanged; win rates were not measured again, since no event of the reference runs changed.

@@ -19,13 +19,15 @@ import type { ModelTables } from "../data/ModelTables.ts";
 import type { CharacterLook, CharacterModels, ItemModelKind, Worn } from "../data/CharacterModels.ts";
 import { currentPosition, groundedZ, ownMovement, pathFacing, pathSpeed } from "../world/ObjectMovement.ts";
 import { TYPE_ID, type WorldObject } from "../world/WorldState.ts";
-import { parseM2, parseM2Collision, skinPath, type M2Batch, type M2Collision } from "./M2.ts";
-import { animFilePath, boneMatrices, findSequence, loadAnimFile, needsAnimFile, parseAttachments, parsePortraitCamera, parseSkeleton, type Attachment, type M2Camera, type Skeleton } from "./M2Animation.ts";
+import { parseM2, parseM2Collision, skinPath, type M2Batch, type M2Collision, type M2Texture } from "./M2.ts";
+import { animFilePath, axesInModel, boneMatrices, cameraAxes, findSequence, loadAnimFile, needsAnimFile, parseAttachments, parsePortraitCamera, parseSkeleton, type Track, type Attachment, type CameraAxes, type M2Camera, type Skeleton } from "./M2Animation.ts";
 import { batchDistance, blendedOrder, type BlendedQueue } from "./BatchOrder.ts";
+import { bindMaterial, bindStages, blends, COMBINE_GLSL, MATERIAL_GLSL, setStageCamera, STAGE_UNIFORMS, STAGE_VERTEX, unbindMaterial, unbindStages } from "./M2Material.ts";
 import { batchTint, IDENTITY3, parseM2Effects, uvMatrix, type M2Effects } from "./M2Effects.ts";
 import { frustumPlanes, invert, lookAt, multiply, perspective, sphereVisible, transformPoint, type Mat4 } from "./Matrix.ts";
 import { segmentHit } from "./WmoRenderer.ts";
-import { link, type Lighting } from "./TerrainRenderer.ts";
+import { DEFAULT_LIGHTING, link, type Lighting } from "./TerrainRenderer.ts";
+import { INDOOR_LIGHT_DIRECTION, type IndoorLight } from "./Wmo.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
 
 const GAMEOBJECT_DISPLAYID = 0x08;
@@ -114,11 +116,12 @@ export interface ItemLook { display: number; inventoryType: number; sheath: numb
 interface Held { attach: number; model: string; texture: string | undefined }
 
 const VERTEX = `#version 300 es
-in vec3 aPos; in vec3 aNormal; in vec2 aUv; in vec4 aWeights; in vec4 aBones;
+in vec3 aPos; in vec3 aNormal; in vec4 aWeights; in vec4 aBones;
 uniform mat4 uViewProj, uModel;
-uniform mat3 uUvTransform;
+uniform vec3 uEye;
 uniform sampler2D uBones;
-out vec3 vNormal; out vec2 vUv; out vec3 vPos;
+out vec3 vNormal; out vec3 vPos;
+${STAGE_VERTEX}
 mat4 bone(float index) {
   int i = int(index) * 4;
   return mat4(texelFetch(uBones, ivec2(i, 0), 0), texelFetch(uBones, ivec2(i + 1, 0), 0),
@@ -132,14 +135,14 @@ void main() {
   vec4 world = uModel * skin * vec4(aPos, 1.0);
   vPos = world.xyz;
   vNormal = mat3(uModel) * mat3(skin) * aNormal;
-  vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
+  vUv = stageUv(uCoord.x, uUvTransform, vPos - uEye, vNormal);
+  vUv2 = stageUv(uCoord.y, uUvTransform2, vPos - uEye, vNormal);
   gl_Position = uViewProj * world;
 }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
-in vec3 vNormal; in vec2 vUv; in vec3 vPos;
-uniform sampler2D uTexture;
+in vec3 vNormal; in vec3 vPos;
 uniform int uBlend, uFlags;
 uniform vec4 uTint;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uEye;
@@ -147,20 +150,21 @@ uniform vec3 uLightDir[4], uLightColor[4];
 uniform int uLightCount;
 uniform vec2 uFog;
 out vec4 color;
+${MATERIAL_GLSL}${COMBINE_GLSL}
 void main() {
-  vec4 t = texture(uTexture, vUv) * uTint;
-  if (uBlend == 1 && t.a < 224.0 / 255.0 * uTint.a) discard;
   vec3 n = normalize(vNormal);
   vec3 direct = uSunColor * max(dot(n, -uSunDir), 0.0);
   for (int i = 0; i < 4; i++) if (i < uLightCount) direct += uLightColor[i] * max(dot(n, -uLightDir[i]), 0.0);
   vec3 light = (uFlags & 1) != 0 ? vec3(1.0) : min(uAmbient + direct, vec3(1.0));
-  vec3 c = t.rgb * light;
+  vec4 t = combine(vec4(min(uTint.rgb * light, vec3(1.0)), uTint.a));
+  if (cutOut(uBlend, t.a, uTint.a)) discard;
+  vec3 c = t.rgb;
   float d = distance(vPos, uEye);
   float fog = (uFlags & 2) != 0 ? 0.0 : clamp((d - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0);
   // An opaque batch takes the unit's alpha alone (Combiners_Opaque, Wow.exe 0x836679): a skin texture's own alpha is no cover
   // (a translucent player's body was not drawn at all).
   float alpha = uBlend == 0 ? uTint.a : uBlend >= 2 || uTint.a < 1.0 ? t.a : 1.0;
-  color = vec4(mix(c, uBlend >= 3 ? vec3(0.0) : uFogColor, fog), alpha);
+  color = vec4(mix(c, fogTo(uBlend, uFogColor), fog), alpha);
 }`;
 
 interface GpuModel {
@@ -187,7 +191,16 @@ interface GpuModel {
 }
 
 /** An effect model as the spell visuals need it: its animations, emitters and attachment points. */
-export interface EffectModel { skeleton: Skeleton; effects: M2Effects; attachments: ReadonlyMap<number, Attachment>; bytes: Uint8Array }
+export interface EffectModel { skeleton: Skeleton; effects: M2Effects; attachments: ReadonlyMap<number, Attachment>; bytes: Uint8Array; mesh: { reach: number } }
+
+/** A model drawn this frame whose own emitters give off particles: a creature's body, a held item. */
+export interface EmittingModel { owner: object; model: EffectModel; bones: Float32Array; matrix: Mat4; scale: number; sequence: number; time: number; alpha: number }
+
+/** A place turned about the vertical and evenly scaled. */
+function turned(at: { x: number; y: number; z: number }, facing: number, k: number): Mat4 {
+  const c = Math.cos(facing) * k, s = Math.sin(facing) * k;
+  return Float32Array.of(c, s, 0, 0, -s, c, 0, 0, 0, 0, k, 0, at.x, at.y, at.z, 1);
+}
 
 /** Where a unit was drawn this frame, for what rides on it (spell effects): its model, pose and place. */
 interface Frame {
@@ -208,7 +221,11 @@ interface Described {
   held: Held[];
 }
 
-interface UnitState extends Described { animation: number; since: number; signature: string }
+interface UnitState extends Described {
+  animation: number; since: number; signature: string;
+  /** When it was last drawn: a body held still (unitRate) lets this time go by. */
+  seen?: number;
+}
 
 /**
  * The seat a passenger rides (VehicleSeat.dbc through the vehicle's Vehicle.dbc record): the vehicle,
@@ -226,6 +243,9 @@ export interface Seat {
 const SEAT_ATTACHMENTS = [20, 34, 19, 21, 22, 17, 23, 24, 25, 15, 16, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 0];
 
 /** Where a unit was drawn: its feet, its bounding radius and the top of its model (world z). */
+/** A directional light (the way it travels, its colour) and the ambient colour. */
+type FigureLight = Pick<Lighting, "ambient"> & { sunDir: readonly [number, number, number]; sunColor: readonly [number, number, number] };
+
 export interface Placed { x: number; y: number; z: number; radius: number; top: number }
 
 export class UnitRenderer {
@@ -241,6 +261,10 @@ export class UnitRenderer {
   itemLook: (entry: number) => ItemLook | undefined = () => undefined;
   /** A unit's body alpha from its auras (a ghost's 0.5, stealth's 0.3), 1 for none. */
   unitAlpha: (guid: bigint) => number = () => 1;
+  /** The colour a unit's body is multiplied with (a spell's CharProc 1 or 13; Wow.exe 0x720db0), none for its own. */
+  unitTint: (guid: bigint) => readonly [number, number, number] | undefined = () => undefined;
+  /** How fast a unit's body moves (a spell's CharProc 11: 0 holds it still). */
+  unitRate: (guid: bigint) => number = () => 1;
   /** A spell kit's animation a unit plays (AnimationData id), since when, and whether it repeats. */
   kitAnimation: (guid: bigint) => { id: number; since: number; loop: boolean } | undefined = () => undefined;
   /** An emote's animation (Emotes.dbc field 2), for an NPC's emote state. */
@@ -297,7 +321,7 @@ export class UnitRenderer {
     this.#read = read;
     this.#tables = tables;
     this.#program = link(gl, VERTEX, FRAGMENT);
-    for (const name of ["uViewProj", "uModel", "uBones", "uTexture", "uBlend", "uFlags", "uTint", "uUvTransform", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uLightDir", "uLightColor", "uLightCount"]) {
+    for (const name of ["uViewProj", "uModel", "uBones", ...STAGE_UNIFORMS, "uBlend", "uFlags", "uTint", "uSunDir", "uSunColor", "uAmbient", "uFogColor", "uEye", "uFog", "uLightDir", "uLightColor", "uLightCount"]) {
       this.#u[name] = gl.getUniformLocation(this.#program, name);
     }
     this.#boneTexture = gl.createTexture()!;
@@ -459,7 +483,7 @@ export class UnitRenderer {
       const model = parseM2(bytes, skin);
       const skeleton = parseSkeleton(bytes);
       const attachments = parseAttachments(bytes);
-      for (const batch of model.batches) if (batch.texture) this.#textures.request(batch.texture, true);
+      for (const batch of model.batches) for (const { texture } of [batch, ...(batch.second ? [batch.second] : [])]) if (texture) this.#textures.request(texture, true);
       const gl = this.#gl;
       const vao = gl.createVertexArray()!;
       gl.bindVertexArray(vao);
@@ -477,6 +501,7 @@ export class UnitRenderer {
       attribute("aPos", model.positions, 3, gl.FLOAT, false);
       attribute("aNormal", model.normals, 3, gl.FLOAT, false);
       attribute("aUv", model.uvs, 2, gl.FLOAT, false);
+      attribute("aUv2", model.uvs2, 2, gl.FLOAT, false);
       attribute("aWeights", model.boneWeights, 4, gl.UNSIGNED_BYTE, true);
       attribute("aBones", model.boneIndices, 4, gl.UNSIGNED_BYTE, false);
       const index = gl.createBuffer()!;
@@ -520,13 +545,13 @@ export class UnitRenderer {
     const u = this.#u;
     this.#eye = eye;
     this.#viewProjection = viewProjection;
+    this.#axes = cameraAxes(viewProjection);
+    this.emitting = [];
     const now = performance.now();
     const planes = frustumPlanes(viewProjection);
     gl.useProgram(this.#program);
     gl.uniformMatrix4fv(u["uViewProj"]!, false, viewProjection);
-    gl.uniform3fv(u["uSunDir"]!, lighting.sunDir);
-    gl.uniform3fv(u["uSunColor"]!, lighting.sunColor);
-    gl.uniform3fv(u["uAmbient"]!, lighting.ambient);
+    this.#shine(this.#light = lighting);
     gl.uniform3fv(u["uFogColor"]!, lighting.fogColor);
     gl.uniform3fv(u["uEye"]!, eye as number[]);
     gl.uniform2fv(u["uFog"]!, lighting.fog);
@@ -538,12 +563,13 @@ export class UnitRenderer {
       gl.uniform3fv(u["uLightDir"]!, dirs);
       gl.uniform3fv(u["uLightColor"]!, colors);
     }
-    gl.uniform1i(u["uTexture"]!, 0);
+    setStageCamera(gl, u, this.#axes);
     gl.uniform1i(u["uBones"]!, 1);
     gl.disable(gl.CULL_FACE);
     this.drawn = 0;
     this.#placed.clear();
     this.#frames.clear();
+    this.#unseen.clear();
     // Passengers after their vehicles: a seat hangs from the vehicle as drawn this frame.
     const ordered = [...objects].sort((a, b) => Number(this.seat(a) !== undefined) - Number(this.seat(b) !== undefined));
     for (const object of ordered) {
@@ -570,7 +596,10 @@ export class UnitRenderer {
       const at = seated ? { x: seated[12]!, y: seated[13]!, z: seated[14]! } : currentPosition(object, now);
       if (!at) continue;
       const radius = model.radius * state.scale;
-      if (Math.hypot(at.x - eye[0]!, at.y - eye[1]!) - radius > lighting.fog[1] || !sphereVisible(planes, at.x, at.y, at.z + radius / 2, radius)) continue;
+      if (Math.hypot(at.x - eye[0]!, at.y - eye[1]!) - radius > lighting.fog[1] || !sphereVisible(planes, at.x, at.y, at.z + radius / 2, radius)) {
+        this.#unseen.set(object.guid, { model, matrix: seated ?? turned(at, object.position?.facing ?? 0, state.scale), scale: state.scale, sequence: Math.max(0, findSequence(model.skeleton, ANIMATION.stand)) });
+        continue;
+      }
       // A creature stands on the ground the client draws (ObjectMovement.groundedZ).
       // Kept while the unit stands where it stood: the same place gives the same ground.
       if (!seated && object.type === TYPE_ID.unit && !object.ungrounded && !object.path?.flying) {
@@ -665,14 +694,12 @@ export class UnitRenderer {
         sequence = findSequence(model.skeleton, ANIMATION.stand);
       }
       if (sequence !== state.animation || (swingAt !== undefined && state.since < swingAt)) { state.animation = sequence; state.since = swingAt ?? now; }
+      const rate = this.unitRate(object.guid);
+      if (rate !== 1 && state.seen !== undefined) state.since += (now - state.seen) * (1 - rate);
+      state.seen = now;
       const length = model.skeleton.sequences[sequence]?.duration || 1;
       const elapsed = now - state.since;
       const animationTime = goPose?.frozen ? 0 : goPose?.once ? Math.min(elapsed, length - 1) : dead ? Math.min(elapsed, length - 1) : elapsed % length;
-      const bones = boneMatrices(model.skeleton, sequence, animationTime);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
-      this.#uploaded = undefined;
       let facing = (moving ? pathFacing(path, now) : undefined) ?? object.position?.facing ?? 0;
       // Align the walk cycle with the step, using the same lateral axis as Mover. Backpedalling
       // already animates in reverse. This is a draw transform only; aiming and camera yaw stay put.
@@ -684,6 +711,12 @@ export class UnitRenderer {
       const placed = this.placement(object);
       const local = Float32Array.of(c * k, s * k, 0, 0, -s * k, c * k, 0, 0, 0, 0, k, 0, at.x, at.y, at.z, 1);
       const unitMatrix = seated ?? (placed ? multiply(placed, Float32Array.of(c * k, s * k, 0, 0, -s * k, c * k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1)) : local);
+      const bones = this.#bones(model, sequence, animationTime, unitMatrix);
+      this.#shine(this.#light = this.#indoors(object, at) ?? lighting);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
+      this.#uploaded = undefined;
       gl.uniformMatrix4fv(u["uModel"]!, false, unitMatrix);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(model.vao);
@@ -691,13 +724,15 @@ export class UnitRenderer {
       this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale });
       const geosets = state.geosets;
       const skins = state.skins;
-      const alpha = this.unitAlpha(object.guid);
-      this.#drawBatches(model, sequence, animationTime, (batch) => batch.texture ?? skins.get(batch.textureType), geosets && ((batch) => geosets(batch.geoset)), alpha, { bones, matrix: unitMatrix });
+      const alpha = this.unitAlpha(object.guid), tint = this.unitTint(object.guid);
+      this.#drawBatches(model, sequence, animationTime, (batch) => batch.texture ?? skins.get(batch.textureType), geosets && ((batch) => geosets(batch.geoset)), alpha, { bones, matrix: unitMatrix }, tint);
       this.#frames.set(object.guid, { model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, keep: geosets && ((batch) => geosets(batch.geoset)), alpha, solid: object.type === TYPE_ID.gameObject && gameObjectSolid(object) });
-      if (state.held.length > 0) this.#drawHeld(state.held, model, bones, unitMatrix, now, alpha);
+      if (model.effects.emitters.length > 0) this.emitting.push({ owner: state, model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, alpha });
+      if (state.held.length > 0) this.#drawHeld(state.held, model, bones, unitMatrix, now, alpha, tint);
       const marker = this.marker(object.guid);
       if (marker) this.#drawMarker(marker, model, bones, unitMatrix, eye, now);
     }
+    this.#shine(this.#light = lighting);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE0);
@@ -809,7 +844,7 @@ export class UnitRenderer {
    * this frame, then the point's offset), with its own stand animation, its texture as the M2's
    * texture type 2.
    */
-  #drawHeld(held: Held[], body: GpuModel, bodyBones: Float32Array, unitMatrix: Mat4, now: number, alpha: number): void {
+  #drawHeld(held: Held[], body: GpuModel, bodyBones: Float32Array, unitMatrix: Mat4, now: number, alpha: number, tint?: readonly [number, number, number]): void {
     const gl = this.#gl;
     const u = this.#u;
     for (const item of held) {
@@ -822,7 +857,7 @@ export class UnitRenderer {
       const matrix = multiply(multiply(unitMatrix, bone), Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, px, py, pz, 1));
       const sequence = findSequence(model.skeleton, ANIMATION.stand);
       const length = model.skeleton.sequences[sequence]?.duration || 1;
-      const bones = boneMatrices(model.skeleton, sequence, now % length);
+      const bones = this.#bones(model, sequence, now % length, matrix);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
@@ -830,7 +865,8 @@ export class UnitRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
       gl.bindVertexArray(model.vao);
-      this.#drawBatches(model, sequence, now % length, (batch) => batch.texture ?? (batch.textureType === 2 ? item.texture : undefined), undefined, alpha, { bones, matrix });
+      this.#drawBatches(model, sequence, now % length, (batch) => batch.texture ?? (batch.textureType === 2 ? item.texture : undefined), undefined, alpha, { bones, matrix }, tint);
+      if (model.effects.emitters.length > 0) this.emitting.push({ owner: item, model, bones, matrix, scale: Math.hypot(matrix[0]!, matrix[1]!, matrix[2]!), sequence, time: now % length, alpha });
     }
   }
 
@@ -855,7 +891,7 @@ export class UnitRenderer {
     const gl = this.#gl;
     const u = this.#u;
     const length = model.skeleton.sequences[0]?.duration || 1;
-    const bones = boneMatrices(model.skeleton, 0, now % length);
+    const bones = this.#bones(model, 0, now % length, matrix);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
@@ -871,8 +907,8 @@ export class UnitRenderer {
    * undefined draws white, a texture still loading skips the batch), blend, render flags, and its
    * animated colour, transparency and texture transform at `time` of `sequence`.
    */
-  #drawBatches(model: GpuModel, sequence: number, time: number, textureOf: (batch: M2Batch) => string | undefined, keep?: (batch: M2Batch) => boolean, alpha = 1,
-    place?: { bones: Float32Array; matrix: Mat4 }): void {
+  #drawBatches(model: GpuModel, sequence: number, time: number, textureOf: (batch: Pick<M2Texture, "texture" | "textureType">) => string | undefined, keep?: (batch: M2Batch) => boolean, alpha = 1,
+    place?: { bones: Float32Array; matrix: Mat4 }, body?: readonly [number, number, number]): void {
     const gl = this.#gl;
     const u = this.#u;
     const globals = model.skeleton.globalSequences;
@@ -890,40 +926,67 @@ export class UnitRenderer {
       if (keep && !keep(batch)) return;
       const tint = batchTint(model.effects, batch.color, batch.transparency, sequence, time, globals);
       tint[3] *= alpha;
+      if (body) for (let k = 0; k < 3; k++) tint[k]! *= body[k]!;
       if (tint[3] <= 0.002) return;
       const file = textureOf(batch);
       const texture = file ? this.#textures.get(file) : undefined;
-      if (file && !texture) { this.#skipped++; return; }
+      const secondFile = batch.second && textureOf(batch.second);
+      const second = secondFile ? this.#textures.get(secondFile) : undefined;
+      if ((file && !texture) || (secondFile && !second)) { this.#skipped++; return; }
       const uv = batch.uvTransform >= 0 ? uvMatrix(model.effects, batch.uvTransform, sequence, time, globals) : IDENTITY3;
-      if (queue && place && batch.blendMode >= 2) {
-        const { vao } = model, { bones, matrix } = place, count = model.skeleton.bones.length;
+      const uv2 = batch.second && batch.second.uvTransform >= 0 ? uvMatrix(model.effects, batch.second.uvTransform, sequence, time, globals) : IDENTITY3;
+      if (queue && place && blends(batch.blendMode, tint[3])) {
+        const { vao } = model, { bones, matrix } = place, count = model.skeleton.bones.length, light = this.#light;
         queue.push(batch, index, modelDistance, batchDistance(batch, bones, matrix, this.#eye, this.#viewProjection), () => {
           gl.useProgram(this.#program);
           gl.bindVertexArray(vao);
           this.#uploadBones(bones, count);
+          this.#shine(light);
           gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
-          this.#drawBatch(batch, texture, tint, uv);
+          this.#drawBatch(batch, texture, second, tint, uv, uv2);
         });
         return;
       }
-      this.#drawBatch(batch, texture, tint, uv);
+      this.#drawBatch(batch, texture, second, tint, uv, uv2);
     });
-    gl.depthMask(true);
+    unbindMaterial(gl);
+  }
+
+  /** The light of what is drawn now: the world's, or indoors the floor's under the figure. */
+  #light: FigureLight = DEFAULT_LIGHTING;
+
+  #shine(light: FigureLight): void {
+    const gl = this.#gl, u = this.#u;
+    gl.uniform3fv(u["uSunDir"]!, light.sunDir);
+    gl.uniform3fv(u["uSunColor"]!, light.sunColor);
+    gl.uniform3fv(u["uAmbient"]!, light.ambient);
+  }
+
+  /** The building's light at a place, if the figure there is lit from indoors (WmoRenderer.figureLight). */
+  figureLight: (x: number, y: number, z: number) => IndoorLight | undefined = () => undefined;
+  readonly #inside = new WeakMap<WorldObject, { x: number; y: number; z: number; version: number; light: FigureLight | undefined }>();
+
+  /** A figure's indoor light, kept while it stands where it stood. */
+  #indoors(object: WorldObject, at: { x: number; y: number; z: number }): FigureLight | undefined {
+    const kept = this.#inside.get(object), version = this.groundVersion();
+    if (kept && kept.version === version && kept.x === at.x && kept.y === at.y && kept.z === at.z) return kept.light;
+    const found = this.figureLight(at.x, at.y, at.z);
+    const light = found && { sunDir: INDOOR_LIGHT_DIRECTION, sunColor: found.direct, ambient: found.ambient };
+    this.#inside.set(object, { x: at.x, y: at.y, z: at.z, version, light });
+    return light;
   }
 
   /** One batch with its model's buffers, bones and place bound. */
-  #drawBatch(batch: M2Batch, texture: WebGLTexture | undefined, tint: readonly number[], uv: Float32Array): void {
+  #drawBatch(batch: M2Batch, texture: WebGLTexture | undefined, second: WebGLTexture | undefined, tint: readonly number[], uv: Float32Array, uv2: Float32Array): void {
     const gl = this.#gl;
     const u = this.#u;
-    gl.bindTexture(gl.TEXTURE_2D, texture ?? this.#white);
+    bindStages(gl, u, this.#textures, batch, texture ?? this.#white, batch.second ? second ?? this.#white : undefined, uv, uv2);
     gl.uniform1i(u["uBlend"]!, batch.blendMode);
     gl.uniform1i(u["uFlags"]!, batch.flags);
     gl.uniform4fv(u["uTint"]!, tint as number[]);
-    gl.uniformMatrix3fv(u["uUvTransform"]!, false, uv);
-    const blended = batch.blendMode >= 2 || tint[3]! < 1;
-    if (blended) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, batch.blendMode >= 3 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
-    gl.depthMask(!blended && (batch.flags & 0x10) === 0);
+    bindMaterial(gl, batch.blendMode, batch.flags, tint[3]);
     gl.drawElements(gl.TRIANGLES, batch.count, gl.UNSIGNED_SHORT, batch.start * 2);
+    unbindStages(gl);
   }
 
   /** Batches left out because their texture was still loading (the portraits redraw until none are). */
@@ -957,7 +1020,8 @@ export class UnitRenderer {
     const fovy = (camera?.fov ?? 0.5) / Math.SQRT2;
     // Flipped vertically: the framebuffer's rows run bottom-up, the interface's top-down.
     const flip = Float32Array.of(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-    const viewProjection = multiply(flip, multiply(perspective(fovy, 1, Math.max(0.01, camera?.near ?? 0.1), Math.max(10, camera?.far ?? 100)), lookAt(eye, target, [0, 0, 1])));
+    const view = multiply(perspective(fovy, 1, Math.max(0.01, camera?.near ?? 0.1), Math.max(10, camera?.far ?? 100)), lookAt(eye, target, [0, 0, 1]));
+    const viewProjection = multiply(flip, view);
     const gl = this.#gl;
     const u = this.#u;
     gl.useProgram(this.#program);
@@ -969,10 +1033,11 @@ export class UnitRenderer {
     gl.uniform3fv(u["uEye"]!, eye);
     gl.uniform2fv(u["uFog"]!, [1000, 2000]);
     gl.uniform1i(u["uLightCount"]!, 0);
-    gl.uniform1i(u["uTexture"]!, 0);
+    setStageCamera(gl, u, cameraAxes(view));
     gl.uniform1i(u["uBones"]!, 1);
     const stand = findSequence(model.skeleton, ANIMATION.stand);
-    const bones = boneMatrices(model.skeleton, stand, 0);
+    this.#axes = cameraAxes(view);
+    const bones = this.#bones(model, stand, 0, IDENTITY4);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(1, model.skeleton.bones.length * 4), 1, 0, gl.RGBA, gl.FLOAT, bones.length ? bones : new Float32Array(4));
@@ -983,13 +1048,30 @@ export class UnitRenderer {
     this.#skipped = 0;
     const geosets = state.geosets;
     const skins = state.skins;
+    // The flip turns every triangle's winding round.
+    gl.frontFace(gl.CW);
     this.#drawBatches(model, stand, 0, (batch) => batch.texture ?? skins.get(batch.textureType), geosets && ((batch) => geosets(batch.geoset)));
+    // A portrait shows no particles: the world's list stays as it was.
+    const emitting = this.emitting.length;
     if (state.held.length > 0) this.#drawHeld(state.held, model, bones, IDENTITY4, 0, 1);
+    gl.frontFace(gl.CCW);
+    this.emitting.length = emitting;
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     const pending = state.held.some((item) => { const m = this.#models.get(item.model.toLowerCase()); return m === "pending" || m === undefined; });
     return this.#skipped === 0 && !pending;
   }
+
+  /** The camera's axes this frame, for the bones that turn to it. */
+  #axes: CameraAxes | undefined;
+
+  /** A model's bones at a moment, those that face the camera turned to it. */
+  #bones(model: GpuModel, sequence: number, time: number, matrix: Mat4): Float32Array {
+    return boneMatrices(model.skeleton, sequence, time, undefined, this.#axes && axesInModel(this.#axes, matrix));
+  }
+
+  /** The bodies and held items drawn this frame whose models have particle emitters (SpellEffects draws the particles). */
+  emitting: EmittingModel[] = [];
 
   /** Each unit's frame drawn this frame. */
   readonly #frames = new Map<bigint, Frame>();
@@ -1029,8 +1111,8 @@ export class UnitRenderer {
    * Where a unit's attachment point is this frame: the unit's place, facing and scale, the point's
    * bone as posed, then the point's offset. Undefined for a unit not drawn, or a body without it.
    */
-  attachmentMatrix(guid: bigint, id: number): Mat4 | undefined {
-    const frame = this.#frames.get(guid);
+  attachmentMatrix(guid: bigint, id: number, unseen = false): Mat4 | undefined {
+    const frame = this.#frames.get(guid) ?? (unseen ? this.#unseenFrame(guid) : undefined);
     const point = frame?.model.attachments.get(id);
     if (!frame || !point) return undefined;
     const b = point.bone * 16;
@@ -1040,9 +1122,22 @@ export class UnitRenderer {
   }
 
   /** A unit's place, facing and scale as drawn this frame, and the top of its model above its feet. */
-  unitFrame(guid: bigint): { matrix: Mat4; scale: number; top: number } | undefined {
-    const frame = this.#frames.get(guid);
+  unitFrame(guid: bigint, unseen = false): { matrix: Mat4; scale: number; top: number } | undefined {
+    const frame = this.#frames.get(guid) ?? (unseen ? this.#unseenFrame(guid) : undefined);
     return frame && { matrix: frame.matrix, scale: frame.scale, top: frame.model.top * frame.scale };
+  }
+
+  /**
+   * The units left out this frame because the camera does not see them: a beam or a missile from or
+   * to one is still in view, so its end is asked for (`unseen`), with the unit standing.
+   */
+  readonly #unseen = new Map<bigint, { model: GpuModel; matrix: Mat4; scale: number; sequence: number; bones?: Float32Array }>();
+
+  #unseenFrame(guid: bigint): { model: GpuModel; matrix: Mat4; scale: number; bones: Float32Array } | undefined {
+    const unit = this.#unseen.get(guid);
+    if (!unit) return undefined;
+    unit.bones ??= this.#bones(unit.model, unit.sequence, 0, unit.matrix);
+    return { model: unit.model, matrix: unit.matrix, scale: unit.scale, bones: unit.bones };
   }
 
   /** An effect model's animations, emitters and points, once loaded (it is asked for here). */
@@ -1052,15 +1147,58 @@ export class UnitRenderer {
     return !model || typeof model === "string" ? undefined : model;
   }
 
+  /** Whether a model does anything standing about: bones, colours or textures that move, or particles. Undefined while it loads. */
+  lively(path: string): boolean | undefined {
+    this.#load(path);
+    const model = this.#models.get(path.toLowerCase());
+    if (!model || typeof model === "string") return model === "failed" ? false : undefined;
+    const { skeleton, effects } = model;
+    const moves = (track: Track) => track.times.some((keys, i) => (i === 0 || track.globalSequence >= 0) && (keys?.length ?? 0) > 1);
+    return effects.emitters.length > 0 || skeleton.bones.some((bone) => (bone.flags & 0x78) !== 0 || moves(bone.translation) || moves(bone.rotation) || moves(bone.scale))
+      || effects.transparencies.some(moves) || effects.colors.some((c) => moves(c.color) || moves(c.alpha)) || effects.uvTransforms.some((t) => moves(t.translation) || moves(t.rotation) || moves(t.scale));
+  }
+
+  /**
+   * The sky's model (LightSkybox.dbc) round the camera, before the world: without fog, and brought within the view's
+   * reach, which does not show since it moves with the camera. The caller clears the depth after it.
+   */
+  drawSky(path: string, viewProjection: Mat4, eye: readonly number[], lighting: Lighting, reach: number): void {
+    this.#load(path);
+    const model = this.#models.get(path.toLowerCase());
+    if (!model || typeof model === "string") return;
+    const gl = this.#gl, u = this.#u;
+    this.#eye = eye;
+    this.#viewProjection = viewProjection;
+    this.#axes = cameraAxes(viewProjection);
+    gl.useProgram(this.#program);
+    gl.uniformMatrix4fv(u["uViewProj"]!, false, viewProjection);
+    this.#shine(this.#light = lighting);
+    gl.uniform3fv(u["uEye"]!, eye as number[]);
+    gl.uniform2f(u["uFog"]!, 1e8, 1e9);
+    gl.uniform1i(u["uLightCount"]!, 0);
+    setStageCamera(gl, u, this.#axes);
+    gl.uniform1i(u["uBones"]!, 1);
+    const k = Math.min(1, reach / Math.max(1, model.mesh.reach));
+    const queue = this.queue;
+    this.queue = undefined;
+    this.drawEffect(path, Float32Array.of(k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, eye[0]!, eye[1]!, eye[2]!, 1), Math.max(0, findSequence(model.skeleton, ANIMATION.stand)), performance.now() % (model.skeleton.sequences[0]?.duration || 1));
+    this.queue = queue;
+  }
+
   /**
    * Draws an effect model at `matrix`, posed at `time` of sequence `sequence` (with this frame's
    * light, after `render`); its bones, for its emitters, or undefined while it loads.
    */
-  drawEffect(path: string, matrix: Mat4, sequence: number, time: number): Float32Array | undefined {
+  drawEffect(path: string, matrix: Mat4, sequence: number, time: number, indoor?: IndoorLight): Float32Array | undefined {
     const model = this.#models.get(path.toLowerCase());
     if (!model || typeof model === "string") return undefined;
     const gl = this.#gl;
-    const bones = boneMatrices(model.skeleton, sequence, time);
+    const world = this.#light;
+    if (indoor) {
+      gl.useProgram(this.#program);
+      this.#shine(this.#light = { sunDir: INDOOR_LIGHT_DIRECTION, sunColor: indoor.direct, ambient: indoor.ambient });
+    }
+    const bones = this.#bones(model, sequence, time, matrix);
     gl.useProgram(this.#program);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
@@ -1071,6 +1209,7 @@ export class UnitRenderer {
     gl.bindVertexArray(model.vao);
     gl.disable(gl.CULL_FACE);
     if (model.batches.length > 0) this.#drawBatches(model, sequence, time, (batch) => batch.texture, undefined, 1, { bones, matrix });
+    if (indoor) this.#shine(this.#light = world);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     return bones;
