@@ -277,6 +277,8 @@ export interface UnitDef {
   object?: { display: number; size: number };
   /** Auras it always has that only show (creature_template_addon: the Ice Sphere's glow); the views add them to its own. */
   auras?: readonly number[];
+  /** It flies at any height, for the views (creature_template_addon bytes1 byte 3 = 3, creature_template_movement Flight 1: the Val'kyr). */
+  flies?: true;
   /** On the raid's side: a cast rule may heal it (Terenas in Frostmourne). */
   helped?: true;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */

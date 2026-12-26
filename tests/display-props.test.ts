@@ -138,3 +138,13 @@ for (const id of ["lichking", "sindragosa"]) test(`${id}: he comes in during the
   while (f.world.combatStart === null) run(f.world, 100, f.systems);
   assert.ok(Math.hypot(seen().x - boss.pos.x, seen().y - boss.pos.y) < 0.01);
 });
+
+test("a creature that always flies does so at the floor's height too (a Val'kyr carrying someone to the edge)", async () => {
+  const { FrameObjects } = await import("../src/tactics/FrameObjects.ts");
+  const { bossOf } = await import("../src/engine/bosses/index.ts");
+  const objects = new FrameObjects();
+  objects.ground = () => 840;
+  const unit = (id: number, kind: string) => ({ id, kind, name: kind, slot: null, cls: undefined, x: 0, y: 0, z: 840, facing: 0, speed: 5, hp: 1, maxHp: 1, alive: true, auras: [], auraEnds: [], untinted: false, shown: true });
+  objects.update([unit(1, "valkyr"), unit(2, "ghoul")] as never, true, true, bossOf("lichking").units);
+  assert.deepEqual(objects.objects().map((o) => [(o.fields.get(F.UNIT_FIELD_BYTES_1) ?? 0) >>> 24, o.ungrounded]), [[3, true], [0, false]]);
+});

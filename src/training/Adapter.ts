@@ -42,7 +42,7 @@ export class Adapter {
       object.fields.set(F.UNIT_FIELD_TARGET, Number(target & 0xffffffffn));
       object.fields.set(F.UNIT_FIELD_TARGET + 1, Number(target >> 32n));
       object.fields.set(F.UNIT_FIELD_FLAGS, world.combatStart !== null && unit.alive ? IN_COMBAT : 0);
-      if (unit.id !== this.controlled) setAirborne(object, unit.alive && airborne(unit.z, this.ground(unit.pos.x, unit.pos.y)));
+      if (unit.id !== this.controlled) setAirborne(object, unit.alive && (unitDef(world, unit)?.flies === true || airborne(unit.z, this.ground(unit.pos.x, unit.pos.y))));
       // A unit standing still sits where the engine has it (a start's placement, a stop).
       if (!object.path && unit.id !== this.controlled && object.position) {
         object.position.x = unit.pos.x;

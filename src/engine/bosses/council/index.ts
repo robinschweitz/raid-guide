@@ -98,9 +98,9 @@ export const councilModule: BossModule = {
     keleseth: { entry: 37972, display: 30857, ...prince },
     taldaram: { entry: 37973, display: 30856, ...prince },
     darkNucleus: { entry: 38369, display: 31196, attackable: true, staysDead: false },
-    flameBall: { entry: 38332, display: 26767, auras: [71706], attackable: false, staysDead: false },
-    infernoBall: { entry: 38451, display: 26767, auras: [71706, 71709], attackable: false, staysDead: false },
-    kineticBomb: { entry: 38454, display: 31095, auras: [72054], attackable: true, staysDead: false },
+    flameBall: { entry: 38332, display: 26767, flies: true, auras: [71706], attackable: false, staysDead: false },
+    infernoBall: { entry: 38451, display: 26767, flies: true, auras: [71706, 71709], attackable: false, staysDead: false },
+    kineticBomb: { entry: 38454, display: 31095, flies: true, auras: [72054], attackable: true, staysDead: false },
   },
   timers: { invocation: EVENT_INVOCATION, bomb: EVENT_KINETIC_BOMB, vortex: EVENT_SHOCK_VORTEX, nucleus: EVENT_SHADOW_RESONANCE, sparks: EVENT_SPARKS, flame: EVENT_FLAME },
   conditionLabels: {

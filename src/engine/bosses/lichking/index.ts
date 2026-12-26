@@ -122,9 +122,9 @@ export const lichkingModule: BossModule = {
     // 69197 and 69198 (l.2228-2239): the ghostly copy of the one he took it from.
     ragingSpirit: { entry: ADDS.ragingSpirit.entry, display: 16946, auras: [69197, 69198], wears: (unit) => (unit.ai as { prey?: number }).prey, attackable: true, staysDead: false, faction: 14, controlled: true },
     sphere: { entry: ADDS.sphere.entry, display: 30243, auras: [69090], attackable: true, staysDead: false, faction: 14, controlled: true },
-    valkyr: { entry: ADDS.valkyr.entry, display: 25452, attackable: true, staysDead: false, faction: 14, controlled: true },
-    vileSpirit: { entry: ADDS.vileSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
-    wickedSpirit: { entry: ADDS.wickedSpirit.entry, display: 10701, attackable: true, staysDead: false, faction: 14, controlled: true },
+    valkyr: { entry: ADDS.valkyr.entry, display: 25452, flies: true, attackable: true, staysDead: false, faction: 14, controlled: true },
+    vileSpirit: { entry: ADDS.vileSpirit.entry, display: 10701, flies: true, attackable: true, staysDead: false, faction: 14, controlled: true },
+    wickedSpirit: { entry: ADDS.wickedSpirit.entry, display: 10701, flies: true, attackable: true, staysDead: false, faction: 14, controlled: true },
     warden: { entry: ADDS.warden.entry, display: 31471, attackable: true, staysDead: false, faction: 14, controlled: true },
     terenas: { entry: ADDS.terenas.entry, display: 31021, auras: [72372], attackable: false, helped: true, staysDead: false, faction: 1665 },
   },

@@ -2986,6 +2986,7 @@ Built: ground effects by the helper creatures that carry them, the rooms' object
 Lich King and Sindragosa, missiles by their motion scripts. src/training/props.ts, src/engine/roomObjects.ts, src/data/MissileMotion.ts.
 
 - Halion's first portal does not have its own size.
+- A player a Val'kyr carries runs along under her: he should hang from her seat (creature 36609 has VehicleId 532, seat 6186; UnitRenderer.seat is there, the editor and the training page do not use it).
 - Missing: the talks before the fights; only the Lich King and Sindragosa come in.
 - A missile shows only while the fight plays, not after a jump into its flight. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
 - Missing: the arcs of SpellMissile.dbc (those of SpellMissileMotion.dbc are there).
