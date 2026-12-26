@@ -3003,7 +3003,13 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
 - Players' pets, guardians and totems are drawn since the evening of 26 Dec 2026 (src/engine/companions.ts, src/training/companions.ts). Still open of them:
   - [I] The hunters' wolf is a Sinewy Wolf 31233 (mod-playerbots draws any tameable wolf). Of the four Risen Ghoul and three Ebon Gargoyle models the unit's number picks one, where the server draws at random.
   - The Ebon Gargoyle appears on the ground and leaves along it: the engine keeps no height for its flight down (15 yd) and away (40 yd up).
-  - The pages show no melee swing of a unit, a companion's neither (UnitRenderer.swing has no caller there). Totems and pets have no birth or death animation: they appear and vanish.
+  - Totems and pets have no birth or death animation: they appear and vanish.
+- White swings (src/world3d/MeleeAnimation.ts, src/training/swings.ts):
+  - A swing, parry, dodge, block or flinch during a spell's animation is left out; the client lays some of them on the upper body.
+  - A unit's flinch is that of a fight (9) if it swung in the last 5 s, else the standing one (8) [I]; the client asks for its attack target.
+  - The editor's swings run on wall time and only while it plays: a jump on the timeline shows none.
+  - The model bots' damage each second carries spell 0 as a creature's swing at a creature does, and would show as a swing; no raid of ours has a model bot.
+  - Not built: the swing's sounds, the victim's kit flags that hold back a parry (0x71f560, 0x722180), feigned death at a dodge.
   - Not seen in the browser: the Imp, the Water Elemental, the Spirit Wolves.
 - CharProc 6, 7 (feign death), 8 (weapon trails), 9 (shards) and 15 (fade) are not built, nor are models' ribbons.
 - A building's furniture moves now; the doodads outside (trees, on the terrain) still stand in their rest pose, without animation, particles or bones that face the camera.

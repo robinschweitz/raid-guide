@@ -37,14 +37,14 @@ export type StreamEvent =
    * `crit`: a critical hit; `resisted`: the points a partial resist took; `tick`: a periodic effect's tick (the spell
    * runner's spells); `blocked`: the points a block took off; `glancing`: a glancing blow (the melee code); `absorbed`: the
    * points an absorb took (CalcAbsorbResist; a fully absorbed hit logs an amount of 0); `crushing`: a creature's crushing blow
-   * (HITINFO_CRUSHING, U l.1941). A creature's white swing is spell 6603, as a player's.
+   * (HITINFO_CRUSHING, U l.1941); `offhand`: a white swing of the off hand (HITINFO_OFFHAND, U l.1723). A creature's white swing is spell 6603, as a player's.
    */
-  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number; crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number; crushing?: true }
+  | { t: number; e: "damage"; source: number; unit: number; spell: number; amount: number; crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number; crushing?: true; offhand?: true }
   /**
    * A spell or swing that missed its target (the spell runner's hit roll, the melee table); `outcome`: a dodge or parry, or the target's
    * immunity (SPELL_MISS_IMMUNE, spells/immunity.ts), absent for a plain miss.
    */
-  | { t: number; e: "miss"; source: number; unit: number; spell: number; outcome?: "dodge" | "parry" | "block" | "immune" | "resist" | "deflect" | "reflect" }
+  | { t: number; e: "miss"; source: number; unit: number; spell: number; outcome?: "dodge" | "parry" | "block" | "immune" | "resist" | "deflect" | "reflect"; offhand?: true }
   /**
    * `tick`: a HoT's tick (SPELL_PERIODIC_AURA_LOG of a PERIODIC_HEAL, SAE l.6694; S3a1). `overheal`: heal − gain, SendHealSpellLog's
    * overheal (U l.8152–8167); absent at 0; the runner's heals only: a model heal emits its gain alone (S3c1).

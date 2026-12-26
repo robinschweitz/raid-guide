@@ -27,6 +27,8 @@ export interface Track {
 }
 
 export interface Bone {
+  /** Its key bone id (4 the spine, 6 the head, …), -1 for none. */
+  key?: number;
   parent: number;
   flags: number;
   pivot: [number, number, number];
@@ -35,7 +37,11 @@ export interface Bone {
   scale: Track;
 }
 
-export interface Sequence { id: number; variation: number; duration: number; flags: number }
+export interface Sequence {
+  id: number; variation: number; duration: number; flags: number;
+  /** How often it is drawn among its variations (of 0x7fff), and the next variation's index (-1: the last). */
+  frequency?: number; next?: number;
+}
 
 export interface Skeleton {
   bones: Bone[];
@@ -141,7 +147,7 @@ export function parseSkeleton(bytes: Uint8Array): Skeleton {
   const [sequenceCount, sequenceAt] = array(0x1c);
   const sequences: Sequence[] = Array.from({ length: sequenceCount }, (_, i) => {
     const at = sequenceAt + i * 0x40;
-    return { id: view.getUint16(at, true), variation: view.getUint16(at + 2, true), duration: view.getUint32(at + 4, true), flags: view.getUint32(at + 0x0c, true) };
+    return { id: view.getUint16(at, true), variation: view.getUint16(at + 2, true), duration: view.getUint32(at + 4, true), flags: view.getUint32(at + 0x0c, true), frequency: view.getUint16(at + 0x10, true), next: view.getInt16(at + 0x3c, true) };
   });
   const track = (at: number, components: number, packed: boolean): Track => readTrack(bytes, at, components, packed ? "quat16" : "float", sequences);
   const [boneCount, boneAt] = array(0x2c);
@@ -149,7 +155,7 @@ export function parseSkeleton(bytes: Uint8Array): Skeleton {
     const at = boneAt + i * 0x58;
     const pivot = [view.getFloat32(at + 0x4c, true), view.getFloat32(at + 0x50, true), view.getFloat32(at + 0x54, true)].map((v) => (Number.isNaN(v) ? 0 : v));
     return {
-      flags: view.getUint32(at + 4, true), parent: view.getInt16(at + 8, true), pivot: pivot as [number, number, number],
+      key: view.getInt32(at, true), flags: view.getUint32(at + 4, true), parent: view.getInt16(at + 8, true), pivot: pivot as [number, number, number],
       translation: track(at + 0x10, 3, false), rotation: track(at + 0x24, 4, true), scale: track(at + 0x38, 3, false),
     };
   });
@@ -270,18 +276,22 @@ function parentFor(parent: Float32Array, flags: number, pivot: readonly number[]
   return out;
 }
 
+/** An animation some bones play in place of the body's (marked in `bones`): a swing on the upper body of a running unit. */
+export interface Layer { bones: Uint8Array; sequence: number; time: number }
+
 /**
  * The bone matrices (column-major 4 × 4 each) at `time` ms into animation `sequence`; `axes`: the
  * camera's axes in the model's space, for the bones that turn to it (without them they stay as animated).
  */
-export function boneMatrices(skeleton: Skeleton, sequence: number, time: number, out = new Float32Array(skeleton.bones.length * 16), axes?: CameraAxes): Float32Array {
+export function boneMatrices(skeleton: Skeleton, sequence: number, time: number, out = new Float32Array(skeleton.bones.length * 16), axes?: CameraAxes, over?: Layer): Float32Array {
   const t = [0, 0, 0], r = [0, 0, 0, 1], s = [1, 1, 1];
   skeleton.bones.forEach((bone, i) => {
     t[0] = t[1] = t[2] = 0; r[0] = r[1] = r[2] = 0; r[3] = 1; s[0] = s[1] = s[2] = 1;
-    if (sequence >= 0) {
-      sampleTrack(bone.translation, sequence, time, skeleton.globalSequences, 3, t);
-      sampleTrack(bone.rotation, sequence, time, skeleton.globalSequences, 4, r);
-      sampleTrack(bone.scale, sequence, time, skeleton.globalSequences, 3, s);
+    const layer = over?.bones[i] ? over : undefined, from = layer ? layer.sequence : sequence, at = layer ? layer.time : time;
+    if (from >= 0) {
+      sampleTrack(bone.translation, from, at, skeleton.globalSequences, 3, t);
+      sampleTrack(bone.rotation, from, at, skeleton.globalSequences, 4, r);
+      sampleTrack(bone.scale, from, at, skeleton.globalSequences, 3, s);
     }
     const [px, py, pz] = bone.pivot;
     const [x, y, z, w] = r as [number, number, number, number];

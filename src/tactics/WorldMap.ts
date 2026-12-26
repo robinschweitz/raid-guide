@@ -20,7 +20,7 @@ import type { HeightFieldBox } from "../engine/heightField.ts";
 /** What the 2D map shows: its centre (world yards), canvas pixels per yard and its size in pixels. */
 export interface MapView { center: { x: number; y: number }; scale: number; width: number; height: number }
 
-export interface ItemRecord { display: number; inventoryType: number; sheath: number }
+export interface ItemRecord { display: number; inventoryType: number; sheath: number; itemClass: number; subclass: number }
 
 
 export class WorldMap {
@@ -92,7 +92,7 @@ export class WorldMap {
     let map: WorldMap | undefined;
     const visuals = new FrameVisuals(read, fetchSpells, log);
     const view = new WorldView({
-      gl, read, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), log,
+      gl, read, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), animationFallbacks: (id) => tables.animationFallbacks(id), log,
       // Under the 2D map only what stands about: it draws the units itself.
       objects: () => (map ? [...(map.mode === "3d" ? map.units.objects() : []), ...map.props.objects()] : []),
       itemDisplay: (entry) => items.get(entry)?.display,
@@ -105,6 +105,7 @@ export class WorldMap {
       unitTint: (guid) => visuals.system.tint(guid),
       unitRate: (guid) => visuals.system.rate(guid),
     });
+    visuals.swing = (attacker, swing) => view.swing(attacker, swing);
     map = new WorldMap(canvas, view, visuals, middle, room);
     return map;
   }

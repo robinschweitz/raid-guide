@@ -75,6 +75,7 @@ export class WorldTables {
   readonly #emoteAnimations: Dbc;
   readonly #animations: Dbc;
   readonly #animationTiers = new Map<string, readonly number[]>();
+  readonly #animationFallbacks = new Map<number, readonly number[]>();
   readonly #talentTabs: Dbc;
   readonly #icons: Dbc;
   readonly #forms: Dbc;
@@ -351,6 +352,21 @@ export class WorldTables {
       break;
     }
     this.#animationTiers.set(key, found);
+    return found;
+  }
+
+  /** What stands in for an animation a model lacks, step by step (AnimationData.dbc field 5; Wow.exe 0x825f40). */
+  animationFallbacks(id: number): readonly number[] {
+    const kept = this.#animationFallbacks.get(id);
+    if (kept) return kept;
+    const found: number[] = [], table = this.#animations;
+    for (let at = id; ;) {
+      const row = table.row(at), next = row === undefined ? at : table.u32(row, 5);
+      if (next === at || next === id || found.includes(next)) break;
+      found.push(next);
+      at = next;
+    }
+    this.#animationFallbacks.set(id, found);
     return found;
   }
 

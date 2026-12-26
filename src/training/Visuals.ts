@@ -8,6 +8,8 @@ import { SpellVisuals, type VisualSpell } from "../world/SpellVisuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import { PacketBus } from "./castPackets.ts";
 import { playGos } from "./gos.ts";
+import { playSwings } from "./swings.ts";
+import type { Swing } from "../world3d/MeleeAnimation.ts";
 import { looksLike } from "./spellLooks.ts";
 import { untinted } from "./creatureFlags.ts";
 import type { Unit, World } from "../engine/types.ts";
@@ -27,6 +29,8 @@ export class Visuals {
   readonly system: SpellVisuals;
   readonly #bus = new PacketBus();
   readonly #records = new Map<number, SpellRecordLike>();
+  /** The spells asked of the gateway (one whose request failed is asked again). */
+  readonly #asked = new Set<number>();
   #tables: SpellVisualTables | undefined;
   #seen = 0;
   /** The room's floor under a point, as the last sync gave it (the areas stand on it). */
@@ -38,9 +42,12 @@ export class Visuals {
     const look = (id: number): number => looksLike(id, world.difficulty);
     const defOf = (u: Unit) => (isCompanion(u) ? companionDef(companionEntry(u), u.id, world.units[u.owner!]!) : module.units[u.kind]);
     const want = async (ids: number[]) => {
-      const missing = ids.map(look).filter((id) => !this.#records.has(id));
+      // Asked once: the frames ask again until an answer is there, and of some spells the gateway has no record (61988, 34084).
+      const missing = [...new Set(ids.map(look))].filter((id) => !this.#records.has(id) && !this.#asked.has(id));
       if (!missing.length) return;
-      for (const record of await fetchSpells(missing)) this.#records.set(record.id, record);
+      for (const id of missing) this.#asked.add(id);
+      try { for (const record of await fetchSpells(missing)) this.#records.set(record.id, record); }
+      catch (error) { for (const id of missing) this.#asked.delete(id); throw error; }
     };
     this.system = new SpellVisuals({
       session: { on: (opcode, handler) => this.#bus.on(opcode, handler as (packet: { payload: Uint8Array }) => void) },
@@ -60,11 +67,12 @@ export class Visuals {
     });
   }
 
-  /** Takes the stream's casts since the last call into the visual system. */
-  sync(ground: (x: number, y: number) => number): void {
+  /** Takes the stream's casts since the last call into the visual system, and its white swings to the view. */
+  sync(ground: (x: number, y: number) => number, swing: (attacker: bigint, swing: Swing) => void): void {
     const events = this.#world.events, from = this.#seen;
     // The gos first: a cast begun again in the same frame must not be released by the one before it.
     playGos(events, from, events.length, this.#bus, this.system, guid, ground);
+    playSwings(events, from, events.length, guid, swing);
     for (; this.#seen < events.length; this.#seen++) this.#start(events[this.#seen]!);
     this.system.update();
   }

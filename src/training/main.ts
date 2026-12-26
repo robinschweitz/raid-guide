@@ -17,6 +17,7 @@ import { loadPetTextures } from "./petBar.ts";
 import { showStartPage, type StartCharacter, type StartChoice } from "./StartPage.ts";
 import { WorldTables } from "../data/WorldTables.ts";
 import { Voice } from "./Voice.ts";
+import type { ItemLook } from "../world3d/UnitRenderer.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import { buildScenario } from "../engine/scenario.ts";
 import { BOSSES, bossOf } from "../engine/bosses/index.ts";
@@ -170,10 +171,10 @@ async function boot(): Promise<void> {
   if (!gl) throw new Error("This browser has no WebGL2.");
 
   // The gear's looks from the locale's Item.dbc (display, inventory type, sheath).
-  const items = new Map<number, { display: number; inventoryType: number; sheath: number }>();
+  const items = new Map<number, ItemLook>();
   const itemsReady = fetch(`${gateway}/v1/${locale}/items?ids=${[...allGearEntries(), ...creatureWeaponEntries()].join(",")}`).then(async (response) => {
     if (!response.ok) throw new Error(`gateway answered ${response.status} for item records`);
-    for (const record of (await response.json()) as { id: number; display: number; inventoryType: number; sheath: number }[]) items.set(record.id, record);
+    for (const record of (await response.json()) as ({ id: number } & ItemLook)[]) items.set(record.id, record);
   });
   const [tables, savedBook] = await Promise.all([
     WorldTables.load(locale, readBytes),
@@ -229,7 +230,7 @@ async function boot(): Promise<void> {
   }, log);
 
   const view = new WorldView({
-    gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), log,
+    gl, read: readBytes, mapDirectory: (id) => tables.mapDirectory(id), animationInTier: (id, tier) => tables.animationInTier(id, tier), animationFallbacks: (id) => tables.animationFallbacks(id), log,
     objects: () => [...adapter.objects(), ...props.objects()],
     itemDisplay: (entry) => items.get(entry)?.display,
     itemLook: (entry) => items.get(entry),
@@ -470,7 +471,7 @@ async function boot(): Promise<void> {
     panel?.endable(!attempt && !world.run!.counting);
     adapter.sync(world, now);
     setProps();
-    visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor);
+    visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor, (attacker, swing) => view.swing(attacker, swing));
     if (mover && me) {
       adapter.steer(me.id, mover.position, mover.flags, now);
       view.place(mover.position);

@@ -12,7 +12,8 @@ import { WorldTextures } from "./WorldTextures.ts";
 import { WmoRenderer, type Furniture } from "./WmoRenderer.ts";
 import { M2Renderer } from "./M2Renderer.ts";
 import { m2Path } from "./M2.ts";
-import { UnitRenderer, type Placed, type Seat } from "./UnitRenderer.ts";
+import type { Swing } from "./MeleeAnimation.ts";
+import { UnitRenderer, type ItemLook, type Placed, type Seat } from "./UnitRenderer.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { CharacterModels } from "../data/CharacterModels.ts";
 import { LightTables, sunDirection, type OutdoorLight } from "../data/LightTables.ts";
@@ -42,7 +43,7 @@ export interface WorldViewHost {
   /** The quest marker model over a unit's head, if it has one. */
   marker?(guid: bigint): string | undefined;
   /** An item's look from the client's Item.dbc (display, inventory type, sheath), asked for when unknown. */
-  itemLook?(entry: number): { display: number; inventoryType: number; sheath: number } | undefined;
+  itemLook?(entry: number): ItemLook | undefined;
   /** The server's time of day in half minutes after midnight (Light.dbc's unit), once it is known. */
   halfMinutes(): number | undefined;
   /** What spells show now: the kits playing and the missiles in flight. */
@@ -60,6 +61,8 @@ export interface WorldViewHost {
   emoteAnimation?(emote: number): number | undefined;
   /** An animation's variant for a unit in the air (WorldTables.animationInTier). */
   animationInTier?(id: number, tier: number): readonly number[];
+  /** What stands in for an animation a model lacks (WorldTables.animationFallbacks). */
+  animationFallbacks?(id: number): readonly number[];
   /** Whether a unit auto attacks (its weapons drawn). */
   engaged?(guid: bigint): boolean;
   /** The seat a unit rides on a vehicle (UnitRenderer.seat). */
@@ -128,6 +131,7 @@ export class WorldView {
     this.#units.kitAnimation = (guid) => host.kitAnimation?.(guid);
     this.#units.emoteAnimation = (emote) => host.emoteAnimation?.(emote);
     this.#units.animationInTier = (id, tier) => host.animationInTier?.(id, tier) ?? [];
+    this.#units.animationFallbacks = (id) => host.animationFallbacks?.(id) ?? [];
     this.#units.engaged = (guid) => host.engaged?.(guid) ?? false;
     this.#units.seat = (object) => host.seat?.(object);
     this.#particles = new ParticleRenderer(host.gl, this.textures);
@@ -315,9 +319,9 @@ export class WorldView {
   }
 
   /** A world point on the screen, in interface units (undefined behind the camera). */
-  /** A unit swung in melee: its attack animation plays. */
-  swing(guid: bigint): void {
-    this.#units.swing(guid);
+  /** A unit swung in melee: its attack animation plays, and what comes of it at the victim. */
+  swing(guid: bigint, swing?: Swing): void {
+    this.#units.swing(guid, swing);
   }
 
   /** The units drawn last frame, with where they stand and the top of their model. */

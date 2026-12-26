@@ -971,14 +971,15 @@ export function swing(world: World, attacker: Unit, victim: Unit, hand: Hand, at
     const ab = absorbDamage(world, attacker, victim, r.damage, school, null, "melee", at);
     if (ab.absorbed) r = { ...r, damage: ab.damage, absorbed: ab.absorbed };
   }
-  if (r.immune) emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, outcome: "immune" });
+  const off = hand === 1 ? { offhand: true as const } : {};
+  if (r.immune) emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, outcome: "immune", ...off });
   else if (r.outcome === "miss" || r.outcome === "dodge" || r.outcome === "parry") {
-    emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, ...(r.outcome !== "miss" ? { outcome: r.outcome } : {}) });
+    emit(world, { e: "miss", source: attacker.id, unit: victim.id, spell: AUTO_ATTACK, ...(r.outcome !== "miss" ? { outcome: r.outcome } : {}), ...off });
     // DealMeleeDamage's parry haste (U l.2044–2075), before the damage it would deal (none for a parry).
     if (r.outcome === "parry") parryHaste(world, victim, at);
   } else {
     const extra: DamageExtra = { ...(r.outcome === "crit" ? { crit: true as const } : {}), ...(r.outcome === "glancing" ? { glancing: true as const } : {}), ...(r.blocked ? { blocked: r.blocked } : {}),
-      ...(resisted ? { resisted } : {}), ...(r.absorbed ? { absorbed: r.absorbed } : {}) };
+      ...(resisted ? { resisted } : {}), ...(r.absorbed ? { absorbed: r.absorbed } : {}), ...off };
     applyDamage(world, attacker, victim, AUTO_ATTACK, r.damage, extra);
     if (r.damage > 0 && isAttackable(world, victim)) addDamageThreat(world, victim, attacker, meleeThreat(attacker, r.damage, school));
   }

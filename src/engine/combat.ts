@@ -573,7 +573,7 @@ export function takenModifier(unit: Unit, school: number | (() => number)): numb
 /** AURA_INTERRUPT_FLAG_TAKE_DAMAGE (SpellDefines.h), SPELL_ATTR4_DAMAGE_DOESNT_BREAK_AURAS (SharedDefines.h l.532). */
 const TAKE_DAMAGE = 0x2, DAMAGE_DOESNT_BREAK_AURAS = { ex: 4, bit: 0x00004000 };
 /** The extra fields of a damage event (stream.ts); `absorbed`: the points an absorb took (spells/absorb.ts). */
-export type DamageExtra = { crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number };
+export type DamageExtra = { crit?: true; resisted?: number; tick?: true; blocked?: number; glancing?: true; absorbed?: number; offhand?: true };
 
 /**
  * Unit::DealDamage (U l.990–1280) of damage already mitigated: the boss module's DamageTaken hook (hooks.ts, after

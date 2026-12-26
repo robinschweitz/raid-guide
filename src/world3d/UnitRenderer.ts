@@ -20,7 +20,11 @@ import type { CharacterLook, CharacterModels, ItemModelKind, Worn } from "../dat
 import { currentPosition, groundedZ, ownMovement, pathFacing, pathSpeed } from "../world/ObjectMovement.ts";
 import { TYPE_ID, type WorldObject } from "../world/WorldState.ts";
 import { parseM2, parseM2Collision, skinPath, type M2Batch, type M2Collision, type M2Texture } from "./M2.ts";
-import { animFilePath, axesInModel, boneMatrices, cameraAxes, findSequence, loadAnimFile, needsAnimFile, parseAttachments, parsePortraitCamera, parseSkeleton, type Track, type Attachment, type CameraAxes, type M2Camera, type Skeleton } from "./M2Animation.ts";
+import { animFilePath, axesInModel, boneMatrices, cameraAxes, findSequence, loadAnimFile, needsAnimFile, parseAttachments, parsePortraitCamera, parseSkeleton, type Track, type Attachment, type CameraAxes, type Layer, type M2Camera, type Skeleton } from "./M2Animation.ts";
+import {
+  actionTime, attackAnimation, avoidance, COMBAT_CRITICAL, COMBAT_WOUND, DODGE, parryAnimation, parseSwingTimes, pickSequence, SHIELD_BLOCK, slowed, STAND_WOUND, upperBody, wounds,
+  type Action, type HeldKind, type Swing, type SwingTimes,
+} from "./MeleeAnimation.ts";
 import { batchDistance, blendedOrder, type BlendedQueue } from "./BatchOrder.ts";
 import { bindMaterial, bindStages, blends, COMBINE_GLSL, MATERIAL_GLSL, setStageCamera, STAGE_UNIFORMS, STAGE_VERTEX, unbindMaterial, unbindStages } from "./M2Material.ts";
 import { batchTint, IDENTITY3, parseM2Effects, uvMatrix, type M2Effects } from "./M2Effects.ts";
@@ -65,8 +69,12 @@ export function remapGameObjectAnimation(id: number, owns: (id: number) => boole
   }
 }
 const IDENTITY4 = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-/** AnimationData.dbc ids: attacks unarmed, one-hand, two-hand; the ready stances in the same order. */
-const ANIMATION = { swimIdle: 41, swim: 42, swimLeft: 43, swimRight: 44, swimBackwards: 45, stand: 0, death: 1, walk: 4, run: 5, walkBackwards: 13, jump: 38, attackUnarmed: 16, attack1H: 17, attack2H: 18, readyUnarmed: 25, ready1H: 26, ready2H: 27 } as const;
+/** AnimationData.dbc ids; the ready stances unarmed, one-hand, two-hand. */
+const ANIMATION = { swimIdle: 41, swim: 42, swimLeft: 43, swimRight: 44, swimBackwards: 45, stand: 0, death: 1, walk: 4, run: 5, walkBackwards: 13, jump: 38, readyUnarmed: 25, ready1H: 26, ready2H: 27 } as const;
+/** A flinch has no stand-in: a model without that very animation does not flinch (0x825ee0 in 0x736640), as Lord Marrowgar's. */
+const noFallback = (): readonly number[] => [];
+/** How long after its last swing a unit still counts as attacking (ms) [I]: longer than the slowest swing. */
+const FIGHTING = 5000;
 /** UNIT_FLAG_IN_COMBAT: a unit in combat stands ready. */
 const UNIT_FLAG_IN_COMBAT = 0x80000;
 const MOVE = { forward: 0x1, backward: 0x2, strafe: 0xc, walking: 0x100, falling: 0x1000, swimOrFly: 0x2200000 } as const;
@@ -110,7 +118,7 @@ export function heldAttachment(slot: 0 | 1 | 2, inventoryType: number, itemSheat
 export { blendedOrder } from "./BatchOrder.ts";
 
 /** What the renderer needs of an item from the client's Item.dbc (its look, its kind, where it hangs). */
-export interface ItemLook { display: number; inventoryType: number; sheath: number }
+export interface ItemLook { display: number; inventoryType: number; sheath: number; itemClass?: number; subclass?: number }
 
 /** An item model on one of the body's attachment points. */
 interface Held { attach: number; model: string; texture: string | undefined }
@@ -184,6 +192,9 @@ interface GpuModel {
   mesh: { positions: Float32Array; boneIndices: Uint8Array; boneWeights: Uint8Array; indices: Uint16Array; reach: number };
   /** The model's attachment points by id (hands, shoulders, helm, sheaths). */
   attachments: Map<number, Attachment>;
+  /** When a swing meets its victim, by sequence; the bones of its upper body (MeleeAnimation.ts). */
+  swings: Map<number, SwingTimes>;
+  upper: Uint8Array | undefined;
   /** Animated colours, transparencies and texture transforms; particle emitters. */
   effects: M2Effects;
   /** The camera the model's portraits are taken through, if it has one. */
@@ -225,6 +236,8 @@ interface UnitState extends Described {
   animation: number; since: number; signature: string;
   /** When it was last drawn: a body held still (unitRate) lets this time go by. */
   seen?: number;
+  /** What it plays once: a swing, parry, dodge or block, or a flinch of a body at rest; and a flinch over something else, on the upper body. */
+  action?: Action | undefined; flinch?: Action | undefined;
 }
 
 /**
@@ -292,12 +305,73 @@ export class UnitRenderer {
   marker: (guid: bigint) => string | undefined = () => undefined;
   readonly #models = new Map<string, GpuModel | "pending" | "failed">();
   readonly #states = new WeakMap<WorldObject, UnitState>();
-  /** A melee swing each unit started (its attack animation plays once from then). */
-  readonly #swings = new Map<bigint, number>();
+  /** The last melee swing of each unit, and whether its animation has begun. */
+  readonly #swings = new Map<bigint, { swing: Swing; at: number; begun: boolean }>();
+  /** What swings do to their victims, and when. */
+  readonly #reactions = new Map<bigint, { at: number; kind: "parry" | "dodge" | "block" | "wound" | "crit" }[]>();
 
-  /** A unit swung at something (SMSG_ATTACKERSTATEUPDATE): its attack animation, once. */
-  swing(guid: bigint): void {
-    this.#swings.set(guid, performance.now());
+  /** A unit swung at something (SMSG_ATTACKERSTATEUPDATE): its attack animation, once, and what comes of it (MeleeAnimation.ts). */
+  swing(guid: bigint, swing: Swing = {}): void {
+    this.#swings.set(guid, { swing, at: performance.now(), begun: false });
+  }
+
+  /** What stands in for an animation a model lacks (AnimationData.dbc field 5), step by step. */
+  animationFallbacks: (id: number) => readonly number[] = () => [];
+
+  /** The item in a unit's main (0) or off hand (1), as the choice of a swing needs it. */
+  #inHand(object: WorldObject, hand: 0 | 1): HeldKind | undefined {
+    const entry = object.type === TYPE_ID.player ? object.fields.get(VISIBLE_ITEM + (HELD_SLOTS[hand]! - 1) * 2) ?? 0 : object.fields.get(F.UNIT_VIRTUAL_ITEM_SLOT_ID + hand) ?? 0;
+    const look = entry ? this.itemLook(entry) : undefined;
+    return look?.itemClass === undefined || look.subclass === undefined ? undefined : { itemClass: look.itemClass, subclass: look.subclass };
+  }
+
+  /** An animation begun once: its sequence, unless the model has none or its keys are still being read. */
+  #action(model: GpuModel, id: number, since: number, fallbacks = this.animationFallbacks): Action | undefined {
+    const sequence = pickSequence(model.skeleton, id, fallbacks, Math.floor(Math.random() * 0x8000));
+    if (sequence < 0) return undefined;
+    if (needsAnimFile(model.skeleton, sequence)) { this.#readAnim(model, sequence); return undefined; }
+    return { sequence, since };
+  }
+
+  /**
+   * Begins what a unit's swing and the swings at it bring by now. `rests`: its body stands or stands ready; `free`: no spell's animation
+   * and no death holds it.
+   */
+  #fight(object: WorldObject, state: UnitState, model: GpuModel, now: number, rests: boolean, free: boolean): void {
+    const swung = this.#swings.get(object.guid);
+    if (swung && !swung.begun) {
+      swung.begun = true;
+      const { swing } = swung;
+      const action = this.#action(model, attackAnimation(this.#inHand(object, 0), this.#inHand(object, 1), swing.offhand === true), swung.at);
+      const times = action && model.swings.get(action.sequence);
+      if (action && free) state.action = { ...action, ...(slowed(swing) && times?.hit !== undefined ? { slowAt: times.hit } : {}) };
+      if (swing.victim !== undefined && times) {
+        const waiting = (this.#reactions.get(swing.victim) ?? []).filter((r) => now - r.at < FIGHTING), avoided = avoidance(swing);
+        if (avoided && times.avoid !== undefined) waiting.push({ at: swung.at + times.avoid, kind: avoided });
+        if (wounds(swing) && times.hit !== undefined) waiting.push({ at: swung.at + times.hit, kind: swing.crit ? "crit" : "wound" });
+        if (waiting.length) this.#reactions.set(swing.victim, waiting);
+      }
+    }
+    const waiting = this.#reactions.get(object.guid);
+    if (!waiting) return;
+    const due = waiting.filter((r) => r.at <= now).sort((a, b) => a.at - b.at), rest = waiting.filter((r) => r.at > now);
+    if (rest.length) this.#reactions.set(object.guid, rest); else this.#reactions.delete(object.guid);
+    if (!free) return;
+    const running = (action: Action | undefined) => action !== undefined && actionTime(action, model.skeleton.sequences[action.sequence]?.duration ?? 0, now) !== undefined;
+    for (const { at, kind } of due) {
+      if (kind === "wound" || kind === "crit") {
+        // A unit that attacks flinches as one in a fight (0x736640: its attack target); here one that swung in the last seconds [I].
+        const fights = swung !== undefined && now - swung.at < FIGHTING;
+        const action = this.#action(model, kind === "crit" ? COMBAT_CRITICAL : fights ? COMBAT_WOUND : STAND_WOUND, at, noFallback);
+        if (!action) continue;
+        if (rests && !running(state.action)) state.action = action;
+        else if (model.upper) state.flinch = action;
+        continue;
+      }
+      const id = kind === "dodge" ? DODGE : kind === "block" ? SHIELD_BLOCK : parryAnimation(this.#inHand(object, 0), this.#inHand(object, 1), this.#sheathOf(object) !== 0);
+      const action = id === undefined ? undefined : this.#action(model, id, at);
+      if (action) state.action = action;
+    }
   }
 
   /** What a unit holds in its main hand: 2 two-handed, 1 one-handed, 0 nothing (its attack and ready animations follow). */
@@ -513,7 +587,7 @@ export class UnitRenderer {
       const batches = [...model.batches].sort((a, b) => Number(a.blendMode >= 2) - Number(b.blendMode >= 2));
       const effects = parseM2Effects(bytes, skeleton.sequences);
       for (const emitter of effects.emitters) if (emitter.texture) this.#textures.request(emitter.texture, false);
-      this.#models.set(key, { path, bytes, animFiles: new Set(), vao, buffers, batches, skeleton, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
+      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
     }).catch((error: unknown) => {
       this.#models.set(key, "failed");
       this.log(`model ${path}`, error);
@@ -641,14 +715,12 @@ export class UnitRenderer {
         const kitLength = model.skeleton.sequences[kitSequence]?.duration ?? 0;
         if (kitSequence >= 0 && (kit.loop || now - kit.since < kitLength)) { wanted = kit.id; swingAt = kit.since; }
       }
-      if (!dead && wanted === ANIMATION.stand) {
+      // A body held still (in ice, stone) neither swings nor flinches.
+      const rests = wanted === ANIMATION.stand, free = !dead && !goPose && swingAt === undefined && this.unitRate(object.guid) !== 0;
+      this.#fight(object, state, model, now, rests, free);
+      if (!dead && rests) {
         const kind = this.#weaponKind(object);
-        const swung = this.#swings.get(object.guid);
-        const attack = [ANIMATION.attackUnarmed, ANIMATION.attack1H, ANIMATION.attack2H][kind]!;
-        const attackSequence = findSequence(model.skeleton, attack) >= 0 ? attack : ANIMATION.attackUnarmed;
-        const attackLength = model.skeleton.sequences[findSequence(model.skeleton, attackSequence)]?.duration ?? 0;
-        if (swung !== undefined && now - swung < attackLength) { wanted = attackSequence; swingAt = swung; }
-        else if ((object.fields.get(F.UNIT_FIELD_FLAGS) ?? 0) & UNIT_FLAG_IN_COMBAT) {
+        if ((object.fields.get(F.UNIT_FIELD_FLAGS) ?? 0) & UNIT_FLAG_IN_COMBAT) {
           const ready = [ANIMATION.readyUnarmed, ANIMATION.ready1H, ANIMATION.ready2H][kind]!;
           wanted = findSequence(model.skeleton, ready) >= 0 ? ready : ANIMATION.readyUnarmed;
         }
@@ -699,7 +771,16 @@ export class UnitRenderer {
       state.seen = now;
       const length = model.skeleton.sequences[sequence]?.duration || 1;
       const elapsed = now - state.since;
-      const animationTime = goPose?.frozen ? 0 : goPose?.once ? Math.min(elapsed, length - 1) : dead ? Math.min(elapsed, length - 1) : elapsed % length;
+      let animationTime = goPose?.frozen ? 0 : goPose?.once ? Math.min(elapsed, length - 1) : dead ? Math.min(elapsed, length - 1) : elapsed % length;
+      // A swing and what swings do play over a body at rest, and on the upper body of one that walks or is busy (0x7385c0, 0x7366b6).
+      let over: Layer | undefined;
+      const timeOf = (action: Action | undefined) => (action ? actionTime(action, model.skeleton.sequences[action.sequence]?.duration ?? 0, now) : undefined);
+      const actionAt = free ? timeOf(state.action) : undefined, flinchAt = free ? timeOf(state.flinch) : undefined;
+      if (actionAt === undefined) state.action = undefined;
+      else if (rests) { sequence = state.action!.sequence; animationTime = actionAt; }
+      else if (model.upper) over = { bones: model.upper, sequence: state.action!.sequence, time: actionAt };
+      if (flinchAt === undefined) state.flinch = undefined;
+      else if (model.upper) over = { bones: model.upper, sequence: state.flinch!.sequence, time: flinchAt };
       let facing = (moving ? pathFacing(path, now) : undefined) ?? object.position?.facing ?? 0;
       // Align the walk cycle with the step, using the same lateral axis as Mover. Backpedalling
       // already animates in reverse. This is a draw transform only; aiming and camera yaw stay put.
@@ -711,7 +792,7 @@ export class UnitRenderer {
       const placed = this.placement(object);
       const local = Float32Array.of(c * k, s * k, 0, 0, -s * k, c * k, 0, 0, 0, 0, k, 0, at.x, at.y, at.z, 1);
       const unitMatrix = seated ?? (placed ? multiply(placed, Float32Array.of(c * k, s * k, 0, 0, -s * k, c * k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1)) : local);
-      const bones = this.#bones(model, sequence, animationTime, unitMatrix);
+      const bones = this.#bones(model, sequence, animationTime, unitMatrix, over);
       this.#shine(this.#light = this.#indoors(object, at) ?? lighting);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.#boneTexture);
@@ -1066,8 +1147,8 @@ export class UnitRenderer {
   #axes: CameraAxes | undefined;
 
   /** A model's bones at a moment, those that face the camera turned to it. */
-  #bones(model: GpuModel, sequence: number, time: number, matrix: Mat4): Float32Array {
-    return boneMatrices(model.skeleton, sequence, time, undefined, this.#axes && axesInModel(this.#axes, matrix));
+  #bones(model: GpuModel, sequence: number, time: number, matrix: Mat4, over?: Layer): Float32Array {
+    return boneMatrices(model.skeleton, sequence, time, undefined, this.#axes && axesInModel(this.#axes, matrix), over);
   }
 
   /** The bodies and held items drawn this frame whose models have particle emitters (SpellEffects draws the particles). */

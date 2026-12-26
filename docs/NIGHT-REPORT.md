@@ -8222,3 +8222,28 @@ with his hunter, the totems stay outside), the training page with Marrowgar up t
 ## Gaps and not verified
 
 docs/GAPS.md, "What the views show". No AzerothCore reference run; playbooks and rules are unchanged, so win rates were not measured again.
+
+# Melee swings in the views (26 Dec 2026)
+
+Owner: "Ja" to animating the melee swings of players, bosses and companions.
+
+## Built
+
+- Players, bosses, adds and companions play their white swings in the editor's 3D view and on the training page (src/world3d/MeleeAnimation.ts, from Wow.exe): the attack by weapon and hand (0x755130), one of its variations by their
+  frequencies (0x826e60), a stand-in from AnimationData.dbc where a model lacks one (0x825f40).
+- What comes of a swing shows at the moment the attacker's model marks (0x756240): the victim parries (0x73b050), dodges, blocks, or flinches (0x736640), harder at a critical hit. A swing that missed or was dodged goes on at half its speed
+  (0x735cc0).
+- A unit that runs swings with its upper body (0x73e8f3 to 0x73e952).
+- The stream's white swings say when the off hand swung (`offhand`).
+- Found on the way and mended: both pages asked the gateway for a missing spell record in every frame, for two spells without end (over ten thousand requests in one look at Saurfang 25H). Each is asked for once now.
+
+## Checked
+
+In the browser, by the list of animations each unit plays: Saurfang 25H in the editor (his two-handed swings, both hands of the dual wielders, shield blocks, flinches, the wolf, the Felguard, the ghouls) and Marrowgar 10N on the training
+page (attacks while running, the opening). Lord Marrowgar's model has no flinch, and as in the client nothing stands in for it (0x825ee0). The whole suite: 3822 pass, none fail, 3 skipped, 1 still marked as open; the views' tests ran
+again after the last changes. All 36 reference runs are identical (nobody in them has two weapons). Drawing Saurfang 25H with 55 units takes as long as before: 35 to 37 ms a frame, 37 to 39 ms at the last commit (the pane hidden,
+frames drawn back to back).
+
+## Gaps and not verified
+
+docs/GAPS.md, "What the views show": no swing during a spell's animation, no sounds, none after a jump on the timeline. Playbooks and rules are unchanged, so win rates were not measured again.

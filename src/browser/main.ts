@@ -475,7 +475,7 @@ async function boot(locale: ClientLocale, carry: { accountName?: string | undefi
       itemLook: (entry) => {
         const record = client.items.records.get(entry);
         if (!record) { void client.items.want([entry]).catch((error: unknown) => report("items", "item records", error)); return undefined; }
-        return { display: record.display, inventoryType: record.inventoryType, sheath: record.sheath };
+        return { display: record.display, inventoryType: record.inventoryType, sheath: record.sheath, itemClass: record.itemClass, subclass: record.subclass };
       },
       halfMinutes: () => {
         const time = client.world.gameTime();

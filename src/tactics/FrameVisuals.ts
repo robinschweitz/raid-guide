@@ -16,6 +16,8 @@ import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { PacketBus } from "../training/castPackets.ts";
 import { firstAfter, playGos } from "../training/gos.ts";
+import { playSwings } from "../training/swings.ts";
+import type { Swing } from "../world3d/MeleeAnimation.ts";
 import { looksLike } from "../training/spellLooks.ts";
 import type { World } from "../engine/types.ts";
 import { castsAt } from "./casts.ts";
@@ -34,6 +36,8 @@ export interface FrameRun { difficulty: World["difficulty"]; events: readonly St
 export class FrameVisuals {
   readonly system: SpellVisuals;
   readonly #records = new Map<number, SpellRecordLike>();
+  /** The spells asked of the gateway (one whose request failed is asked again). */
+  readonly #asked = new Set<number>();
   #tables: SpellVisualTables | undefined;
   #units: readonly UnitAt[] = [];
   #props: Props | undefined;
@@ -45,6 +49,8 @@ export class FrameVisuals {
   readonly #held = new Map<bigint, number>();
   /** The moment last shown (null: none, or the view was off). */
   #lastT: number | null = null;
+  /** Takes a white swing the timeline ran over (set by WorldMap: the view animates it). */
+  swing: (attacker: bigint, swing: Swing) => void = () => undefined;
   /** The floor height under a point (the view's ground; set by WorldMap from the room before any draw). */
   ground: (x: number, y: number) => number = () => { throw new Error("FrameVisuals.ground is set by WorldMap"); };
 
@@ -52,9 +58,12 @@ export class FrameVisuals {
     void SpellVisualTables.load(read).then((tables) => { this.#tables = tables; }, (error: unknown) => log("spell visual tables", error));
     const look = (id: number): number => looksLike(id, this.#difficulty);
     const want = async (ids: number[]) => {
-      const missing = ids.map(look).filter((id) => !this.#records.has(id));
+      // Asked once: the frames ask again until an answer is there, and of some spells the gateway has no record (61988, 34084).
+      const missing = [...new Set(ids.map(look))].filter((id) => !this.#records.has(id) && !this.#asked.has(id));
       if (!missing.length) return;
-      for (const record of await fetchSpells(missing)) this.#records.set(record.id, record);
+      for (const id of missing) this.#asked.add(id);
+      try { for (const record of await fetchSpells(missing)) this.#records.set(record.id, record); }
+      catch (error) { for (const id of missing) this.#asked.delete(id); throw error; }
     };
     this.want = (ids) => void want(ids).catch((error: unknown) => log("spell records", error));
     this.system = new SpellVisuals({
@@ -102,7 +111,9 @@ export class FrameVisuals {
     const last = this.#lastT;
     this.#lastT = run ? run.t : null;
     if (run && last !== null && run.t > last && run.t - last <= GO_STEP) {
-      const gos = playGos(run.events, firstAfter(run.events, last), firstAfter(run.events, run.t), this.#bus, this.system, guid, this.ground);
+      const from = firstAfter(run.events, last), to = firstAfter(run.events, run.t);
+      const gos = playGos(run.events, from, to, this.#bus, this.system, guid, this.ground);
+      playSwings(run.events, from, to, guid, this.swing);
       // A go ends its caster's cast (SpellVisuals releases the precast kit).
       for (const go of gos) if (this.#held.get(guid(go.unit)) === go.spell) this.#held.delete(guid(go.unit));
     }
