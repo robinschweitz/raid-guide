@@ -1,7 +1,7 @@
 // Professor Putricide, ported from AzerothCore's script
 // (.pb-build/src/server/scripts/Northrend/IcecrownCitadel/boss_professor_putricide.cpp, "l." below) with the
 // spell data from Spell.dbc and SpellDifficulty.dbc. His slime puddles and gas bombs are places on the floor here, not units. The Mutated
-// Abomination is driven by a bot tank (drive, below); a player's own vehicle bar is not built (docs/GAPS.md). Figures marked [I] are inferred.
+// Abomination is driven by a bot tank (abominationAI, below) or by the human with its own bar (drive, below). Figures marked [I] are inferred.
 
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
 import type { Aura, Unit, World } from "../../types.ts";
@@ -14,7 +14,7 @@ import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVicti
 import { movePoint, stopMoving, throwFrom } from "../../movement.ts";
 import { zoneUnits } from "../../pet.ts";
 import { holdsControl } from "../../spells/mods.ts";
-import type { Link, Pursuit, Zone } from "../../boss.ts";
+import type { DriveDef, Link, Pursuit, UseDef, Zone } from "../../boss.ts";
 import { ground } from "./ground.ts";
 import { meleeModifier } from "../risingGodsMelee.ts";
 
@@ -189,7 +189,11 @@ interface HisState {
   thrown: number;
 }
 interface OozeState { script: "volatileOoze" | "gasCloud"; timers: Timer[]; pickAt: number | null; prey: number | null; next: number; search: number; spat: number }
-interface AbominationState { script: "abomination"; timers: Timer[]; energy: number; ready: number; nextSwing: number }
+/**
+ * `ready`: when the bot at the controls acts again. For a human driver: `used` when each spell is ready again, `slimed` until when Eat Ooze's
+ * CasterAuraSpell holds, `victim` whom it swings at, `spat` the next tick of Regurgitated Ooze on the professor.
+ */
+interface AbominationState { script: "abomination"; timers: Timer[]; ready: number; nextSwing: number; used: Record<number, number>; slimed: number; victim: number | null; spat: number }
 
 const his = (boss: Unit): HisState => boss.ai as unknown as HisState;
 const oozeOf = (ooze: Unit): OozeState => ooze.ai as unknown as OozeState;
@@ -414,6 +418,8 @@ function changing(world: World, boss: Unit): boolean {
 
 /** Grow 70347 stacks to 50 (Spell.dbc StackAmount). */
 const PUDDLE_STACKS = 50;
+/** 70346's duration (Spell.dbc). */
+const SLIMED = 2000;
 const puddleReach = (p: Puddle): number => PUTRICIDE.puddleRadius * (1 + 0.2 * p.stacks);
 
 function givePlague(world: World, boss: Unit, target: Unit, until: number): void {
@@ -435,6 +441,9 @@ function hazards(world: World, boss: Unit): void {
     if (t < puddle.next) continue;
     puddle.next += 1000;
     for (const p of players(world)) if (dist(puddle, p.pos) <= puddleReach(puddle)) harm(world, boss, p, S.slimePuddleHit, roll(world, "puddle"));
+    // Its effect 1 leaves 70346 on the abomination for 2 s (spell_putricide_slime_puddle, l.937–949), without which Eat Ooze is refused.
+    const beast = theAbomination(world);
+    if (beast && dist(puddle, beast.pos) <= puddleReach(puddle)) (beast.ai as unknown as AbominationState).slimed = t + SLIMED;
   }
   for (const goo of ai.goos.filter((g) => t >= g.at)) {
     emit(world, { e: "spell", unit: boss.id, spell: S.malleableGooHit, target: null, at: { x: goo.x, y: goo.y } }); // 70852's trigger 70853 where it lands, met or not
@@ -639,22 +648,27 @@ export const damageTaken = (_world: World, source: Unit, unit: Unit, amount: num
 // ---- The Mutated Abomination ----
 
 /**
- * Who becomes the abomination: the first of the off tank and the main tank who is no human's; the other one holds him. He runs to the
+ * Who becomes the abomination: the off tank, else the main tank; the other one holds him. A human main tank keeps him. He runs to the
  * table as the fight begins, drinks (70308; 2.5–9 s after the pull in the logs) and clicks the buff off, whose end, however it comes about,
- * turns him (the owner, 27 Dec 2026; the script's OnRemove).
+ * turns him (the owner, 27 Dec 2026; the script's OnRemove). A human off tank does all of it himself (`use`, below); nobody goes in his place [I].
  */
 function chooseDriver(world: World, boss: Unit): Unit | undefined {
   const ai = his(boss), run = world.run;
   if (!run || ai.drivenOnce || ai.phase === 3 || world.combatStart === null) return undefined;
   const chosen = ai.driver === null ? undefined : world.units[ai.driver];
-  if (chosen?.alive && chosen.ai.controlled !== true) return chosen;
-  ai.driver = ai.drankAt = null;
+  if (chosen?.alive) return chosen;
+  ai.driver = null;
   const tanks = inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "tank");
-  const driver = tanks.length > 1 ? tanks.filter((u) => u.ai.controlled !== true).sort((a, b) => Number(a.id === run.mainTank) - Number(b.id === run.mainTank) || a.id - b.id)[0] : undefined;
+  const driver = tanks.length > 1 ? tanks.sort((a, b) => Number(a.id === run.mainTank) - Number(b.id === run.mainTank) || a.id - b.id)[0] : undefined;
   if (!driver) return undefined;
   ai.driver = driver.id;
-  if (run.mainTank === driver.id) run.mainTank = tanks.find((u) => u !== driver)!.id;
+  handOver(world, driver);
   return driver;
+}
+/** Another tank holds him in this one's place. */
+function handOver(world: World, driver: Unit): void {
+  const other = inWorld(world).find((u) => u.kind === "player" && u.alive && u.role === "tank" && u !== driver);
+  if (world.run?.mainTank === driver.id && other) world.run.mainTank = other.id;
 }
 
 /** Whether he can click the potions from where he stands. */
@@ -670,20 +684,51 @@ export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number 
   return { spot: PUTRICIDE.potions.stand, leash: 0.5 };
 }
 
+/** One potion's way: drunk, its buff ends, he turns; until then the bot chosen for it goes and drinks. */
 function drink(world: World, boss: Unit): void {
-  const ai = his(boss), driver = chooseDriver(world, boss), t = world.time;
-  if (!driver) return;
-  if (ai.drankAt === null) {
-    if (driver.move.kind !== "none" || dist(driver.pos, PUTRICIDE.potions.stand) > 1 || !atPotions(driver) || holdsControl(driver) || hasAura(driver, S.tearGasAura)) return;
-    driver.facing = Math.PI / 2;
-    ai.drankAt = t;
-    emit(world, { e: "spell", unit: driver.id, spell: S.drinkMe, target: driver.id });
-    addAura(world, driver, S.drinkMe, PUTRICIDE.potions.takes, driver);
-    return;
+  const ai = his(boss);
+  if (ai.drankAt !== null && ai.phase !== 3) {
+    const drinker = world.units[ai.driver!]!;
+    if (drinker.alive) {
+      if (drinker.ai.controlled !== true && world.time >= ai.drankAt + PUTRICIDE.potions.clickedOff && hasAura(drinker, S.drinkMe)) removeAura(world, drinker, S.drinkMe);
+      if (!hasAura(drinker, S.drinkMe)) transform(world, boss, drinker);
+      return;
+    }
+    ai.driver = ai.drankAt = null;
   }
-  if (t >= ai.drankAt + PUTRICIDE.potions.clickedOff && hasAura(driver, S.drinkMe)) removeAura(world, driver, S.drinkMe);
-  if (!hasAura(driver, S.drinkMe)) transform(world, boss, driver);
+  const driver = chooseDriver(world, boss);
+  if (!driver || driver.ai.controlled === true) return;
+  if (driver.move.kind !== "none" || dist(driver.pos, PUTRICIDE.potions.stand) > 1 || !atPotions(driver) || !ableToDrink(driver)) return;
+  driver.facing = Math.PI / 2;
+  takePotion(world, boss, driver);
 }
+const ableToDrink = (unit: Unit): boolean => unit.alive && !holdsControl(unit) && !hasAura(unit, S.tearGasAura);
+function takePotion(world: World, boss: Unit, who: Unit): void {
+  const ai = his(boss);
+  ai.driver = who.id;
+  ai.drankAt = world.time;
+  handOver(world, who);
+  emit(world, { e: "spell", unit: who.id, spell: S.drinkMe, target: who.id });
+  addAura(world, who, S.drinkMe, PUTRICIDE.potions.takes, who);
+}
+
+/**
+ * The table for the human: any player can drink while nobody drives and before phase 3 (spell_putricide_mutation_init, l.1350–1398). In the
+ * script a second drinker is refused only once the first has turned; here from his drinking on [I]. Before the pull it does nothing here: in
+ * the script the summoning pulls him (l.1452) [I].
+ */
+export const use: UseDef = {
+  name: { enGB: "Drink Me!", deDE: "Trink mich!" }, // gameobject_template 201584, gameobject_template_locale
+  near(world, unit) {
+    const boss = him(world);
+    return boss !== undefined && boss.alive && world.combatStart !== null && his(boss).phase !== 3 && his(boss).drankAt === null && !theAbomination(world) && ableToDrink(unit) && atPotions(unit);
+  },
+  wanted(world, unit) {
+    const boss = him(world);
+    return boss !== undefined && his(boss).driver === unit.id && his(boss).drankAt === null && !hasAura(unit, S.transformation);
+  },
+  use(world, unit) { if (use.near(world, unit)) takePotion(world, him(world)!, unit); },
+};
 
 /** Its swings through his armour (10643, as the oozes' nearly) at level 80 (Unit::CalcArmorReducedDamage); the raid's armour debuffs do not count here [I]. */
 const ARMOR = 1 - 10643 / (10643 + 467.5 * 80 - 22167.5);
@@ -691,11 +736,12 @@ const ARMOR = 1 - 10643 / (10643 + 467.5 * 80 - 22167.5);
 function transform(world: World, boss: Unit, driver: Unit): void {
   const ai = his(boss);
   ai.drivenOnce = true;
+  ai.drankAt = null;
   const d = PUTRICIDE.abomination;
   emit(world, { e: "spell", unit: driver.id, spell: S.transformation, target: driver.id });
   addUnit(world, {
     kind: "abomination", name: "Mutated Abomination", level: 80, pos: { ...driver.pos }, z: driver.z ?? floor(driver.pos), facing: driver.facing, combatReach: d.combatReach, runSpeed: d.runSpeed, maxHp: d.health,
-    summoner: driver.id, ai: { script: "abomination", timers: [], energy: 0, ready: 0, nextSwing: world.time + 2000 },
+    summoner: driver.id, power: 0, maxPower: 100, ai: { script: "abomination", timers: [], ready: 0, nextSwing: world.time + 2000, used: {}, slimed: 0, victim: null, spat: 0 },
   });
   addAura(world, driver, S.transformation, Infinity, driver);
   ai.nextPulse = world.time + 2000;
@@ -717,8 +763,62 @@ const SLOW_AT = 14;
 /** How many puddles the driver leaves to grow again [I]. */
 const PUDDLES_KEPT = 2;
 
+type Play = { do: "spit"; prey: Unit } | { do: "eat"; puddle: Puddle } | { do: "attack"; target: Unit };
+/** What the driver does next; `act`: whether its spells are ready. */
+function play(world: World, boss: Unit, beast: Unit, driver: Unit, act: boolean): Play {
+  const state = his(boss), t = world.time, energy = beast.power!;
+  const oozes = inWorld(world).filter((u) => (u.kind === "volatileOoze" || u.kind === "gasCloud") && u.alive);
+  // The cloud runs its victim down unslowed: while one lives or comes, the green one gets only what is left over.
+  const clouds = oozes.some((u) => u.kind === "gasCloud") || state.brewing.some((b) => b.kind === "gasCloud");
+  const prey = oozes.filter((u) => !held(u, S.regurgitatedOoze) && dist(u.pos, beast.pos) <= PUTRICIDE.slow.range && u.target !== null
+    && (u.kind !== "gasCloud" || oozes.length === 1 || energy >= 2 * PUTRICIDE.slow.energy || dist(u.pos, world.units[u.target]!.pos) <= SLOW_AT) && (u.kind === "gasCloud" || energy >= 2 * PUTRICIDE.slow.energy || !clouds))
+    .sort((a, b) => Number(b.kind === "gasCloud") - Number(a.kind === "gasCloud") || a.id - b.id)[0];
+  if (act && prey && energy >= PUTRICIDE.slow.energy) return { do: "spit", prey };
+  // A puddle grows two stacks in three seconds and each four are 4 energy: while there are no more than two, it leaves them their last bite, so
+  // that they feed it on; with more, or with full energy, it eats them up.
+  const lying = state.puddles.filter((p) => t >= p.from), spare = lying.length > PUDDLES_KEPT || energy >= 96;
+  const puddle = lying.filter((p) => spare || p.stacks > PUTRICIDE.eat.stacks).sort((a, b) => dist(a, beast.pos) - dist(b, beast.pos) || a.id - b.id)[0];
+  if (puddle) return { do: "eat", puddle };
+  return { do: "attack", target: oozes.sort((a, b) => dist(a.pos, beast.pos) - dist(b.pos, beast.pos) || a.id - b.id).find((u) => !harmless(driver, u)) ?? boss };
+}
+
+const energize = (beast: Unit, by: number): void => { beast.power = Math.max(0, Math.min(beast.maxPower!, beast.power! + by)); };
+/** Regurgitated Ooze 70539: half speed and damage every 2 s, 20 s long; the professor is immune to the slow. */
+function spit(world: World, beast: Unit, prey: Unit): void {
+  energize(beast, -PUTRICIDE.slow.energy);
+  emit(world, { e: "spell", unit: beast.id, spell: S.regurgitatedOoze, target: prey.id });
+  addAura(world, prey, S.regurgitatedOoze, 20000, beast);
+  if (prey.kind === "boss") { (beast.ai as unknown as AbominationState).spat = world.time + 2000; return; }
+  held(prey, S.regurgitatedOoze)!.speed = -50;
+  oozeOf(prey).spat = world.time + 2000;
+}
+/** Eat Ooze (spell_putricide_eat_ooze, l.1537–1571): four of the puddle's stacks, and at four or fewer it is gone; its effect 1 is the energy. */
+function eat(world: World, boss: Unit, beast: Unit, puddle: Puddle | undefined): void {
+  const state = his(boss);
+  emit(world, { e: "spell", unit: beast.id, spell: S.eatOoze, target: null });
+  energize(beast, PUTRICIDE.eat.energy);
+  if (!puddle) return;
+  if (puddle.stacks <= PUTRICIDE.eat.stacks) state.puddles = state.puddles.filter((p) => p !== puddle);
+  else puddle.stacks -= PUTRICIDE.eat.stacks;
+}
+function hit(world: World): number {
+  const d = PUTRICIDE.abomination;
+  return rollWeapon(world.rng, { base: d.weapon.base, attackPower: d.weapon.attackPower, attackTime: d.attackTime, damageModifier: d.damageModifier[world.difficulty] }) * ARMOR;
+}
+function slash(world: World, beast: Unit, target: Unit): void {
+  emit(world, { e: "spell", unit: beast.id, spell: S.mutatedSlash, target: target.id });
+  applyDamage(world, beast, target, S.mutatedSlash, hit(world));
+}
+const meleeReach = (beast: Unit, target: Unit): number => target.combatReach + beast.combatReach + 4 / 3;
+
+/** Tear Gas holds it too, and in the normal modes until he fights again. */
+function stunned(world: World, boss: Unit, driver: Unit): boolean {
+  const change = his(boss).change;
+  return hasAura(driver, S.tearGasAura) || (change !== null && !isHeroic(world) && change.step !== "tearGas");
+}
+
 /**
- * The driver's play, a named behaviour (docs/TRAINING-DESIGN.md "Honest limit"): Regurgitated Ooze on an ooze that hunts someone once the
+ * The bot driver's play, a named behaviour (docs/TRAINING-DESIGN.md "Honest limit"): Regurgitated Ooze on an ooze that hunts someone once the
  * energy is there, into the nearest puddle to eat it, else at him (Mutated Slash and the swing). One action a second [I].
  */
 export const abominationAI: System = (world) => {
@@ -727,51 +827,98 @@ export const abominationAI: System = (world) => {
   if (!beast) { drink(world, boss); return; }
   const ai = beast.ai as unknown as AbominationState, state = his(boss), t = world.time;
   const driver = state.driver === null ? null : world.units[state.driver]!;
-  if (!driver?.alive) { despawn(world, beast); return; }
-  driver.pos = { ...beast.pos };
-  driver.facing = beast.facing;
-  if (hasAura(driver, S.tearGasAura) || (state.change && !isHeroic(world) && state.change.step !== "tearGas")) { stopMoving(world, beast); return; }
-  const oozes = inWorld(world).filter((u) => (u.kind === "volatileOoze" || u.kind === "gasCloud") && u.alive);
-  // The cloud runs its victim down unslowed: while one lives or comes, the green one gets only what is left over.
-  const clouds = oozes.some((u) => u.kind === "gasCloud") || state.brewing.some((b) => b.kind === "gasCloud");
-  const prey = oozes.filter((u) => !held(u, S.regurgitatedOoze) && dist(u.pos, beast.pos) <= PUTRICIDE.slow.range && u.target !== null
-    && (u.kind !== "gasCloud" || oozes.length === 1 || ai.energy >= 2 * PUTRICIDE.slow.energy || dist(u.pos, world.units[u.target]!.pos) <= SLOW_AT) && (u.kind === "gasCloud" || ai.energy >= 2 * PUTRICIDE.slow.energy || !clouds))
-    .sort((a, b) => Number(b.kind === "gasCloud") - Number(a.kind === "gasCloud") || a.id - b.id)[0];
-  // A puddle grows two stacks in three seconds and each four are 4 energy: while there are no more than two, it leaves them their last bite, so
-  // that they feed it on; with more, or with full energy, it eats them up.
-  const lying = state.puddles.filter((p) => t >= p.from), spare = lying.length > PUDDLES_KEPT || ai.energy >= 96;
-  const puddle = lying.filter((p) => spare || p.stacks > PUTRICIDE.eat.stacks).sort((a, b) => dist(a, beast.pos) - dist(b, beast.pos) || a.id - b.id)[0];
-  const act = t >= ai.ready;
-  if (act && prey && ai.energy >= PUTRICIDE.slow.energy) {
-    ai.energy -= PUTRICIDE.slow.energy;
-    ai.ready = t + 1000;
-    emit(world, { e: "spell", unit: beast.id, spell: S.regurgitatedOoze, target: prey.id });
-    addAura(world, prey, S.regurgitatedOoze, 20000, beast);
-    held(prey, S.regurgitatedOoze)!.speed = -50;
-    oozeOf(prey).spat = t + 2000;
-    return;
-  }
-  if (puddle) {
-    const inside = dist(puddle, beast.pos) <= puddleReach(puddle);
-    if (!inside) { if (beast.move.kind !== "point" || dist(beast.move.to, puddle) > 0.5) movePoint(world, beast, puddle, beast.runSpeed, 1); return; }
+  if (!driver?.alive) { despawn(world, beast); state.driver = null; return; }
+  const byHand = driver.ai.controlled === true, still = stunned(world, boss, driver);
+  // The human's movement is his page's: it goes where he does.
+  if (byHand && !still) { beast.pos = { ...driver.pos }; beast.facing = driver.facing; }
+  else { driver.pos = { ...beast.pos }; driver.facing = beast.facing; }
+  if (still) { stopMoving(world, beast); return; }
+  if (byHand) { swingByHand(world, boss, beast); return; }
+  const act = t >= ai.ready, next = play(world, boss, beast, driver, act);
+  if (next.do === "spit") { ai.ready = t + 1000; spit(world, beast, next.prey); return; }
+  if (next.do === "eat") {
+    const { puddle } = next;
+    if (dist(puddle, beast.pos) > puddleReach(puddle)) { if (beast.move.kind !== "point" || dist(beast.move.to, puddle) > 0.5) movePoint(world, beast, puddle, beast.runSpeed, 1); return; }
     if (beast.move.kind !== "none") stopMoving(world, beast);
-    if (!act) return;
-    ai.ready = t + 1000;
-    // spell_putricide_eat_ooze (l.1537–1571): four stacks, and at four or fewer it is gone.
-    emit(world, { e: "spell", unit: beast.id, spell: S.eatOoze, target: null });
-    ai.energy = Math.min(100, ai.energy + PUTRICIDE.eat.energy);
-    if (puddle.stacks <= PUTRICIDE.eat.stacks) state.puddles = state.puddles.filter((p) => p !== puddle);
-    else puddle.stacks -= PUTRICIDE.eat.stacks;
+    if (act) { ai.ready = t + 1000; eat(world, boss, beast, puddle); }
     return;
   }
-  const target = oozes.sort((a, b) => dist(a.pos, beast.pos) - dist(b.pos, beast.pos) || a.id - b.id).find((u) => !harmless(driver, u)) ?? boss;
-  const reach = target.combatReach + beast.combatReach + 4 / 3;
+  const { target } = next, reach = meleeReach(beast, target);
   if (dist(target.pos, beast.pos) > reach) { movePoint(world, beast, offset(target.pos, angleTo(target.pos, beast.pos), reach - 1), beast.runSpeed, 2); return; }
   if (beast.move.kind !== "none") stopMoving(world, beast);
   beast.facing = angleTo(beast.pos, target.pos);
-  const d = PUTRICIDE.abomination, hit = () => rollWeapon(world.rng, { base: d.weapon.base, attackPower: d.weapon.attackPower, attackTime: d.attackTime, damageModifier: d.damageModifier[world.difficulty] }) * ARMOR;
-  if (act) { ai.ready = t + 1000; emit(world, { e: "spell", unit: beast.id, spell: S.mutatedSlash, target: target.id }); applyDamage(world, beast, target, S.mutatedSlash, hit()); }
-  if (target.alive && t >= ai.nextSwing) { ai.nextSwing = t + d.attackTime; applyDamage(world, beast, target, 0, hit()); }
+  if (act) { ai.ready = t + 1000; slash(world, beast, target); }
+  if (target.alive && t >= ai.nextSwing) { ai.nextSwing = t + PUTRICIDE.abomination.attackTime; applyDamage(world, beast, target, 0, hit(world)); }
+};
+
+// ---- The human at its controls ----
+
+const foe = (unit: Unit | undefined): unit is Unit => unit !== undefined && unit.alive && (unit.kind === "boss" || unit.kind === "volatileOoze" || unit.kind === "gasCloud");
+const driverOf = (world: World, beast: Unit): Unit => world.units[beast.summoner!]!;
+
+/** Its swings (npc_putricide_mutated_abomination, l.880–916): at whom it attacks, while he is in reach and within 60° of where it looks; and the ooze on him. */
+function swingByHand(world: World, boss: Unit, beast: Unit): void {
+  const ai = beast.ai as unknown as AbominationState, t = world.time;
+  if (held(boss, S.regurgitatedOoze) && t >= ai.spat) { ai.spat = t + 2000; applyDamage(world, beast, boss, S.regurgitatedOoze, roll(world, "regurgitated"), { tick: true }); }
+  const victim = ai.victim === null ? undefined : world.units[ai.victim];
+  if (!foe(victim)) { ai.victim = beast.target = null; return; }
+  beast.target = victim.id;
+  const turned = Math.cos(angleTo(beast.pos, victim.pos) - beast.facing) >= 0.5 || dist(victim.pos, beast.pos) <= victim.combatReach;
+  if (!turned || t < ai.nextSwing || dist(victim.pos, beast.pos) > meleeReach(beast, victim)) return;
+  ai.nextSwing = t + PUTRICIDE.abomination.attackTime;
+  applyDamage(world, beast, victim, 0, hit(world));
+}
+
+/**
+ * Why a press would be refused, its cooldown aside (Spell::CheckCast over Spell.dbc): Eat Ooze 70360 needs its CasterAuraSpell 70346, which only a
+ * puddle's pulse leaves on it; Regurgitated Ooze 70539 an enemy within 50 yd (to the edges of both) and 45 energy; Mutated Slash 70542 one in reach.
+ * None asks where it looks (FacingCasterFlags 0) and none has a global cooldown.
+ */
+function refusal(world: World, beast: Unit, spell: number): string | null {
+  const driver = driverOf(world, beast);
+  if (stunned(world, him(world)!, driver)) return "SPELL_FAILED_STUNNED";
+  if (spell === S.eatOoze) return world.time < (beast.ai as unknown as AbominationState).slimed ? null : "SPELL_FAILED_CASTER_AURASTATE";
+  const target = driver.target == null ? undefined : world.units[driver.target];
+  if (!foe(target)) return "SPELL_FAILED_BAD_TARGETS";
+  const reach = spell === S.regurgitatedOoze ? PUTRICIDE.slow.range + target.combatReach + beast.combatReach : meleeReach(beast, target);
+  if (dist(target.pos, beast.pos) > reach) return "SPELL_FAILED_OUT_OF_RANGE";
+  return spell === S.regurgitatedOoze && beast.power! < PUTRICIDE.slow.energy ? "ERR_OUT_OF_ENERGY" : null;
+}
+
+/** RecoveryTime of each of its spells. */
+const COOLDOWN = 1000;
+export const drive: DriveDef = {
+  driven: (world, unit) => { const beast = theAbomination(world); return beast?.summoner === unit.id ? beast : null; },
+  held: (world, beast) => stunned(world, him(world)!, driverOf(world, beast)),
+  /** creature_template_spell 37672: 0 Eat Ooze, 1 Regurgitated Ooze, 2 Mutated Slash. The 25-player one's sixth, Unholy Infusion 71516, belongs to a quest. */
+  spells: [S.eatOoze, S.regurgitatedOoze, S.mutatedSlash],
+  button: (world, beast, spell) => ({ left: Math.max(0, ((beast.ai as unknown as AbominationState).used[spell] ?? 0) - world.time), total: COOLDOWN, refused: refusal(world, beast, spell) }),
+  press(world, beast, spell) {
+    const ai = beast.ai as unknown as AbominationState, boss = him(world)!;
+    if (world.time < (ai.used[spell] ?? 0)) return "SPELL_FAILED_NOT_READY";
+    const refused = refusal(world, beast, spell);
+    if (refused !== null) return refused;
+    ai.used[spell] = world.time + COOLDOWN;
+    if (spell === S.eatOoze) {
+      // The nearest puddle within its radius (SelectTarget, l.1547–1556).
+      eat(world, boss, beast, his(boss).puddles.filter((p) => world.time >= p.from && dist(p, beast.pos) <= PUTRICIDE.eat.range).sort((a, b) => dist(a, beast.pos) - dist(b, beast.pos) || a.id - b.id)[0]);
+      return null;
+    }
+    const target = world.units[driverOf(world, beast).target!]!;
+    if (spell === S.regurgitatedOoze) { spit(world, beast, target); return null; }
+    // AttributesEx 0x200: it starts the attack too.
+    ai.victim = target.id;
+    slash(world, beast, target);
+    return null;
+  },
+  advice(world, beast) {
+    const boss = him(world);
+    if (!boss?.alive || stunned(world, boss, driverOf(world, beast))) return null;
+    const next = play(world, boss, beast, driverOf(world, beast), true);
+    if (next.do === "spit") return { spell: S.regurgitatedOoze, target: next.prey.id, at: null };
+    if (next.do === "eat") return { spell: S.eatOoze, target: null, at: { x: next.puddle.x, y: next.puddle.y } };
+    return { spell: S.mutatedSlash, target: next.target.id, at: null };
+  },
 };
 
 // ---- Him ----

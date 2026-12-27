@@ -41,7 +41,7 @@ import { Overlay } from "./Overlay.ts";
 import { Hud, type SpellInfo } from "./Hud.ts";
 import type { ClientSpell } from "./auraFrames.ts";
 import { installControls } from "./Controls.ts";
-import { Mover } from "../world3d/Mover.ts";
+import { DEFAULT_SPEEDS, Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
 import { creatureWeaponEntries } from "./creatureWeapons.ts";
@@ -50,7 +50,7 @@ import { rotationNotes } from "./adviceWords.ts";
 import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { clientGroundDecal, clientGroundTargeting } from "../engine/clientInput.ts";
-import { applyInputs, movedBy, type Input } from "./inputs.ts";
+import { applyInputs, drivenBy, movedBy, type Input } from "./inputs.ts";
 import { firstSeat } from "./seats.ts";
 import { mayComeBack } from "../engine/ownRules.ts";
 import { attemptSpan, reviewOf, type Review } from "../engine/review.ts";
@@ -265,6 +265,7 @@ async function boot(): Promise<void> {
   adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
   const overlay = new Overlay(view, world, module.room.probe, module);
   if (module.realms) overlay.sees = (phase) => phase === undefined || (phase & (realmOf(module, me)?.phase ?? 1)) !== 0;
+  overlay.guided = () => hud.guided;
   if (me) { adapter.controlled = me.id; overlay.controlled = me.id; overlay.spots = "self"; }
 
   // Spell names and icons from the locale's Spell.dbc (game text from game data, decision 9): actionBar.ts hudSpells.
@@ -398,7 +399,7 @@ async function boot(): Promise<void> {
       // Under a charm of the boss (Dominate Mind) the character is not the player's: no input moves it or casts its spells; the
       // character stays where the engine has it. Under a stun or root it cannot move, under a fear the server moves it; its presses
       // still go out (inputs.ts movedBy).
-      const by = movedBy(me, module.charms);
+      const by = movedBy(me, module.charms, module.incapacitating);
       m.flying = me.fly === true;
       m.speeds.flight = m.flying ? DREAM_SPEED : 7;
       if (by === "charm") {
@@ -407,7 +408,14 @@ async function boot(): Promise<void> {
         return;
       }
       // A Val'kyr's passenger is where she is (a vehicle moves its riders), and looks about freely.
-      if (module.rides?.(w)[me.id] !== undefined) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, z: me.z ?? m.position.z });
+      // At a creature's controls it goes as his Mover goes, at its speed, but for a stun (BossModule.drive).
+      const vehicle = drivenBy(w, me);
+      m.speeds.run = vehicle ? vehicle.runSpeed : DEFAULT_SPEEDS.run;
+      if (vehicle && !module.drive!.held(w, vehicle)) {
+        me.pos = { x: m.position.x, y: m.position.y };
+        me.facing = m.position.facing;
+      }
+      else if (module.rides?.(w)[me.id] !== undefined) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, z: me.z ?? m.position.z });
       else if (by) m.placed({ ...m.position, x: me.pos.x, y: me.pos.y, ...(by === "flee" || by === "confused" || by === "charge" ? { facing: me.facing } : {}) });
       else {
         me.pos = { x: m.position.x, y: m.position.y };
@@ -518,6 +526,7 @@ async function boot(): Promise<void> {
     // The Lich King's ending plays first (scene.ts), with its deaths.
     if (panel && me && !attempt && !world.run!.counting && !endingPlays(world, module) && (fightOver(world) !== null || !mayComeBack(world, me))) endAttempt();
     panel?.endable(!attempt && !world.run!.counting);
+    if (me) adapter.controlled = drivenBy(world, me)?.id ?? me.id;
     adapter.sync(world, now, driver.ahead);
     setProps();
     visuals.sync((x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor, (attacker, swing) => view.swing(attacker, swing), gestures);
@@ -529,7 +538,7 @@ async function boot(): Promise<void> {
     }
     heard = world.events.length;
     if (mover && me) {
-      adapter.steer(me.id, mover.position, mover.flags, now);
+      adapter.steer(adapter.controlled!, mover.position, mover.flags, now);
       view.place(mover.position);
     } else {
       const z = view.groundAt(spot.x, spot.y, module.room.probe) ?? module.room.floor;
@@ -549,8 +558,9 @@ async function boot(): Promise<void> {
   const renderNow = (advanceMs = 0) => {
     const now = performance.now();
     if (advanceMs) driver.advance(advanceMs, now);
+    if (me) adapter.controlled = drivenBy(world, me)?.id ?? me.id;
     adapter.sync(world, now);
-    if (mover && me) { adapter.steer(me.id, mover.position, mover.flags, now); view.place(mover.position); }
+    if (mover && me) { adapter.steer(adapter.controlled!, mover.position, mover.flags, now); view.place(mover.position); }
     overlay.update();
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);

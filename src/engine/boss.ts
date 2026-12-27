@@ -236,6 +236,36 @@ export interface PortalDef {
   seats?(world: World): readonly { unit: Unit; driver: number | null }[];
 }
 
+/**
+ * A creature of the fight a player drives by the client's vehicle bar (VehicleMenuBar.lua: up to VEHICLE_MAX_ACTIONBUTTONS 6 spells in place of
+ * his own bar), for the human's character; a bot's driving is the module's own.
+ */
+export interface DriveDef {
+  /** The unit this player drives now; null: none. */
+  driven(world: World, unit: Unit): Unit | null;
+  /** Whether it stands still whatever its driver does (a stun). */
+  held(world: World, vehicle: Unit): boolean;
+  /** Its spells in the bar's order (creature_template_spell). */
+  spells: readonly number[];
+  /** A button: its cooldown, and the GlobalStrings key a press would be refused with now (null: none). */
+  button(world: World, vehicle: Unit, spell: number): { left: number; total: number; refused: string | null };
+  /** The press; the GlobalStrings key of its refusal, or null once it is done. */
+  press(world: World, vehicle: Unit, spell: number): string | null;
+  /** What the module's own driver would do now: the spell, at whom, and where it has to stand for it. */
+  advice(world: World, vehicle: Unit): { spell: number; target: number | null; at: Vec | null } | null;
+}
+
+/** A thing in the room the human clicks (a gameobject), by F or its button. */
+export interface UseDef {
+  /** gameobject_template.name and its locale row. */
+  name: Words;
+  /** Whether this player can click it now from where he stands. */
+  near(world: World, unit: Unit): boolean;
+  /** Whether the plan has him click it. */
+  wanted(world: World, unit: Unit): boolean;
+  use(world: World, unit: Unit): void;
+}
+
 /** A reaction a placement can name: the capability the engine runs when a pursuit aims at the bot. */
 export interface ReactionDef {
   capability: "disengage" | "flee";
@@ -598,6 +628,12 @@ export interface BossModule {
   tankSlides?: true;
   /** Portals players step through (rules "portal" and "cross"). */
   portals?: PortalDef;
+  /** What a human at the controls of one of the fight's creatures has on his bar. */
+  drive?: DriveDef;
+  /** What a human can click in the room. */
+  use?: UseDef;
+  /** The fight's own buffs a player can click off (BuffButton_OnClick), beside those of the players' spells. */
+  clickedOff?: readonly number[];
   /** How the fight ended where it is not the boss's death (Valithria, healed to full); absent: world.ts fightOver's own answer. */
   over?(world: World): "boss" | "raid" | null;
   /**

@@ -7,10 +7,12 @@ import { inWorld } from "../engine/world.ts";
 import { samePhase } from "../engine/phase.ts";
 import { isAttackable } from "../engine/units.ts";
 import { dist } from "../engine/geometry.ts";
+import { removeAura } from "../engine/combat.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { immobilized } from "../engine/movement.ts";
 import { clientAttack, clientCancelAura, clientEscape, clientPress, clientSpellTargetUnit, clientStopTargeting, clientTarget, clientTargetGround, clientTargetUnit, type PressResult } from "../engine/clientInput.ts";
-import { bossOf } from "../engine/bosses/index.ts";
+import { bossOf, incapacitated } from "../engine/bosses/index.ts";
+import { cancelCast } from "../engine/spells/cast.ts";
 import { useSelfRes } from "../engine/spells/selfRes.ts";
 import { answerResurrect } from "../engine/spells/resurrect.ts";
 import { petAction, petCommand, petReactBuilt, petSetReact, petToggleAutocast } from "../engine/petAI.ts";
@@ -36,7 +38,7 @@ export type Input = { kind: "action"; n: number } | { kind: "target"; unit: numb
   | { kind: "ground"; x: number; y: number }
   /** The right button in targeting mode: SpellStopTargeting (clientStopTargeting) [Owner's request, 18 Dec 2026; the client's right-click path is not traced]. */
   | { kind: "stopTargeting" }
-  /** The portal at hand (BossModule.portals), by F or its button. */
+  /** The portal at hand (BossModule.portals) or the thing in the room he can click (BossModule.use), by F or its button. */
   | { kind: "portal" };
 
 /**
@@ -66,15 +68,16 @@ export function cancellable(me: Unit, spell: number): SpellInfo | null {
  * them with its own result, SPELL_FAILED_STUNNED, through castFailed); "flee" under a fear (SetFeared's MoveFleeing, U l.14013–14022: the
  * server moves it; presses refused with SPELL_FAILED_FLEEING); "confused" under a confuse (SetConfused's MoveConfused and SetClientControl(false),
  * U l.14262–14288: the server walks it; presses refused with SPELL_FAILED_CONFUSED; 17 Dec 2026); "charge" during a charge (MoveCharge, SE l.5190–5191); null when the player's mover moves it. The mover then follows the engine's
- * place (main.ts).
+ * place (main.ts). `holds`: the fight's own auras under which he cannot act (BossModule.incapacitating: impaled, Tear Gas, an Ice Tomb), whose
+ * spells have no record that `immobilized` could read; the bots stand still under them too (bots.ts).
  */
-export function movedBy(me: Unit, charms: readonly number[]): "charm" | "held" | "flee" | "confused" | "charge" | null {
+export function movedBy(me: Unit, charms: readonly number[], holds: readonly number[] = []): "charm" | "held" | "flee" | "confused" | "charge" | null {
   if (charms.some((spell) => me.auras.some((a) => a.spell === spell))) return "charm";
   if (me.move.kind === "flee") return "flee";
   if (me.move.kind === "confused") return "confused";
   // A charge (MoveCharge's spline, spells/charge.ts; 17 Dec 2026): the server's spline moves the client until it ends.
   if (me.move.kind === "point" && me.move.charge !== undefined) return "charge";
-  if (immobilized(me)) return "held";
+  if (immobilized(me) || me.auras.some((a) => holds.includes(a.spell))) return "held";
   return null;
 }
 
@@ -88,12 +91,24 @@ export function movedBy(me: Unit, charms: readonly number[]): "charm" | "held" |
  *   spell waiting for a unit (SpellIsTargeting, 0x7fdcd0) SpellTargetUnit (l.407–408, clientSpellTargetUnit), else TargetUnit (l.412,
  *   clientTargetUnit).
  * - Targeting mode (a press waiting for a unit) shows no error.
+ * - At the controls of a creature (BossModule.drive) the bar is its own (CMSG_PET_CAST_SPELL): his spells, his pet and the portals are out of reach.
  */
 export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: readonly Input[], charms: readonly number[]): string[] {
   if (charms.some((spell) => me.auras.some((a) => a.spell === spell))) return [];
   const errors: string[] = [];
+  // Under such an aura of the fight his cast ends (a stun's CastStop, Unit::_EnterVehicle's InterruptNonMeleeSpells) and no new one begins but
+  // those of SPELL_ATTR5_ALLOW_WHILE_STUNNED, which a rider has no use of either (castable.ts reads only recorded stuns).
+  const stuck = incapacitated(world, me) && !drivenBy(world, me), rides = stuck && bossOf(world.boss!).rides?.(world)[me.id] !== undefined;
+  if (stuck && casterState(me)?.casting) cancelCast(world, me, world.time);
   const shown = (result: PressResult | null) => { if (result && !result.sent && "refused" in result) errors.push(clientError(result.refused)); };
   for (const input of inputs) {
+    const vehicle = drivenBy(world, me);
+    if (vehicle && (input.kind === "action" || input.kind === "pet" || input.kind === "petAutocast" || input.kind === "portal")) {
+      const { spells, press } = bossOf(world.boss!).drive!, spell = input.kind === "action" ? spells[input.n - 1] : undefined;
+      const refused = spell === undefined ? null : press(world, vehicle, spell);
+      if (refused !== null) errors.push(refused);
+      continue;
+    }
     if (input.kind === "tab") {
       const next = nearestEnemy(world, me);
       if (next) clientTarget(world, me, next.id, world.time);
@@ -103,10 +118,12 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
     if (input.kind === "resurrect") { answerResurrect(world, me, input.accept); continue; }
     if (input.kind === "ground") { shown(clientTargetGround(world, me, { x: input.x, y: input.y }, world.time)); continue; }
+    if (input.kind === "portal" && usable(world, me)) { bossOf(world.boss!).use!.use(world, me); continue; }
     if (input.kind === "portal") { const gate = portalAtHand(world, me); if (gate) bossOf(world.boss!).portals!.enter(world, me, gate); continue; }
     if (input.kind === "stopTargeting") { clientStopTargeting(me); continue; }
     if (input.kind === "pet") { petPress(world, me, input.button); continue; }
     if (input.kind === "petAutocast") { petAutocastPress(world, me, input.spell); continue; }
+    if (input.kind === "cancelAura" && bossOf(world.boss!).clickedOff?.includes(input.spell)) { if (me.auras.some((a) => a.spell === input.spell)) removeAura(world, me, input.spell); continue; }
     if (input.kind === "cancelAura") { const info = cancellable(me, input.spell); if (info) clientCancelAura(world, me, info, world.time); continue; }
     if (input.kind === "target") {
       if (casterState(me)?.client.targeting != null) shown(clientSpellTargetUnit(world, me, input.unit, world.time));
@@ -122,6 +139,7 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     }
     const spell = bar.spells[input.n - 1];
     if (spell === undefined) throw new Error(`the action bar has no button ${input.n}`);
+    if (stuck && (rides || !allowedWhileStunned(spell))) { errors.push(rides ? "SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW" : "SPELL_FAILED_STUNNED"); continue; }
     if (bar.pet?.includes(spell)) { petAction(world, me, spell, world.time); continue; }
     // Attack (ActionBar.attack): StartAttack at the selection, an attackable living unit; else nothing.
     if (bar.attack && spell === ATTACK_BUTTON) {
@@ -134,6 +152,9 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
   return errors;
 }
 
+/** SPELL_ATTR5_ALLOW_WHILE_STUNNED (Hand of Freedom, Barkskin; neither Divine Shield nor Ice Block). */
+const allowedWhileStunned = (spell: number): boolean => ((recordOf(spell)?.attributesEx[4] ?? 0) & 0x8) !== 0;
+
 /** The nearest portal the human could take next (rule "portal"), open or about to open, and whether it takes him now. */
 export function portalAhead(world: World, me: Unit): { unit: Unit; opens: number } | null {
   const portals = world.boss === undefined ? undefined : bossOf(world.boss).portals;
@@ -142,6 +163,11 @@ export function portalAhead(world: World, me: Unit): { unit: Unit; opens: number
   return [...portals.now(world), ...seats].filter((g) => samePhase(g.unit, me) && portals.side?.(g.unit.pos) === portals.side?.(me.pos)).sort((a, b) => dist(a.unit.pos, me.pos) - dist(b.unit.pos, me.pos))[0] ?? null;
 }
 const portalAtHand = (world: World, me: Unit): Unit | null => portalAhead(world, me)?.unit ?? null;
+
+/** The creature of the fight the human drives now, or null. */
+export const drivenBy = (world: World, me: Unit): Unit | null => (world.boss === undefined || !me.alive ? null : bossOf(world.boss).drive?.driven(world, me) ?? null);
+/** Whether he can click the room's thing (BossModule.use) now. */
+export const usable = (world: World, me: Unit): boolean => world.boss !== undefined && bossOf(world.boss).use?.near(world, me) === true;
 
 /** Whether the first button bites now. */
 export const biting = (world: World, me: Unit): boolean => world.boss !== undefined && me.alive && bossOf(world.boss).bites?.thirsts(me) === true;

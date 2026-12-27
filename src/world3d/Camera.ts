@@ -10,6 +10,11 @@ import { lookAt, multiply, perspective, type Mat4 } from "./Matrix.ts";
 
 export const CAMERA_FOV_Y = (Math.PI / 2) * 0.6;
 export const PITCH_LIMIT = (89 * Math.PI) / 180;
+/**
+ * The pivot over the feet. The client's own (0x604e00): attachment 17's height at rest and 0.0972, else 0.9 of the collision box's, times the
+ * scale, from 0.8333 up to the unit's collision height less 1/6 (0x718080; a creature's counts as 2.0278 at least): 1.86 for a human man and
+ * for the Mutated Abomination, 0.88 for a cat, 2.37 for a Draenei man. One height for all here.
+ */
 export const PIVOT_HEIGHT = 1.8;
 
 /** Seconds the camera takes back out after a pull-in (Wow.exe float at 0xa4040c: 2.0). */

@@ -18,6 +18,8 @@ export class Overlay {
   /** Which planned spots to show: none, the controlled unit's, or everyone's. */
   spots: "none" | "self" | "all" = "all";
   controlled: number | null = null;
+  /** Whether the player wants hints (the HUD's switch). */
+  guided: () => boolean = () => true;
   /** Whether this page's player sees what is in these phases (absent: every one). */
   sees: (phase: number | undefined) => boolean = () => true;
 
@@ -41,6 +43,13 @@ export class Overlay {
         const order = run.orders[unit.id];
         if (!order) continue;
         const mine = unit.id === this.controlled;
+        // At a creature's controls his place in the raid means nothing: where it should go instead.
+        const vehicle = mine ? this.#module.drive?.driven(this.#world, unit) : null;
+        if (vehicle) {
+          const at = this.guided() ? this.#module.drive!.advice(this.#world, vehicle)?.at : null;
+          if (at) marks.push({ kind: "ring", x: at.x, y: at.y, z: this.#probe, radius: 1.5, color: [0.31, 1, 0.47, 0.95], width: 0.22 });
+          continue;
+        }
         marks.push({ kind: "ring", x: order.spot.x, y: order.spot.y, z: this.#probe, radius: Math.max(0.6, Math.min(order.leash, 3)),
           color: mine ? [0.31, 1, 0.47, 0.95] : [1, 1, 1, 0.35], width: mine ? 0.22 : 0.12 });
       }

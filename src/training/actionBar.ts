@@ -317,13 +317,13 @@ export const raidItemSpells = (spec: string): number[] => [...Object.keys(RAID_C
  * human's bar's spells and the auras its frames show (none for a watcher, `spec` null), the boss's spells (names.ts spellsNamed,
  * which holds the start page's spells), and the raid's boss debuffs (S5a4: the provider table's, data.ts providerDebuffSpells), which
  * the boss and target frames show (Hud.ts shows an aura whose spell is loaded), and (combo trainer T1) the spells the hint line names
- * (adviceWords.ts hintSpells), and (18 Dec 2026) the pet bar's spells of the spec's pet (petHudSpells).
+ * (adviceWords.ts hintSpells), what he can drive and click off in the fight (BossModule.drive, clickedOff), and (18 Dec 2026) the pet bar's spells of the spec's pet (petHudSpells).
  */
 export function hudSpells(module: BossModule, spec: string | null): number[] {
   const bar = spec === null ? null : barOf(spec);
   // The review can name triggered kit spells that have no button (Living Bomb's explosion).
   // The self-resurrection spells, whose names the death dialog's button shows (Hud.ts: HasSoulstone 0x51acd0).
-  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec), ...petHudSpells(spec)]), ...spellsNamed(module),
+  return [...new Set([...(bar?.spells ?? []), ...(bar?.auras ?? []), ...(spec === null ? [] : [...KITS[spec]!, ...hintSpells(spec), ...petHudSpells(spec), ...(module.drive?.spells ?? []), ...(module.clickedOff ?? [])]), ...spellsNamed(module),
     ...providerDebuffSpells(), ...Object.values(FLASK), FISH_FEAST, ...Object.values(SELF_RES), REINCARNATION.spell])];
 }
 

@@ -8524,3 +8524,33 @@ Owner: whoever becomes the abomination does not run to the table to drink the po
 
 A human cannot drink: the vehicle's bar is not built. Where he stands at the table is ours [I]. If the driver dies before he has drunk and only one tank is left, nobody drinks. No AzerothCore
 reference run.
+
+# The Mutated Abomination in the player's hands (27 Dec 2026)
+
+Owner: make it playable, with the potion at the table and its own bar.
+
+## Built
+
+- **The table.** Whoever plays the off tank is sent to it at the pull; F (or the button) beside it drinks, the right click on the buff turns him at once, else he turns after 5 s. Any other player may drink
+  too while nobody drives. A human main tank keeps the boss and the bot off tank drinks (src/engine/bosses/putricide/script.ts `use`, `chooseDriver`).
+- **Its bar** (`drive`, src/training/Hud.ts `#vehicle`): Eat Ooze, Regurgitated Ooze and Mutated Slash on 1 to 3 with their refusals (creature_template_spell 37672, Spell.dbc), its health and energy in the
+  player's frame, and in the order's line what the bot at its controls would do now, as the hints' switch allows. It runs 15.96 yd/s (7 x 2.28).
+- **It ends** as phase 3 begins, or with its driver's death. The client gives no way to leave it (seat 6966).
+
+## Found on the way
+
+- **A human under the fight's own stuns** (impaled by a Bone Spike, Tear Gas, an Ice Tomb, the Lich King's Harvest Soul, Vile Gas) could walk and cast on, because their spells have no record
+  that the movement and cast checks read. Now he stands and his casts end, but for the spells a stun allows (src/training/inputs.ts `movedBy`, `applyInputs`).
+- The raid frames broke off with an error when a player put one of the fight's auras on himself, as the potion's.
+- The announcements showed the client's colour and picture codes as text (src/training/markup.ts).
+
+## Checked
+
+- On the training page (10N, seed 7, as the Blood Death Knight), stepped by a script that pressed only the keys the hint named: drunk with F, turned by the right click, 35 times eaten, once spat, 46 times
+  slashed, and himself again in phase 3, nobody dead until then. As a mage: held in the Tear Gas, the announcements in colour.
+- Bots alone play as before: the first 200 s on seeds 7 and 8 in 10N, 25N and 25H are the same event for event in the old and the new state.
+- The whole suite: 3931 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "A human as the abomination". Nobody has played it with mouse and keyboard at full speed. Of the other stuns only Tear Gas was looked at in the browser. No AzerothCore reference run.

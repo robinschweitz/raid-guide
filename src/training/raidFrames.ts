@@ -24,14 +24,16 @@ function isHot(spell: number): boolean {
   return record.effects.some((e) => e.effect === EFFECT.APPLY_AURA && e.aura === PERIODIC_HEAL);
 }
 
+const NONE: ReadonlySet<number> = new Set();
 /**
  * `caster`'s auras on `member` whose spell is a HoT, still running at `at` (until after it), in `order`'s order (the bar's); a HoT of
- * his not in `order` comes after them, by spell id.
+ * his not in `order` comes after them, by spell id. `fight`: the boss module's own spells, which no record tells of and no HoT is among (a
+ * potion he drank himself).
  */
-export function ownHots(member: Unit, caster: number, at: number, order: readonly number[]): HotView[] {
+export function ownHots(member: Unit, caster: number, at: number, order: readonly number[], fight: ReadonlySet<number> = NONE): HotView[] {
   const rank = (spell: number) => { const i = order.indexOf(spell); return i < 0 ? order.length : i; };
   return member.auras
-    .filter((a) => a.source === caster && a.until > at && isHot(a.spell))
+    .filter((a) => a.source === caster && a.until > at && !fight.has(a.spell) && isHot(a.spell))
     .sort((a, b) => rank(a.spell) - rank(b.spell) || a.spell - b.spell)
     .map((a) => ({ spell: a.spell, left: a.until - at, stacks: a.stacks ?? 1 }));
 }
@@ -60,8 +62,8 @@ export function absorbLeft(aura: Aura): number | null {
  * shows a count. Without `bar.raid`, his own HoTs (ownHots, S3c2), their stacks above 1. With it, his own HoTs the list does not name come
  * after its entries (18 Dec 2026: a Restoration Shaman's Earthliving beside the listed Riptide and Earth Shield).
  */
-export function raidAuras(member: Unit, me: number, at: number, bar: ActionBar): RaidAuraView[] {
-  if (!bar.raid) return ownHots(member, me, at, bar.spells).map((h) => ({ spell: h.spell, left: h.left, text: h.stacks > 1 ? String(h.stacks) : "" }));
+export function raidAuras(member: Unit, me: number, at: number, bar: ActionBar, fight: ReadonlySet<number> = NONE): RaidAuraView[] {
+  if (!bar.raid) return ownHots(member, me, at, bar.spells, fight).map((h) => ({ spell: h.spell, left: h.left, text: h.stacks > 1 ? String(h.stacks) : "" }));
   const out: RaidAuraView[] = [];
   for (const entry of bar.raid) {
     const aura = member.auras.find((a) => a.spell === entry.spell && a.until > at && (entry.anyCaster === true || a.source === me));
@@ -71,7 +73,7 @@ export function raidAuras(member: Unit, me: number, at: number, bar: ActionBar):
     const text = absorb !== null ? (absorb > 0 ? String(Math.trunc(absorb)) : "") : count > 1 ? String(count) : "";
     out.push({ spell: aura.spell, left: aura.until - at, text });
   }
-  for (const h of ownHots(member, me, at, bar.spells)) {
+  for (const h of ownHots(member, me, at, bar.spells, fight)) {
     if (bar.raid.some((e) => e.spell === h.spell)) continue;
     out.push({ spell: h.spell, left: h.left, text: h.stacks > 1 ? String(h.stacks) : "" });
   }

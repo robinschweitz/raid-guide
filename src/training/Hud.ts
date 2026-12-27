@@ -9,6 +9,7 @@
 // shows the client's targeting cursor. The human's pet (18 Dec 2026, petBar.ts): its frame under the player's and its bar above the action bar,
 // for any pet kind.
 
+import { textParts } from "./markup.ts";
 import { bossFor, bossUnit, inWorld } from "../engine/world.ts";
 import type { World, Unit } from "../engine/types.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
@@ -29,7 +30,7 @@ import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
 import { unitDef } from "../engine/units.ts";
 import { bossOf } from "../engine/bosses/index.ts";
-import { biting, portalAhead } from "./inputs.ts";
+import { biting, drivenBy, portalAhead, usable } from "./inputs.ts";
 import { skippable } from "../engine/scene.ts";
 import { LABELS as TACTICS_LABELS } from "../tactics/labels.ts";
 import { HINT_WORDS, hintLine, shownDecision } from "./adviceWords.ts";
@@ -41,8 +42,8 @@ import { PET_NAME_KEY, PET_TEXTURE_KEY, petBarOf, petButtonStates, petFrameOf, t
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
 const LABELS: Record<ClientLocale, Record<string, string>> = {
-  enGB: { yourSpot: "Your place", onSpot: "on your place", away: "yd off", assistFull: "Full", assistHints: "Hints only", assistNone: "None (exam)", skipScene: "Skip" },
-  deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben", assistFull: "Voll", assistHints: "Nur Hinweise", assistNone: "Keine (Prüfung)", skipScene: "Überspringen" },
+  enGB: { yourSpot: "Your place", onSpot: "on your place", away: "yd off", yards: "yd", clickOff: "right-click the buff to turn now", assistFull: "Full", assistHints: "Hints only", assistNone: "None (exam)", skipScene: "Skip" },
+  deDE: { yourSpot: "Dein Platz", onSpot: "auf deinem Platz", away: "m daneben", yards: "m", clickOff: "Rechtsklick auf den Buff verwandelt dich sofort", assistFull: "Voll", assistHints: "Nur Hinweise", assistNone: "Keine (Prüfung)", skipScene: "Überspringen" },
 };
 
 /** A spell's name and icon from the locale's Spell.dbc; `record`: the gateway's whole record (the aura frames read it: SpellRecords.ts). */
@@ -144,7 +145,7 @@ const CSS = `
 #hud .offer button { font: 14px system-ui, sans-serif; margin: 10px 6px 0; padding: 6px 16px; background: #2a2418; color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
 #hud .bite { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
 #hud .bite button { font: 16px system-ui, sans-serif; padding: 10px 20px; background: rgba(60,8,12,.9); color: #ffd6d6; border: 1px solid #c03040; border-radius: 6px; cursor: pointer; }
-#hud .selfres { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); }
+#hud .selfres { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); }
 #hud .skip { position: absolute; right: 14px; bottom: 112px; }
 #hud .skip button, #hud .selfres button { font: 14px system-ui, sans-serif; padding: 8px 18px; background: rgba(10,12,16,.85); color: #ffd100; border: 1px solid #7a6a2a; border-radius: 6px; cursor: pointer; }
 #hud .action .count { position: absolute; bottom: 1px; right: 3px; font-size: 11px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -220,6 +221,7 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
   #hud .soundrow { bottom: calc(26px + var(--bar, 110px)); }
   #hud .assist { bottom: calc(58px + var(--bar, 110px)); }
   #hud .skip { bottom: calc(124px + var(--bar, 110px)); }
+  #hud:has(.actions.driving) .attempt-end { bottom: 40px; }
 }
 #hud .assist button { font: 12px system-ui, sans-serif; padding: 3px 8px; background: rgba(10,12,16,.7); color: #ccc; border: 1px solid #3a3f4a; border-radius: 5px; cursor: pointer; }
 #hud .assist button[aria-pressed="true"] { color: #3cf06e; border-color: #3cf06e; }
@@ -235,6 +237,7 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .petpower.energypet > i { background: linear-gradient(#ffff50, #b8b800); }
 /* The pet bar (PetActionBarFrame.xml l.4–6: 30 × 30 buttons, 8 apart). */
 #hud .actions .petrow { gap: 8px; }
+#hud .actions.driving .row:not(.vehiclerow) { display: none !important; }
 #hud .action.petaction { width: 30px; height: 30px; border-radius: 4px; }
 #hud .action.petaction.checked { box-shadow: inset 0 0 0 2px #ffe36a; }
 #hud .action.petaction.flashing { animation: pet-flash 1s step-end infinite; }
@@ -282,6 +285,8 @@ export class Hud {
   /** The dispel types the human's bar removes (auraFrames.ts ownDispels): his raid rows highlight them. */
   readonly #dispels: ReadonlySet<number>;
   readonly #bar: ActionBar | null;
+  /** The boss module's own spells. */
+  #fight: ReadonlySet<number> | undefined;
 
   readonly #options: HudOptions;
   readonly #iconCache = new Map<string, Promise<string | undefined>>();
@@ -431,6 +436,12 @@ export class Hud {
     petRow.addEventListener("contextmenu", (event) => event.preventDefault());
     bar.prepend(petRow);
     this.#els.petRow = petRow;
+    // The bar of the creature he drives, in place of the others (BossModule.drive; VehicleMenuBar.lua: ACTIONBUTTON1–6 press its buttons).
+    const vehicleRow = document.createElement("div");
+    vehicleRow.className = "row vehiclerow";
+    vehicleRow.style.display = "none";
+    bar.append(vehicleRow);
+    this.#els.vehicleRow = vehicleRow;
     const clickedRows: HTMLDivElement[] = [];
     const clickedRow = (n: number): HTMLDivElement => {
       while (clickedRows.length <= n) { const row = document.createElement("div"); row.className = "row"; petRow.after(row); clickedRows.push(row); }
@@ -461,6 +472,21 @@ export class Hud {
     this.#els.errors!.prepend(div);
     this.#errors.unshift({ el: div, until: now + ERROR_LINE.duration });
     for (const old of this.#errors.splice(ERROR_LINE.lines)) old.el.remove();
+  }
+
+  /** A server text with its colours and textures (markup.ts). */
+  #say(line: HTMLElement, text: string): void {
+    for (const part of textParts(text)) {
+      const el = document.createElement("icon" in part ? "img" : "span");
+      if ("icon" in part) {
+        el.style.cssText = `height: ${part.height || 16}px; vertical-align: middle;`;
+        void this.#options.iconUrl(part.icon).then((url) => { if (url) (el as HTMLImageElement).src = url; });
+      } else {
+        el.textContent = part.text;
+        if (part.color) el.style.color = part.color;
+      }
+      line.append(el);
+    }
   }
 
   #setIcon(el: HTMLElement, spell: number): void {
@@ -673,9 +699,13 @@ export class Hud {
       (player.querySelector(".name") as HTMLElement).innerHTML = `<span style="color:${CLASS_COLOR[me.cls ?? ""]}">${me.name}</span><span>${fmt(me.hp)}</span>`;
       bar(player, ".hp", me.hp, me.maxHp, `${Math.round((me.hp / me.maxHp) * 100)} %`);
       this.#els.selfres!.hidden = me.alive || me.selfRes === undefined;
-      const ahead = portalAhead(world, me);
-      this.#els.portal!.hidden = !ahead;
-      if (ahead) {
+      const vehicle = drivenBy(world, me);
+      const ahead = vehicle ? null : portalAhead(world, me), use = !vehicle && usable(world, me) ? bossOf(world.boss!).use! : null;
+      this.#els.portal!.hidden = !ahead && !use;
+      if (use) {
+        const text = `[F] ${use.name[this.#options.locale]}`, button = this.#els.portal!.querySelector("button")!;
+        if (button.textContent !== text) button.textContent = text;
+      } else if (ahead) {
         const spell = this.#spells.get(bossOf(world.boss!).portals!.spell)?.name, wait = Math.ceil((ahead.opens - world.time) / 1000);
         if (spell === undefined) throw new Error("the portal's Spell.dbc record is not loaded (its module's show.hud)");
         const text = `[F] ${spell}${wait > 0 ? ` (${wait})` : ""}`, button = this.#els.portal!.querySelector("button")!;
@@ -723,12 +753,14 @@ export class Hud {
       const order = world.run?.orders[me.id];
       const order_ = this.#els.order!;
       order_.hidden = !order;
-      if (order) {
+      if (order && !vehicle) {
         const off = dist(me.pos, order.spot);
         const words = order.rule
           ? world.playbook?.mechanics?.find((m) => m.id === order.rule)?.notes
           : world.playbook?.phases.find((p) => p.id === order.stage)?.places[order.slot]?.notes;
-        const note = words?.[this.#options.locale] ?? "";
+        const wanted = bossOf(world.boss!).use;
+        const drunk = me.auras.some((a) => bossOf(world.boss!).clickedOff?.includes(a.spell));
+        const note = drunk ? this.#labels.clickOff : wanted?.wanted(world, me) ? wanted.name[this.#options.locale] : words?.[this.#options.locale] ?? "";
         order_.textContent = `${this.#labels.yourSpot}: ${off <= order.leash ? this.#labels.onSpot : `${off.toFixed(0)} ${this.#labels.away}`}${note ? ` — ${note}` : ""}`;
       }
     }
@@ -785,7 +817,7 @@ export class Hud {
       const e = raid.children[i] as HTMLElement;
       e.classList.toggle("selected", me?.target === m.id);
       if (me && this.#bar) {
-        this.#hots(e.querySelector(".hots") as HTMLElement, raidAuras(m, me.id, world.time, this.#bar));
+        this.#hots(e.querySelector(".hots") as HTMLElement, raidAuras(m, me.id, world.time, this.#bar, this.#fight ??= new Set(Object.values(bossOf(world.boss!).spells))));
         this.#raidDebuffs(e, world, m);
       }
       (e.firstElementChild as HTMLElement).style.width = `${(m.hp / m.maxHp) * 100}%`;
@@ -830,8 +862,8 @@ export class Hud {
       const line = text[this.#options.locale];
       const speaker = text.speaker?.[this.#options.locale] ?? this.#options.nameOf(world.units[event.unit]!);
       const div = document.createElement("div");
-      if (text.type === 41 || text.type === 16) { div.className = "emote"; div.textContent = line.replace("%s", speaker); }
-      else { div.className = "yell"; div.textContent = (this.#options.strings.get(text.type === 14 ? "CHAT_MONSTER_YELL_GET" : "CHAT_MONSTER_SAY_GET") ?? "%s: ").replace("%s", speaker) + line; }
+      if (text.type === 41 || text.type === 16) { div.className = "emote"; this.#say(div, line.replace("%s", speaker)); }
+      else { div.className = "yell"; this.#say(div, (this.#options.strings.get(text.type === 14 ? "CHAT_MONSTER_YELL_GET" : "CHAT_MONSTER_SAY_GET") ?? "%s: ").replace("%s", speaker) + line); }
       this.#els.chat!.append(div);
       this.#chat.push({ el: div, until: now + 6000 });
       if (text.sound) this.#options.voice?.(text.sound);
@@ -841,6 +873,7 @@ export class Hud {
     for (const line of this.#errors) if (now > line.until) { line.el.style.opacity = "0"; if (now > line.until + 700) line.el.remove(); }
     this.#errors = this.#errors.filter((line) => now <= line.until + 700);
     if (me) this.#advise(world, me);
+    this.#vehicle(world, me, now);
   }
 
   /**
@@ -874,6 +907,61 @@ export class Hud {
     hint.textContent = line.text;
     const notes = line.entry ? options!.notes.get(line.entry)?.[this.#options.locale] : undefined;
     hint.title = notes ? fillNames(notes, { spell: spellName, creature: (entry) => { throw new Error(`a rotation note names creature ${entry}: not built`); } }) : "";
+  }
+
+  /** Whether the player wants hints (the marks on the floor follow it). */
+  get guided(): boolean { return this.#assist !== "none"; }
+
+  /**
+   * At the controls of a creature of the fight (inputs.ts drivenBy): its buttons in place of his bars (BonusActionBarFrame's in VehicleMenuBar.lua),
+   * its name, health and power in his frame (PlayerFrame_ToVehicleArt, PlayerFrame.lua), and in the order's line what the bot at its controls would
+   * do now, as the hints' switch allows.
+   */
+  #vehicle(world: World, me: Unit | undefined, now: number): void {
+    const vehicle = me ? drivenBy(world, me) : null, row = this.#els.vehicleRow!;
+    row.parentElement!.classList.toggle("driving", vehicle !== null);
+    row.style.display = vehicle ? "" : "none";
+    if (!vehicle) return;
+    const drive = bossOf(world.boss!).drive!, locale = this.#options.locale;
+    if (row.childElementCount !== drive.spells.length) {
+      row.innerHTML = "";
+      drive.spells.forEach((spell, i) => {
+        const button = document.createElement("div");
+        button.className = "action";
+        button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]!.label}</div><div class="left"></div>`;
+        button.title = this.#spells.get(spell)?.name ?? "";
+        this.#setIcon(button, spell);
+        button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onAction?.(i + 1); });
+        row.append(button);
+      });
+    }
+    const advice = this.guided ? drive.advice(world, vehicle) : null;
+    drive.spells.forEach((spell, i) => {
+      const button = row.children[i] as HTMLElement, state = drive.button(world, vehicle, spell), far = state.refused === "SPELL_FAILED_OUT_OF_RANGE";
+      (button.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${(state.left / state.total) * 360}deg`);
+      button.classList.toggle("unusable", state.refused !== null && !far);
+      button.classList.toggle("far", far);
+      button.classList.toggle("advised", advice?.spell === spell);
+      button.classList.toggle("flash", (this.#flash.get(i + 1) ?? 0) > now);
+    });
+    const player = this.#els.player!, fill = (selector: string, value: number, max: number, text: string) => {
+      const bar = player.querySelector(selector) as HTMLElement;
+      bar.style.display = "";
+      (bar.firstElementChild as HTMLElement).style.width = `${max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0}%`;
+      bar.querySelector("span")!.textContent = text;
+    };
+    for (const own of [".rp", ".runes", ".pmana", ".rage", ".combo"]) (player.querySelector(own) as HTMLElement).style.display = "none";
+    (player.querySelector(".name > span") as HTMLElement).textContent = this.#options.nameOf(vehicle);
+    (player.querySelector(".name > span + span") as HTMLElement).textContent = `${Math.round(vehicle.hp / 1000)}k`;
+    fill(".hp", vehicle.hp, vehicle.maxHp, `${Math.round((vehicle.hp / vehicle.maxHp) * 100)} %`);
+    fill(".penergy", vehicle.power ?? 0, vehicle.maxPower ?? 0, `${vehicle.power ?? 0} / ${vehicle.maxPower ?? 0}`);
+    this.#els.hint!.hidden = true;
+    const line = this.#els.order!;
+    line.hidden = !advice || this.#assist !== "full";
+    if (line.hidden || !advice) return;
+    const whom = advice.target === null ? undefined : world.units[advice.target], off = advice.at ? dist(vehicle.pos, advice.at) : 0;
+    const text = `[${drive.spells.indexOf(advice.spell) + 1}] ${this.#spells.get(advice.spell)?.name ?? ""}${whom ? `: ${this.#options.nameOf(whom)}` : ""}${off > 2.5 ? ` — ${off.toFixed(0)} ${LABELS[locale].yards}` : ""}`;
+    if (line.textContent !== text) line.textContent = text;
   }
 
   /**
