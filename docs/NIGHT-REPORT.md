@@ -8554,3 +8554,42 @@ Owner: make it playable, with the potion at the table and its own bar.
 ## Gaps and not verified
 
 docs/GAPS.md, "A human as the abomination". Nobody has played it with mouse and keyboard at full speed. Of the other stuns only Tear Gas was looked at in the browser. No AzerothCore reference run.
+
+# The tactics editor made easy (27 Dec 2026)
+
+Owner: the editor is hard to use; creating and changing tactics should be very easy and intuitive. Discuss better designs with Fable and test them.
+
+## The decision [I]
+
+**Fable could not be asked**: the model refused every call for want of usage credits. The designs below were weighed by Claude alone, on paper and from the playbooks' data; only the chosen one was built and tried.
+
+- **The old editor, measured** (Lady Deathwhisper 25H, 1440 x 900): the left column was 8297 px tall in a view of 707 px, "+ New rule" stood below 65 rules, a new rule had no group and
+  a default nobody asked for, its form had 29 controls, its place could be set in numbers only, and nothing said what a change had done to the fight.
+- **A, sentence cards**: every rule as "When, who, what". Easy to read; 65 of them in one list stay hard to find one's way in.
+- **B, everything on the map**: good for places, no use for spells (38 of the Lich King's 39 rules cast one).
+- **C, the fight as a board**: the orders under the moment they hold in. Easy to find; the long form stays.
+- **Chosen**: C's board on the left, A's sentence instead of the form on the right, B's dragging for every order that names a place.
+
+## Built
+
+- **The board** (src/tactics/orders.ts `boardOf`, Lists.ts): stages in the fight's order, then the other signs, each with its orders; search; orders of other modes only counted. The raid's setup is on a side of its own.
+- **"+ New order"** (NewOrder.ts, Picker.ts): when, who, what, chosen from tiles with the game's icons and names. A new order stands before the others, so it does what it says. The place starts where the group stands
+  at that moment, and the timeline goes there.
+- **An order** (OrderPanel.ts) is a sentence; when, who and what are changed by clicks. The rarer fields are under "More settings". A place is dragged on the map.
+- **Before and now** over the timeline: how the fight ended before the last change and after it, and "Undo this change". One fight each; "Test 10 seeds" is still the proof.
+- The playbooks' format is unchanged and no playbook was edited.
+
+## Found on the way
+
+- Titles with a spell's name in them ("{spell:64843}") were shown raw. The panel broke off with an error when a rule moved a bot because of a player (Putricide). Its reason always claimed
+  that the bot goes to a unit out of its reach, also when it ran away from one.
+
+## Checked
+
+- In the editor: a place for the ranged in phase 2 (Lady 25H), a spell below 30 % boss health (Saurfang 10H: five clicks and the spell), spreading in Bone Storm (Marrowgar 10N: six clicks, the result after about 3 s), dragging
+  a place, search, changing groups, copy, delete, undo, Escape. Every row of all 13 bosses was clicked once (one mode each, German or English): no raw name, no error, no unwanted change.
+- The whole suite: 3941 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The easy editor". Nobody but Claude has used it. In 25-player heroic fights the comparison takes 20 to 35 s.

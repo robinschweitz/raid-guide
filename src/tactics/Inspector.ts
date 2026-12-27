@@ -4,7 +4,7 @@
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Slot, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
-import { raiseOwnRule, raiseSlot, removeOwnRule, removeSlot, slotUsers } from "./editing.ts";
+import { raiseSlot, removeSlot, slotUsers } from "./editing.ts";
 import { blessingView, halfMissing, healPoolChoice, removeRule, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
   shareOfPercent, textsMissing, threatChoice, tidyBuffs } from "./editing.ts";
 import { BLESSING_SPELLS, defaultJudgement, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
@@ -26,10 +26,11 @@ import { gearTierOf } from "../training/Gear.ts";
 import { lookFor } from "../training/Looks.ts";
 import type { RaidMember } from "../engine/raid.ts";
 import { RotationTab } from "./RotationTab.ts";
-import { RULE_CONDITIONS, RULE_VICTIMS, type RuleConditionKind } from "../engine/ownRules.ts";
-import type { RuleCondition } from "../engine/playbook.ts";
-import { assignedSlots } from "../engine/director.ts";
-import { KITS, specKey } from "../engine/character/specs.ts";
+import { newOrder, whereNow } from "./NewOrder.ts";
+import { OrderPanel } from "./OrderPanel.ts";
+import type { Picker } from "./Picker.ts";
+import { Icons } from "./Icons.ts";
+import { namesOf, slotIcon } from "./vocabulary.ts";
 import { AUTO_ATTACK } from "../engine/spells/melee.ts";
 
 const MODES: Placement["mode"][] = ["fixed", "boss", "spread", "each", "stay", "same", "same-phase", "pull"];
@@ -42,11 +43,20 @@ export class Inspector {
   readonly #tabs: HTMLElement;
   readonly #body: HTMLElement;
   readonly #rotation: RotationTab;
+  readonly #order: OrderPanel;
+  readonly #picker: Picker;
+  /** Whether "More settings" of a place is open; kept from group to group. */
+  #moreOpen = false;
   #tab: Tab = "order";
 
-  constructor(root: HTMLElement, editor: Editor) {
+  constructor(root: HTMLElement, editor: Editor, picker: Picker) {
     this.#editor = editor;
+    this.#picker = picker;
     this.#rotation = new RotationTab(editor);
+    this.#order = new OrderPanel(editor, picker, {
+      field: (box, label, input) => this.#field(box, label, input), number: (value, set, step) => this.#number(value, set, step),
+      select: (options, value, set) => this.#select(options, value, set), words: (box, label, get, set, area) => this.#words(box, label, get, set, area),
+    });
     const l = editor.l;
     root.innerHTML = `<div class="tabs"><button data-tab="order"></button><button data-tab="texts"></button><button data-tab="results"></button><button data-tab="meter"></button><button data-tab="rotation"></button></div><div class="tab-body"></div>`;
     this.#tabs = root.querySelector(".tabs")!;
@@ -156,7 +166,7 @@ export class Inspector {
    */
   #renderWho(box: HTMLElement, slot: Slot): void {
     const e = this.#editor, g = e.l.group;
-    const details = document.createElement("details"); details.className = "who"; details.open = true;
+    const details = document.createElement("details"); details.className = "who";
     const summary = document.createElement("summary"); summary.textContent = g.heading;
     details.append(summary);
     box.append(details);
@@ -205,21 +215,44 @@ export class Inspector {
     if (e.threat) { this.#renderThreat(box); return; }
     if (e.member !== null) { this.#renderMember(box); return; }
     if (e.target !== null) { this.#renderTarget(box); return; }
-    if (e.own) { this.#renderOwn(box); return; }
+    const own = e.own ? e.book.rules?.find((r) => r.id === e.own) : undefined;
+    if (own) {
+      this.#order.render(box, own);
+      const why = document.createElement("div"); why.className = "whys"; box.append(why);
+      this.renderWhy();
+      return;
+    }
     if (e.rule) { this.#renderRule(box); return; }
     const phase = e.phase();
     if (!phase) return;
-    const head = document.createElement("div");
-    head.className = "why";
-    head.innerHTML = `<b></b> · <span></span>`;
-    head.querySelector("b")!.textContent = e.slotLabel(e.slot);
-    head.querySelector("span")!.textContent = e.stageLabel(phase.id);
-    box.append(head);
+    // Which stage, and its groups to pick from: the group's ring on the map is dragged to its place.
+    const w = l.board;
+    const head = document.createElement("div"); head.className = "order-sentence";
+    head.textContent = `${e.stageLabel(phase.id)} · ${w.places}`;
+    const tip = document.createElement("div"); tip.className = "hint"; tip.textContent = w.placesHint;
+    const groups = document.createElement("div"); groups.className = "chips";
+    for (const s of e.book.slots) {
+      const b = document.createElement("button"); b.className = "order-chip"; b.setAttribute("aria-pressed", String(s.id === e.slot));
+      const icon = slotIcon(e, s.who); if (icon) b.append(Icons.element(icon, 18));
+      const text = document.createElement("span"); text.textContent = e.slotLabel(s.id); b.append(text);
+      b.addEventListener("click", () => e.selectSlot(s.id));
+      groups.append(b);
+    }
+    const more = document.createElement("button"); more.className = "add wide"; more.textContent = w.addFor.replace("{slot}", e.slotLabel(e.slot));
+    more.addEventListener("click", () => newOrder(e, this.#picker, [e.slot]));
+    box.append(head, tip, groups, more);
     // A healer slot's pool holds in every stage (the playbook's healPool, S3c1).
     const slot = e.book.slots.find((s) => s.id === e.slot);
-    if (slot) this.#renderWho(box, slot);
-    if (slot?.who.role === "healer") this.#renderHealPool(box, slot);
-    const field = (label: string, input: HTMLElement) => this.#field(box, label, input);
+    // The rarer fields and what the group is in every stage come last, folded.
+    const rare = document.createElement("details"); rare.className = "more"; rare.open = this.#moreOpen;
+    rare.addEventListener("toggle", () => { this.#moreOpen = rare.open; });
+    const rareTitle = document.createElement("summary"); rareTitle.textContent = w.more; rare.append(rareTitle);
+    const last = () => {
+      if (rare.childElementCount > 1) box.append(rare);
+      if (slot) this.#renderWho(box, slot);
+      if (slot?.who.role === "healer") this.#renderHealPool(box, slot);
+    };
+    const field = (label: string, input: HTMLElement) => this.#field(rare, label, input);
     const number = (value: number | undefined, set: (v: number | undefined) => void, step = 0.1) => this.#number(value, set, step);
     const select = (options: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => this.#select(options, value, set);
 
@@ -228,20 +261,27 @@ export class Inspector {
     if (takesLead) field(l.lead, number(phase.lead, (v) => { if (v === undefined) delete phase.lead; else phase.lead = v; }, 1));
 
     const place = phase.places[e.slot];
-    const modeOptions: [string, string][] = [["", `— ${l.noOrder}`], ...MODES.map((m): [string, string] => [m, l.modes[m]])];
-    field(l.mode, select(modeOptions, place?.mode ?? "", (v) => {
-      if (!v) { delete phase.places[e.slot]; return; }
-      const next: Placement = { mode: v as Placement["mode"] };
+    const setMode = (v: Placement["mode"]) => {
+      const next: Placement = { mode: v };
       if (place?.notes) next.notes = place.notes;
-      if (v === "fixed") next.at = [e.book.middle[0], e.book.middle[1]];
+      if (v === "fixed") next.at = whereNow(e, [e.slot]);
       if (v === "boss") { next.distance = 5; next.angle = 180; }
       if (v === "same") next.as = e.book.slots.find((s) => s.id !== e.slot)?.id ?? e.slot;
       if (v === "same-phase") next.phase = e.book.phases.find((p) => p.id !== phase.id)?.id ?? phase.id;
       if (v === "spread") { next.center = "boss"; next.distance = 0; next.angle = 0; next.radius = 8; }
       if (v === "each") next.spots = e.memberSpotsNow();
       phase.places[e.slot] = next;
-    }));
-    if (!place) return;
+    };
+    const modes = document.createElement("div"); modes.className = "chips";
+    const chosen = (label: string, on: boolean, press: () => void) => {
+      const b = document.createElement("button"); b.className = "order-chip"; b.textContent = label; b.setAttribute("aria-pressed", String(on));
+      b.addEventListener("click", () => { if (!on) e.edit(press); });
+      modes.append(b);
+    };
+    for (const m of MODES) chosen(m in w.placeModes ? w.placeModes[m as keyof typeof w.placeModes] : l.modes[m], place?.mode === m, () => setMode(m));
+    chosen(l.noOrder, !place, () => { delete phase.places[e.slot]; });
+    this.#field(box, w.place, modes);
+    if (!place) { last(); return; }
 
     if (place.mode === "fixed") {
       const pair = document.createElement("div"); pair.className = "pair";
@@ -259,21 +299,21 @@ export class Inspector {
     }
     if (place.mode === "spread") {
       field(l.center, select([["boss", l.centerBoss], ["point", l.centerPoint]], place.center ?? "point", (v) => { place.center = v as "boss" | "point"; }));
-      field(l.radius, number(place.radius, (v) => { place.radius = v ?? 0; }));
+      this.#field(box, l.radius, number(place.radius, (v) => { place.radius = v ?? 0; }));
     }
     if (place.mode === "boss" || (place.mode === "spread" && place.center === "boss")) {
       field(l.distance, number(place.distance, (v) => { place.distance = v ?? 0; }));
       field(l.angle, number(place.angle, (v) => { place.angle = v ?? 0; }, 1));
     }
-    if (place.mode === "same") field(l.as, select(e.book.slots.filter((s) => s.id !== e.slot).map((s): [string, string] => [s.id, e.slotLabel(s.id)]), place.as ?? "", (v) => { place.as = v; }));
-    if (place.mode === "same-phase") field(l.phase, select(e.book.phases.filter((p) => p.id !== phase.id).map((p): [string, string] => [p.id, e.stageLabel(p.id)]), place.phase ?? "", (v) => { place.phase = v; }));
+    if (place.mode === "same") this.#field(box, l.as, select(e.book.slots.filter((s) => s.id !== e.slot).map((s): [string, string] => [s.id, e.slotLabel(s.id)]), place.as ?? "", (v) => { place.as = v; }));
+    if (place.mode === "same-phase") this.#field(box, l.phase, select(e.book.phases.filter((p) => p.id !== phase.id).map((p): [string, string] => [p.id, e.stageLabel(p.id)]), place.phase ?? "", (v) => { place.phase = v; }));
     if (place.mode !== "same" && place.mode !== "same-phase") field(l.tolerance, number(place.tolerance, (v) => { if (!v) delete place.tolerance; else place.tolerance = v; }));
 
     const hold = document.createElement("label");
     const check = document.createElement("input"); check.type = "checkbox"; check.checked = !!place.holdBoss;
     check.addEventListener("change", () => e.edit(() => { if (check.checked) place.holdBoss = true; else { delete place.holdBoss; delete place.holdOff; } }));
     hold.append(check, ` ${l.holdBoss}`);
-    box.append(hold);
+    rare.append(hold);
     if (place.holdBoss) field(l.holdOff, number(place.holdOff ?? 10, (v) => { place.holdOff = v ?? 10; }, 1));
     const reactions = Object.entries(bossOf(e.book.boss).reactions).map(([id, r]): [string, string] => [id, fillNames(r.label[e.locale], e.names)]);
     field(l.react, select([["", l.reactNone], ...reactions], place.react ?? "", (v) => { if (v) { place.react = v; place.reactDistance ??= 10; } else { delete place.react; delete place.reactDistance; } }));
@@ -282,6 +322,7 @@ export class Inspector {
     const why = document.createElement("div");
     why.className = "whys";
     box.append(why);
+    last();
     this.renderWhy();
   }
 
@@ -338,241 +379,6 @@ export class Inspector {
       );
       this.#field(box, `${l.entrance} x · y`, pair);
     }
-  }
-
-  /**
-   * An own rule (ownRules.ts): its name, its groups, difficulty and size, its conditions (the boss module's spells, timers, units and
-   * counters by their game names), what it does (stand, attack first, cast), the note for the player, and to move or delete it.
-   */
-  #renderOwn(box: HTMLElement): void {
-    const e = this.#editor, l = e.l, o = l.own;
-    const rule = e.book.rules?.find((r) => r.id === e.own);
-    if (!rule) return;
-    const module = bossOf(e.book.boss);
-    const head = document.createElement("div"); head.className = "why";
-    head.innerHTML = "<b></b> · <span></span>";
-    head.querySelector("b")!.textContent = e.ownLabel(rule.id);
-    head.querySelector("span")!.textContent = o.heading;
-    box.append(head);
-    const hint = (text: string) => { const h = document.createElement("div"); h.className = "hint"; h.textContent = text; box.append(h); };
-    hint(o.hint);
-    this.#names(box, l.ruleName, rule);
-    const select = (options: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => this.#select(options, value, set);
-    const number = (value: number | undefined, set: (v: number | undefined) => void, step = 1) => this.#number(value, set, step);
-    const spellName = (name: string) => e.names.spells.get(module.spells[name]!) ?? name;
-    const spells = Object.keys(module.spells).map((n): [string, string] => [n, spellName(n)]).sort((a, b) => a[1].localeCompare(b[1]));
-    const units = Object.entries(module.units).filter(([k, def]) => k !== "boss" && (def.attackable || def.helped)).map(([k, def]): [string, string] => [k, e.names.creature(def.entry)]);
-    const labelOf = (what: "timers" | "counters", key: string): string => {
-      const words = module.conditionLabels[what][key];
-      if (words === undefined) throw new Error(`boss module "${module.id}": no ${what} label for "${key}" (its conditionLabels)`);
-      return fillNames(words[e.locale], e.names);
-    };
-
-    // Who, when.
-    const slots = document.createElement("div"); slots.className = "checks-list";
-    for (const slot of e.book.slots) {
-      const label = document.createElement("label");
-      const check = document.createElement("input"); check.type = "checkbox"; check.checked = rule.slots.includes(slot.id);
-      check.addEventListener("change", () => e.edit(() => { rule.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : rule.slots.includes(id))); if ("target" in rule.do) delete rule.do.each; }));
-      label.append(check, ` ${e.slotLabel(slot.id)}`);
-      slots.append(label);
-    }
-    this.#field(box, l.ruleSlots, slots);
-    this.#field(box, l.ruleDifficulty, select([["", l.bothDifficulties], ["normal", l.normalOnly], ["heroic", l.heroicOnly]], rule.difficulty ?? "",
-      (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
-    this.#field(box, o.size, select([["", o.bothSizes], ["10", o.size10], ["25", o.size25]], rule.size === undefined ? "" : String(rule.size),
-      (v) => { if (v) rule.size = Number(v) as 10 | 25; else delete rule.size; }));
-
-    // The conditions, one row each.
-    const title = document.createElement("h3"); title.textContent = o.conditions; box.append(title);
-    if (rule.when.length > 1) this.#field(box, o.match, select([["all", o.matchAll], ["any", o.matchAny]], rule.match ?? "all", (v) => { if (v === "any") rule.match = "any"; else delete rule.match; }));
-    if (!rule.when.length) hint(o.noConditions);
-    const fresh = (kind: RuleConditionKind): RuleCondition => {
-      switch (kind) {
-        case "bossCasting": case "bossAura": case "selfAura": case "raidAura": return { if: kind, spell: spells[0]?.[0] ?? "" };
-        case "bossHp": case "bossPower": return { if: kind, below: 50 };
-        case "timer": return { if: "timer", timer: Object.keys(module.timers)[0] ?? "", within: 5 };
-        case "alive": return { if: "alive", unit: units[0]?.[0] ?? "" };
-        case "selfHp": return { if: "selfHp", below: 35 };
-        case "bossTargetHp": return { if: "bossTargetHp", below: 30 };
-        case "healerMana": return { if: "healerMana", below: 50 };
-        case "bossTarget": return { if: "bossTarget", who: "noTank" };
-        case "fightTime": return { if: "fightTime", from: 0 };
-        case "stage": return { if: "stage", stage: e.book.phases[0]?.id ?? "" };
-        case "counter": return { if: "counter", counter: Object.keys(module.counters)[0] ?? "", atLeast: 1 };
-      }
-    };
-    // The kinds this boss can name (a timer, unit or counter kind only where the module declares one).
-    const kinds = RULE_CONDITIONS.filter((k) => (k !== "timer" || Object.keys(module.timers).length) && (k !== "alive" || units.length) && (k !== "counter" || Object.keys(module.counters).length)
-      && (!["bossCasting", "bossAura", "selfAura", "raidAura"].includes(k) || spells.length));
-    rule.when.forEach((c, i) => {
-      const row = document.createElement("div"); row.className = "pair rule-condition";
-      row.append(select(kinds.map((k): [string, string] => [k, o.kinds[k]]), c.if, (v) => { rule.when[i] = fresh(v as RuleConditionKind); }));
-      const bound = (get: () => number | undefined, set: (v: number | undefined) => void, word: string) => {
-        const span = document.createElement("span"); span.textContent = ` ${word} `; row.append(span, number(get(), set));
-      };
-      switch (c.if) {
-        case "bossCasting": case "bossAura":
-          row.append(select(spells, c.spell, (v) => { c.spell = v; })); break;
-        case "selfAura":
-          row.append(select(spells, c.spell, (v) => { c.spell = v; }));
-          bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.stacksAtLeast);
-          break;
-        case "raidAura":
-          row.append(select(spells, c.spell, (v) => { c.spell = v; }));
-          bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
-          break;
-        case "bossHp": case "bossPower": case "counter":
-          if (c.if === "counter") row.append(select(Object.keys(module.counters).map((k): [string, string] => [k, labelOf("counters", k)]), c.counter, (v) => { c.counter = v; }));
-          bound(() => c.atLeast, (v) => { if (v === undefined) delete c.atLeast; else c.atLeast = v; }, o.atLeast);
-          bound(() => c.below, (v) => { if (v === undefined) delete c.below; else c.below = v; }, o.below);
-          break;
-        case "timer":
-          row.append(select(Object.keys(module.timers).map((k): [string, string] => [k, labelOf("timers", k)]), c.timer, (v) => { c.timer = v; }));
-          bound(() => c.within, (v) => { c.within = Math.max(0, v ?? 5); }, o.seconds);
-          break;
-        case "alive":
-          row.append(select(units, c.unit, (v) => { c.unit = v; }));
-          bound(() => c.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete c.atLeast; else c.atLeast = Math.round(v); }, o.countAtLeast);
-          bound(() => c.within, (v) => { if (v === undefined || v <= 0) delete c.within; else c.within = v; }, o.within);
-          break;
-        case "selfHp": case "bossTargetHp": case "healerMana": row.append(number(c.below, (v) => { c.below = Math.max(1, Math.min(100, v ?? 35)); })); break;
-        case "bossTarget": row.append(select(RULE_VICTIMS.map((v): [string, string] => [v, o.victims[v]]), c.who, (v) => { c.who = v as typeof c.who; })); break;
-        case "fightTime":
-          bound(() => c.from, (v) => { if (v === undefined) delete c.from; else c.from = Math.max(0, v); }, o.from);
-          bound(() => c.to, (v) => { if (v === undefined) delete c.to; else c.to = Math.max(0, v); }, o.to);
-          break;
-        case "stage": row.append(select(e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)]), c.stage, (v) => { c.stage = v; })); break;
-      }
-      const remove = document.createElement("button"); remove.textContent = o.remove;
-      remove.addEventListener("click", () => e.edit(() => { rule.when.splice(i, 1); if (rule.when.length < 2) delete rule.match; }));
-      row.append(remove);
-      this.#field(box, `${i + 1}.`, row);
-    });
-    const addCondition = document.createElement("button"); addCondition.className = "add"; addCondition.textContent = o.addCondition;
-    addCondition.addEventListener("click", () => e.edit(() => { rule.when.push(fresh(kinds[0]!)); }));
-    box.append(addCondition);
-
-    // What it does.
-    const then = document.createElement("h3"); then.textContent = o.action; box.append(then);
-    const act = rule.do;
-    const actionKind = "move" in act ? "move" : "target" in act ? "target" : "hold" in act ? "hold" : "rest" in act ? "rest" : "cast";
-    this.#field(box, o.action, select((["move", "target", "cast", "hold", "rest"] as const).map((k): [string, string] => [k, o.actions[k]]), actionKind, (v) => {
-      if (v === "move") rule.do = { move: { mode: "spread", center: "boss", distance: 0, angle: 0, radius: 10 } };
-      else if (v === "target") rule.do = { target: units[0] ? [units[0][0]] : [] };
-      else if (v === "rest") rule.do = { rest: true };
-      else if (v === "hold") rule.do = { hold: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0 };
-      else rule.do = { cast: this.#ownCastSpells(rule.slots)[0]?.[0] ?? 0, at: "self" };
-    }));
-    if ("move" in act) {
-      const place = act.move;
-      const modes = (["fixed", "boss", "spread", "each", "stay"] as const).map((m): [string, string] => [m, l.modes[m]]);
-      this.#field(box, l.mode, select(modes, place.mode, (v) => {
-        const next: Placement = { mode: v as Placement["mode"] };
-        if (v === "fixed") next.at = [e.book.middle[0], e.book.middle[1]];
-        if (v === "boss") { next.distance = 5; next.angle = 180; }
-        if (v === "spread") { next.center = "boss"; next.distance = 0; next.angle = 0; next.radius = 10; }
-        if (v === "each") next.spots = e.memberSpotsNow();
-        act.move = next;
-      }, ));
-      if (place.mode === "fixed") {
-        const pair = document.createElement("div"); pair.className = "pair";
-        pair.append(number(place.at?.[0], (v) => { place.at = [v ?? 0, place.at?.[1] ?? 0]; }, 0.1), number(place.at?.[1], (v) => { place.at = [place.at?.[0] ?? 0, v ?? 0]; }, 0.1));
-        this.#field(box, "x · y", pair);
-      }
-      if (place.mode === "spread") {
-        this.#field(box, l.center, select([["boss", l.centerBoss], ["point", l.centerPoint]], place.center ?? "point", (v) => {
-          place.center = v as "boss" | "point";
-          if (v === "point") place.at ??= [e.book.middle[0], e.book.middle[1]];
-        }));
-        if (place.center === "point") {
-          const pair = document.createElement("div"); pair.className = "pair";
-          pair.append(number(place.at?.[0] ?? e.book.middle[0], (v) => { place.at = [v ?? e.book.middle[0], place.at?.[1] ?? e.book.middle[1]]; }, 0.1),
-            number(place.at?.[1] ?? e.book.middle[1], (v) => { place.at = [place.at?.[0] ?? e.book.middle[0], v ?? e.book.middle[1]]; }, 0.1));
-          this.#field(box, "x · y", pair);
-        }
-        this.#field(box, l.radius, number(place.radius, (v) => { place.radius = Math.max(0, v ?? 0); }));
-      }
-      if (place.mode === "boss" || (place.mode === "spread" && place.center === "boss")) {
-        this.#field(box, l.distance, number(place.distance, (v) => { place.distance = v ?? 0; }, 0.1));
-        this.#field(box, l.angle, number(place.angle, (v) => { place.angle = v ?? 0; }));
-      }
-      if (place.mode !== "stay") this.#field(box, l.tolerance, number(place.tolerance, (v) => { if (!v) delete place.tolerance; else place.tolerance = v; }, 0.1));
-      hint(o.moveHint);
-    } else if ("target" in act) {
-      const list = document.createElement("div"); list.className = "checks-list";
-      const bossUnit = module.units["boss"];
-      for (const [kind, name] of [...(bossUnit ? [["boss", e.names.creature(bossUnit.entry)] as [string, string]] : []), ...units]) {
-        const label = document.createElement("label");
-        const check = document.createElement("input"); check.type = "checkbox"; check.checked = act.target.includes(kind);
-        check.addEventListener("change", () => e.edit(() => { act.target = check.checked ? [...act.target.filter((k) => k !== kind), kind] : act.target.filter((k) => k !== kind); delete act.each; }));
-        const place = act.target.indexOf(kind);
-        label.append(check, ` ${place >= 0 ? `${place + 1}. ` : ""}${name}`);
-        list.append(label);
-      }
-      this.#field(box, o.targetUnits, list);
-      // Units that come in waves at fixed places: which of them each member of the rule's one slot takes (RuleAction.each).
-      const places = act.target.map((kind) => module.units[kind]?.places).find((p) => p !== undefined);
-      if (places && rule.slots.length === 1) {
-        const slotOf = assignedSlots(e.raid(), e.book);
-        const title = document.createElement("h3"); title.textContent = o.ownOfWave; box.append(title);
-        hint(o.ownOfWaveHint);
-        e.raid().filter((m) => slotOf.get(m) === rule.slots[0]).forEach((m, i, all) => this.#field(box, m.name,
-          select([["0", o.anyOfWave], ...places.map((words, n): [string, string] => [String(n + 1), words[e.locale]])], String(act.each?.[i] ?? 0), (v) => {
-            const each = all.map((_, j) => (j === i ? Number(v) : act.each?.[j] ?? 0));
-            if (each.some((n) => n > 0)) act.each = each; else delete act.each;
-          })));
-      }
-    } else if (!("rest" in act)) {
-      const castable = this.#ownCastSpells(rule.slots);
-      const spell = "hold" in act ? act.hold : act.cast;
-      // No spell yet (a new rule, or its groups' kits hold none): a placeholder that says what to do first.
-      const none: [number, string] = [0, castable.length ? o.pickSpell : o.pickGroupFirst];
-      const options = castable.some(([id]) => id === spell) ? castable
-        : [spell === 0 ? none : [spell, e.names.spells.get(spell) ?? String(spell)] as [number, string], ...castable];
-      this.#field(box, o.castSpell, select(options.map(([id, name]): [string, string] => [String(id), name]), String(spell), (v) => { if ("hold" in act) act.hold = Number(v); else act.cast = Number(v); }));
-      if (spell !== 0 && !castable.some(([id]) => id === spell)) hint(o.noCaster);
-    }
-    if ("hold" in act) hint(o.holdHint);
-    if ("rest" in act) hint(o.restHint);
-    if ("cast" in act) {
-      const at: [string, string][] = [...(["self", "boss", "bossTarget", "mainTank", "nextTank", "healerMana", "fallen"] as const).map((k): [string, string] => [k, o.castAtKinds[k]]),
-        ...spells.map(([name, label]): [string, string] => [`aura:${name}`, o.castAtAura.replace("{spell}", label)]),
-        ...e.book.slots.map((s): [string, string] => [`slot:${s.id}`, o.castAtSlot.replace("{slot}", e.slotLabel(s.id))]),
-        ...units.flatMap(([kind, name]): [string, string][] => [[`unit:${kind}`, o.castAtUnit.replace("{unit}", name)], [`loose:${kind}`, o.castAtLoose.replace("{unit}", name)]])];
-      this.#field(box, o.castAt, select(at, act.at, (v) => { act.at = v as typeof act.at; }));
-      this.#field(box, o.casters, select([["each", o.castersEach], ["first", o.castersFirst]], act.casters ?? "each", (v) => { if (v === "first") act.casters = "first"; else delete act.casters; }));
-      // At a unit of a kind the rule comes again by itself (ownCastRules).
-      if (!act.at.startsWith("unit:") && !act.at.startsWith("loose:")) {
-        const label = document.createElement("label");
-        const check = document.createElement("input"); check.type = "checkbox"; check.checked = act.again === true;
-        check.addEventListener("change", () => e.edit(() => { if (check.checked) act.again = true; else delete act.again; }));
-        label.append(check, ` ${o.castAgain}`);
-        box.append(label);
-      }
-      if (!act.again) hint(o.castHint);
-    }
-
-    this.#words(box, l.notes, () => rule.notes, (w) => { if (w) rule.notes = w; else delete rule.notes; }, true);
-    const buttons = document.createElement("div"); buttons.className = "pair";
-    const up = document.createElement("button"); up.textContent = o.up;
-    up.disabled = e.book.rules?.[0]?.id === rule.id;
-    up.addEventListener("click", () => e.edit(() => raiseOwnRule(e.book, rule.id)));
-    const remove = document.createElement("button"); remove.textContent = o.removeRule;
-    remove.addEventListener("click", () => { e.edit(() => removeOwnRule(e.book, rule.id)); e.selectSlot(e.slot); });
-    buttons.append(up, remove);
-    box.append(buttons);
-    const why = document.createElement("div"); why.className = "whys"; box.append(why);
-    this.renderWhy();
-  }
-
-  /** The spells the raid members of these groups have in their kits (character/specs.ts KITS), by name. */
-  #ownCastSpells(slots: readonly string[]): [number, string][] {
-    const e = this.#editor;
-    const assigned = assignedSlots(e.raid(), e.book);
-    const ids = new Set<number>();
-    for (const [member, slot] of assigned) if (slots.includes(slot)) for (const id of KITS[specKey(member.cls, member.role, member.spec)] ?? []) ids.add(id);
-    return [...ids].filter((id) => e.names.spells.has(id)).map((id): [number, string] => [id, e.names.spells.get(id)!]).sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0]);
   }
 
   /** A mechanic rule: what it does, its slots, its difficulty, its name and the note for the player. */
@@ -894,12 +700,22 @@ export class Inspector {
     }
     const phase = e.phase();
     if (!phase) return;
-    const head = document.createElement("div");
-    head.className = "why";
-    head.innerHTML = `<b></b> · <span></span>`;
-    head.querySelector("b")!.textContent = e.slotLabel(e.slot);
-    head.querySelector("span")!.textContent = e.stageLabel(phase.id);
-    box.append(head);
+    // Which stage, and its groups to pick from: the group's ring on the map is dragged to its place.
+    const w = l.board;
+    const head = document.createElement("div"); head.className = "order-sentence";
+    head.textContent = `${e.stageLabel(phase.id)} · ${w.places}`;
+    const tip = document.createElement("div"); tip.className = "hint"; tip.textContent = w.placesHint;
+    const groups = document.createElement("div"); groups.className = "chips";
+    for (const s of e.book.slots) {
+      const b = document.createElement("button"); b.className = "order-chip"; b.setAttribute("aria-pressed", String(s.id === e.slot));
+      const icon = slotIcon(e, s.who); if (icon) b.append(Icons.element(icon, 18));
+      const text = document.createElement("span"); text.textContent = e.slotLabel(s.id); b.append(text);
+      b.addEventListener("click", () => e.selectSlot(s.id));
+      groups.append(b);
+    }
+    const more = document.createElement("button"); more.className = "add wide"; more.textContent = w.addFor.replace("{slot}", e.slotLabel(e.slot));
+    more.addEventListener("click", () => newOrder(e, this.#picker, [e.slot]));
+    box.append(head, tip, groups, more);
     const place = phase.places[e.slot];
     if (place) this.#words(box, l.notes, () => place.notes, (w) => { if (w) place.notes = w; else delete place.notes; }, true);
     else { const d = document.createElement("div"); d.className = "hint"; d.textContent = l.noOrder; box.append(d); }
@@ -917,7 +733,7 @@ export class Inspector {
     box.innerHTML = "";
     if (!frame) return;
     // The selected stage does not hold now: the reasons below are another stage's.
-    if (frame.stage && frame.stage !== e.stage && !e.rule) {
+    if (frame.stage && frame.stage !== e.stage && !e.rule && !e.own) {
       const note = document.createElement("div"); note.className = "hint inactive";
       note.textContent = e.l.stageInactive.replace("{stage}", e.stageLabel(frame.stage));
       box.append(note);
@@ -927,7 +743,7 @@ export class Inspector {
       const line = document.createElement("div");
       line.className = "why";
       const off = order ? Math.hypot(order.x - u.x, order.y - u.y) : 0;
-      line.textContent = `${e.l.why} · ${u.name}: ${order ? `${whyText(e.l, order.why, { rule: (id) => e.ruleLabel(id), unit: (kind) => e.names.creature(bossOf(e.book.boss).units[kind]!.entry), spell: (id) => e.names.spell(id) })} (${e.num(off, 1, true)} ${e.l.yd})` : "—"}`;
+      line.textContent = `${e.l.why} · ${u.name}: ${order ? `${whyText(e.l, order.why, { rule: (id) => e.ruleLabel(id), unit: namesOf(e).unit, spell: (id) => e.names.spell(id) })} (${e.num(off, 1, true)} ${e.l.yd})` : "—"}`;
       box.append(line);
     }
   }

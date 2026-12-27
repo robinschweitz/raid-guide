@@ -6,7 +6,8 @@ import { bossOf } from "../engine/bosses/index.ts";
 import { isLord } from "../engine/boss.ts";
 import type { Recording } from "../engine/recording.ts";
 import type { StreamEvent } from "../engine/stream.ts";
-import { stageColor, type Editor } from "./Editor.ts";
+import { stageColor, type Editor, type Outcome } from "./Editor.ts";
+import { compareOutcomes } from "./orders.ts";
 import { markStep, secondMarks, stageBands } from "./editing.ts";
 import { Icons } from "./Icons.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
@@ -17,15 +18,17 @@ export class Timeline {
   readonly #canvas: HTMLCanvasElement;
   readonly #play: HTMLButtonElement;
   readonly #time: HTMLElement;
+  readonly #outcome: HTMLElement;
   /** Where a press began (CSS px) and whether it has moved into a drag. */
   #press: { x: number; dragged: boolean } | null = null;
 
   constructor(root: HTMLElement, editor: Editor) {
     this.#editor = editor;
-    root.innerHTML = `<div class="tl-head"><button class="playpause"></button><span class="time"></span></div><canvas class="timeline"></canvas>`;
+    root.innerHTML = `<div class="tl-head"><button class="playpause"></button><span class="time"></span><span class="spacer"></span><span class="outcome"></span></div><canvas class="timeline"></canvas>`;
     this.#play = root.querySelector(".playpause")!;
     this.#canvas = root.querySelector(".timeline")!;
     this.#time = root.querySelector(".time")!;
+    this.#outcome = root.querySelector(".outcome")!;
     this.#play.addEventListener("click", () => editor.togglePlay());
     this.#canvas.addEventListener("pointerdown", (event) => {
       try { this.#canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ }
@@ -45,6 +48,25 @@ export class Timeline {
       if (press && !press.dragged && stage && stage !== editor.stage && !editor.rule) editor.selectStage(stage);
     });
     new ResizeObserver(() => this.draw()).observe(this.#canvas);
+  }
+
+  /** What the last change did: the run before it and the one with it, better in green, worse in red; and the way back. */
+  renderOutcome(): void {
+    const e = this.#editor, w = e.l.board, box = this.#outcome, { before, after } = e.compared;
+    box.innerHTML = "";
+    box.title = w.oneFight;
+    const words = (o: Outcome): string => {
+      const s = Math.round(o.time / 1000), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      const end = (o.over === "boss" ? w.won : o.over === "raid" ? w.lost : w.open).replace("{time}", time).replace("{hp}", e.num(o.hp, 0));
+      return `${end} · ${w.deadCount.replace("{n}", String(o.deaths))}`;
+    };
+    const part = (label: string, o: Outcome | null, name: string) => {
+      const span = document.createElement("span"); span.className = name; span.textContent = `${label}: ${o ? words(o) : "…"}`; box.append(span);
+    };
+    if (before) part(w.before, before, "was");
+    if (before || after) part(w.after, after, before && after ? { 1: "better", 0: "same", [-1]: "worse" }[Math.sign(compareOutcomes(after, before))]! : "same");
+    if (!before) { const hint = document.createElement("span"); hint.className = "hint"; hint.textContent = w.noBefore; box.append(hint); }
+    else if (e.canUndo) { const b = document.createElement("button"); b.textContent = w.takeBack; b.addEventListener("click", () => e.undo()); box.append(b); }
   }
 
   #scrub(event: PointerEvent): void {

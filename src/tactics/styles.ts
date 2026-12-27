@@ -38,7 +38,8 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics main { position: relative; min-width: 0; background: #0d1117; }
 #tactics main canvas[hidden], #tactics .room-toggle[hidden] { display: none; }
 #tactics main canvas.room { filter: brightness(0.62) saturate(0.85); pointer-events: none; }
-#tactics .map-toggles { position: absolute; left: 10px; top: 8px; z-index: 2; display: flex; gap: 6px; }
+#tactics .map-toggles { position: absolute; left: 10px; right: 104px; top: 8px; z-index: 2; display: flex; gap: 6px; pointer-events: none; }
+#tactics .map-toggles label { pointer-events: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tactics .map-toggles label[hidden] { display: none; }
 #tactics .room-toggle, #tactics .aura-toggle, #tactics .add-toggle { font-size: 12px; background: rgba(13,17,23,.75); border: 1px solid #333d4b; border-radius: 5px; padding: 3px 8px; cursor: pointer; }
 #tactics main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -51,7 +52,6 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .hint { color: #8b95a3; font-size: 11px; margin: 6px 0; }
 #tactics li canvas.icon { border-radius: 3px; }
 #tactics li .noicon { width: 20px; }
-#tactics details.other-stages summary { color: #8b95a3; font-size: 11px; cursor: pointer; margin: 6px 0 2px; }
 #tactics .checks-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 12px; }
 #tactics .missing { color: #ffb36b; font-size: 11px; margin-top: 2px; }
 #tactics .why { color: #b9c4d0; font-size: 12px; margin: 3px 0; }
@@ -126,4 +126,55 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .raid-frame .aura.own { border-color: #40d040; }
 #tactics .raid-frame .aura .icon { display: block; }
 #tactics .raid-frame .aura span { position: absolute; right: 0; bottom: -1px; font-size: 10px; font-weight: bold; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+#tactics .top details.view { position: relative; }
+#tactics .top details.view > summary, #tactics details.block > summary, #tactics details.more > summary { cursor: pointer; color: #b9c4d0; }
+#tactics .top details.view > div { position: absolute; top: 28px; left: 0; z-index: 6; display: grid; gap: 8px; padding: 10px 12px; background: #161c25; border: 1px solid #3a4658; border-radius: 6px; }
+#tactics .top:has(details.view[open]) { overflow: visible; }
+#tactics .body { grid-template-columns: 300px minmax(0, 1fr) 360px; }
+#tactics [hidden] { display: none !important; }
+#tactics .new-order { width: 100%; padding: 9px; font-size: 14px; font-weight: 600; background: #2a2614; }
+#tactics .order-search { margin: 8px 0; }
+#tactics details.moment { border-top: 1px solid #1d242e; }
+#tactics details.moment > summary { display: flex; align-items: center; gap: 8px; padding: 7px 4px; cursor: pointer; list-style: none; border-radius: 4px; }
+#tactics details.moment > summary:hover { background: #1a212b; }
+#tactics details.moment > summary .moment-name { flex: 1; min-width: 0; font-weight: 600; }
+#tactics details.moment > summary.active { background: rgba(84, 211, 106, 0.10); box-shadow: inset 3px 0 0 #54d36a; }
+#tactics details.moment > summary.active .moment-name { color: #8fe39d; }
+#tactics details.moment li { grid-template-columns: 0 20px 1fr auto; }
+#tactics details.moment li small { display: block; color: #8b95a3; font-size: 11px; }
+#tactics details.block { border-top: 1px solid #262e3a; margin-top: 10px; padding-top: 8px; }
+#tactics .order-sentence { background: #1a2029; border-left: 3px solid #ffd200; border-radius: 4px; padding: 8px 10px; font-size: 14px; line-height: 1.4; }
+#tactics .order-name { font-weight: 600; margin-bottom: 4px; }
+#tactics .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#tactics .order-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 14px; text-align: left; }
+#tactics .chip-pair { display: inline-flex; }
+#tactics .chip-pair .order-chip { border-radius: 14px 0 0 14px; }
+#tactics .chip-pair .order-chip[aria-expanded="true"] { border-color: #ffd200; }
+#tactics .chip-drop { border-radius: 0 14px 14px 0; border-left: 0; padding: 4px 9px; }
+#tactics .chip-add { border-style: dashed; border-radius: 14px; }
+#tactics .chip-open { border: 1px solid #3a4658; border-radius: 6px; padding: 2px 10px 6px; margin-top: 6px; }
+#tactics .drag-hint { color: #ffd98a; font-size: 12px; }
+#tactics .add.wide { width: 100%; margin: 10px 0; }
+#tactics details.more, #tactics details.who { border-top: 1px solid #262e3a; margin-top: 12px; padding-top: 8px; }
+#tactics .pair.three { grid-template-columns: 1fr 1fr 1fr; }
+#tactics .order-end { margin-top: 14px; }
+#tactics button.danger { color: #ffb0a8; border-color: #6b3a38; }
+#tactics .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+#tactics .tiles.whats { grid-template-columns: 1fr 1fr; gap: 6px; }
+#tactics .tile { display: flex; align-items: center; gap: 9px; text-align: left; padding: 9px 11px; }
+#tactics .tile small { display: block; color: #8b95a3; }
+#tactics .picker { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(5, 8, 12, .6); }
+#tactics .picker-window { width: min(880px, 94vw); max-height: 86vh; display: flex; flex-direction: column; background: #131820; border: 1px solid #3a4658; border-radius: 10px; padding: 14px 18px; box-sizing: border-box; }
+#tactics .picker-head { display: flex; justify-content: space-between; align-items: center; }
+#tactics .picker h2 { margin: 0; font-size: 18px; color: #ffd200; }
+#tactics .picker .sofar { color: #c9d2dc; margin: 6px 0; }
+#tactics .picker .filter { margin: 8px 0 2px; }
+#tactics .picker-body { overflow: auto; flex: 1; min-height: 0; padding: 4px 2px; }
+#tactics .picker-foot { display: flex; padding-top: 10px; }
+#tactics .picker-foot .spacer, #tactics .tl-head .spacer { flex: 1; }
+#tactics button:focus-visible, #tactics summary:focus-visible, #tactics li:focus-visible { outline: 2px solid #8fb3d9; outline-offset: 1px; }
+#tactics .outcome { display: flex; align-items: center; gap: 12px; font-size: 12px; min-height: 26px; }
+#tactics .outcome .was { color: #8b95a3; }
+#tactics .outcome .better { color: #7fe08f; font-weight: 600; }
+#tactics .outcome .worse { color: #ff8a80; font-weight: 600; }
 `;

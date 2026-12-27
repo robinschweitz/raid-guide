@@ -21,13 +21,14 @@ export class TopBar {
     this.#editor = editor;
     const l = editor.l;
     root.innerHTML = `<h1></h1><select class="boss"></select><div class="group difficulty"></div><div class="group start"></div><label class="scenes"><input type="checkbox"> <span></span></label>
-      <label class="sound"><input type="checkbox"> <span></span></label><button class="levels"></button><label class="seed"><span></span> <input type="number" style="width: 70px"></label>
+      <details class="view"><summary></summary><div><label class="sound"><input type="checkbox"> <span></span></label><button class="levels"></button><label class="seed"><span></span> <input type="number" style="width: 70px"></label></div></details>
       <span class="spacer"></span><span class="status"></span><button class="undo"></button><button class="save primary"></button><button class="training"></button>`;
     root.querySelector("h1")!.textContent = l.title;
     const boss = root.querySelector<HTMLSelectElement>(".boss")!;
     for (const each of editor.bosses) boss.add(new Option(each.name, each.id, false, each.id === editor.book.boss));
     // A plan not saved asks before the page goes (TacticsPage's beforeunload); staying shows this boss again.
     boss.addEventListener("change", () => { const id = boss.value; boss.value = editor.book.boss; editor.openBoss(id); });
+    root.querySelector(".view summary")!.textContent = l.board.view;
     root.querySelector(".seed span")!.textContent = l.seed;
     this.#difficulty = root.querySelector(".difficulty")!;
     this.#start = root.querySelector(".start")!;

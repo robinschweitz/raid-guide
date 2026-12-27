@@ -2,7 +2,7 @@
 // (TacticsPage) holds the state and implements this; each part renders from it and calls its actions.
 
 import type { ClientLocale } from "../locale/ClientLocale.ts";
-import type { Phase, Placement, Playbook, TargetOrder } from "../engine/playbook.ts";
+import type { OwnRule, Phase, Placement, Playbook, TargetOrder } from "../engine/playbook.ts";
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import type { Frame, Recording } from "../engine/recording.ts";
@@ -64,12 +64,17 @@ export const stageColor = (index: number): string => STAGE_COLORS[index % STAGE_
 /** The raid buffs' views (the playbook's `buffs`, S5b): the blessings, the judgements, Focus Magic. */
 export type BuffsPart = "blessings" | "judgements" | "focusMagic";
 
+/** How a run ended: who won, when (ms since the pull), the boss's health left (%), who died. */
+export interface Outcome { over: "boss" | "raid" | null; time: number; hp: number; deaths: number }
+
 export interface Editor {
   readonly locale: ClientLocale;
   readonly l: Labels;
   readonly names: GameNames;
   readonly book: Playbook;
   readonly recording: Recording | null;
+  /** The stages in the order the last whole run came to them (their ids). */
+  readonly met: readonly string[];
   /** The recorded frame nearest the timeline's moment. */
   readonly frame: Frame | null;
   /** The timeline's length (ms): the run's, while it plays the last whole one's of this fight. */
@@ -112,6 +117,12 @@ export interface Editor {
   /** Whether a rotation draft is not valid (nothing can be saved). */
   readonly invalid: boolean;
 
+  /** The last whole run before the last change and the one with it, side by side; null: none yet. */
+  readonly compared: { before: Outcome | null; after: Outcome | null };
+  /** Takes the timeline to the nearest moment at which these conditions hold, if the run has one. */
+  showWhen(rule: Pick<OwnRule, "when" | "match" | "slots">): void;
+  /** Draws the lists and the panel again; the plan has not changed. */
+  refresh(): void;
   /** A change to the plan: remembered for undo, then the run is simulated again. */
   edit(apply: () => void): void;
   readonly bosses: readonly { id: string; name: string }[];

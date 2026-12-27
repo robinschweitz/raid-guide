@@ -13,7 +13,7 @@ test("an order's reason reads in the page's language, with its numbers in that l
   assert.equal(whyText(deDE, { kind: "pull" }, DE), "knapp außerhalb der Aggroreichweite des Bosses");
   assert.equal(whyText(deDE, { kind: "hold", off: 12.345 }, DE), "holt den Boss auf den Platz zurück (12,3 m entfernt)");
   assert.equal(whyText(enGB, { kind: "spread", radius: 8, place: 2, of: 3 }, EN), "spread 8 yd, place 2 of 3");
-  assert.equal(whyText(deDE, { kind: "rule", rule: "far-spikes", unit: "spike" }, DE), "Regel „Stachel außerhalb des Stacks“: geht zu einem Knochenstachel, den sie von ihrem Platz aus nicht trifft");
+  assert.equal(whyText(deDE, { kind: "rule", rule: "far-spikes", unit: "spike" }, DE), "Regel „Stachel außerhalb des Stacks“ schickt ihn dorthin (Knochenstachel)");
   assert.equal(formatNumber(deDE, 47.6, 1, true), "47,6");
   assert.equal(formatNumber(enGB, 2211, 1, true), "2211.0");
 });

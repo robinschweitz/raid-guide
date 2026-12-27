@@ -146,7 +146,8 @@ async function boot(params: URLSearchParams): Promise<boolean> {
       ...Object.fromEntries(module.show.casts.map((id) => [castIconKey(id), record(id).icon])),
       // The auras the raid frames show: his debuffs (his HUD's spells) and the tanks' defensives.
       ...Object.fromEntries([...module.show.hud, ...DEFENSIVE_SPELLS].map((id) => [auraIconKey(id), record(id).icon])),
-      // The rotations' spells (the Rotation tab's list).
+      // His module's spells (the orders' conditions), as far as the client has them, and the rotations' (the Rotation tab's list).
+      ...Object.fromEntries(Object.values(module.spells).flatMap((id) => { const r = records.find((each) => each.id === id); return r?.icon ? [[spellIconKey(id), r.icon]] : []; })),
       ...Object.fromEntries(rotationSpells().map((id) => [spellIconKey(id), record(id).icon])),
     }),
     // The circles under a selected creature, by unit kind: its display's model box and scale

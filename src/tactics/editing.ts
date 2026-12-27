@@ -3,7 +3,7 @@
 // slot's heal pool, and the raid's buffs (the playbook's `buffs`, S5b) and the Heroism rule.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import type { BlessingName, HealPoolMember, JudgementName, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
+import type { BlessingName, HealPoolMember, JudgementName, OwnRule, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
 import type { BossModule } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { presetOf, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
@@ -312,16 +312,30 @@ export function addPriestRule(book: Playbook, kind: "power-infusion" | "pain-sup
   return id;
 }
 /**
- * Adds an own rule (ownRules.ts) for no slot yet (it changes nothing until the owner picks its groups): no condition, a spread of 10 yd
- * around the boss; named "Rule n" in both languages.
- * Returns its id.
+ * Adds an own rule as the editor's dialogue made it, first in the list: of two rules that place a group the first wins, so a new order does
+ * what it says. It has no name of its own (orders.ts names it by its sentence).
  */
-export function addOwnRule(book: Playbook, names: Record<ClientLocale, string>): string {
-  let n = (book.rules?.length ?? 0) + 1, id = `rule-${n}`;
-  while (book.rules?.some((r) => r.id === id)) id = `rule-${++n}`;
-  const label = Object.fromEntries(CLIENT_LOCALES.map((locale) => [locale, names[locale].replace("{n}", String(n))])) as Words;
-  (book.rules ??= []).push({ id, label, when: [], slots: [], do: { move: { mode: "spread", center: "boss", distance: 0, angle: 0, radius: 10 } } });
-  return id;
+export function insertOwnRule(book: Playbook, rule: Omit<OwnRule, "id">): string {
+  let n = (book.rules?.length ?? 0) + 1;
+  while (book.rules?.some((r) => r.id === `rule-${n}`)) n++;
+  (book.rules ??= []).unshift({ id: `rule-${n}`, ...rule });
+  return `rule-${n}`;
+}
+/** A copy of an own rule, right after it. */
+export function copyOwnRule(book: Playbook, id: string): string {
+  const rules = book.rules ?? [], i = rules.findIndex((r) => r.id === id);
+  if (i < 0) throw new Error(`no own rule "${id}"`);
+  let n = rules.length + 1;
+  while (rules.some((r) => r.id === `rule-${n}`)) n++;
+  rules.splice(i + 1, 0, { ...structuredClone(rules[i]!), id: `rule-${n}` });
+  return `rule-${n}`;
+}
+/** Moves an own rule to the top, or one place down. */
+export function moveOwnRule(book: Playbook, id: string, to: "first" | "later"): void {
+  const rules = book.rules ?? [], i = rules.findIndex((r) => r.id === id);
+  if (i < 0) return;
+  const [rule] = rules.splice(i, 1);
+  rules.splice(to === "first" ? 0 : i + 1, 0, rule!);
 }
 /** Removes an own rule by id; the empty list goes. */
 export function removeOwnRule(book: Playbook, id: string): void {

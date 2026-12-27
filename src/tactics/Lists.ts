@@ -1,20 +1,30 @@
-// The left column: the stages (first match wins), the groups with their members, the rules over every
-// stage, the kill order, the threat hold and the raid's buffs (S5b). A click selects; the stage active at the timeline's moment is marked.
+// The left column, in two sides. The tactic: the fight's orders by their moment (orders.ts), the boss's ready-made rules and the kill order.
+// The raid: its members, groups, buffs (S5b), threat hold and own moves. A click selects; the stage active at the timeline's moment is marked.
 
-import { Icons, type Sprite } from "./Icons.ts";
+import { Icons } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addDivineSacrificeRule, addHeroismRule, addOwnRule, addPriestRule, addSlot, OWN_MOVES, setOwnMove, splitStages, threatChoice } from "./editing.ts";
+import { addDivineSacrificeRule, addHeroismRule, addPriestRule, addSlot, OWN_MOVES, setOwnMove, threatChoice } from "./editing.ts";
+import { newOrder, orderTitle } from "./NewOrder.ts";
+import { actionText, boardOf, momentText, ruleIn, whenText } from "./orders.ts";
+import type { Picker } from "./Picker.ts";
+import { actionIcon, bossSpellIcon, namesOf, slotIcon, whoText } from "./vocabulary.ts";
 import { LABELS } from "./labels.ts";
 import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
-import type { Phase } from "../engine/playbook.ts";
+import type { OwnRule } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
 import { raidMax, sizeOf } from "../engine/raid.ts";
 
 export class Lists {
   readonly #editor: Editor;
-  readonly #stages: HTMLElement;
+  readonly #root: HTMLElement;
+  readonly #board: HTMLElement;
+  /** The column's side: the fight's orders, or the raid. */
+  #side: "tactic" | "raid" = "tactic";
+  #search = "";
+  /** The moments opened by hand; the one of the order or stage shown is open too. */
+  readonly #opened = new Set<string>();
   readonly #slots: HTMLElement;
   readonly #raid: HTMLElement;
   readonly #rules: HTMLElement;
@@ -23,19 +33,34 @@ export class Lists {
   readonly #buffs: HTMLElement;
   readonly #moves: HTMLElement;
 
-  constructor(root: HTMLElement, editor: Editor) {
+  constructor(root: HTMLElement, editor: Editor, picker: Picker) {
     this.#editor = editor;
     const l = editor.l;
-    root.innerHTML = `<h3 class="h-stages"></h3><ul class="stages"></ul><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-rules"></h3><ul class="rules"></ul><h3 class="h-targets"></h3><ul class="targets"></ul><h3 class="h-threat"></h3><ul class="threat"></ul><h3 class="h-moves"></h3><ul class="moves"></ul><h3 class="h-buffs"></h3><ul class="buffs"></ul>`;
-    root.querySelector(".h-stages")!.textContent = l.stages;
+    root.innerHTML = `<div class="tabs side"><button data-side="tactic"></button><button data-side="raid"></button></div>
+      <div class="side-tactic"><button class="new-order primary"></button><input class="order-search" type="search"><div class="board"></div>
+        <details class="block"><summary class="h-rules"></summary><ul class="rules"></ul></details><details class="block"><summary class="h-targets"></summary><ul class="targets"></ul></details></div>
+      <div class="side-raid"><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-buffs"></h3><ul class="buffs"></ul>
+        <h3 class="h-threat"></h3><ul class="threat"></ul><h3 class="h-moves"></h3><ul class="moves"></ul></div>`;
+    this.#root = root;
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-side]")) {
+      const side = button.dataset["side"] as "tactic" | "raid";
+      button.textContent = l.board[side];
+      button.addEventListener("click", () => { this.#side = side; this.#showSide(); });
+    }
+    const add = root.querySelector<HTMLButtonElement>(".new-order")!;
+    add.textContent = l.board.add;
+    add.addEventListener("click", () => newOrder(editor, picker));
+    const search = root.querySelector<HTMLInputElement>(".order-search")!;
+    search.placeholder = search.ariaLabel = l.board.search;
+    search.addEventListener("input", () => { this.#search = search.value; this.#renderBoard(); });
     root.querySelector(".h-slots")!.textContent = l.slots;
     root.querySelector(".h-raid")!.textContent = l.raid;
-    root.querySelector(".h-rules")!.textContent = l.rules;
+    root.querySelector(".h-rules")!.textContent = l.board.blocks;
     root.querySelector(".h-targets")!.textContent = l.targets;
     root.querySelector(".h-threat")!.textContent = l.threat.heading;
     root.querySelector(".h-buffs")!.textContent = l.buffs.heading;
     root.querySelector(".h-moves")!.textContent = l.moves.heading;
-    this.#stages = root.querySelector(".stages")!;
+    this.#board = root.querySelector(".board")!;
     this.#slots = root.querySelector(".slots")!;
     this.#raid = root.querySelector(".raid")!;
     this.#rules = root.querySelector(".rules")!;
@@ -43,10 +68,17 @@ export class Lists {
     this.#threat = root.querySelector(".threat")!;
     this.#buffs = root.querySelector(".buffs")!;
     this.#moves = root.querySelector(".moves")!;
+    this.#showSide();
+  }
+
+  #showSide(): void {
+    for (const button of this.#root.querySelectorAll<HTMLButtonElement>("[data-side]")) button.setAttribute("aria-pressed", String(button.dataset["side"] === this.#side));
+    this.#root.querySelector<HTMLElement>(".side-tactic")!.hidden = this.#side !== "tactic";
+    this.#root.querySelector<HTMLElement>(".side-raid")!.hidden = this.#side !== "raid";
   }
 
   render(): void {
-    this.#renderStages();
+    this.#renderBoard();
     this.#renderRaid();
     this.#renderSlots();
     this.#renderRules();
@@ -59,7 +91,7 @@ export class Lists {
   /** Only the active stage's marker (each moment of a playing run). */
   markActive(): void {
     const active = this.#editor.frame?.stage ?? null;
-    for (const li of this.#stages.querySelectorAll<HTMLElement>("li[data-stage]")) li.classList.toggle("active", li.dataset["stage"] === active);
+    for (const li of this.#board.querySelectorAll<HTMLElement>("[data-stage]")) li.classList.toggle("active", li.dataset["stage"] === active);
   }
 
   /** A list row on the shared grid: colour bar, icon (or an empty cell), name, an optional badge. */
@@ -73,36 +105,58 @@ export class Lists {
     return li;
   }
 
-  #renderStages(): void {
-    const e = this.#editor, l = e.l;
-    const ul = this.#stages;
-    ul.innerHTML = "";
-    const heroic = e.difficulty.endsWith("h");
-    const { fits, other } = splitStages(e.book.phases, heroic);
-    const item = ({ phase, index }: { phase: Phase; index: number }) => {
-      const li = this.#row(stageColor(index), undefined, e.stageLabel(phase.id), phase.difficulty ? (phase.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : undefined);
-      li.dataset["stage"] = phase.id;
-      li.classList.toggle("selected", phase.id === e.stage && !e.rule);
-      const trigger = e.triggerLabel(phase.when);
-      li.title = e.fits(phase) ? trigger : `${trigger} · ${l.notThisDifficulty}`;
-      li.addEventListener("click", () => e.selectStage(phase.id));
-      return li;
-    };
-    for (const stage of fits) ul.append(item(stage));
-    if (other.length) {
-      // The stages of the other difficulty, collapsed; open while one of them is selected.
-      const details = document.createElement("details"); details.className = "other-stages";
-      details.open = other.some((s) => s.phase.id === e.stage);
-      const summary = document.createElement("summary");
-      summary.textContent = `${heroic ? l.onlyNormal : l.onlyHeroic} (${other.length})`;
-      const inner = document.createElement("ul");
-      for (const stage of other) inner.append(item(stage));
-      details.append(summary, inner);
-      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(details);
-      ul.append(li);
+  /**
+   * The fight's orders by their moment (orders.ts boardOf): a heading for each stage and each sign, under it where everyone stands in that
+   * stage and the owner's orders, each named by what it does. Orders of the other modes are only counted.
+   */
+  #renderBoard(): void {
+    const e = this.#editor, w = e.l.board, n = namesOf(e), root = this.#board, top = this.#root.scrollTop;
+    root.innerHTML = "";
+    const heroic = e.difficulty.endsWith("h"), size = sizeOf(e.difficulty);
+    const words = (rule: OwnRule) => `${orderTitle(e, rule)} ${whenText(n, rule)} ${actionText(n, rule.do)} ${rule.slots.map((s) => e.slotLabel(s)).join(" ")}`;
+    const groups = boardOf(e.book, heroic, size, this.#search, words, e.met);
+    for (const { moment, rules } of groups) {
+      const phase = moment.stage === undefined ? undefined : e.phase(moment.stage);
+      const shown = rules.some((r) => r.id === e.own) || (phase !== undefined && phase.id === e.stage && this.#placesShown());
+      const details = document.createElement("details"); details.className = "moment";
+      details.open = this.#search !== "" || shown || this.#opened.has(moment.key);
+      const head = document.createElement("summary");
+      if (phase) { head.dataset["stage"] = phase.id; head.title = e.triggerLabel(phase.when); }
+      const chip = document.createElement("span"); chip.className = "chip"; chip.style.background = phase ? stageColor(e.book.phases.indexOf(phase)) : "#6b7685";
+      const icon = moment.spell !== undefined ? bossSpellIcon(e, moment.spell) : moment.unit !== undefined ? e.icons?.spell(moment.unit) : undefined;
+      const name = document.createElement("span"); name.className = "moment-name"; name.textContent = momentText(n, moment);
+      head.append(chip, ...(icon ? [Icons.element(icon, 18)] : []), name);
+      if (rules.length) { const count = document.createElement("span"); count.className = "badge"; count.textContent = String(rules.length); head.append(count); }
+      head.addEventListener("click", () => { if (details.open) this.#opened.delete(moment.key); else this.#opened.add(moment.key); });
+      const ul = document.createElement("ul");
+      if (phase && !this.#search) {
+        const li = this.#row("transparent", undefined, w.places, undefined);
+        li.classList.toggle("selected", phase.id === e.stage && this.#placesShown());
+        li.addEventListener("click", () => e.selectStage(phase.id));
+        ul.append(li);
+      }
+      for (const rule of rules) {
+        const sprite = actionIcon(e, rule.do), li = this.#row("transparent", sprite ? Icons.element(sprite, 20) : undefined, orderTitle(e, rule), undefined);
+        const who = document.createElement("small"); who.textContent = whoText(e, rule.slots);
+        li.children[2]!.append(who);
+        li.title = `${whenText(n, rule)} → ${actionText(n, rule.do)}`;
+        li.classList.toggle("selected", rule.id === e.own);
+        li.addEventListener("click", () => e.selectOwn(rule.id));
+        ul.append(li);
+      }
+      details.append(head, ul);
+      root.append(details);
     }
+    const note = (text: string) => { const d = document.createElement("div"); d.className = "hint"; d.textContent = text; root.append(d); };
+    if (!groups.length) note(w.nothing);
+    const others = (e.book.rules ?? []).filter((r) => !ruleIn(r, heroic, size)).length;
+    if (others) note(w.others.replace("{n}", String(others)));
     this.markActive();
+    this.#root.scrollTop = top;
   }
+
+  /** Whether the right column shows a group's place in the stage. */
+  #placesShown(): boolean { const e = this.#editor; return !e.own && !e.rule && e.target === null && e.member === null && !e.threat && !e.buffs; }
 
   /** The raid's setup (raid.ts): a row a player, its class icon and role; a button adds one. */
   #renderRaid(): void {
@@ -139,7 +193,7 @@ export class Lists {
     ul.innerHTML = "";
     const frame = e.frame;
     for (const slot of e.book.slots) {
-      const icon = this.#slotIcon(slot.who);
+      const icon = slotIcon(e, slot.who);
       const members = frame?.units.filter((u) => u.slot === slot.id).map((u) => u.name) ?? [];
       // A group that holds no one (the raid setup has none of its role) is marked.
       const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, frame && !members.length ? e.l.slotEmpty : undefined);
@@ -166,33 +220,6 @@ export class Lists {
     const e = this.#editor, l = e.l;
     const ul = this.#rules;
     ul.innerHTML = "";
-    // The owner's own rules (ownRules.ts) first, as the director reads them first; then a button for a new one.
-    const size = sizeOf(e.difficulty), heroic = e.difficulty.endsWith("h");
-    const spellRule = (act: { cast: number } | { hold: number } | { rest: true }): string => {
-      if ("rest" in act) return l.own.actions.rest;
-      const text = "hold" in act ? l.own.actions.hold : l.own.actions.cast, spell = "hold" in act ? act.hold : act.cast;
-      return spell === 0 ? text : `${text}: ${e.names.spells.get(spell) ?? spell}`;
-    };
-    for (const rule of e.book.rules ?? []) {
-      const what = "move" in rule.do ? l.own.actions.move : "target" in rule.do ? l.own.actions.target : spellRule(rule.do);
-      const badge = [rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : "", rule.size ? (rule.size === 25 ? l.own.size25 : l.own.size10) : ""].filter(Boolean).join(" · ");
-      const li = this.#row("#e0c070", undefined, `${e.ownLabel(rule.id)} · ${what} (${rule.slots.length ? rule.slots.map((s) => e.slotLabel(s)).join(", ") : l.own.noSlots})`, badge || undefined);
-      li.classList.toggle("selected", rule.id === e.own);
-      li.classList.toggle("off", (!!rule.difficulty && (rule.difficulty === "heroic") !== heroic) || (rule.size !== undefined && rule.size !== size));
-      li.addEventListener("click", () => e.selectOwn(rule.id));
-      ul.append(li);
-    }
-    {
-      const add = document.createElement("button");
-      add.className = "add"; add.textContent = l.own.add;
-      add.addEventListener("click", () => {
-        let id = "";
-        e.edit(() => { id = addOwnRule(e.book, { enGB: LABELS.enGB.own.newName, deDE: LABELS.deDE.own.newName }); });
-        e.selectOwn(id);
-      });
-      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
-      ul.append(li);
-    }
     for (const rule of e.book.mechanics ?? []) {
       // The rule's unit kind's icon (BossModule.show.icons).
       const def = bossOf(e.book.boss).mechanics[rule.kind];
@@ -314,15 +341,6 @@ export class Lists {
       li.addEventListener("click", () => e.selectBuffs(part));
       ul.append(li);
     }
-  }
-
-  /** A group's icon: its class's when it names one or takes hunters, else its role's (LFG role icons). */
-  #slotIcon(who: { role?: string; class?: string }): Sprite | undefined {
-    const icons = this.#editor.icons;
-    if (!icons) return undefined;
-    if (who.class) return icons.classIcon(who.class);
-    if (who.role === "hunter") return icons.classIcon("hunter");
-    return icons.role(who.role === "tank" ? "TANK" : who.role === "healer" ? "HEALER" : "DAMAGER");
   }
 }
 

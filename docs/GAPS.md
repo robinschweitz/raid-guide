@@ -1870,7 +1870,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 
 ### HUD, client input and the editor
 
-- **The owner's own rules (22 Dec 2026, engine/ownRules.ts, the editor's "+ Neue Regel")** — built and tested
+- **The owner's own rules (22 Dec 2026, engine/ownRules.ts, the editor's "+ Neue Anweisung")** — built and tested
   (tests/engine-own-rules.test.ts), checked in the browser (deDE, Deathwhisper and Saurfang 25H). Still open:
   - A cast rule at a fixed target (self, boss, the boss's target, the main tank, a slot) fires once each time its conditions begin to hold;
     a spell to keep up (a shield, a HoT) needs a condition that ends, e.g. a health threshold [I]. No condition "the target lacks the aura".
@@ -1881,6 +1881,12 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   - Conditions on another player than the rule's member, on the raid's health, on a player's debuff count, and "not" are not built.
   - The editor's spell list for a cast rule is the slots' members' kits (KITS); a rule whose slots change keeps a spell nobody has, with a
     hint.
+- **The easy editor (27 Dec 2026, src/tactics/orders.ts, NewOrder.ts, OrderPanel.ts)** — built and tested. Open:
+  - Fable could not be asked about the design; the alternatives were weighed, not built as prototypes. Nobody but Claude has used it.
+  - An order cannot be switched off, only deleted (and undone); the playbook has no field for it.
+  - Two orders with the very same place are not told apart on the map: the frames keep why a bot stands there, not which order sent it.
+  - The timeline goes to a moment an order holds in as far as the frames tell: timers, counters, casts and the boss's target are not in them.
+  - "Before and now" compares one fight each, on one seed; a change that helps there may be chance.
 - **The owner's own groups (23 Dec 2026, editing.ts addSlot, raiseSlot, removeSlot; the editor's "+ Neue Gruppe")** — built and tested
   (tests/tactics-editing.test.ts), checked in the browser (deDE, Saurfang 25H: a group cut from the healers takes both paladins, then the
   first with class paladin and n 1; its heal pool). A new group copies its source's places and its rule, kill order and own rule memberships
