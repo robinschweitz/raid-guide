@@ -10,14 +10,14 @@ import type { Zone } from "../src/engine/boss.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { addUnit, inWorld, run } from "../src/engine/world.ts";
 import { eventsOf } from "../src/engine/stream.ts";
-import { addAura, addStack, addThreat, dealDamage, hasAura } from "../src/engine/combat.ts";
+import { addAura, addStack, addThreat, dealDamage, hasAura, removeAura } from "../src/engine/combat.ts";
 import { dist } from "../src/engine/geometry.ts";
 import { clearRound, wayRound, withinRange } from "../src/engine/withinRange.ts";
 import { passSpot, shareSpot } from "../src/engine/oozes.ts";
 import { bossOf, incapacitated } from "../src/engine/bosses/index.ts";
 import { restsByRules } from "../src/engine/ownRules.ts";
 import { overThreat } from "../src/engine/threatHold.ts";
-import { changingFor, harmless, phaseOf, PUTRICIDE, RISING_GODS } from "../src/engine/bosses/putricide/script.ts";
+import { atPotions, changingFor, harmless, phaseOf, PUTRICIDE, RISING_GODS } from "../src/engine/bosses/putricide/script.ts";
 
 const book = JSON.parse(readFileSync("server/playbooks/putricide.json", "utf8")) as Playbook;
 const S = PUTRICIDE.spells;
@@ -94,13 +94,29 @@ test("25 heroic: each half of the raid can hurt only one of the two oozes", () =
   assert.deepEqual([harmless(a!, green), harmless(a!, cloud), harmless(b!, green), harmless(b!, cloud)], [false, true, true, false]);
 });
 
-test("the off tank becomes the abomination after 6 s, eats puddles and leaves again before phase 3", () => {
+test("the off tank runs to the table at the pull and drinks there; as the potion's buff goes he is the abomination, and eats puddles", () => {
   const { world } = heroic, driver = unit(heroic, "Valdris");
-  const drunk = spells(heroic, S.transformation)[0]!;
-  assert.ok(drunk >= 6 && drunk <= 7, `${drunk}`);
+  const drunk = spells(heroic, S.drinkMe)[0]!, turned = spells(heroic, S.transformation)[0]!;
+  // Rising Gods' logs: drunk 2.5 to 9 s after the pull.
+  assert.ok(drunk >= 2.5 && drunk <= 9, `drinks at ${drunk} s`);
+  assert.ok(turned - drunk >= 1 && turned - drunk <= 1.3, `turns ${turned - drunk} s later`);
   assert.ok(spells(heroic, S.eatOoze).length >= 5);
   assert.ok(hasAura(driver, S.transformation));
   assert.notEqual(world.run!.mainTank, driver.id);
+});
+
+test("he drinks only at the table, and the end of the buff turns him there, whoever takes it off", () => {
+  const f = started("10n"), driver = unit(f, "Valdris"), his = f.him.ai as unknown as { drankAt: number | null };
+  until(f, () => seconds(f) >= 1, 2);
+  assert.equal(his.drankAt, null);
+  assert.ok(!atPotions(driver));
+  until(f, () => hasAura(driver, S.drinkMe), 9);
+  assert.ok(atPotions(driver) && driver.move.kind === "none");
+  assert.ok(!hasAura(driver, S.transformation));
+  removeAura(f.world, driver, S.drinkMe);
+  step(f);
+  assert.ok(hasAura(driver, S.transformation));
+  assert.ok(inWorld(f.world).some((u) => u.kind === "abomination" && dist(u.pos, driver.pos) < 1));
 });
 
 test("the eruption is shared: more than half of the raid stands in every one before phase 2", () => {

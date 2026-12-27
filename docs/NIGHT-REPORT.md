@@ -8502,3 +8502,25 @@ gaps of what the views show and play.
 
 docs/GAPS.md, "Trails, steps and endings". Nobody listened to the new sounds. The gargoyle flying off, Feign Death, the ice tomb and pets fading in were not seen in the
 browser. Of the bosses only the gunship's fight changed (the cannon shots' flight); the others' win rates were not measured again. No AzerothCore reference run.
+
+# Professor Putricide's potion (27 Dec 2026)
+
+Owner: whoever becomes the abomination does not run to the table to drink the potion that turns him; he turns when the effect runs out or he clicks the buff off.
+
+## Built
+
+- **The way to the table** (src/engine/bosses/putricide/script.ts `chooseDriver`, `drink`, `elsewhere`). Until now the off tank turned 6 s after the pull wherever he stood. Now he runs to
+  "Drink Me!" 201584 as the fight begins, drinks (70308) about 4.3 s after the pull and clicks the buff off 1.1 s later; the end of the buff, however it comes about, turns him
+  (70311, spell_putricide_mutation_init_aura). In Rising Gods' logs the potion is drunk 2.5 to 9 s after the pull; five of nine clicked it off after 0.8 to 1.5 s, the others let it run 5 s.
+- The drinking animation, the smoke and the sound are the client's own (kits 13701 and 13705); nothing had to be built for them.
+
+## Checked
+
+- Wins on seeds 901 to 908, before and now: 10N 8 and 8, 10H 7 and 8, 25N 8 and 8, 25H 0 and 2 of 8. The differences may be chance.
+- In the editor (10N, seed 7): he stands at the table and drinks in the smoke, and the abomination rises there. On the training page he drank at the table 4.3 s after the pull.
+- The whole suite: 3919 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+A human cannot drink: the vehicle's bar is not built. Where he stands at the table is ours [I]. If the driver dies before he has drunk and only one tank is left, nobody drinks. No AzerothCore
+reference run.

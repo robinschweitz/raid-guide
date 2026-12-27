@@ -11,7 +11,7 @@ import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
   EVENT_CHOKING_GAS_BOMB, EVENT_MALLEABLE_GOO, EVENT_MUTATED_PLAGUE, EVENT_SLIME_PUDDLE, EVENT_UNBOUND_PLAGUE, EVENT_UNSTABLE_EXPERIMENT, PUTRICIDE, abominationAI, burning,
-  changingFor, damageTaken, died, engage, ground, harmless, oozesArriving, oozeGap, oozesNow, oozePursuits, oozesAI, mutatedStacks, phaseOf, plagueAge, putricideAI, spawnPutricide, links,
+  changingFor, damageTaken, died, elsewhere, engage, ground, harmless, oozesArriving, oozeGap, oozesNow, oozePursuits, oozesAI, mutatedStacks, phaseOf, plagueAge, putricideAI, spawnPutricide, links,
 } from "./script.ts";
 
 const S = PUTRICIDE.spells;
@@ -152,6 +152,8 @@ export const putricide: BossModule = {
   pursuits: oozePursuits,
   harmless,
   arriving: oozesArriving,
+  // To the table of potions and until he has turned.
+  elsewhere,
   staysInRange: true,
   healFirst: (_world, unit) => (unit.auras.some((a) => a.spell === S.bloat) ? 60 : unit.auras.some((a) => a.spell === S.adhesive) ? 40 : 0),
   // Tear Gas's stun, and the driver, who sits in the abomination.

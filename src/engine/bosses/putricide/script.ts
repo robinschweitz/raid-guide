@@ -13,6 +13,7 @@ import { shouldBeSuppressed, addAura, addStack, addThreat, applyDamage, ENGAGE, 
 import { creatureAttackPower, endCast, melee, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { movePoint, stopMoving, throwFrom } from "../../movement.ts";
 import { zoneUnits } from "../../pet.ts";
+import { holdsControl } from "../../spells/mods.ts";
 import type { Link, Pursuit, Zone } from "../../boss.ts";
 import { ground } from "./ground.ts";
 import { meleeModifier } from "../risingGodsMelee.ts";
@@ -49,6 +50,13 @@ export const PUTRICIDE = {
     /** creature_template 37672 and its difficulty entries, as db_world update 2026_08_22_01 has them. */
     damageModifier: { "10n": 17, "25n": 30, "10h": 23, "25h": 42 },
   },
+  /**
+   * "Drink Me!" 201584, the table of potions (gameobject 150311 at 4356.6/3269.24, turned by −90°; its display 9188's box in
+   * GameObjectDisplayInfo.dbc): a click counts within INTERACTION_DISTANCE of the box (GameObject::IsAtInteractDistance, l.3070–3090). Its
+   * spell 70308 runs 5 s (Spell.dbc) or until its bearer clicks it off, as five of nine players did in the logs, after 0.8–1.5 s (median
+   * `clickedOff`). `stand` is before its near edge, on the side of the off tank's place in the countdown [I].
+   */
+  potions: { x: [4349.51, 4363.39], y: [3266.53, 3271.89], reach: 5.5, stand: { x: 4359, y: 3265 } as Vec, takes: 5000, clickedOff: 1100 },
   spells: {
     slimePuddle: 70341,          // a flask at two players' places: a Growing Ooze Puddle
     slimePuddleHit: 70346,       // every second within 2.5 yd × its size
@@ -75,6 +83,7 @@ export const PUTRICIDE = {
     mutatedPlagueHit: 72454,     // its tick on everyone
     oozeVariable: 74118,         // 25 heroic, as a phase ends: half the raid can only hurt the ooze …
     gasVariable: 74119,          // … the other half only the cloud
+    drinkMe: 70308,              // his table's potion; as it ends 70311 (spell_putricide_mutation_init_aura, l.1400–1417)
     transformation: 70311,       // the driver of the abomination
     abominationHit: 70402,       // every 2 s on everyone but him
     eatOoze: 70360,
@@ -173,6 +182,8 @@ interface HisState {
   plagueTick: number | null;
   /** The abomination's driver is on his way to the table, in it, or it is over. */
   driver: number | null;
+  /** When the driver drank; null: not yet, or it is over. */
+  drankAt: number | null;
   nextPulse: number;
   drivenOnce: boolean;
   thrown: number;
@@ -196,7 +207,7 @@ export function spawnPutricide(world: World, at: Vec = PUTRICIDE.home, facing: n
     combatReach: PUTRICIDE.combatReach, runSpeed: PUTRICIDE.runSpeed, maxHp: PUTRICIDE.health[world.difficulty],
     ai: {
       script: "putricide", engaged: false, timers: [], phase: 1, change: null, changedAt: null, experiment: 0, brewing: [], puddles: [], goos: [], bombs: [],
-      plague: null, plagueSafe: {}, plagueTick: null, driver: null, nextPulse: 0, drivenOnce: false, thrown: 0,
+      plague: null, plagueSafe: {}, plagueTick: null, driver: null, drankAt: null, nextPulse: 0, drivenOnce: false, thrown: 0,
     },
   });
 }
@@ -628,21 +639,58 @@ export const damageTaken = (_world: World, source: Unit, unit: Unit, amount: num
 // ---- The Mutated Abomination ----
 
 /**
- * The bot tank who drinks at the table becomes the abomination (spell_putricide_mutated_transformation, l.1394–1470): the first of the off
- * tank and the main tank who is no human's; the other one holds him. In the logs it stands 6–16 s after the pull.
+ * Who becomes the abomination: the first of the off tank and the main tank who is no human's; the other one holds him. He runs to the
+ * table as the fight begins, drinks (70308; 2.5–9 s after the pull in the logs) and clicks the buff off, whose end, however it comes about,
+ * turns him (the owner, 27 Dec 2026; the script's OnRemove).
  */
-const DRINK_AT = 6000;
-/** Its swings through his armour (10643, as the oozes' nearly) at level 80 (Unit::CalcArmorReducedDamage); the raid's armour debuffs do not count here [I]. */
-const ARMOR = 1 - 10643 / (10643 + 467.5 * 80 - 22167.5);
-function transform(world: World, boss: Unit): void {
+function chooseDriver(world: World, boss: Unit): Unit | undefined {
   const ai = his(boss), run = world.run;
-  if (!run || ai.drivenOnce || ai.phase === 3 || world.combatStart === null || world.time - world.combatStart < DRINK_AT) return;
+  if (!run || ai.drivenOnce || ai.phase === 3 || world.combatStart === null) return undefined;
+  const chosen = ai.driver === null ? undefined : world.units[ai.driver];
+  if (chosen?.alive && chosen.ai.controlled !== true) return chosen;
+  ai.driver = ai.drankAt = null;
   const tanks = inWorld(world).filter((u) => u.kind === "player" && u.alive && u.role === "tank");
   const driver = tanks.length > 1 ? tanks.filter((u) => u.ai.controlled !== true).sort((a, b) => Number(a.id === run.mainTank) - Number(b.id === run.mainTank) || a.id - b.id)[0] : undefined;
-  if (!driver) return;
-  ai.drivenOnce = true;
+  if (!driver) return undefined;
   ai.driver = driver.id;
   if (run.mainTank === driver.id) run.mainTank = tanks.find((u) => u !== driver)!.id;
+  return driver;
+}
+
+/** Whether he can click the potions from where he stands. */
+export function atPotions(unit: Unit): boolean {
+  const { x, y, reach } = PUTRICIDE.potions;
+  return unit.pos.x >= x[0]! - reach && unit.pos.x <= x[1]! + reach && unit.pos.y >= y[0]! - reach && unit.pos.y <= y[1]! + reach;
+}
+
+/** The driver goes to the table and stays there until the potion works (BossModule.elsewhere). */
+export function elsewhere(world: World, unit: Unit): { spot: Vec; leash: number } | null {
+  const boss = him(world);
+  if (!boss?.alive || his(boss).driver !== unit.id || hasAura(unit, S.transformation) || his(boss).phase === 3) return null;
+  return { spot: PUTRICIDE.potions.stand, leash: 0.5 };
+}
+
+function drink(world: World, boss: Unit): void {
+  const ai = his(boss), driver = chooseDriver(world, boss), t = world.time;
+  if (!driver) return;
+  if (ai.drankAt === null) {
+    if (driver.move.kind !== "none" || dist(driver.pos, PUTRICIDE.potions.stand) > 1 || !atPotions(driver) || holdsControl(driver) || hasAura(driver, S.tearGasAura)) return;
+    driver.facing = Math.PI / 2;
+    ai.drankAt = t;
+    emit(world, { e: "spell", unit: driver.id, spell: S.drinkMe, target: driver.id });
+    addAura(world, driver, S.drinkMe, PUTRICIDE.potions.takes, driver);
+    return;
+  }
+  if (t >= ai.drankAt + PUTRICIDE.potions.clickedOff && hasAura(driver, S.drinkMe)) removeAura(world, driver, S.drinkMe);
+  if (!hasAura(driver, S.drinkMe)) transform(world, boss, driver);
+}
+
+/** Its swings through his armour (10643, as the oozes' nearly) at level 80 (Unit::CalcArmorReducedDamage); the raid's armour debuffs do not count here [I]. */
+const ARMOR = 1 - 10643 / (10643 + 467.5 * 80 - 22167.5);
+/** The potion works (spell_putricide_mutated_transformation, l.1419–1487). */
+function transform(world: World, boss: Unit, driver: Unit): void {
+  const ai = his(boss);
+  ai.drivenOnce = true;
   const d = PUTRICIDE.abomination;
   emit(world, { e: "spell", unit: driver.id, spell: S.transformation, target: driver.id });
   addUnit(world, {
@@ -660,7 +708,8 @@ function dismiss(world: World, boss: Unit): void {
   if (abomination) despawn(world, abomination);
   const driver = ai.driver === null ? null : world.units[ai.driver]!;
   if (driver && hasAura(driver, S.transformation)) { stopMoving(world, driver); removeAura(world, driver, S.transformation); }
-  ai.driver = null;
+  if (driver && hasAura(driver, S.drinkMe)) removeAura(world, driver, S.drinkMe);
+  ai.driver = ai.drankAt = null;
 }
 
 /** How near the cloud has come to whom it follows when the driver slows it: he has a start, and the slow's 20 s cost most of the energy [I]. */
@@ -675,7 +724,7 @@ const PUDDLES_KEPT = 2;
 export const abominationAI: System = (world) => {
   const boss = him(world), beast = theAbomination(world);
   if (!boss?.alive) return;
-  if (!beast) { transform(world, boss); return; }
+  if (!beast) { drink(world, boss); return; }
   const ai = beast.ai as unknown as AbominationState, state = his(boss), t = world.time;
   const driver = state.driver === null ? null : world.units[state.driver]!;
   if (!driver?.alive) { despawn(world, beast); return; }

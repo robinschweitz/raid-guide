@@ -2865,7 +2865,8 @@ src/engine/bosses/putricide, from boss_professor_putricide.cpp; timers and damag
 - **The playbook's `helpers`** (a share rule: how many come to whom the ooze holds) has no field in the tactics editor and is not checked when a playbook is loaded.
 - **Our own choices for 25 [I]:** the camp behind him in phase two, 9 helpers, from how far healers go on healing (20 yd), the health at which each defence is used, Divine Hymn and Divine
   Sacrifice kept for 8 stacks of the plague in phase three.
-- **A human as the abomination:** the vehicle's bar (Eat Ooze, Regurgitated Ooze, Mutated Slash) is not built; a bot tank drives it (`drive` in script.ts). Its reach (1.5), one action a second,
+- **A human as the abomination:** the vehicle's bar (Eat Ooze, Regurgitated Ooze, Mutated Slash) is not built; a bot tank drinks at the table and drives it (`drink` and
+  `abominationAI` in script.ts), so a human cannot click "Drink Me!" either. Where he stands at the table, its reach (1.5), one action a second,
   how it chooses puddles, and its armour without the raid's debuffs are ours [I].
 - **Choking Gas's −75 % chance to hit** (71278, 71279, aura 54) is not applied; the damage is.
 - **Our own distances [I]:** sharing the eruption, running from the cloud, handing on the plague (oozes.ts); working places between puddles (withinRange.ts); how far places lie apart (apart.ts).
