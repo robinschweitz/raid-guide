@@ -8661,3 +8661,7 @@ rim, and how does an order work out on positions; own sensible ideas welcome.
 ## Gaps and not verified
 
 docs/GAPS.md, "The list by phases". Saving own groups was not tried through the page (Save was never pressed).
+
+**Added on 28 Dec 2026** (owner: the Val'kyr's heading in a phase should fold): every heading inside a part of the list folds, with the number of its orders; ⇅ at a part folds or unfolds all in it; the browser keeps what is folded.
+A part or heading closed by hand stays closed until an order in it is picked from elsewhere (before, the part of the picked order opened again at every change). Checked in the editor at the Lich King 10N, also after a reload;
+the editor's tests pass. The whole suite was not run again: only the list's drawing changed.

@@ -141,8 +141,14 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics details.moment > summary.active { background: rgba(84, 211, 106, 0.10); box-shadow: inset 3px 0 0 #54d36a; }
 #tactics details.moment > summary.active .moment-name { color: #8fe39d; }
 #tactics details.moment li { grid-template-columns: 0 20px 1fr auto; }
-#tactics details.moment h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px 6px; font-size: 11px; font-weight: 600; color: #8fb3d9; }
-#tactics details.moment h4.active { color: #8fe39d; }
+#tactics details.fold > summary { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding: 4px; cursor: pointer; list-style: none; border-radius: 4px; font-size: 11px; font-weight: 600; color: #8fb3d9; }
+#tactics details.fold > summary::before { content: "▾"; }
+#tactics details.fold:not([open]) > summary::before { content: "▸"; }
+#tactics details.fold > summary:hover { background: #1a212b; }
+#tactics details.fold > summary span:not(.badge) { flex: 1; min-width: 0; }
+#tactics details.fold[open] > summary .badge { visibility: hidden; }
+#tactics details.fold > summary.active { color: #8fe39d; }
+#tactics .fold-all::before { content: "⇅"; }
 #tactics details.moment.drop { outline: 2px dashed #ffd200; border-radius: 4px; }
 #tactics details.moment li[draggable="true"] { cursor: grab; }
 #tactics details.moment li.fixed { color: #9aa4b2; font-size: 12px; }

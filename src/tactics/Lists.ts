@@ -9,7 +9,7 @@ import { BUILTIN_WORDS } from "./builtinWords.ts";
 import { unitsOf } from "../engine/builtin.ts";
 import { newOrder, orderTitle } from "./NewOrder.ts";
 import { actionText, boardOf, momentText, ruleIn, whenText, type Moment, type MomentGroup } from "./orders.ts";
-import { addSection, chapterAt, mechanicChapters, raiseSection, removeSection, ruleChapters, sectionsOf, setShown, shownIn, targetChapters } from "./chapters.ts";
+import { addSection, chapterAt, mechanicChapters, raiseSection, removeSection, ruleChapters, sectionsOf, setShown, shownIn, targetChapters, type Section } from "./chapters.ts";
 import { fillNames } from "../engine/names.ts";
 import type { Picker } from "./Picker.ts";
 import { actionIcon, bossSpellIcon, namesOf, slotIcon, whoText } from "./vocabulary.ts";
@@ -23,6 +23,10 @@ import { raidMax, sizeOf } from "../engine/raid.ts";
 
 /** `parts`: the parts of the list it stands in; `show`: puts it into others; `fixed`: a line of what is built in. */
 interface BuiltRow { name: string; who: string; steps: string[]; icon: Sprite | undefined; on: boolean; selected: boolean; parts: readonly string[] | null; fixed?: true; set?: (on: boolean) => void; show?: (ids: string[]) => void; pick(): void }
+const FOLDED_KEY = "wotlk-tactics.folded";
+function foldedBefore(): string[] {
+  try { const all: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]"); return Array.isArray(all) ? all.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
 const clock = (ms: number): string => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const isOwnMove = (habit: string): habit is OwnMove => (OWN_MOVES as readonly string[]).includes(habit);
 
@@ -35,6 +39,9 @@ export class Lists {
   #search = "";
   /** The parts opened by hand; the one of the order or stage shown is open too. */
   readonly #opened = new Set<string>();
+  /** The moments folded inside the parts (#foldKey), and what was picked when the list was last drawn. */
+  readonly #folded = new Set<string>(foldedBefore());
+  #pick = "";
   /** The own group whose name is being written. */
   #naming: string | null = null;
   /** The order being dragged: puts it into parts of the list. */
@@ -130,13 +137,13 @@ export class Lists {
     const built = all.filter((x) => fits(x) && (!wanted || `${x.row.name} ${x.row.who} ${x.row.steps.join(" ")} ${momentText(n, x.moment)}`.toLowerCase().includes(wanted))).map(({ moment, row }) => ({ moment, item: row }));
     const groups = boardOf(e.book, heroic, size, this.#search, words, e.met, built);
     const sections = sectionsOf(module, e.book, groups, (x) => "rule" in x ? shownIn(module, e.book, x.rule.shown) ?? ruleChapters(module, e.book, x.rule) : x.built.parts, !wanted);
+    this.#showPicked(sections);
     for (const section of sections) {
       const single = section.kind === "moment" && section.key !== "always" || section.kind === "rest", first = section.groups[0];
       const phase = single && first?.moment.stage !== undefined ? e.phase(first.moment.stage) : undefined;
       const count = section.groups.reduce((sum, g) => sum + g.rules.length + g.built.length, 0);
-      const shown = section.groups.some((g) => g.rules.some((r) => r.id === e.own) || g.built.some((r) => r.selected && !r.fixed) || (g.moment.stage === e.stage && this.#placesShown() && g.moment.stage !== undefined));
       const details = document.createElement("details"); details.className = `moment ${section.kind}`;
-      details.open = wanted !== "" || shown || this.#opened.has(section.key);
+      details.open = wanted !== "" || this.#opened.has(section.key);
       details.dataset["section"] = section.key;
       const head = document.createElement("summary");
       if (phase) { head.dataset["stage"] = phase.id; head.title = e.triggerLabel(phase.when); }
@@ -158,7 +165,17 @@ export class Lists {
       details.append(head);
       if (section.kind === "own" || section.kind === "chapter") this.#dropOn(details, section.key);
       if (section.kind === "own" && !count) { const hint = document.createElement("div"); hint.className = "hint"; hint.textContent = w.groupHint; details.append(hint); }
-      for (const group of section.groups) details.append(...this.#group(group, single));
+      const folds = section.groups.map((group) => { const parts = this.#group(group, single, this.#foldKey(section.key, group.moment)); details.append(parts); return parts; }).filter((x) => x instanceof HTMLDetailsElement);
+      if (folds.length > 1 && !wanted) {
+        const all = this.#small("", w.foldAll, () => {
+          const open = !folds.some((f) => f.open);
+          for (const f of folds) { f.open = open; this.#fold(f.dataset["fold"]!, !open); }
+          // With the part itself closed there would be nothing to see of it.
+          if (!details.open) { details.open = true; this.#opened.add(section.key); }
+        });
+        all.classList.add("fold-all");
+        head.insertBefore(all, name.nextSibling);
+      }
       root.append(details);
     }
     if (!wanted) {
@@ -187,7 +204,7 @@ export class Lists {
   }
 
   /** One moment's orders; `single`: its part of the list is named by it already. */
-  #group({ moment, rules, built }: MomentGroup<BuiltRow>, single: boolean): HTMLElement[] {
+  #group({ moment, rules, built }: MomentGroup<BuiltRow>, single: boolean, fold: string): HTMLElement {
     const e = this.#editor, w = e.l.board, n = namesOf(e), ul = document.createElement("ul"), phase = moment.stage === undefined ? undefined : e.phase(moment.stage);
     if (phase && !this.#search) {
       const li = this.#row("transparent", undefined, w.places, undefined);
@@ -220,12 +237,38 @@ export class Lists {
       if (row.show) this.#draggable(li, row.show);
       ul.append(li);
     }
-    if (single || !ul.childElementCount) return [ul];
-    const head = document.createElement("h4"), icon = this.#momentIcon(moment), text = document.createElement("span");
+    if (single || !ul.childElementCount) return ul;
+    const details = document.createElement("details"); details.className = "fold"; details.dataset["fold"] = fold;
+    details.open = this.#search !== "" || !this.#folded.has(fold);
+    const head = document.createElement("summary"), icon = this.#momentIcon(moment), text = document.createElement("span");
     text.textContent = moment.key === "always" ? w.further : momentText(n, moment);
     if (phase) { head.dataset["stage"] = phase.id; head.title = e.triggerLabel(phase.when); }
-    head.append(...(icon ? [icon] : []), text);
-    return [head, ul];
+    const count = document.createElement("span"); count.className = "badge"; count.textContent = String(ul.childElementCount);
+    head.append(...(icon ? [icon] : []), text, count);
+    head.addEventListener("click", () => this.#fold(fold, details.open));
+    details.append(head, ul);
+    return details;
+  }
+
+  #foldKey(section: string, moment: Moment): string { return `${this.#editor.book.boss} ${section} ${moment.key}`; }
+  /** Folds one moment of a part, or unfolds it; the browser keeps it. */
+  #fold(key: string, folded: boolean): void {
+    if (this.#search) return;
+    if (folded) this.#folded.add(key); else this.#folded.delete(key);
+    try { localStorage.setItem(FOLDED_KEY, JSON.stringify([...this.#folded])); } catch { /* not remembered */ }
+  }
+
+  /** What has just been picked can be seen: if it stands in no open part, the first one it is in opens. What is closed after that stays closed. */
+  #showPicked(sections: readonly Section<BuiltRow>[]): void {
+    const e = this.#editor, stage = this.#placesShown() ? e.stage : null, pick = [e.book.boss, e.own, e.rule, e.target, e.habit, stage].join(" ");
+    if (pick === this.#pick) return;
+    this.#pick = pick;
+    const places = sections.flatMap((s) => s.groups.filter((g) => g.rules.some((r) => r.id === e.own) || g.built.some((r) => r.selected && !r.fixed) || (stage !== null && g.moment.stage === stage))
+      .map((g) => ({ section: s.key, fold: this.#foldKey(s.key, g.moment) })));
+    if (!places.length || places.some((p) => this.#opened.has(p.section) && !this.#folded.has(p.fold))) return;
+    const to = places.find((p) => this.#opened.has(p.section)) ?? places[0]!;
+    this.#opened.add(to.section);
+    if (this.#folded.has(to.fold)) this.#fold(to.fold, false);
   }
 
   /** A small button in a part's head; it does not open or close it. */
