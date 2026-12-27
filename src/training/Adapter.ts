@@ -2,6 +2,7 @@
 // UnitRenderer) draws them unchanged: update fields for display, health, looks and target; movement
 // as the client's own paths from the stream's move and stop events (walk and run animations included).
 
+import { climbOf, liftOf } from "../engine/gargoyle.ts";
 import { FADE_OUT } from "../world3d/appearing.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { arriving } from "../engine/roomObjects.ts";
@@ -15,7 +16,7 @@ import type { WorldObject } from "../world/WorldState.ts";
 import { makePath, currentPosition } from "../world/ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { lookFor } from "./Looks.ts";
-import { setShape, shapeOf } from "./shapes.ts";
+import { setFeigned, setShape, shapeOf } from "./shapes.ts";
 import { GUID_BASE, airborne, createUnitObject, setAirborne, setSize } from "./unitObject.ts";
 import { sizeOf } from "../engine/size.ts";
 import { unitDef } from "../engine/units.ts";
@@ -65,11 +66,13 @@ export class Adapter {
       object.fields.set(F.UNIT_FIELD_TARGET, Number(target & 0xffffffffn));
       object.fields.set(F.UNIT_FIELD_TARGET + 1, Number(target >> 32n));
       object.fields.set(F.UNIT_FIELD_FLAGS, world.combatStart !== null && unit.alive ? IN_COMBAT : 0);
-      setSize(object, sizeOf(unit, unitDef(world, unit)?.auras), true);
+      setSize(object, sizeOf(unit, unitDef(world, unit)), true);
       dress(object, unit.shows);
+      setFeigned(object, unit.auras.map((a) => a.spell));
       const form = unit.alive ? unit.sheet?.form : 0;
       setShape(object, unit.alive ? shapeOf(unit.id, unit.auras.map((a) => a.spell), form, unit.cls ? lookFor(unit.name, unit.cls).hairColor : 0) : undefined, form);
-      if (unit.id !== this.controlled) setAirborne(object, unit.alive && (unitDef(world, unit)?.flies === true || airborne(unit.z, this.ground(unit.pos.x, unit.pos.y))));
+      const lift = liftOf(unit, world.time + ahead);
+      if (unit.id !== this.controlled) setAirborne(object, unit.alive && (unitDef(world, unit)?.flies === true || airborne(unit.z, this.ground(unit.pos.x, unit.pos.y)) || lift > 2));
       if (object.path && unit.id !== this.controlled) this.#repace(unit, object, now);
       // A unit standing still sits where the engine has it (a start's placement, a stop).
       if (!object.path && unit.id !== this.controlled && object.position) {
@@ -83,6 +86,7 @@ export class Adapter {
           const speed = "speed" in way ? way.speed : 0;
           object.moveFlags = speed > 0 ? (speed <= WALK_BELOW ? RUN | WALKING : RUN) : 0;
         }
+        else if (isCompanion(unit) && unit.z === undefined) object.position.z = this.ground(unit.pos.x, unit.pos.y) + lift;
         else if (unit.z !== undefined && this.#rides[unit.id] !== undefined) object.position.z = unit.z;
         else if (unit.z !== undefined && unit.kind === "boss" && world.run?.counting) object.position.z = unit.z;
         // What the boss's script has in the air without a way of its own (the professor over his balcony).
@@ -128,7 +132,7 @@ export class Adapter {
 
   objects(): Iterable<WorldObject> {
     const units = this.#world?.units, sees = this.sees;
-    return [...this.#objects, ...this.#leaving].filter(([id, object]) => object.position !== undefined && (!sees || !units || sees(units[id]!))).map(([, object]) => object);
+    return [...this.#objects, ...this.#leaving].filter(([id, object]) => object.position !== undefined && !units?.[id]?.shows?.gone && (!sees || !units || sees(units[id]!))).map(([, object]) => object);
   }
 
   object(id: number): WorldObject | undefined {
@@ -155,7 +159,9 @@ export class Adapter {
         const object = this.#objects.get(event.unit);
         if (!object?.position || event.unit === this.controlled) break;
         const from = currentPosition(object, now) ?? object.position;
-        const z = event.z ?? this.ground(event.to.x, event.to.y);
+        // The gargoyle flies off: up over the time its way in the plane takes (gargoyle.ts).
+        const climb = isCompanion(world.units[event.unit]!) ? climbOf(world.units[event.unit]!) : 0;
+        const z = event.z ?? this.ground(event.to.x, event.to.y) + climb;
         const length = Math.hypot(event.to.x - from.x, event.to.y - from.y, event.z !== undefined ? z - from.z : 0);
         const facing = Math.atan2(event.to.y - from.y, event.to.x - from.x);
         object.position = { x: from.x, y: from.y, z: from.z, facing };

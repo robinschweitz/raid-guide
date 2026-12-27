@@ -20,6 +20,7 @@ import { PacketBus } from "../training/castPackets.ts";
 import { FLIGHT, firstAfter, playGos } from "../training/gos.ts";
 import { playSwings } from "../training/swings.ts";
 import type { Swing } from "../world3d/MeleeAnimation.ts";
+import { WeaponsDrawn } from "../training/weaponsDrawn.ts";
 import { looksLike } from "../training/spellLooks.ts";
 import type { World } from "../engine/types.ts";
 import { castsAt } from "./casts.ts";
@@ -38,6 +39,7 @@ export interface FrameRun { difficulty: World["difficulty"]; events: readonly St
 export class FrameVisuals {
   readonly system: SpellVisuals;
   readonly #records = new Map<number, SpellRecordLike>();
+  readonly #weapons = new WeaponsDrawn((spell) => this.#records.get(spell)?.attributes);
   /** The spells asked of the gateway (one whose request failed is asked again). */
   readonly #asked = new Set<number>();
   #tables: SpellVisualTables | undefined;
@@ -106,7 +108,10 @@ export class FrameVisuals {
     this.#props = props;
     this.#links = run?.links ?? [];
     this.#difficulty = run?.difficulty;
-    if (run) this.#expect(run.events);
+    if (run) {
+      this.#expect(run.events);
+      this.#weapons.read(run.events, firstAfter(run.events, run.t));
+    }
     this.#casts(run);
     const spells = new Set<number>();
     for (const u of units) for (const spell of u.auras) spells.add(spell);
@@ -131,6 +136,9 @@ export class FrameVisuals {
     this.#told = { events, count: events.length };
     this.system.expect(spells);
   }
+
+  /** The weapons a unit drew last by the moment shown. */
+  weaponsOf(unit: bigint): number | undefined { return this.#weapons.of(Number(unit - GUID_BASE)); }
 
   /** Whether a unit's cast is a channel by now, which its own kit shows (a link), not the one of a cast with a cast time. */
   #channels(unit: number, spell: number): boolean { return this.#links.some((l) => l.kit === "channel" && l.from === unit && l.spell === spell); }

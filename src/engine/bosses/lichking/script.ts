@@ -3,7 +3,7 @@
 // Winter; at 10 % the raid has won (scene.ts has the ending). Figures marked [I] are inferred.
 
 import { addUnit, despawn, emit, inWorld, type System } from "../../world.ts";
-import type { Front, Link } from "../../boss.ts";
+import type { Front, Link, SkyLight } from "../../boss.ts";
 import type { Unit, World } from "../../types.ts";
 import { is25, isHeroic } from "../../types.ts";
 import { cancel, due, schedule, type Timer } from "../../timers.ts";
@@ -183,6 +183,8 @@ interface KingState {
   /** How the raid's places are moved while a Defile lies there (defile.ts). */
   formation: Formation | null;
   reapers: { target: number; at: number }[];
+  /** The light he has laid on the throne (BossModule.skies). */
+  skies?: SkyLight[];
   /** Harvest Soul: whom he holds, its next tick, when he goes into the sword. */
   harvest: { target: number; next: number; at: number } | null;
   /** Heroic: everyone. */
@@ -530,6 +532,8 @@ function finishCast(world: World, boss: Unit, spell: number): void {
     }
   } else if (spell === S.winter) {
     addAura(world, boss, S.winter, 60000, boss);
+    // SpellHitTarget (l.924–926); the second winter asks for the same light again.
+    if (!ai.skies) ai.skies = [{ light: LIGHT_SNOWSTORM, from: t, fade: 5000 }];
     ai.winterUntil = t + 60000;
     ai.winterNext = t + 1000;
     if (!ai.outer) ai.rebuildAt = t + 1500; // EVENT_REBUILD_PLATFORM (instance l.2276)
@@ -1254,6 +1258,11 @@ export function valkyrsNear(world: World, boss: Unit): boolean {
   return ai.valkyrsLeft > 0 || ai.timers.some((t) => t.id === EVENT_VALKYR && t.at - world.time <= 7000)
     || inWorld(world).some((u) => u.kind === "valkyr" && u.alive && add(u).siphon !== true && add(u).gone === undefined);
 }
+
+const LIGHT_SNOWSTORM = 2490, LIGHT_SOULSTORM = 2508;
+/** SetZoneOverrideLight: the snowstorm from his first winter on, the soulstorm in his ending (l.1545), the throne's own light again with his death (l.687, l.736). */
+export const skies = (world: World): readonly SkyLight[] => { const boss = king(world); return (boss && his(boss).skies) ?? []; };
+export function soulstorm(world: World, boss: Unit): void { (his(boss).skies ??= []).push({ light: LIGHT_SOULSTORM, from: world.time, fade: 10000 }); }
 
 /** 0: no winter; 1: he walks to the middle or his winter blows and the outer ring is not there; 2: the outer ring stands, it is safe out there. */
 export function winter(boss: Unit): number {

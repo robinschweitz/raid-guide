@@ -108,8 +108,10 @@ export class LightTables {
    * The light on `map` at a world position, `halfMinutes` after midnight; undefined only without
    * any light to fall back to. `slot`: which of a light's LightParams; a ghost sees the death slot (benilla-wotlk light.rs: the ghost wins
    * outright; an unset slot falls back to clear), a screen effect names its own (ScreenEffect.dbc field 7, Wow.exe 0x4f7020, 0x7ecec0).
+   * `over`: rows that stand in for the map's own light at its place, each fading in over the one before (SMSG_OVERRIDE_LIGHT 0x412: 0x526bf0,
+   * 0x7f10a0, 0x7f11a0); row 0 is the map's own again.
    */
-  at(map: number, x: number, y: number, z: number, halfMinutes: number, slot = SLOT_CLEAR): OutdoorLight | undefined {
+  at(map: number, x: number, y: number, z: number, halfMinutes: number, slot = SLOT_CLEAR, over: readonly { light: number; weight: number }[] = []): OutdoorLight | undefined {
     const params = (light: LightVolume) => light.params[slot] || light.params[SLOT_CLEAR]!;
     const own = this.#lights.findLast((light) => light.map === map && light.own) ?? this.#lights.find((light) => light.id === 1);
     const local = this.#lights
@@ -119,6 +121,10 @@ export class LightTables {
       .sort((a, b) => (Math.hypot(a.light.x - b.light.x, a.light.y - b.light.y, a.light.z - b.light.z) < 1 / 3
         ? b.light.inner - a.light.inner : b.distance - a.distance));
     let result = own ? this.#sample(params(own), halfMinutes) : undefined;
+    if (own && result) for (const { light, weight } of over) {
+      const row = light === 0 ? own : this.#lights.find((each) => each.id === light);
+      if (row && weight > 0) result = mixLight(result, this.#sample(params(row), halfMinutes), Math.min(1, weight));
+    }
     for (const { light, distance } of local) {
       const weight = distance <= light.inner ? 1 : 1 - (distance - light.inner) / Math.max(1e-3, light.outer - light.inner);
       const sampled = this.#sample(params(light), halfMinutes);

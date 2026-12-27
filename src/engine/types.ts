@@ -235,9 +235,10 @@ export interface Unit {
   diminishing?: Record<string, { hitCount: number; hitTime: number; stack: number }>;
   /**
    * How a scene has it look now, for the views alone (scene.ts): the item in its main hand (0: none), its emote state (Emotes.dbc,
-   * UNIT_NPC_EMOTESTATE), its stand state (UNIT_FIELD_BYTES_1 byte 0), and whether it lies as dead.
+   * UNIT_NPC_EMOTESTATE), its stand state (UNIT_FIELD_BYTES_1 byte 0), whether it lies as dead (false: a dead one looks alive), and whether it
+   * is not to be seen any more.
    */
-  shows?: { holds?: number; emote?: number; stand?: number; lies?: boolean };
+  shows?: { holds?: number; emote?: number; stand?: number; lies?: boolean; gone?: boolean };
   /** Its cast: the spell, when it goes off, at whom, and when it began. */
   cast: { spell: number; until: number; target: number | null; started?: number; at?: { x: number; y: number; z?: number } } | null;
   /** Creature::m_ProhibitSchoolTime by school index (0 physical … 6 arcane): the ms until which a school is locked (CR l.2970–2979); absent: none. */

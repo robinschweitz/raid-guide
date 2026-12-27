@@ -28,7 +28,7 @@ export const MIXER_LABELS: Record<ClientLocale, MixerLabels> = {
   enGB: {
     open: "Volumes", title: "Volumes", master: "Everything", kindsHead: "By kind", sidesHead: "By whose it is", sidesHint: "Holds for spells, blows and cries.",
     kinds: { music: "Music", ambience: "Room", speech: "Voices of the bosses", scenes: "Events of the fight", casting: "Spells being cast", spells: "Spells and impacts", lasting: "Lasting effects",
-      swings: "Weapon swings", hits: "Blows landing", cries: "Cries in the fight", deaths: "Start of the fight and death" },
+      swings: "Weapon swings", hits: "Blows landing", cries: "Cries in the fight", steps: "Footsteps and falling bodies", deaths: "Start of the fight and death" },
     sides: { own: "Yourself (training)", raid: "Your raid", foe: "Bosses, enemies, surroundings" },
     soundsHead: "Single sounds", soundsHint: "What was heard last is on top; what sounds now lights up.", search: "Search", all: "All heard", changed: "Changed",
     none: "Nothing here yet. Let the fight run for a moment.", test: "Try it out", untested: "Not heard yet", back: "Back to 100 %", reset: "Reset all", sure: "Really reset all?", close: "Close", loud: "Above 100 % loud moments may distort.",
@@ -36,7 +36,7 @@ export const MIXER_LABELS: Record<ClientLocale, MixerLabels> = {
   deDE: {
     open: "Lautstärken", title: "Lautstärken", master: "Alles zusammen", kindsHead: "Nach Art", sidesHead: "Nach Verursacher", sidesHint: "Gilt für Zauber, Schläge und Schreie.",
     kinds: { music: "Musik", ambience: "Raumklang", speech: "Stimmen der Bosse", scenes: "Ereignisse im Kampf", casting: "Zauber beim Wirken", spells: "Zauber und Einschläge", lasting: "Anhaltende Effekte",
-      swings: "Waffenschwünge", hits: "Treffer der Waffen", cries: "Schreie im Kampf", deaths: "Kampfbeginn und Tod" },
+      swings: "Waffenschwünge", hits: "Treffer der Waffen", cries: "Schreie im Kampf", steps: "Schritte und fallende Körper", deaths: "Kampfbeginn und Tod" },
     sides: { own: "Du selbst (Training)", raid: "Dein Raid", foe: "Bosse, Gegner, Umgebung" },
     soundsHead: "Einzelne Geräusche", soundsHint: "Oben steht, was zuletzt zu hören war; was gerade klingt, leuchtet auf.", search: "Suchen", all: "Alle gehörten", changed: "Geänderte",
     none: "Hier ist noch nichts. Lass den Kampf kurz laufen.", test: "Probehören", untested: "Noch nicht gehört", back: "Zurück auf 100 %", reset: "Alles zurücksetzen", sure: "Wirklich alles zurücksetzen?", close: "Schließen", loud: "Über 100 % können laute Momente verzerren.",

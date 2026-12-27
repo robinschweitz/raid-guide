@@ -2967,7 +2967,7 @@ Built from AzerothCore's boss_halion.cpp, with Rising Gods' timers where its log
 - [I] The orbs turn evenly round the ring; AzerothCore moves them along a waypoint path.
 - [I] A realm without players does not reset the fight. AzerothCore evades.
 - Simplified: the fire ring's damage, Soul Consumption's pull and slow, Tail Lash's stun, Cleave's exact arc. The Combustion's throw ends at the ring.
-- [I] Twilight Mending heals 2 % a tick. The portals are drawn as a creature, not as the game object.
+- [I] Twilight Mending heals 2 % a tick. 
 - [I] The raid's places, the walk with the orbs (rule "wheel"), the carrying of the marks to the edge (rule "outward") and the time the dispels wait (8 s at most).
 - The dispels are playbook rules for every class that has one; the druid's stays off in his rotation, as the owner set it.
 - No AzerothCore reference run, no test of its own, no look in the browser.
@@ -2978,19 +2978,17 @@ Built from AzerothCore's boss_halion.cpp, with Rising Gods' timers where its log
 Built from AzerothCore's boss_icecrown_gunship_battle.cpp, the Alliance's side only. Open:
 - **Not checked:** no AzerothCore reference run, no comparison with the Rising Gods kills (tests/fixtures/uwu/gunship; the 10-player logs hold a Horde raid and time before the fight), no look at a fight in the browser. No tests of its own, and the boss is not yet in the boss lists of the tests and of tools/uwu-*.ts. Golden and the suite were not run after the shared changes (bots.ts, director.ts, movement.ts, portals.ts).
 - **Player:** a cannon the human sits in fires by itself; there is no vehicle bar. The human's rocket pack works at the pads only and puts him over at once, without a flight.
-- **Not built:** the Horde's side, the intro, Burning Pitch, the rocket pack's landing damage and Rocket Burst, the fall between the ships.
-- **[I] values:** the pads' places, a cannon shot's 2 s of flight, one shot a second, Bladestorm's 8 yd, the bots' places on both decks, the rocketeers' first shot on arrival, Muradin drawing no boarder.
+- **Not built:** the Horde's side, the rocket pack's landing damage and Rocket Burst, the fall between the ships.
+- **[I] values:** the pads' places, the lower arc of a cannon shot (90 yd/s, 30 yd/s² from SpellMissile.dbc), one shot a second, Bladestorm's 8 yd, the bots' places on both decks, the rocketeers' first shot on arrival, Muradin drawing no boarder.
 
 ## What the views show (26 Dec 2026)
 
 Built: ground effects by the helper creatures that carry them, the rooms' objects by their state (ice, doors, the Lich King's platform, Tirion in the ice), the places of a fight (realms, the dream, Frostmourne), the ways in of the
 Lich King and Sindragosa, missiles by their motion scripts. src/training/props.ts, src/engine/roomObjects.ts, src/data/MissileMotion.ts.
 
-- Halion's first portal does not have its own size (2.5 times as large).
 - Passengers hang on their seats (src/training/seats.ts): a Val'kyr's (Vehicle.dbc 532), whom a Bone Spike impales (533); the gunship's gunners (554) and the abomination's driver (591) are hidden by theirs. Let go by a Val'kyr
   over the platform he stands on it at once: the 4 to 5 yd down are not timed [I].
 - After a jump on the timeline a missile in flight starts at its caster's place of that moment, not of its throw. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
-- Missing: the arcs of SpellMissile.dbc (those of SpellMissileMotion.dbc are there).
 - The client files answered 404 are the clothes' texture variants (`_U` before `_M`/`_F`) that the client tries in turn too.
 - [I] The height from which a unit counts as in the air (2 yd), the cut of the top view over the gunships (18 yd), the waits before a failed file is asked for again (0.3, 1 and 3 s).
 - The Lich King's platform the owner saw missing: most probably a file whose request failed once and was never asked for again. It is asked for again now; the cause is not proven.
@@ -3003,8 +3001,7 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
 
 - Players' pets, guardians and totems are drawn since the evening of 26 Dec 2026 (src/engine/companions.ts, src/training/companions.ts). Still open of them:
   - [I] The hunters' wolf is a Sinewy Wolf 31233 (mod-playerbots draws any tameable wolf). Of the four Risen Ghoul and three Ebon Gargoyle models the unit's number picks one, where the server draws at random.
-  - The Ebon Gargoyle appears on the ground and leaves along it: the engine keeps no height for its flight down (15 yd) and away (40 yd up).
-  - Totems and pets rise or fade in and fade out (27 Dec 2026, "Coming and going"); a totem that is destroyed does not play its Death.
+  - Totems and pets rise or fade in and fade out (27 Dec 2026, "Coming and going"). A totem has no death: Totem::UnSummon (Totem.cpp l.130-172) only takes it away.
 - White swings (src/world3d/MeleeAnimation.ts, src/training/swings.ts):
   - A swing, parry, dodge, block or flinch during a spell's animation is left out; the client lays some of them on the upper body.
   - A unit's flinch is that of a fight (9) if it swung in the last 5 s, else the standing one (8) [I]; the client asks for its attack target.
@@ -3012,19 +3009,16 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
   - The model bots' damage each second carries spell 0 as a creature's swing at a creature does, and would show as a swing; no raid of ours has a model bot.
   - Not built: the victim's kit flags that hold back a parry (0x71f560, 0x722180), feigned death at a dodge.
   - Not seen in the browser: the Imp, the Water Elemental, the Spirit Wolves.
-- CharProc 6, 7 (feign death), 8 (weapon trails) and 15 (fade) are not built, nor are models' ribbons. CharProc 9 (shards) is, since 27 Dec 2026.
-- A building's furniture moves now; the doodads outside (trees, on the terrain) still stand in their rest pose, without animation, particles or bones that face the camera.
 - Of the indoor light not built: the wall batches between inside and outside, the wall materials' flags 0x1, 0x10 and 0x20, the shining and metal wall shaders, a figure's light fading as it walks, half the sun in the terrain's shadow.
 - [I] The direction of the light on furniture is the figures' (0xaeedf0). Furniture is not solid: the camera and bodies pass through it.
 - Skies: how several are blended and their flags (Wow.exe 0x7f3230, 0x7f30c0) are not followed, and the client shows the sky and other rooms' furniture only through doorways (portals), ours without that test.
 - Models with two textures take the first texture's opacity track alone, as read in our parser; whether the client uses the second's was not read in Wow.exe [I]. A single texture on the second coordinates takes its own transform [I].
-- Halion's default 3D view is partly covered by a tree of the sanctum.
 - A frame of the 3D view in 25-player fights takes 11 to 19 ms on the owner's computer (measured back to back at 424 x 612 and 640 x 480, the pane hidden; not watched playing at full size).
 - With edge smoothing a few hundred of 307 200 pixels vary between two drawings of the same moment, most by 1 to 4 of 255 and at most by 29 (NVIDIA, Direct3D 11). They began to with the bone texture that
   holds every pose at once; without edge smoothing the picture is the same as before. Why the smoothing varies was not found.
 - Buildings (WMO) are drawn from both sides; whether the client leaves out their back faces by the material was not read in Wow.exe.
 - Spells cast only for show: see "Sounds, scenes and show spells" at the end.
-- A creature with several displays always takes the first; the server draws one.
+- [I] A creature with several displays takes one by its unit number (UnitDef.looks), where the server draws at random (ObjectMgr.cpp l.1644-1657).
 - The Lich King's Life Siphon (73489, heroic) was not seen in a run.
 - The colour fog fades to on modulating batches (white, grey) is the neutral one, not read in Wow.exe [I].
 
@@ -3042,7 +3036,7 @@ Every boss's creatures, spells, damage and timers once more against AzerothCore,
 - Putricide: the first abomination after the pull sprays 12 to 18 players with Gut Spray, on Rising Gods 1 to 4: he stands in the crowd, partly because the Army of the Dead taunts him.
 - The size of the gunship captain's Cleave was not compared.
 - Valithria's adds live longer than on Rising Gods. Rotface's Radiating Ooze comes at another rate. Halion's fights in the Twilight Realm last longer.
-- **The Twilight Realm's screen effect** (src/world3d/ScreenFog.ts): the client steps its fog once a frame, ours 60 times a second; [I] the noise's gradients are not the client's, its picture is drawn unblended and smoothed. Its ambience (ScreenEffect.dbc field 8) is not played.
+- **The Twilight Realm's screen effect** (src/world3d/ScreenFog.ts): the client steps its fog once a frame, ours 60 times a second; [I] the noise's gradients are not the client's, its picture is drawn unblended and smoothed. Its ambience (505, ScreenEffect.dbc field 8) is played since 27 Dec 2026.
 - Spells cast only for show: see "Sounds, scenes and show spells" at the end.
 - Developing: vite.config.ts imports the engine's playbook code, so each edit of a boss script restarts the page server; many at once left it hanging once.
 
@@ -3050,17 +3044,16 @@ Every boss's creatures, spells, damage and timers once more against AzerothCore,
 
 Sounds (src/world/Sounds.ts, src/training/soundscape.ts), the talks before the fights and the Lich King's ending (src/engine/scene.ts and each boss's scene.ts), and the spells cast only for show are built. Still open:
 
-- **Sounds not built:** footsteps, the thud of a falling body (0x746610), fidgets, drawing and sheathing weapons, the sounds of the models' own events, the missiles' own sounds, EAX, a zone's intro music (WMOAreaTable.dbc field 8). A model's
-  sequences that lie in .anim files have no event times here. The creatures' aggro cry exists (Sounds.fights) and is not called.
+- **Sounds not built:** fidgets, EAX, steps in water. Steps, falling bodies, the models' own events, missiles and the aggro cry are ("Trails, steps and endings").
 - [I] In the editor the point looked at listens. [I] A room whose building group has no ambience takes the building's (group -1).
 - Nobody listened to the pages: which entries start, and when, was read from the page (Sounds.played); how loud they are beside each other was not judged by ear.
 - **The mixer** (src/training/Mixer.ts, src/world/Volumes.ts): the levels are our own, 100 % is the client's loudness. A single sound is set by its SoundEntries id, so spells that share one share its level. A spell whose
   caster is not known (an aura, a patch on the ground) counts as the enemy's if it is one of the boss module's spells, else as the raid's [I]. In the editor a friendly creature (Valithria, the gunship's crew) counts as the enemy's side.
-- **The talks:** Festergut, Rotface, Putricide, Lana'thel, Valithria and Sindragosa have no talk before the pull here. Saurfang's ending (Muradin and Varian), the Horde's versions, Orgrim's Hammer flying in, and Halion's burning trees are not built.
-- **The Lich King's ending:** the soulstorm's light (2508) and its black snow, the knock 72405 gives the dead, and the closing film are not built; Tirion's blows are his emote 38 every 2 s, not real swings. While a human plays, the ending can be skipped.
+- **The talks:** Festergut, Rotface, Putricide, Lana'thel, Valithria and Sindragosa have no talk before the pull here. The Horde's versions and Orgrim's Hammer flying in are not built.
+- **The Lich King's ending:** the falling snow of the snowstorm and the soulstorm's black snow (SetZoneWeather), the knock 72405 gives the dead, and the closing film are not built; Tirion's blows are his emote 38 every 2 s, not real swings. While a human plays, the ending can be skipped.
 - The batch simulator, the measurements and the reference runs play no scenes: the fight alone.
 - **Show spells that stay out.** Nothing to see in the client's tables (no visual): 71952, 70994, 71445, 71039, 70122, 70913 to 70915, 70936, 70397, 70403, 71201, 74809, 74800, 72178, 70753, 78861, 74758, 40031, 71596, 55891, 69125. Not in our fights: 72132, 72154 (a quest),
-  71322 (an evade). 72259 looks as 68981, which is shown. The gunship's 69660 is not shown.
+  71322 (an evade). 72259 looks as 68981, which is shown. The gunship's Burning Pitch 69660 is thrown only while no player can be struck on the ship, which our fights never have.
 - **The gunship:** the ranged at the rail shoot the Axethrowers, not the Rocketeers beyond; the place at the rail and who shoots whom are the playbook's (server/playbooks/gunship.json).
 - The scene creatures (Muradin 37200, a marine 37830, Lana'thel 38004, the blood orb 30298, Tirion 38995, Frostmourne's trigger 38584, Terenas 38579, Halion's controller 40146) are not in the export of immunities and combat data: nobody can strike them.
 
@@ -3082,12 +3075,10 @@ shapes (forms, sheep, the mutated professor), effects at the size the client giv
 - **Particles that emit particles** (M2 emitter +0x20, Wow.exe 0x97aeb0): 19 emitters of the client's effects, not built.
 - Glows and smoke are cut off hard where they meet the floor. The client draws particles with the same depth test (0x821040, 0x81fe90), so it is left as it is.
 - **Cast but not seen in the runs looked at:** Dark Transformation and Dark Martyrdom's ranks at Lady Deathwhisper (71193, 71195, 72525), the Lich King's Life Siphon (73488, 73489), Festergut's Gastric Explosion, the bombs in Frostmourne in heroic mode.
-- **Not shown:** the states of auras on a player's sheet (a Death Knight's presence, a Warlock's armour) except Shadowform; the drawing-in of Healing Touch and Flash Heal cast before the pull; the states of the Mana Tide 39609 and
-  Healing Stream 52042 totems; Summon Gargoyle's (49206) and Desolation's (66803) place on the ground; the Corruption's channel 70602; the gunship's burning pitch 69660. 70359 has a sound only; 71079, 71080, 71582 and 70983 have empty kits.
-- Putricide's bottles (creatures 38308, 38309) are not on his table. Festergut's room gas (69126, 69152, 69154) is not drawn thicker or thinner as he breathes.
-- The gunship's ending: AzerothCore repeats the explosions every 250 ms; here the fight ends with the first.
+- **Not shown:** the drawing-in of Healing Touch and Flash Heal cast before the pull.
+- Festergut's room gas (69126, 69152, 69154) is not drawn thicker or thinner as he breathes.
 - Adds and the Bone Spike rise or fade in and fade out (27 Dec 2026, "Coming and going").
-- The training page was looked at with Marrowgar (a mage, up to the Coldflame) and Sindragosa (up to the pull), not with the other bosses. In a window under about 1200 px the buffs cover the target's frame.
+- The training page was looked at with Marrowgar (a mage, up to the Coldflame) and Sindragosa (up to the pull), not with the other bosses. [I] In a narrow window fewer buffs stand in a row, so that they end before the target's frame.
 
 ## Coming and going (27 Dec 2026)
 
@@ -3099,6 +3090,22 @@ AzerothCore (UnitDef.corpse), where they vanished at once before.
   AzerothCore (Object.cpp l.192-232) only to a player's own pet and some objects. We follow TrinityCore; Rising Gods was not checked. For the Lich King's
   ghouls and horrors AzerothCore plays the same rise as an emote (boss_the_lich_king.cpp l.861).
 - **Corpses** without a time of their own in the script lie until the engine removes them. The blood beasts' 10 s are ours [I].
-- Game objects (Halion's portals) neither fade in nor out: whether the client does it for them was not read.
 - A creature that comes into sight without being new (a scene's actors at its start) is there at once; the client fades it in as well.
-- The gargoyle's flight down and away and a totem's Death are not built.
+
+## Trails, steps and endings (27 Dec 2026)
+
+Built: ribbons and weapon trails (src/world3d/Ribbon.ts, WeaponTrail.ts), the weapons a unit has drawn (src/training/weaponsDrawn.ts), the models' own
+events with steps, thuds and missile sounds (src/world3d/ModelEvents.ts), a view clear of trees (src/world3d/ClearView.ts), Saurfang's ending, the Lich King's
+skies, cannon shots in an arc, creatures with several looks. The addresses stand in the files.
+
+- **Found to be no gap:** the presences 48266, 48263, 48265 and Fel Armor 47893 have only impact kits; the totems' 39609 and 52042 are no auras; Summon
+  Gargoyle 49206 and Desolation 66803 have no ground kit; Festergut's gas 69126, 69152, 69154 and 72405 have empty kits (72405 a sound); no spell of our fights uses CharProc 3, 5, 6,
+  10, 15 or 16; 38308 and 38309 at Putricide are invisible triggers; the rooms of our fights name no intro music (WMOAreaTable.dbc field 8). A swing or a shot
+  draws a weapon at once and without a sound (Wow.exe 0x736d30's second argument): the sheathing sound is for the server's sheath state and the player's key.
+- **Saurfang's ending:** Orgrim's Hammer (the airship 201834, about 50 s of flight) is not shown, and the one line in Orcish has its voice but no words.
+- **Not built:** the kits that stow a weapon (0x73a6c0) and the precast missile's model on it; particles that emit particles (19 emitters); a swing on the upper body
+  during a spell's animation; the falling snow at the Lich King; his closing film.
+- **Not seen in the browser:** the gargoyle flying off, Feign Death, the ice tomb, pets fading in. Steps, thuds, missile sounds and the Twilight Realm's ambience were
+  followed in the data only: nobody listened to them.
+- [I] Which of its looks a creature has goes by its unit number.
+- No AzerothCore reference run.

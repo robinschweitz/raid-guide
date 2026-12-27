@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupFaces, segmentHit, type CollisionGroup } from "../src/world3d/WmoRenderer.ts";
+import { groupFaces, segmentHit, unseen, type CollisionGroup } from "../src/world3d/WmoRenderer.ts";
 
 // Two floor triangles, one at x < 0 (z 0) and one at x > 0 (z 1), split by a node on the X axis at 0.
 // MOBN: node 0 splits (flags 0, X), its negative child 1 holds face 0, its positive child 2 face 1.
@@ -8,6 +8,8 @@ const group: CollisionGroup = {
   positions: Float32Array.of(-10, -10, 0, -1, -10, 0, -10, 10, 0, 1, -10, 1, 10, -10, 1, 1, 10, 1),
   indices: Uint16Array.of(0, 1, 2, 3, 4, 5),
   flags: new Uint8Array(2),
+  grounds: new Uint8Array(2),
+  unseen: new Uint8Array(2),
   bounds: [-10, -10, 0, 10, 10, 1],
   bsp: {
     flags: Uint16Array.of(0, 4, 4), neg: Int16Array.of(1, -1, -1), pos: Int16Array.of(2, -1, -1),
@@ -26,4 +28,9 @@ test("WMO collision tree (MOBN / MOBR): a segment's box reaches only the leaves 
   const dir = [0, 0, -10];
   assert.equal(segmentHit(group.positions, group.indices, group.flags, from, dir, undefined, groupFaces(group, from, to)), segmentHit(group.positions, group.indices, group.flags, from, dir));
   assert.equal(groupFaces({ ...group, bsp: undefined }, from, to), undefined, "no tree: every triangle");
+});
+
+test("the floor that is seen: drawn faces and details, not those only to collide with", () => {
+  // Icecrown Citadel's: 0x24 drawn, 0x20 drawn and carrying, 0x08 only carrying, 0x0a and 0x22 with the flag that takes a face out.
+  assert.deepEqual([...unseen(Uint8Array.of(0x24, 0x20, 0x04, 0x08, 0x0c, 0x0a, 0x22, 0))], [0, 0, 0, 1, 1, 1, 1, 1]);
 });

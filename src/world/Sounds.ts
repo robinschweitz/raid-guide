@@ -12,14 +12,17 @@
 // A swing: at its model's $CSS the weapon's swing, half as loud when it misses, none when it is dodged (0x756240); at the hit the weapon on
 // the armour, the parrying weapon or the shield, or the miss, and the victim's cry (0x755a60, 0x755e40).
 // The viewer's own levels (Volumes.ts) multiply all of it: by kind, by whose sound it is, and by the single sound.
-// Not built: footsteps, the thud of a falling body, fidgets, sounds of the models' own events, EAX, and the zone's intro music.
+// What a unit's model tells at moments of its animations (0x732650): a foot set down on the kind of ground under it (0x747240, 0x4cf170), its body falling on
+// it (0x746610), fidgets, diving, birth, sounds named by id; a spell effect's model names its own ($SND, 0x6f7b00). A missile sounds as long as it flies.
+// Not built: steps in water, EAX, and the zone's intro music.
 
 import type { SoundEntry, SoundTables, VoiceSounds } from "../data/SoundTables.ts";
 import type { WorldObject } from "./WorldState.ts";
 import { TYPE_ID } from "./WorldState.ts";
 import { currentPosition } from "./ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
-import type { ActiveKit } from "./SpellVisuals.ts";
+import type { ActiveKit, Missile } from "./SpellVisuals.ts";
+import type { ModelEvent } from "../world3d/ModelEvents.ts";
 import type { Swing, SwingTimes } from "../world3d/MeleeAnimation.ts";
 import { Volumes, type Kind, type Side } from "./Volumes.ts";
 
@@ -32,12 +35,12 @@ const OWN_VOLUME = 0.65, MISSED_SWING = 0.5, CHEST = 2;
 
 /** The client's channels used here, how many of each play at once, and their volume. */
 const CHANNELS = {
-  effect: { most: Infinity, volume: 1 }, swing: { most: 2, volume: 1 }, impact: { most: 4, volume: 1 }, effort: { most: 1, volume: 1 }, pain: { most: 2, volume: 1 },
+  effect: { most: Infinity, volume: 1 }, swing: { most: 2, volume: 1 }, impact: { most: 4, volume: 1 }, effort: { most: 1, volume: 1 }, pain: { most: 2, volume: 1 }, step: { most: 6, volume: 1 }, ownStep: { most: 4, volume: 1 },
   speech: { most: Infinity, volume: 1 }, music: { most: Infinity, volume: 0.4 }, ambience: { most: Infinity, volume: 0.6 },
 } as const;
 export type Channel = keyof typeof CHANNELS;
 /** The kind a channel's sound is, unless said otherwise, and the channel a kind is tried out on. */
-const KIND_OF: Record<Channel, Kind> = { effect: "scenes", swing: "swings", impact: "hits", effort: "cries", pain: "cries", speech: "speech", music: "music", ambience: "ambience" };
+const KIND_OF: Record<Channel, Kind> = { effect: "scenes", swing: "swings", impact: "hits", effort: "cries", pain: "cries", step: "steps", ownStep: "steps", speech: "speech", music: "music", ambience: "ambience" };
 const CHANNEL_OF: Partial<Record<Kind, Channel>> = { music: "music", ambience: "ambience", speech: "speech" };
 
 /** How often a unit cries out, of 100 (0xadb5d8 a creature, 0xadba74 a player): effort, its critical, pain, its critical. */
@@ -118,7 +121,7 @@ export class Sounds {
   readonly #decks = new Map<number, Deck>();
   #active: Active[] = [];
   #due: { at: number; run: () => void }[] = [];
-  readonly #loops = new Map<ActiveKit, Active>();
+  readonly #loops = new Map<ActiveKit | Missile, Active>();
   #room: { ambience: number; music: number } = { ambience: 0, music: 0 };
   #ambience: Active | undefined;
   #music: Active | undefined;
@@ -298,6 +301,24 @@ export class Sounds {
     });
   }
 
+  /** A moment of a unit's animation; `ground` tells the kind of ground it stands on. */
+  modelEvent(object: WorldObject, event: ModelEvent, ground: () => number | undefined): void {
+    const { tables } = this.#host, voice = this.#voice(object), { guid } = object, fidget = Number(event.tag[3]);
+    if (event.tag === "$FSD" || event.tag === "$DTH") {
+      const kind = ground();
+      if (kind === undefined) return;
+      if (event.tag === "$DTH") this.play(tables.thud(object.fields.get(F.UNIT_FIELD_DISPLAYID) ?? 0, kind), guid, "effect", 1, { kind: "steps" });
+      else this.play(tables.footstep(voice?.feet ?? 0, kind), guid, guid === this.#host.own() ? "ownStep" : "step");
+      return;
+    }
+    const id = event.tag === "$CSD" ? event.data : event.tag === "$BRT" ? voice?.birth : event.tag === "$SCD" ? voice?.letGo : event.tag === "$SMG" ? voice?.dive : event.tag === "$SMD" ? voice?.under
+      : event.tag.startsWith("$FD") ? voice?.fidgets[fidget - 1] : undefined;
+    if (id) this.play(id, guid, "effect", 1, { kind: "cries" });
+  }
+
+  /** A sound a spell effect's model asks for. */
+  effect(kit: ActiveKit, id: number): void { this.play(id, kit.unit ?? kit.point, "effect", 1, this.#ofKit(kit)); }
+
   /** A unit fell, or began to fight (0x7474b0). */
   falls(guid: bigint): void { this.#voiced(guid, "death"); }
   fights(guid: bigint): void { this.#voiced(guid, "aggro"); }
@@ -323,7 +344,7 @@ export class Sounds {
   #at(at: number, run: () => void): void { if (this.#enabled && this.running) this.#due.push({ at, run }); }
 
   /** Once a frame: what is due, where the sounds are now, the kits' loops, the room's ambience and music. */
-  update(kits: readonly ActiveKit[]): void {
+  update(kits: readonly ActiveKit[], missiles: readonly Missile[] = []): void {
     const host = this.#host, now = host.now();
     if (!this.#enabled || !host.output.ready()) return;
     if (!this.running) { if (this.#active.length || this.#due.length) this.silence(); return; }
@@ -331,8 +352,14 @@ export class Sounds {
     this.#due = this.#due.filter((d) => d.at > now);
     // One that waited in a hidden page is past.
     for (const d of due) if (now - d.at < 500) d.run();
-    const alive = new Set(kits.filter((k) => k.ended === undefined && !k.done));
-    for (const [kit, active] of this.#loops) if (!alive.has(kit)) { active.sound.stop(200); this.#loops.delete(kit); }
+    const alive = new Set<ActiveKit>(kits.filter((k) => k.ended === undefined && !k.done)), flying = new Set<Missile>(missiles.filter((m) => m.sound > 0 && m.at && !m.arrived));
+    for (const missile of flying) {
+      if (this.#loops.has(missile)) continue;
+      const place = { get x() { return missile.at![0]; }, get y() { return missile.at![1]; }, get z() { return missile.at![2]; } };
+      const active = this.play(missile.sound, place, "effect", 1, { kind: "spells", side: host.side(missile.source), spell: missile.spell });
+      if (active) this.#loops.set(missile, active);
+    }
+    for (const [kit, active] of this.#loops) if (!alive.has(kit as ActiveKit) && !flying.has(kit as Missile)) { active.sound.stop(200); this.#loops.delete(kit); }
     for (const kit of alive) {
       const id = kit.kit.sound;
       if (!id || this.#loops.has(kit) || !((host.tables.entry(id)?.flags ?? 0) & FLAG.loop)) continue;

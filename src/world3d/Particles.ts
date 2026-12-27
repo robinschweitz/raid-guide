@@ -20,9 +20,10 @@
 // takes the particle's colour and opacity.
 //
 // Not yet: spline emitters (spawned as planes), twinkle, particles that emit themselves (recursion
-// models), ground snapping, motion inheritance, the emission distance LOD, ribbons.
+// models), ground snapping, motion inheritance, the emission distance LOD. Ribbons: Ribbon.ts.
 
 import { LIFE, scalarAt, sampleLifeComponent, seekLife, type EmitterDef } from "./M2Effects.ts";
+import { materialState } from "./M2Material.ts";
 import { link } from "./TerrainRenderer.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
 import { multiply, type Mat4 } from "./Matrix.ts";
@@ -54,6 +55,9 @@ export class ParticleEmitter {
   constructor(def: EmitterDef) {
     this.def = def;
   }
+
+  /** Whether anything of it is still to be seen. */
+  get alive(): boolean { return this.particles.length > 0; }
 
   /**
    * One step: age and move the live particles, then emit (unless `draining`). `frame` is the
@@ -352,6 +356,8 @@ export interface ParticleDraw {
   texture: string | undefined; blend: number; first: number; count: number;
   /** A beam: `blend` is the render state's own mode (its table's), and its texture repeats. */
   beam?: true;
+  /** A ribbon: `blend` is its material's (M2Material). */
+  ribbon?: true;
 }
 
 /** The render state's blend modes a beam may name (GxBlend: 2 alpha, 3 add, 4 modulate, 5 modulate twice, 6 modulate and add). */
@@ -425,7 +431,11 @@ export class ParticleRenderer {
       // A beam's texture runs along it again and again (0x7fc7a0: wrapped both ways); a particle may use the same file, which does not.
       const wrap = (mode: number) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mode); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, mode); };
       if (draw.beam) wrap(gl.REPEAT);
-      if (draw.blend >= 2) {
+      if (draw.ribbon) {
+        const { blend } = materialState(draw.blend, 0);
+        if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl[blend[0]], gl[blend[1]]); } else gl.disable(gl.BLEND);
+        gl.depthMask(!blend);
+      } else if (draw.blend >= 2) {
         gl.enable(gl.BLEND);
         gl.depthMask(false);
         if (draw.beam) gl.blendFunc(...beamFactors(gl, draw.blend));

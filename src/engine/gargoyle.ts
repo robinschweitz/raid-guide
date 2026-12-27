@@ -100,6 +100,20 @@ const stateOf = (unit: Unit): GargoyleState => {
   return s;
 };
 
+/** How far up the way a unit has just set out on leads (yd): the gargoyle's when it is dismissed. */
+export const climbOf = (unit: Unit): number => ((unit.ai.gargoyle as GargoyleState | undefined)?.despawning ? FLY_UP : 0);
+
+/**
+ * How high over the floor a unit is drawn (yd) at `at`: the gargoyle on its way down (15 yd at speed 7) and, dismissed, on its way up (the line of 20 yd
+ * ahead and 40 up at speed 7, for the 4 s until it is unsummoned). For the views: the fight keeps it on the ground.
+ */
+export function liftOf(unit: Unit, at: number): number {
+  const s = unit.ai.gargoyle as GargoyleState | undefined;
+  if (!s || !unit.alive) return 0;
+  if (s.despawning) return Math.min(FLY_UP, (FLY_AWAY_AT - s.despawnTimer + Math.max(0, at - s.last)) / 1000 * CHARGE_SPEED * FLY_UP / Math.hypot(FLY_AHEAD, FLY_UP));
+  return Math.max(0, Math.min(SUMMON_HEIGHT, (s.descentUntil - at) / 1000 * CHARGE_SPEED));
+}
+
 /** IsValidAttackTarget (the engine's hostility: a live attackable creature of the fight, present). */
 const valid = (world: World, u: Unit | null | undefined): u is Unit => !!u && u.alive && world.present.includes(u.id) && u.kind !== "player" && u.kind !== "pet" && isAttackable(world, u);
 

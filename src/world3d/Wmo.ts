@@ -14,7 +14,7 @@
 
 import type { Mat4 } from "./Matrix.ts";
 
-export interface WmoMaterial { flags: number; shader: number; blendMode: number; texture: string | undefined }
+export interface WmoMaterial { flags: number; shader: number; blendMode: number; /** The kind of ground it is to walk on (MOMT 0x20, TerrainType.dbc). */ ground: number; texture: string | undefined }
 export interface WmoRoot {
   materials: WmoMaterial[];
   groupCount: number;
@@ -43,6 +43,8 @@ export interface WmoGroup {
   batches: WmoBatch[];
   /** MOPY: per triangle its flags (0x04 DETAIL: no walking on it) and material (0xFF: collision only). */
   triangleFlags: Uint8Array;
+  /** MOPY's material of each triangle. */
+  triangleMaterials: Uint8Array;
   /** The group's bounding box in model space (MOGP 0x0C), [min x, y, z, max x, y, z]. */
   bounds: [number, number, number, number, number, number];
   /** MOGP 0x28: how many batches come first lit as outdoors ("transitional"). */
@@ -129,7 +131,7 @@ export function parseWmoRoot(bytes: Uint8Array): WmoRoot {
   const placed: (Omit<WmoDoodad, "model"> & { name: number })[] = [];
   const doodadSets: WmoRoot["doodadSets"] = [];
   let motx: Uint8Array = new Uint8Array();
-  const raw: { flags: number; shader: number; blendMode: number; textureOffset: number }[] = [];
+  const raw: { flags: number; shader: number; blendMode: number; textureOffset: number; ground: number }[] = [];
   for (const chunk of chunks(bytes, 0, bytes.byteLength)) {
     if (chunk.magic === "MOHD") {
       groupCount = view.getUint32(chunk.offset + 4, true);
@@ -149,7 +151,7 @@ export function parseWmoRoot(bytes: Uint8Array): WmoRoot {
     if (chunk.magic === "MOTX") motx = bytes.slice(chunk.offset, chunk.offset + chunk.size);
     if (chunk.magic === "MOMT") {
       for (let at = chunk.offset; at + 64 <= chunk.offset + chunk.size; at += 64) {
-        raw.push({ flags: view.getUint32(at, true), shader: view.getUint32(at + 4, true), blendMode: view.getUint32(at + 8, true), textureOffset: view.getUint32(at + 12, true) });
+        raw.push({ flags: view.getUint32(at, true), shader: view.getUint32(at + 4, true), blendMode: view.getUint32(at + 8, true), textureOffset: view.getUint32(at + 12, true), ground: view.getUint32(at + 32, true) });
       }
     }
   }
@@ -161,7 +163,7 @@ export function parseWmoRoot(bytes: Uint8Array): WmoRoot {
   };
   const nameAt = (offset: number) => nameIn(motx, offset);
   const doodads = placed.map(({ name, ...each }) => ({ ...each, model: nameIn(modn, name) ?? "" }));
-  return { groupCount, bounds, ambient, doodads, doodadSets, flags: rootFlags, materials: raw.map((each) => ({ flags: each.flags, shader: each.shader, blendMode: each.blendMode, texture: nameAt(each.textureOffset) })) };
+  return { groupCount, bounds, ambient, doodads, doodadSets, flags: rootFlags, materials: raw.map((each) => ({ flags: each.flags, shader: each.shader, blendMode: each.blendMode, ground: each.ground, texture: nameAt(each.textureOffset) })) };
 }
 
 export function parseWmoGroup(bytes: Uint8Array): WmoGroup {
@@ -216,12 +218,12 @@ export function parseWmoGroup(bytes: Uint8Array): WmoGroup {
     batches.push({ start: mobaView.getUint32(at + 12, true), count: mobaView.getUint16(at + 16, true), maxIndex: mobaView.getUint16(at + 20, true), material: moba[at + 23]! });
   }
   const mopy = join("MOPY");
-  const triangleFlags = new Uint8Array(indices.length / 3);
-  for (let i = 0; i < triangleFlags.length && i * 2 < mopy.byteLength; i++) triangleFlags[i] = mopy[i * 2]!;
+  const triangleFlags = new Uint8Array(indices.length / 3), triangleMaterials = new Uint8Array(triangleFlags.length).fill(0xff);
+  for (let i = 0; i < triangleFlags.length && i * 2 < mopy.byteLength; i++) { triangleFlags[i] = mopy[i * 2]!; triangleMaterials[i] = mopy[i * 2 + 1]!; }
   const bsp = readBsp(join("MOBN"), join("MOBR"));
   const modr = join("MODR");
   const doodads = new Uint16Array(modr.slice(0, modr.byteLength - (modr.byteLength % 2)).buffer);
-  return { flags, positions, normals: normals.length === positions.length ? normals : new Float32Array(positions.length), uvs, colors, indices, batches, doodads, triangleFlags, bounds, transitionalBatches, bsp };
+  return { flags, positions, normals: normals.length === positions.length ? normals : new Float32Array(positions.length), uvs, colors, indices, batches, doodads, triangleFlags, triangleMaterials, bounds, transitionalBatches, bsp };
 }
 
 /** The model matrix of an MDDF/MODF placement (WoWee's order; see the top of this file). */

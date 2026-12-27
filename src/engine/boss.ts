@@ -272,10 +272,14 @@ export interface UnitDef {
   entry: number;
   /** creature_template_model's display; none for an invisible trigger (nothing is drawn). */
   display?: number;
+  /** Its further looks (creature_template_model's other rows): each creature has one of them all, as likely as another (ObjectMgr::ChooseDisplayId). */
+  looks?: readonly number[];
   /** A creature the raid fights: it keeps a threat list and takes the spell runner's and bots' hits. */
   attackable: boolean;
   /** A game object in the game (Halion's portals): its GameObjectDisplayInfo.dbc id and size, drawn instead of `display`. */
-  object?: { display: number; size: number };
+  object?: { display: number };
+  /** Its own size where that is not 1 (gameobject_template.size). */
+  size?: (unit: Unit) => number;
   /** Auras it always has that only show (creature_template_addon: the Ice Sphere's glow); the views add them to its own. */
   auras?: readonly number[];
   /** It flies at any height, for the views (creature_template_addon bytes1 byte 3 = 3, creature_template_movement Flight 1: the Val'kyr). */
@@ -487,6 +491,9 @@ export interface RoomDef {
   objects?: readonly RoomObject[];
 }
 
+/** A Light.dbc row in the place of the map's own (0: the map's own again), and from when and how long (ms of the world) it fades in. */
+export interface SkyLight { light: number; from: number; fade: number }
+
 export interface BossModule {
   /** The registry id: the playbook's `boss` and its file name (server/playbooks/<id>.json). */
   id: string;
@@ -518,6 +525,8 @@ export interface BossModule {
   links?(world: World): Link[];
   /** Who rides whom now, for the views: the rider's id to that of the unit (UnitDef.vehicle) in whose first seat he is. */
   rides?(world: World): Readonly<Record<number, number>>;
+  /** The lights his script lays over the map's own (Map::SetZoneOverrideLight), in the order they came. */
+  skies?(world: World): readonly SkyLight[];
   /** What stands where a zone burns, by the zone's spell (Mark.spell). */
   stands?: Readonly<Record<number, StandDef>>;
   /** Where he is shown this long (ms) before the pull: his way in, for the views alone (null: where he stands). */

@@ -47,5 +47,5 @@ export function dress(object: WorldObject, shows: Unit["shows"]): void {
   fields.set(hand, shows?.holds ?? own.get(object)!);
   fields.set(F.UNIT_NPC_EMOTESTATE, shows?.emote ?? 0);
   fields.set(F.UNIT_FIELD_BYTES_1, ((fields.get(F.UNIT_FIELD_BYTES_1) ?? 0) & ~0xff) | (shows?.stand ?? 0));
-  if (shows?.lies) fields.set(F.UNIT_FIELD_HEALTH, 0);
+  if (shows?.lies !== undefined) fields.set(F.UNIT_FIELD_HEALTH, shows.lies ? 0 : 1);
 }

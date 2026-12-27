@@ -44,6 +44,12 @@ export const withForm = (auras: readonly number[], form: number | undefined): re
   return own === undefined || auras.includes(own) ? auras : [...auras, own];
 };
 
+/** Feign Death 5384 (aura 66): the server marks the unit as dead (SpellAuraEffects.cpp l.3051-3053: UNIT_DYNFLAG_DEAD 0x20). */
+const FEIGN_DEATH = 5384, DYNFLAG_DEAD = 0x20;
+export function setFeigned(object: WorldObject, auras: readonly number[]): void {
+  object.fields.set(F.UNIT_DYNAMIC_FLAGS, auras.includes(FEIGN_DEATH) ? DYNFLAG_DEAD : 0);
+}
+
 /** The object's display: `shape`, or its own again; and its form (UNIT_FIELD_BYTES_2's fourth byte). */
 export function setShape(object: WorldObject, shape: number | undefined, form = 0): void {
   const fields = object.fields, native = fields.get(F.UNIT_FIELD_NATIVEDISPLAYID);

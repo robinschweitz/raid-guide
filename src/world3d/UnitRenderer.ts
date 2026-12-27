@@ -14,6 +14,7 @@
 // Not yet: worn items (their geosets, textures and attached models), mounts, game objects that are
 // WMOs, the game objects' rotation quaternion, and .anim files.
 
+import { throughBox } from "./ClearView.ts";
 import { BIRTH, FADE_OUT, fadeIn, fadeOut } from "./appearing.ts";
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
 import type { EffectSizes, ModelTables } from "../data/ModelTables.ts";
@@ -29,6 +30,8 @@ import {
 import { batchDistance, blendedOrder, type BlendedQueue } from "./BatchOrder.ts";
 import { bindMaterial, bindStages, blends, COMBINE_GLSL, MATERIAL_GLSL, setStageCamera, STAGE_UNIFORMS, STAGE_VERTEX, unbindMaterial, unbindStages } from "./M2Material.ts";
 import { batchTint, IDENTITY3, parseM2Effects, uvMatrix, type M2Effects } from "./M2Effects.ts";
+import { sendsOut } from "./Ribbon.ts";
+import { loadEventTimes, parseModelEvents, passed, type ModelEvent, type Watched } from "./ModelEvents.ts";
 import { frustumPlanes, invert, lookAt, multiply, perspective, sphereVisible, transformPoint, type Mat4 } from "./Matrix.ts";
 import { segmentHit } from "./WmoRenderer.ts";
 import { DEFAULT_LIGHTING, link, type Lighting } from "./TerrainRenderer.ts";
@@ -209,6 +212,9 @@ interface GpuModel {
   top: number;
   /** The mesh as the pick needs it (skinned on the CPU there), and its rest pose's reach from the origin. */
   mesh: { positions: Float32Array; boneIndices: Uint8Array; boneWeights: Uint8Array; indices: Uint16Array; reach: number };
+  /** The moments of its animations that are heard, and the ends of a weapon's blade. */
+  events: ModelEvent[];
+  blade: { base: ModelEvent; tip: ModelEvent } | undefined;
   /** The model's attachment points by id (hands, shoulders, helm, sheaths). */
   attachments: Map<number, Attachment>;
   /** When a swing meets its victim, by sequence; the bones of its upper body (MeleeAnimation.ts). */
@@ -221,10 +227,18 @@ interface GpuModel {
 }
 
 /** An effect model as the spell visuals need it: its animations, emitters and attachment points. */
-export interface EffectModel { skeleton: Skeleton; effects: M2Effects; attachments: ReadonlyMap<number, Attachment>; bytes: Uint8Array; mesh: { reach: number } }
+export interface EffectModel { skeleton: Skeleton; effects: M2Effects; attachments: ReadonlyMap<number, Attachment>; bytes: Uint8Array; mesh: { reach: number }; events: readonly ModelEvent[] }
 
 /** A model drawn this frame whose own emitters give off particles: a creature's body, a held item. */
 export interface EmittingModel { owner: object; model: EffectModel; bones: Float32Array; matrix: Mat4; scale: number; sequence: number; time: number; alpha: number }
+
+/** A weapon's blade as it was drawn in a unit's hand (attachment 1 or 2): from its base to its tip, in the world. */
+export interface Blade { owner: bigint; hand: number; base: [number, number, number]; tip: [number, number, number]; alpha: number }
+
+function bladeOf(bytes: Uint8Array, skeleton: Skeleton): GpuModel["blade"] {
+  const ends = parseModelEvents(bytes, skeleton, new Set(["$WTB", "$WTT"])), base = ends.find((e) => e.tag === "$WTB"), tip = ends.find((e) => e.tag === "$WTT");
+  return base && tip && { base, tip };
+}
 
 /** A place turned about the vertical and evenly scaled. */
 function turned(at: { x: number; y: number; z: number }, facing: number, k: number): Mat4 {
@@ -332,6 +346,11 @@ export class UnitRenderer {
   kitAnimation: (guid: bigint) => { id: number; since: number; loop: boolean } | undefined = () => undefined;
   /** An emote's animation (Emotes.dbc field 2), for an NPC's emote state. */
   emoteAnimation: (emote: number) => number | undefined = () => undefined;
+  /** A moment of a unit's animation that is heard (ModelEvents.ts), told once as it passes. */
+  modelEvent: (object: WorldObject, event: ModelEvent) => void = () => undefined;
+  readonly #watched = new WeakMap<WorldObject, Watched>();
+  /** This frame's drawn blades of weapons in hand, by the unit that holds them. */
+  blades: Blade[] = [];
   /** A swing's animation began (its sounds). */
   swingBegan: (attacker: WorldObject, swing: Swing, times: SwingTimes, since: number) => void = () => undefined;
   /** An animation's variants in an animation tier, the best first (AnimationData.dbc). */
@@ -347,10 +366,12 @@ export class UnitRenderer {
   seat: (object: WorldObject) => Seat | undefined = () => undefined;
   /** Whether a unit auto attacks (Melee.engaged): it holds its weapons drawn. */
   engaged: (guid: bigint) => boolean = () => false;
+  /** The weapons a unit drew last (training/weaponsDrawn.ts), before the server's sheath state. */
+  weaponsDrawn: (guid: bigint) => number | undefined = () => undefined;
 
   /** The sheath state a unit is drawn with: the server's, drawn (1) from stowed while it is engaged. */
   #sheathOf(object: WorldObject): number {
-    const state = (object.fields.get(F.UNIT_FIELD_BYTES_2) ?? 0) & 0xff;
+    const state = this.weaponsDrawn(object.guid) ?? (object.fields.get(F.UNIT_FIELD_BYTES_2) ?? 0) & 0xff;
     return state === 0 && this.engaged(object.guid) ? 1 : state;
   }
   /** The quest marker model over a unit's head (its quest giver status), if any. */
@@ -600,7 +621,9 @@ export class UnitRenderer {
     const file = animFilePath(model.path, model.skeleton, sequence);
     if (!file) return;
     void this.#read(file).then((anim) => {
-      if (anim) loadAnimFile(model.skeleton, model.bytes, sequence, anim);
+      if (!anim) return;
+      loadAnimFile(model.skeleton, model.bytes, sequence, anim);
+      loadEventTimes(model.events, model.bytes, sequence, anim);
     }).catch((error: unknown) => this.log(`animation ${file}`, error));
   }
 
@@ -646,7 +669,8 @@ export class UnitRenderer {
         if (emitter.model) this.#load(emitter.model);
         else if (emitter.texture) this.#textures.request(emitter.texture, false);
       }
-      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, faces: facesCamera(skeleton), poses: { frame: 0, used: 0, arrays: [] }, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), girth: Math.min(bx - ax, by - ay), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
+      for (const { layers } of effects.ribbons) for (const { texture } of layers) if (texture) this.#textures.request(texture, false);
+      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), events: parseModelEvents(bytes, skeleton), blade: bladeOf(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, faces: facesCamera(skeleton), poses: { frame: 0, used: 0, arrays: [] }, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), girth: Math.min(bx - ax, by - ay), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
     }).catch((error: unknown) => {
       this.#models.set(key, "failed");
       this.log(`model ${path}`, error);
@@ -703,6 +727,7 @@ export class UnitRenderer {
     this.#viewProjection = viewProjection;
     this.#axes = cameraAxes(viewProjection);
     this.emitting = [];
+    this.blades = [];
     const now = performance.now();
     const planes = frustumPlanes(viewProjection);
     gl.useProgram(this.#program);
@@ -788,7 +813,7 @@ export class UnitRenderer {
       else if (flags & (MOVE.forward | MOVE.strafe)) wanted = flags & MOVE.walking ? ANIMATION.walk : ANIMATION.run;
       // A dead unit (health 0) plays its death once and stays down.
       // A create block leaves zero fields out: a unit without a health field has none (it is dead).
-      const dead = object.type === TYPE_ID.corpse || ((object.type === TYPE_ID.unit || object.type === TYPE_ID.player) && (object.fields.get(F.UNIT_FIELD_HEALTH) ?? 0) === 0 && object.fields.size > 0);
+      const dead = object.type === TYPE_ID.corpse || ((object.type === TYPE_ID.unit || object.type === TYPE_ID.player) && ((object.fields.get(F.UNIT_FIELD_HEALTH) ?? 0) === 0 || ((object.fields.get(F.UNIT_DYNAMIC_FLAGS) ?? 0) & 0x20) !== 0) && object.fields.size > 0); // UNIT_DYNFLAG_DEAD: Feign Death
       if (dead) wanted = ANIMATION.death;
       if (goPose) wanted = goPose.id;
       // Standing: a spell kit's animation (casting); else a swing plays its attack animation once;
@@ -798,7 +823,7 @@ export class UnitRenderer {
       // goes on while the boss charges.
       // Made anew, it rises first (appearing.ts), whatever else it does.
       const age = object.bornAt === undefined || dead ? undefined : now - object.bornAt;
-      const birth = age === undefined ? -1 : findSequence(model.skeleton, BIRTH);
+      const birth = age === undefined || object.type === TYPE_ID.gameObject ? -1 : findSequence(model.skeleton, BIRTH);
       const rising = birth >= 0 && age! < (model.skeleton.sequences[birth]?.duration ?? 0);
       const kitNow = dead || rising ? undefined : this.kitAnimation(object.guid);
       const kit = kitNow && (wanted === ANIMATION.stand || kitNow.loop) ? kitNow : undefined;
@@ -895,12 +920,16 @@ export class UnitRenderer {
       if (left === undefined) this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale });
       const geosets = state.geosets;
       const skins = state.skins;
-      const full = this.unitAlpha(object.guid) * (state.opacity ?? 1) * (age !== undefined && birth < 0 && object.type === TYPE_ID.unit ? fadeIn(age) : 1);
+      const full = this.unitAlpha(object.guid) * (state.opacity ?? 1) * (age !== undefined && (birth < 0 || object.type === TYPE_ID.gameObject) ? fadeIn(age) : 1);
       const alpha = left === undefined ? full : fadeOut(left, full), tint = this.unitTint(object.guid);
       this.#drawBatches(model, sequence, animationTime, (batch) => batch.texture ?? skins.get(batch.textureType), geosets && ((batch) => geosets(batch.geoset)), alpha, { bones, matrix: unitMatrix }, tint);
       this.#frames.set(object.guid, { model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, keep: geosets && ((batch) => geosets(batch.geoset)), alpha, solid: object.type === TYPE_ID.gameObject && gameObjectSolid(object), effects: state.effects });
-      if (model.effects.emitters.length > 0) this.emitting.push({ owner: state, model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, alpha });
-      if (state.held.length > 0) this.#drawHeld(state.held, model, bones, unitMatrix, now, alpha, tint);
+      if (sendsOut(model.effects)) this.emitting.push({ owner: state, model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, alpha });
+      if (state.held.length > 0) this.#drawHeld(state.held, model, bones, unitMatrix, now, alpha, tint, object.guid);
+      if (model.events.length > 0 && left === undefined) {
+        for (const event of passed(model.events, this.#watched.get(object), sequence, animationTime)) this.modelEvent(object, event);
+        this.#watched.set(object, { sequence, time: animationTime });
+      }
       const marker = this.marker(object.guid);
       if (marker) this.#drawMarker(marker, model, bones, unitMatrix, eye, now);
     }
@@ -1003,6 +1032,36 @@ export class UnitRenderer {
     return best?.guid;
   }
 
+  readonly #boxes = new WeakMap<GpuModel, readonly number[]>();
+  /** The box of a model's mesh in its rest pose, model space. */
+  #box(model: GpuModel): readonly number[] {
+    let box = this.#boxes.get(model);
+    if (!box) {
+      const made = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], { positions } = model.mesh;
+      for (let i = 0; i < positions.length; i++) { const k = i % 3; made[k] = Math.min(made[k]!, positions[i]!); made[k + 3] = Math.max(made[k + 3]!, positions[i]!); }
+      this.#boxes.set(model, box = made);
+    }
+    return box;
+  }
+
+  /** The game objects drawn last frame over `tall` yd (Halion's burning trees). */
+  *#tallObjects(tall = 8): Generator<Frame> {
+    for (const [object, placed] of this.#placed) {
+      const frame = object.type === TYPE_ID.gameObject && placed.top - placed.z >= tall ? this.#frames.get(object.guid) : undefined;
+      if (frame) yield frame;
+    }
+  }
+  tallObjects(): number { return [...this.#tallObjects()].length; }
+
+  /** Whether a segment passes through the box of one of them. */
+  hides(from: readonly number[], to: readonly number[]): boolean {
+    for (const { matrix, model } of this.#tallObjects()) {
+      const inverse = invert(matrix);
+      if (inverse && throughBox(transformPoint(inverse, from), transformPoint(inverse, to), this.#box(model))) return true;
+    }
+    return false;
+  }
+
   /** Where each object was drawn last frame, and its size. */
   readonly #placed = new Map<WorldObject, Placed>();
 
@@ -1016,7 +1075,7 @@ export class UnitRenderer {
    * this frame, then the point's offset), with its own stand animation, its texture as the M2's
    * texture type 2.
    */
-  #drawHeld(held: Held[], body: GpuModel, bodyBones: Float32Array, unitMatrix: Mat4, now: number, alpha: number, tint?: readonly [number, number, number]): void {
+  #drawHeld(held: Held[], body: GpuModel, bodyBones: Float32Array, unitMatrix: Mat4, now: number, alpha: number, tint?: readonly [number, number, number], owner?: bigint): void {
     const gl = this.#gl;
     const u = this.#u;
     for (const item of held) {
@@ -1035,7 +1094,11 @@ export class UnitRenderer {
       gl.uniformMatrix4fv(u["uModel"]!, false, matrix);
       gl.bindVertexArray(model.vao);
       this.#drawBatches(model, sequence, now % length, (batch) => batch.texture ?? (batch.textureType === 2 ? item.texture : undefined), undefined, alpha, { bones, matrix }, tint);
-      if (model.effects.emitters.length > 0) this.emitting.push({ owner: item, model, bones, matrix, scale: Math.hypot(matrix[0]!, matrix[1]!, matrix[2]!), sequence, time: now % length, alpha });
+      if (model.blade && owner !== undefined && (item.attach === 1 || item.attach === 2)) {
+        const at = ({ bone: of, position }: ModelEvent) => transformPoint(of < model.skeleton.bones.length ? multiply(matrix, bones.subarray(of * 16, of * 16 + 16)) : matrix, position) as [number, number, number];
+        this.blades.push({ owner, hand: item.attach, base: at(model.blade.base), tip: at(model.blade.tip), alpha });
+      }
+      if (sendsOut(model.effects)) this.emitting.push({ owner: item, model, bones, matrix, scale: Math.hypot(matrix[0]!, matrix[1]!, matrix[2]!), sequence, time: now % length, alpha });
     }
   }
 
@@ -1342,7 +1405,7 @@ export class UnitRenderer {
     if (!model || typeof model === "string") return model === "failed" ? false : undefined;
     const { skeleton, effects } = model;
     const moves = (track: Track) => track.times.some((keys, i) => (i === 0 || track.globalSequence >= 0) && (keys?.length ?? 0) > 1);
-    return effects.emitters.length > 0 || skeleton.bones.some((bone) => (bone.flags & 0x78) !== 0 || moves(bone.translation) || moves(bone.rotation) || moves(bone.scale))
+    return sendsOut(effects) || skeleton.bones.some((bone) => (bone.flags & 0x78) !== 0 || moves(bone.translation) || moves(bone.rotation) || moves(bone.scale))
       || effects.transparencies.some(moves) || effects.colors.some((c) => moves(c.color) || moves(c.alpha)) || effects.uvTransforms.some((t) => moves(t.translation) || moves(t.rotation) || moves(t.scale));
   }
 

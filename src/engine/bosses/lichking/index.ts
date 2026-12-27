@@ -9,7 +9,7 @@ import { ground } from "./ground.ts";
 import { frozenTirion, intro, outro } from "./scene.ts";
 import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
-  EVENT_VILE, footing, healFirst, hunts, rides, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival, links,
+  EVENT_VILE, footing, healFirst, hunts, rides, skies, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival, links,
 } from "./script.ts";
 
 const S = LICH_KING.spells;
@@ -181,6 +181,7 @@ export const lichkingModule: BossModule = {
     ripping: (world) => Number(ripping(world)),
   },
   arrival,
+  skies,
   intro,
   outro,
   spawn: (world, at, facing) => spawnLichKing(world, at, facing),

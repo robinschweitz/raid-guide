@@ -15,7 +15,10 @@
 import { Beam } from "./Beam.ts";
 import { CASTING_HAND, findSequence } from "./M2Animation.ts";
 import { frustumPlanes, multiply, sphereVisible, type Mat4 } from "./Matrix.ts";
-import { ParticleEmitter, Vertices, type ParticleDraw, type ParticleRenderer } from "./Particles.ts";
+import { Vertices, type ParticleDraw, type ParticleRenderer } from "./Particles.ts";
+import { WeaponTrail } from "./WeaponTrail.ts";
+import { passed, type Watched } from "./ModelEvents.ts";
+import { RibbonEmitter, sendsOut, sourcesOf, type Source } from "./Ribbon.ts";
 import type { EffectModel, UnitRenderer } from "./UnitRenderer.ts";
 import type { Furniture } from "./WmoRenderer.ts";
 import { WORLD_EFFECT, drawnScale, type KitEffect } from "../data/SpellVisualTables.ts";
@@ -35,20 +38,23 @@ interface Instance {
   offset: KitEffect["offset"];
   /** A world effect's place, fixed at its first frame. */
   planted: Mat4 | undefined;
-  emitters: ParticleEmitter[] | undefined;
+  emitters: Source[] | undefined;
   /** The model's part being played: birth (Stand), hold, decay; over once its model has ended. */
   phase: "birth" | "hold" | "decay" | "over";
   since: number;
+  watched?: Watched;
   /** The last frame the emitters were placed in (for the particles that outlive the model). */
   frame: Mat4[];
 }
 
 /** One shard about a ground effect: a model that plays its Stand once where it fell. */
-interface Shard { at: Mat4; start: number; emitters: ParticleEmitter[] | undefined; frame: Mat4[]; over: boolean }
+interface Shard { at: Mat4; start: number; emitters: Source[] | undefined; frame: Mat4[]; over: boolean }
+/** A kit met later than this after its start (a jump, a hidden page) leaves no streak, ms. */
+const TRAIL_LATE = 500;
 /** At most this much time counts for the shards of one frame, in s (0xa4209c). */
 const SHARD_STEP = 1 / 15;
 
-interface Flight { emitters: ParticleEmitter[] | undefined; frames: Mat4[]; ended: boolean }
+interface Flight { emitters: Source[] | undefined; frames: Mat4[]; ended: boolean }
 
 export interface EffectView {
   viewProjection: Mat4;
@@ -72,12 +78,17 @@ export class SpellEffects {
   readonly #hops = new WeakMap<ActiveBeam, Hop[]>();
   readonly #flights = new WeakMap<Missile, Flight>();
   /** The emitters of each body and held item drawn (UnitRenderer.emitting). */
-  readonly #bodies = new WeakMap<object, ParticleEmitter[]>();
+  readonly #bodies = new WeakMap<object, Source[]>();
   /** Emitters whose model is gone: their particles play out. */
-  readonly #leftovers: { emitters: ParticleEmitter[]; frames: Mat4[] }[] = [];
+  readonly #leftovers: { emitters: Source[]; frames: Mat4[] }[] = [];
   #last = performance.now();
-  /** How many effect models and particles were drawn last frame. */
-  drawn = { models: 0, particles: 0 };
+  /** The streaks behind weapons, by unit and hand, and the kits that began theirs. */
+  readonly #trails = new Map<string, WeaponTrail>();
+  readonly #trailed = new WeakSet<ActiveKit>();
+  /** A sound an effect's model asks for at a moment of its animation ($SND, 0x6f7b00). */
+  sounded: (kit: ActiveKit, sound: number) => void = () => undefined;
+  /** How many effect models, particles and weapon trails were drawn last frame. */
+  drawn = { models: 0, particles: 0, trails: 0 };
 
   constructor(units: UnitRenderer, particles: ParticleRenderer) {
     this.#units = units;
@@ -92,11 +103,12 @@ export class SpellEffects {
     const vertices = this.#vertices;
     vertices.clear();
     const draws: ParticleDraw[] = [];
-    this.drawn = { models: 0, particles: 0 };
-    const emit = (emitters: ParticleEmitter[], frames: Mat4[], alpha = 1) => {
+    this.drawn = { models: 0, particles: 0, trails: 0 };
+    const emit = (emitters: Source[], frames: Mat4[], alpha = 1) => {
       emitters.forEach((emitter, i) => {
         const frame = frames[i];
         if (!frame) return;
+        if (emitter instanceof RibbonEmitter) { emitter.draw(alpha, vertices, draws); return; }
         const own = emitter.def.model;
         if (own) {
           // Particles that are models: each plays its Stand from its birth.
@@ -114,13 +126,14 @@ export class SpellEffects {
     };
     // The particles of the bodies themselves and of what they hold (a fire elemental's flames, a glowing blade).
     for (const body of this.#units.emitting) {
-      const { emitters: defs } = body.model.effects;
+      const { effects } = body.model;
       let emitters = this.#bodies.get(body.owner);
-      if (!emitters || emitters.length !== defs.length || emitters.some((emitter, i) => emitter.def !== defs[i])) this.#bodies.set(body.owner, (emitters = defs.map((def) => new ParticleEmitter(def))));
-      const frames = defs.map((def) => def.bone < body.model.skeleton.bones.length ? multiply(body.matrix, body.bones.subarray(def.bone * 16, def.bone * 16 + 16)) : body.matrix);
+      if (!emitters || emitters.length !== effects.emitters.length + effects.ribbons.length || emitters.some((emitter, i) => emitter.def !== (effects.emitters[i] ?? effects.ribbons[i - effects.emitters.length]))) this.#bodies.set(body.owner, (emitters = sourcesOf(effects)));
+      const frames = emitters.map(({ def }) => def.bone < body.model.skeleton.bones.length ? multiply(body.matrix, body.bones.subarray(def.bone * 16, def.bone * 16 + 16)) : body.matrix);
       emitters.forEach((emitter, i) => emitter.update(dt, frames[i]!, body.sequence, body.time, body.model.skeleton.globalSequences, false));
       emit(emitters, frames, body.alpha);
     }
+    this.#streak(kits, now, draws);
     this.#furnish(furniture, view, now, dt, emit);
     for (const active of kits) {
       let instances = this.#instances.get(active);
@@ -145,16 +158,32 @@ export class SpellEffects {
       const left = this.#leftovers[i]!;
       for (const [k, emitter] of left.emitters.entries()) emitter.update(dt, left.frames[k]!, 0, 0, [], true);
       emit(left.emitters, left.frames);
-      if (left.emitters.every((emitter) => emitter.particles.length === 0)) this.#leftovers.splice(i, 1);
+      if (left.emitters.every((emitter) => !emitter.alive)) this.#leftovers.splice(i, 1);
     }
     beforeParticles?.();
     this.#particles.render(vertices, draws, view.viewProjection);
   }
 
-  readonly #fires = new WeakMap<Furniture, ParticleEmitter[]>();
+  /** A kit's streak begins on each weapon in its unit's hands, in place of one under way there (0x7e4ff0), and follows the blades. */
+  #streak(kits: readonly ActiveKit[], now: number, draws: ParticleDraw[]): void {
+    const { blades } = this.#units;
+    for (const kit of kits) {
+      if (!kit.kit.trail || kit.unit === undefined || this.#trailed.has(kit)) continue;
+      this.#trailed.add(kit);
+      if (now - kit.start < TRAIL_LATE) for (const blade of blades) if (blade.owner === kit.unit) this.#trails.set(`${blade.owner}:${blade.hand}`, new WeaponTrail(kit.kit.trail, now));
+    }
+    if (this.#trails.size === 0) return;
+    const held = new Map(blades.map((blade) => [`${blade.owner}:${blade.hand}`, blade]));
+    for (const [key, trail] of this.#trails) {
+      const blade = held.get(key);
+      if (blade && trail.update(now, blade.base, blade.tip)) { trail.draw(now, blade.alpha, this.#vertices, draws); this.drawn.trails++; } else this.#trails.delete(key);
+    }
+  }
+
+  readonly #fires = new WeakMap<Furniture, Source[]>();
 
   /** The furniture that moves or burns (braziers, fog, chains), as far as M2Renderer draws the still ones. */
-  #furnish(pieces: readonly Furniture[], view: EffectView, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): void {
+  #furnish(pieces: readonly Furniture[], view: EffectView, now: number, dt: number, emit: (emitters: Source[], frames: Mat4[]) => void): void {
     if (pieces.length === 0) return;
     const planes = frustumPlanes(view.viewProjection);
     for (const piece of pieces) {
@@ -165,11 +194,10 @@ export class SpellEffects {
       const time = now % (model.skeleton.sequences[0]?.duration || 1);
       const bones = this.#units.drawEffect(piece.model, piece.matrix, 0, time, piece.light);
       this.drawn.models++;
-      const { emitters: defs } = model.effects;
-      if (!bones || defs.length === 0) continue;
+      if (!bones || !sendsOut(model.effects)) continue;
       let emitters = this.#fires.get(piece);
-      if (!emitters) this.#fires.set(piece, (emitters = defs.map((def) => new ParticleEmitter(def))));
-      const frames = defs.map((def) => def.bone < model.skeleton.bones.length ? multiply(piece.matrix, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : piece.matrix);
+      if (!emitters) this.#fires.set(piece, (emitters = sourcesOf(model.effects)));
+      const frames = emitters.map(({ def }) => def.bone < model.skeleton.bones.length ? multiply(piece.matrix, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : piece.matrix);
       emitters.forEach((emitter, i) => emitter.update(dt, frames[i]!, 0, time, model.skeleton.globalSequences, false));
       emit(emitters, frames);
     }
@@ -216,7 +244,7 @@ export class SpellEffects {
   }
 
   /** One effect model of a kit for this frame; false once it has ended and its particles are gone. */
-  #instance(active: ActiveKit, instance: Instance, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): boolean {
+  #instance(active: ActiveKit, instance: Instance, now: number, dt: number, emit: (emitters: Source[], frames: Mat4[]) => void): boolean {
     const model = this.#units.effectModel(instance.model);
     if (!model) return now - active.start < PENDING_TIMEOUT;
     // Where it is.
@@ -250,14 +278,18 @@ export class SpellEffects {
     const matrix = scale !== 1 ? multiply(place, scaling(scale)) : place;
     // Which part of its animation plays.
     const { sequence, time, over } = this.#pose(active, instance, model, now);
-    if (!instance.emitters) instance.emitters = model.effects.emitters.map((def) => new ParticleEmitter(def));
+    instance.emitters ??= sourcesOf(model.effects);
     const ending = over || instance.phase === "over" || (active.replaced === true && instance.attachment !== WORLD_EFFECT);
     let bones: Float32Array | undefined;
     if (!ending) {
       bones = this.#units.drawEffect(instance.model, matrix, sequence, time);
       this.drawn.models++;
+      if (model.events.length > 0) {
+        for (const event of passed(model.events, instance.watched ?? (now - active.start < TRAIL_LATE ? { sequence: -1, time: 0 } : undefined), sequence, time)) if (event.tag === "$SND") this.sounded(active, event.data);
+        instance.watched = { sequence, time };
+      }
     }
-    instance.frame = model.effects.emitters.map((def, i) => {
+    instance.frame = instance.emitters.map(({ def }, i) => {
       if (!bones) return instance.frame[i] ?? matrix;
       const b = def.bone * 16;
       return def.bone < model.skeleton.bones.length ? multiply(matrix, bones.subarray(b, b + 16)) : matrix;
@@ -266,7 +298,7 @@ export class SpellEffects {
     emit(instance.emitters, instance.frame);
     if (ending) {
       instance.phase = "over";
-      return instance.emitters.some((emitter) => emitter.particles.length > 0);
+      return instance.emitters.some((emitter) => emitter.alive);
     }
     return true;
   }
@@ -276,7 +308,7 @@ export class SpellEffects {
    * each on the floor somewhere within the radius, the middle likelier (a random direction times a random part of it), begun within the next half second
    * and seen through once. False once it is over and the last has gone.
    */
-  #scatter(active: ActiveKit, { model: path, rate }: { model: string; rate: number }, centre: { x: number; y: number; z: number }, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): boolean {
+  #scatter(active: ActiveKit, { model: path, rate }: { model: string; rate: number }, centre: { x: number; y: number; z: number }, now: number, dt: number, emit: (emitters: Source[], frames: Mat4[]) => void): boolean {
     let all = this.#shards.get(active);
     if (!all) this.#shards.set(active, (all = { due: 0, falling: [] }));
     const model = this.#units.effectModel(path);
@@ -293,16 +325,16 @@ export class SpellEffects {
         if (now < shard.start) continue;
         const time = now - shard.start;
         shard.over ||= time >= span;
-        shard.emitters ??= model.effects.emitters.map((def) => new ParticleEmitter(def));
+        shard.emitters ??= sourcesOf(model.effects);
         if (!shard.over) {
           const bones = this.#units.drawEffect(path, shard.at, Math.max(0, findSequence(model.skeleton, ANIMATION.stand)), time);
           this.drawn.models++;
-          shard.frame = model.effects.emitters.map((def) => bones && def.bone < model.skeleton.bones.length ? multiply(shard.at, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : shard.at);
+          shard.frame = shard.emitters.map(({ def }) => bones && def.bone < model.skeleton.bones.length ? multiply(shard.at, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : shard.at);
         }
         shard.emitters.forEach((emitter, i) => emitter.update(dt, shard.frame[i] ?? shard.at, 0, time, model.skeleton.globalSequences, shard.over));
         emit(shard.emitters, shard.frame);
       }
-      all.falling = all.falling.filter((shard) => !shard.over || shard.emitters!.some((emitter) => emitter.particles.length > 0));
+      all.falling = all.falling.filter((shard) => !shard.over || shard.emitters!.some((emitter) => emitter.alive));
     }
     return all.falling.length > 0;
   }
@@ -345,7 +377,7 @@ export class SpellEffects {
   }
 
   /** A missile for this frame: where it is now, its model turned along its flight, its trail. */
-  #missile(missile: Missile, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): void {
+  #missile(missile: Missile, now: number, dt: number, emit: (emitters: Source[], frames: Mat4[]) => void): void {
     const point = (unit: bigint | undefined, attachment: number | undefined): [number, number, number] | undefined => {
       if (unit === undefined) return undefined;
       const at = attachment !== undefined ? this.#units.attachmentMatrix(unit, attachment, true) : undefined;
@@ -375,6 +407,8 @@ export class SpellEffects {
     const at = straight(f);
     const flat = Math.hypot(to[0] - missile.from[0], to[1] - missile.from[1]) || 1;
     if (moved && f < 1) motionOffset(moved, [(to[0] - missile.from[0]) / flat, (to[1] - missile.from[1]) / flat]).forEach((v, i) => { at[i]! += v; });
+    // Under a pull g a flight of T seconds rises g/2 · t (T − t) over the straight way.
+    if (missile.gravity && f < 1 && speed > 0) at[2] += (missile.gravity / 2) * (missile.travelled / speed) * ((total - missile.travelled) / speed);
     const before = missile.at;
     missile.at = at;
     let flight = this.#flights.get(missile);
@@ -388,7 +422,7 @@ export class SpellEffects {
     }
     if (!model) return;
     // Along its way; one with a motion along the way it really takes.
-    const along = moved && before && Math.hypot(at[0] - before[0], at[1] - before[1], at[2] - before[2]) > 1e-3 ? before : undefined;
+    const along = (moved || missile.gravity) && before && Math.hypot(at[0] - before[0], at[1] - before[1], at[2] - before[2]) > 1e-3 ? before : undefined;
     const [dx, dy, dz] = along ? [at[0] - along[0], at[1] - along[1], at[2] - along[2]] : [to[0] - missile.from[0], to[1] - missile.from[1], to[2] - missile.from[2]];
     const yaw = Math.atan2(dy, dx), pitch = Math.atan2(dz, Math.hypot(dx, dy));
     const turned = multiply(rotationAt(at[0], at[1], at[2], yaw), pitchMatrix(pitch));
@@ -399,8 +433,8 @@ export class SpellEffects {
     const time = (now - missile.start) % (model.skeleton.sequences[stand]?.duration || FALLBACK_SPAN);
     const bones = this.#units.drawEffect(missile.model, matrix, stand, time);
     this.drawn.models++;
-    flight.emitters ??= model.effects.emitters.map((def) => new ParticleEmitter(def));
-    flight.frames = model.effects.emitters.map((def) => {
+    flight.emitters ??= sourcesOf(model.effects);
+    flight.frames = flight.emitters.map(({ def }) => {
       const b = def.bone * 16;
       return bones && def.bone < model.skeleton.bones.length ? multiply(matrix, bones.subarray(b, b + 16)) : matrix;
     });

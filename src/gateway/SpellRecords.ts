@@ -22,7 +22,7 @@ import { Dbc } from "../data/Dbc.ts";
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { ClientFiles } from "./ClientFiles.ts";
 
-const SPELL = { reagent: 52, reagentCount: 60, attributes: 4, attributesEx2: 6, attributesEx6: 10, targets: 16, targetCreatureType: 17, implicitTargetA: 86, implicitTargetB: 89, dispel: 2, attributesEx4: 8, attributesEx5: 9, castTime: 28, powerType: 41, manaCost: 42, range: 46, speed: 47, aura: 95, misc: 110, visual: 131, icon: 133, name: 136, rank: 153, auraVision: 221, school: 225 } as const;
+const SPELL = { reagent: 52, reagentCount: 60, attributes: 4, attributesEx2: 6, attributesEx6: 10, targets: 16, targetCreatureType: 17, implicitTargetA: 86, implicitTargetB: 89, dispel: 2, attributesEx4: 8, attributesEx5: 9, castTime: 28, powerType: 41, manaCost: 42, range: 46, speed: 47, aura: 95, misc: 110, visual: 131, icon: 133, name: 136, rank: 153, auraVision: 221, school: 225, missile: 227 } as const;
 const TEXT = {
   recovery: 29, categoryRecovery: 30, procChance: 35, procCharges: 36, duration: 40, stack: 49, effect: 71, dieSides: 74,
   pointsPerLevel: 77, basePoints: 80, radius: 92, amplitude: 98, multiple: 101, chain: 104, trigger: 116, perComboPoint: 119,
@@ -72,6 +72,8 @@ export interface SpellRecord {
   visual: number;
   /** A missile's speed in yards per second; 0: the spell hits at once. */
   speed: number;
+  /** What pulls its missile down in an arc, yd/s² (its SpellMissile.dbc row, field 12; `speed` is that row's field 5 then): a gunship's cannon shots; absent: it flies straight. */
+  gravity?: number;
   /**
    * The aura vision its state kit needs of the player (PLAYER_FIELD_BYTES2 byte 3), 0 for anyone:
    * bit RequiredAuraVision − 1 (field 221), 0x20 for a stealth detection effect, 0x40 for an
@@ -112,7 +114,7 @@ export interface SpellText {
 }
 
 interface Tables {
-  spells: Dbc; icons: Dbc; castTimes: Dbc; ranges: Dbc; skillLines: Dbc; durations: Dbc; radii: Dbc;
+  spells: Dbc; icons: Dbc; castTimes: Dbc; ranges: Dbc; skillLines: Dbc; durations: Dbc; radii: Dbc; missiles: Dbc;
   linesBySpell: Map<number, number[]>;
 }
 
@@ -133,6 +135,7 @@ export class SpellRecords {
       const iconRow = t.icons.row(t.spells.u32(row, SPELL.icon));
       const castRow = t.castTimes.row(t.spells.u32(row, SPELL.castTime));
       const rangeRow = t.ranges.row(t.spells.u32(row, SPELL.range));
+      const missileRow = t.missiles.row(t.spells.u32(row, SPELL.missile)), gravity = missileRow === undefined ? 0 : t.missiles.f32(missileRow, 12);
       records.push({
         id,
         name: t.spells.localized(row, SPELL.name, locale),
@@ -161,7 +164,8 @@ export class SpellRecords {
           maxHostile: t.ranges.f32(rangeRow, 3), maxFriendly: t.ranges.f32(rangeRow, 4), flags: t.ranges.u32(rangeRow, 5),
         },
         visual: t.spells.u32(row, SPELL.visual),
-        speed: t.spells.f32(row, SPELL.speed),
+        speed: gravity > 0 ? t.missiles.f32(missileRow!, 5) : t.spells.f32(row, SPELL.speed),
+        ...(gravity > 0 ? { gravity } : {}),
         auraVision: auraVision(t.spells, row),
         shapeshiftForm: [0, 1, 2].map((effect) => t.spells.u32(row, SPELL.aura + effect) === AURA_SHAPESHIFT ? t.spells.i32(row, SPELL.misc + effect) : 0)
           .find((form) => form > 0) ?? 0,
@@ -211,15 +215,15 @@ export class SpellRecords {
           if (!bytes) throw new Error(`The ${locale} client has no ${file}`);
           return new Dbc(bytes, file);
         };
-        const [spells, icons, castTimes, ranges, skillLines, abilities, durations, radii] = await Promise.all(
+        const [spells, icons, castTimes, ranges, skillLines, abilities, durations, radii, missiles] = await Promise.all(
           ["Spell.dbc", "SpellIcon.dbc", "SpellCastTimes.dbc", "SpellRange.dbc", "SkillLine.dbc", "SkillLineAbility.dbc",
-            "SpellDuration.dbc", "SpellRadius.dbc"].map(dbc));
+            "SpellDuration.dbc", "SpellRadius.dbc", "SpellMissile.dbc"].map(dbc));
         const linesBySpell = new Map<number, number[]>();
         for (let row = 0; row < abilities!.recordCount; row++) {
           const spell = abilities!.u32(row, 2);
           linesBySpell.set(spell, [...linesBySpell.get(spell) ?? [], abilities!.u32(row, 1)]);
         }
-        return { spells: spells!, icons: icons!, castTimes: castTimes!, ranges: ranges!, skillLines: skillLines!, durations: durations!, radii: radii!, linesBySpell };
+        return { spells: spells!, icons: icons!, castTimes: castTimes!, ranges: ranges!, skillLines: skillLines!, durations: durations!, radii: radii!, missiles: missiles!, linesBySpell };
       })();
       tables.catch(() => this.#tables.delete(locale));
       this.#tables.set(locale, tables);

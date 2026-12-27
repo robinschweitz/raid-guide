@@ -20,7 +20,7 @@ const kit = (animation: number | undefined, model: string): SpellVisualKit => ({
 const KITS = new Map<number, SpellVisualKit>([[1, kit(51, "precast.m2")], [2, kit(54, "cast.m2")], [3, kit(undefined, "impact.m2")], [4, kit(undefined, "state.m2")], [5, kit(undefined, "done.m2")]]);
 const visual = (overrides: Partial<SpellVisual>): SpellVisual => ({
   flags: 0, precast: 0, cast: 0, impact: 0, state: 0, stateDone: 0, channel: 0, missileModel: 0, missileDestination: undefined, missileSource: undefined,
-  casterImpact: 0, targetImpact: 0, instantArea: 0, impactArea: 0, persistentArea: 0, missileMotion: 0, sourceOffset: [0, 0, 0], targetOffset: [0, 0, 0], ...overrides,
+  casterImpact: 0, targetImpact: 0, instantArea: 0, impactArea: 0, persistentArea: 0, missileMotion: 0, missileSound: 0, sourceOffset: [0, 0, 0], targetOffset: [0, 0, 0], ...overrides,
 });
 const VISUALS = new Map<number, SpellVisual>([[10, visual({ precast: 1, cast: 2, impact: 3, missileModel: 7 })], [20, visual({ state: 4, stateDone: 5 })], [30, visual({ state: 4 })]]);
 const TABLES = {

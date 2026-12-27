@@ -6,7 +6,8 @@ import { Volumes } from "../src/world/Volumes.ts";
 import { Deck, falloff, panOf, Sounds, type Output, type SoundHost } from "../src/world/Sounds.ts";
 import type { SoundEntry, SoundTables, VoiceSounds } from "../src/data/SoundTables.ts";
 import type { WorldObject } from "../src/world/WorldState.ts";
-import type { ActiveKit } from "../src/world/SpellVisuals.ts";
+import type { ActiveKit, Missile } from "../src/world/SpellVisuals.ts";
+import type { ModelEvent } from "../src/world3d/ModelEvents.ts";
 import { TYPE_ID } from "../src/world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../src/generated/protocol.ts";
 
@@ -25,11 +26,11 @@ function scene(flags: Record<number, number> = {}, random = 0) {
     },
   };
   const entry = (id: number): SoundEntry | undefined => (id ? { id, files: [{ path: String(id), weight: 1 }], volume: 1, flags: flags[id] ?? 0, min: 10, cutoff: 40 } : undefined);
-  const voice: VoiceSounds = { exertion: 71, exertionCritical: 72, injury: 73, injuryCritical: 74, death: 75, aggro: 76, attacks: [0, 0, 0, 0], impact: 2 };
+  const voice: VoiceSounds = { exertion: 71, exertionCritical: 72, injury: 73, injuryCritical: 74, death: 75, aggro: 76, attacks: [0, 0, 0, 0], impact: 2, feet: 8, fidgets: [81, 82, 83, 84, 85], birth: 86, letGo: 87, dive: 88, under: 89 };
   const tables = {
     entry, voice: () => voice, material: (id: number) => id, weaponSize: () => 1, swing: (size: number, crit: boolean) => 100 + size + (crit ? 10 : 0),
     impact: (sub: number, metal: boolean, on: number, crit: boolean) => 1000 + sub * 100 + (metal ? 50 : 0) + on + (crit ? 20 : 0),
-    named: (name: string) => (name === "Combat Miss 1H" ? 201 : 202), ambience: (id: number) => id, music: (id: number) => (id ? { sound: id, silence: [5000, 5000] } : undefined),
+    named: (name: string) => (name === "Combat Miss 1H" ? 201 : 202), footstep: (feet: number, ground: number) => 3000 + feet * 10 + ground, thud: (_display: number, ground: number) => 4000 + ground, ambience: (id: number) => id, music: (id: number) => (id ? { sound: id, silence: [5000, 5000] } : undefined),
   } as unknown as SoundTables;
   const unit = (guid: bigint, x: number, items: Record<number, number> = {}): WorldObject =>
     ({ guid, type: TYPE_ID.unit, fields: new Map(Object.entries(items).map(([k, v]) => [F.UNIT_VIRTUAL_ITEM_SLOT_ID + Number(k), v])), position: { x, y: 0, z: 0, facing: 0 }, path: undefined }) as WorldObject;
@@ -204,4 +205,37 @@ test("the levels come back from the store; what is not a level stays at 100 %", 
     again.read(text);
     assert.deepEqual([again.master, again.kind("music"), again.sounds.size], [100, 100, 0], text);
   }
+});
+
+const moment = (tag: string, data = 0): ModelEvent => ({ tag, data, bone: 0, position: [0, 0, 0], times: [], at: 0 });
+
+test("a foot and a falling body sound of the ground under them, a model's own sounds by id; nothing where the ground is not known", () => {
+  const { sounds, started, objects } = scene();
+  const foe = objects.get(2n)!, own = objects.get(1n)!;
+  sounds.modelEvent(foe, moment("$FSD"), () => 2);
+  sounds.modelEvent(own, moment("$FSD"), () => 1);
+  sounds.modelEvent(foe, moment("$DTH"), () => 2);
+  sounds.modelEvent(foe, moment("$FSD"), () => undefined);
+  sounds.modelEvent(foe, moment("$CSD", 6919), () => undefined);
+  sounds.modelEvent(foe, moment("$FD2"), () => undefined);
+  assert.deepEqual(started.map((s) => [s.path, s.gain]), [["3082", 0.5], ["3081", 0.65], ["4002", 0.5], ["6919", 0.5], ["82", 0.5]]);
+  assert.deepEqual([...sounds.heard.values()].map((h) => h.kind), ["steps", "steps", "steps", "cries", "cries"]);
+  // Six of others' steps at once at most, four of one's own (0x9f2268).
+  for (let i = 0; i < 9; i++) { sounds.modelEvent(foe, moment("$FSD"), () => 2); sounds.modelEvent(own, moment("$FSD"), () => 1); }
+  assert.equal(started.filter((s) => s.path === "3082").length, 6);
+  assert.equal(started.filter((s) => s.path === "3081").length, 4);
+});
+
+test("a missile sounds from where it is, as long as it flies", () => {
+  const { sounds, started } = scene({ 3011: LOOP });
+  const missile = { sound: 3011, spell: 133, source: 3n, at: [20, 0, 0], arrived: false } as unknown as Missile;
+  sounds.update([], [missile]);
+  assert.deepEqual(started.map((s) => [s.path, s.loop, s.gain]), [["3011", true, 0.5]]);
+  missile.at = [10, 0, 0];
+  sounds.update([], [missile]);
+  assert.equal(started[0]!.set, 1);
+  assert.equal(started.length, 1);
+  missile.arrived = true;
+  sounds.update([], [missile]);
+  assert.equal(started[0]!.stopped, true);
 });

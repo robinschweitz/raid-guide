@@ -63,7 +63,7 @@ interface GpuGroup {
 }
 
 /** A group's triangles for the floor query (model space). */
-export interface CollisionGroup { positions: Float32Array; indices: Uint16Array; flags: Uint8Array; bounds: number[]; bsp: WmoBsp | undefined;
+export interface CollisionGroup { positions: Float32Array; indices: Uint16Array; flags: Uint8Array; /** The kind of ground of each face (its material's MOMT 0x20, a TerrainType.dbc id; 0xff: none). */ grounds: Uint8Array; /** 1 for a face that is not seen from above as a floor (`unseen`). */ unseen: Uint8Array; bounds: number[]; bsp: WmoBsp | undefined;
   /** The vertex colours figures inside are lit by; none where the map's own light holds (groups with MOGP 0x8 or 0x40, 0x7c15f0). */
   colors?: Uint8Array | undefined;
   /** The building's ambient colour, added to them (0x7c7fe0, MOHD flag 0x2). */
@@ -76,6 +76,11 @@ interface Model { /** The doodads that stand in groups the sun lights. */ sunlit
 
 /** MOPY 0x04 DETAIL: the walking body passes through it (benilla-wotlk collision.rs). */
 const MOPY_DETAIL = 0x04;
+/**
+ * A look downward finds two floors (0x7c6b69 to 0x7c6bef): the first that carries (a drawn face 0x20, or one only to collide with, 8) and the first
+ * that is seen (0x20, or 4 without 8), faces with 0x02 being neither (0x7c77d0). The light on a figure and the kind of ground are the seen one's (0x7c2a70).
+ */
+export const unseen = (flags: Uint8Array): Uint8Array => flags.map((f) => ((f & 0x02) === 0 && (f & 0x20 || (f & 0x0c) === 4) ? 0 : 1));
 /** MOPY 0x02 NOCAMCOLLIDE: the camera passes through it (wowdev WMO MOPY flags). */
 const MOPY_NO_CAMERA = 0x02;
 
@@ -170,7 +175,7 @@ export class WmoRenderer {
         const parsed = parseWmoGroup(group);
         if (parsed.flags & (WMO_GROUP.exterior | WMO_GROUP.exteriorLit)) for (const doodad of parsed.doodads) model.sunlit.add(doodad);
         model.groups.push(this.#upload(parsed, root));
-        model.collision.push({ positions: parsed.positions, indices: parsed.indices, flags: parsed.triangleFlags, bounds: parsed.bounds, bsp: parsed.bsp, ambient: root.flags & 0x2 ? root.ambient : [0, 0, 0],
+        model.collision.push({ positions: parsed.positions, indices: parsed.indices, flags: parsed.triangleFlags, unseen: unseen(parsed.triangleFlags), grounds: parsed.triangleMaterials.map((m) => root.materials[m]?.ground ?? 0xff), bounds: parsed.bounds, bsp: parsed.bsp, ambient: root.flags & 0x2 ? root.ambient : [0, 0, 0],
           colors: parsed.flags & (WMO_GROUP.exterior | WMO_GROUP.exteriorLit) ? undefined : root.flags & 0x8 ? parsed.colors : fixVertexColors(parsed) });
         this.geometry++;
       }));
@@ -250,23 +255,7 @@ export class WmoRenderer {
    * them 1000 yd down), the vertex colours' mix at that point, doubled (0x7c7fe0). Undefined where the map's own light holds.
    */
   figureLight(x: number, y: number, z: number): IndoorLight | undefined {
-    const top = z + 0.1, bottom = z - 1000;
-    let best: { t: number; group: CollisionGroup; face: number; at: number[] } | undefined;
-    for (const instance of this.#instances.values()) {
-      const b = instance.bounds;
-      if (b && (x < b[0]! || x > b[3]! || y < b[1]! || y > b[4]! || top < b[2]! || bottom > b[5]!)) continue;
-      const model = this.#models.get(instance.model.toLowerCase());
-      if (!model) continue;
-      const from = transformPoint(instance.inverse, [x, y, top]), to = transformPoint(instance.inverse, [x, y, bottom]);
-      const dir = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!];
-      for (const group of model.collision) {
-        const g = group.bounds;
-        if (from[0]! < g[0]! || from[0]! > g[3]! || from[1]! < g[1]! || from[1]! > g[4]!) continue;
-        const faces = groupFaces(group, from, to);
-        const hit = segmentFace(group.positions, group.indices, group.flags, from, dir, MOPY_DETAIL, faces);
-        if (hit && (!best || hit.t < best.t)) best = { t: hit.t, group, face: hit.face, at: from.map((v, i) => v + dir[i]! * hit.t) };
-      }
-    }
+    const best = this.#under(x, y, z);
     const colors = best?.group.colors;
     if (!best || !colors) return undefined;
     const { positions: p, indices } = best.group;
@@ -280,6 +269,37 @@ export class WmoRenderer {
     const v = (pj * edge(a, c, k) - pk * edge(a, c, j)) / area, w = (pk * edge(a, b, j) - pj * edge(a, b, k)) / area;
     const ambient = best.group.ambient ?? [0, 0, 0];
     return indoorLight([0, 1, 2].map((i) => Math.min(255, ambient[i]! + 2 * (colors[a * 4 + i]! * (1 - v - w) + colors[b * 4 + i]! * v + colors[c * 4 + i]! * w))));
+  }
+
+  /** What the floor under a place is made of (TerrainType.dbc id). */
+  groundKind(x: number, y: number, z: number): number | undefined {
+    const best = this.#under(x, y, z), kind = best?.group.grounds[best.face];
+    return kind === 0xff ? undefined : kind;
+  }
+
+  /** The first floor seen under a place; without one the first that carries. */
+  #under(x: number, y: number, z: number): { t: number; group: CollisionGroup; face: number; at: number[] } | undefined {
+    return this.#face(x, y, z, true) ?? this.#face(x, y, z, false);
+  }
+  #face(x: number, y: number, z: number, seen: boolean): { t: number; group: CollisionGroup; face: number; at: number[] } | undefined {
+    const top = z + 0.1, bottom = z - 1000;
+    let best: { t: number; group: CollisionGroup; face: number; at: number[] } | undefined;
+    for (const instance of this.#instances.values()) {
+      const b = instance.bounds;
+      if (b && (x < b[0]! || x > b[3]! || y < b[1]! || y > b[4]! || top < b[2]! || bottom > b[5]!)) continue;
+      const model = this.#models.get(instance.model.toLowerCase());
+      if (!model) continue;
+      const from = transformPoint(instance.inverse, [x, y, top]), to = transformPoint(instance.inverse, [x, y, bottom]);
+      const dir = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!];
+      for (const group of model.collision) {
+        const g = group.bounds;
+        if (from[0]! < g[0]! || from[0]! > g[3]! || from[1]! < g[1]! || from[1]! > g[4]!) continue;
+        const faces = groupFaces(group, from, to);
+        const hit = segmentFace(group.positions, group.indices, seen ? group.unseen : group.flags, from, dir, seen ? 1 : MOPY_DETAIL, faces);
+        if (hit && (!best || hit.t < best.t)) best = { t: hit.t, group, face: hit.face, at: from.map((v, i) => v + dir[i]! * hit.t) };
+      }
+    }
+    return best;
   }
 
   /**

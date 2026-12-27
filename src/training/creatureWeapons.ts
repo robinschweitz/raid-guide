@@ -17,6 +17,8 @@ const WEAPONS: Readonly<Record<number, readonly [number, number, number]>> = {
   36597: [49706, 0, 0], 36823: [39659, 0, 0], 38995: [13262, 0, 0],
   // Saurfang's Alliance: Muradin and his marines; Terenas free of the sword.
   37200: [49775, 49774, 0], 37830: [21573, 0, 0], 38579: [39659, 0, 0],
+  // Saurfang's ending: his father, Varian, Jaina.
+  37187: [49773, 0, 0], 37879: [45899, 0, 0], 37188: [2177, 12869, 0],
   // The warlock's Felguard.
   17252: [22199, 0, 0],
 };

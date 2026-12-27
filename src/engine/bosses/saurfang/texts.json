@@ -1,6 +1,14 @@
 {
   "source": "AzerothCore acore_world: creature_template(_locale), creature_text, broadcast_text(_locale)",
   "names": {
+    "37187": {
+      "enGB": "High Overlord Saurfang",
+      "deDE": "Hochfürst Saurfang"
+    },
+    "37188": {
+      "enGB": "Lady Jaina Proudmoore",
+      "deDE": "Lady Jaina Prachtmeer"
+    },
     "37200": {
       "enGB": "Muradin Bronzebeard",
       "deDE": "Muradin Bronzebart"
@@ -13,6 +21,14 @@
       "enGB": "Skybreaker Marine",
       "deDE": "Marinesoldat der Himmelsbrecher"
     },
+    "37879": {
+      "enGB": "King Varian Wrynn",
+      "deDE": "König Varian Wrynn"
+    },
+    "37880": {
+      "enGB": "Stormwind Portal",
+      "deDE": "Portal nach Sturmwind"
+    },
     "38508": {
       "enGB": "Blood Beast",
       "deDE": "Blutbestie"
@@ -20,11 +36,207 @@
   },
   "texts": [
     {
+      "creature": 37187,
+      "group": 0,
+      "id": 0,
+      "type": 14,
+      "sound": 17103,
+      "emote": 22,
+      "enGB": "Kor'kron, move out! Champions, watch your backs. The Scourge have been...",
+      "deDE": "Kor'kron, Aufbruch! Champions, gebt Acht. Die Geißel ist..."
+    },
+    {
+      "creature": 37187,
+      "group": 1,
+      "id": 0,
+      "type": 12,
+      "sound": 17097,
+      "emote": 397,
+      "enGB": "My boy died at the Wrath Gate. I am here only to collect his body.",
+      "deDE": "Mein Sohn starb an der Pforte des Zorns. Ich bin nur hier, um seinen Körper zu holen."
+    },
+    {
+      "creature": 37187,
+      "group": 2,
+      "id": 0,
+      "type": 12,
+      "sound": 17098,
+      "emote": 1,
+      "enGB": "We named him Dranosh - It means \"Heart of Draenor\" in orcish. I would not let the warlocks take him. My boy would be safe, hidden away by the elders of Garadar.",
+      "deDE": "Wir nannten ihn Dranosh - \"Herz Draenors\" auf Orcisch. Ich ließ nicht zu, dass die Hexenmeister ihn mitnahmen. Mein Junge war sicher, versteckt von den Ältesten Garadars."
+    },
+    {
+      "creature": 37187,
+      "group": 3,
+      "id": 0,
+      "type": 12,
+      "sound": 17099,
+      "emote": 1,
+      "enGB": "I made a promise to his mother before she died; that I would cross the Dark Portal alone - whether I lived or died, my son would be safe. Untainted...",
+      "deDE": "Bevor sie starb, versprach ich seiner Mutter, dass ich alleine durch das Dunkle Portal treten würde - und sollte ich auch sterben, mein Sohn würde sicher sein. Unverdorben..."
+    },
+    {
+      "creature": 37187,
+      "group": 4,
+      "id": 0,
+      "type": 12,
+      "sound": 17100,
+      "emote": 397,
+      "enGB": "Today, I fulfill that promise.",
+      "deDE": "Heute erfülle ich dieses Versprechen."
+    },
+    {
+      "creature": 37187,
+      "group": 5,
+      "id": 0,
+      "type": 16,
+      "sound": 17104,
+      "emote": 53,
+      "enGB": "%s charges!",
+      "deDE": "%s greift an!"
+    },
+    {
+      "creature": 37187,
+      "group": 6,
+      "id": 0,
+      "type": 12,
+      "sound": 17094,
+      "emote": 397,
+      "enGB": "Behind you lies the body of my only son. Nothing will keep me from him. ",
+      "deDE": "Hinter Euch liegt der Körper meines einzigen Sohns. Nichts wird mich von ihm fernhalten."
+    },
+    {
+      "creature": 37187,
+      "group": 10,
+      "id": 0,
+      "type": 12,
+      "sound": 17095,
+      "emote": 1,
+      "enGB": "I will not forget this... kindness. I thank you, Highness",
+      "deDE": "Ich werde Eure... Güte nicht vergessen. Ich danke Euch, Hoheit."
+    },
+    {
+      "creature": 37187,
+      "group": 11,
+      "id": 0,
+      "type": 16,
+      "sound": 17105,
+      "enGB": "%s coughs.",
+      "deDE": "%s hustet."
+    },
+    {
+      "creature": 37187,
+      "group": 12,
+      "id": 0,
+      "type": 16,
+      "sound": 17106,
+      "emote": 15,
+      "enGB": "%s weeps over the corpse of his son.",
+      "deDE": "%s weint über der Leiche seines Sohnes."
+    },
+    {
+      "creature": 37187,
+      "group": 13,
+      "id": 0,
+      "type": 12,
+      "sound": 17101,
+      "enGB": "You will have a proper ceremony in Nagrand, next to the pyres of your mother and ancestors.\\n",
+      "deDE": "Du wirst deine Zeremonie in Nagrand haben, dort, wo auch deine Mutter und die Vorfahren eingeäschert wurden."
+    },
+    {
+      "creature": 37187,
+      "group": 14,
+      "id": 0,
+      "type": 12,
+      "sound": 17102,
+      "enGB": "Honor, young heroes... no matter how dire the battle... never forsake it.",
+      "deDE": "Ehre, junge Helden... wie hart die Schlacht auch sein mag... Gebt Eure Ehre nie auf."
+    },
+    {
+      "creature": 37187,
+      "group": 15,
+      "id": 0,
+      "type": 12,
+      "sound": 17107,
+      "emote": 6,
+      "enGB": "The paladin still lives? Is it possible, Highlord? Could he have survived?",
+      "deDE": "Der Paladin lebt? Ist das möglich, Hochlord? Kann er überlebt haben?"
+    },
+    {
+      "creature": 37187,
+      "group": 16,
+      "id": 0,
+      "type": 12,
+      "sound": 17108,
+      "emote": 5,
+      "enGB": "Then we must save him! If we rescue Bolvar Fordragon, we may quell the unrest between the Alliance and the Horde.",
+      "deDE": "Dann müssen wir ihn retten! Vielleicht können wir so die Streitigkeiten zwischen Allianz und Horde beenden."
+    },
+    {
+      "creature": 37187,
+      "group": 17,
+      "id": 0,
+      "type": 12,
+      "sound": 17109,
+      "emote": 15,
+      "enGB": "Our mission is now clear: The Lich King will answer for his crimes and we will save Highlord Bolvar Fordragon!",
+      "deDE": "Unser Auftrag ist nun klar: Den Lichkönig für seine Untaten zur Verantwortung ziehen und Hochlord Fordragon retten."
+    },
+    {
+      "creature": 37187,
+      "group": 18,
+      "id": 0,
+      "type": 14,
+      "sound": 17110,
+      "emote": 22,
+      "enGB": "Kor'kron, prepare Orgrim's Hammer for its final voyage! Champions, our gunship will find a point to dock on the upper reaches of the citadel. Meet us there!",
+      "deDE": "Kor'kron, macht die Orgrims Hammer für ihre letzte Reise bereit! Champions, unser Kanonenboot wird im oberen Bereich der Zitadelle anlegen. Trefft uns dort!"
+    },
+    {
+      "creature": 37187,
+      "group": 19,
+      "id": 0,
+      "type": 16,
+      "sound": 0,
+      "emote": 273,
+      "enGB": "%s nods.",
+      "deDE": "%s nickt."
+    },
+    {
+      "creature": 37188,
+      "group": 0,
+      "id": 0,
+      "type": 16,
+      "sound": 16651,
+      "emote": 18,
+      "enGB": "%s cries.",
+      "deDE": "%s weint."
+    },
+    {
+      "creature": 37188,
+      "group": 1,
+      "id": 0,
+      "type": 12,
+      "sound": 16652,
+      "enGB": "It was nothing, your majesty. Just... I'm proud of my king.",
+      "deDE": "Ach nichts, Eure Majestät. Ich... bin nur stolz auf meinen König."
+    },
+    {
+      "creature": 37188,
+      "group": 2,
+      "id": 0,
+      "type": 16,
+      "sound": 0,
+      "enGB": "%s wipes her tears away and smiles at King Varian Wrynn.",
+      "deDE": "%s wischt ihre Tränen fort und lächelt König Varian Wrynn an."
+    },
+    {
       "creature": 37200,
       "group": 0,
       "id": 0,
       "type": 14,
       "sound": 16974,
+      "emote": 22,
       "enGB": "Let's get a move on then! Move ou...",
       "deDE": "Dann beeilen wir uns! Brechen wir au..."
     },
@@ -34,6 +246,7 @@
       "id": 0,
       "type": 14,
       "sound": 16970,
+      "emote": 6,
       "enGB": "A lone orc against the might of the Alliance???",
       "deDE": "Ein einzelner Orc gegen die Macht der Allianz???"
     },
@@ -43,7 +256,8 @@
       "id": 0,
       "type": 14,
       "sound": 16971,
-      "enGB": "Charge!!!\n",
+      "emote": 15,
+      "enGB": "Charge!!!\\n",
       "deDE": "Angriff!!!"
     },
     {
@@ -61,6 +275,7 @@
       "id": 0,
       "type": 12,
       "sound": 16976,
+      "emote": 274,
       "enGB": "That was Saurfang's boy - the Horde commander at the Wrath Gate. Such a tragic end...",
       "deDE": "Das war Saurfangs Junge... Hordenkommandant an der Pforte des Zorns. Welch tragisches Ende..."
     },
@@ -70,7 +285,8 @@
       "id": 0,
       "type": 12,
       "sound": 16977,
-      "enGB": "What in the... There, in the distance!\n",
+      "emote": 25,
+      "enGB": "What in the... There, in the distance!\\n",
       "deDE": "Was zur... da, am Horizont!"
     },
     {
@@ -79,7 +295,8 @@
       "id": 0,
       "type": 14,
       "sound": 16978,
-      "enGB": "Soldiers, fall in! Looks like the Horde are comin' to take another shot!\n",
+      "emote": 5,
+      "enGB": "Soldiers, fall in! Looks like the Horde are comin' to take another shot!\\n",
       "deDE": "Soldaten, Aufstellung! Sieht aus, als würde die Horde noch einen Anlauf wagen!"
     },
     {
@@ -145,7 +362,8 @@
       "id": 0,
       "type": 14,
       "sound": 16701,
-      "enGB": "For every Horde soldier that you killed -- for every Alliance dog that fell, the Lich King's armies grew. Even now the val'kyr work to raise your fallen as Scourge.\n",
+      "emote": 397,
+      "enGB": "For every Horde soldier that you killed -- for every Alliance dog that fell, the Lich King's armies grew. Even now the val'kyr work to raise your fallen as Scourge.\\n",
       "deDE": "Mit jedem Krieger der Horde, den Ihr getötet habt, mit jedem dieser Allianzhunde, der fiel, wuchsen die Armeen des Lichkönigs. Selbst in diesem Moment erwecken die Val'kyr Eure Gefallenen als Diener der Geißel."
     },
     {
@@ -163,6 +381,7 @@
       "id": 0,
       "type": 14,
       "sound": 16703,
+      "emote": 153,
       "enGB": "Dwarves...",
       "deDE": "Zwerge..."
     },
@@ -275,6 +494,45 @@
       "sound": 0,
       "enGB": "%s's Blood Beasts gain the scent of blood!",
       "deDE": "Die Blutbestien von %s haben den Geruch von Blut gewittert!"
+    },
+    {
+      "creature": 37879,
+      "group": 0,
+      "id": 0,
+      "type": 12,
+      "sound": 16690,
+      "emote": 25,
+      "enGB": "Stand down, Muradin. Let a grieving father pass.",
+      "deDE": "Haltet ein, Muradin. Lasst einen trauernden Vater durch."
+    },
+    {
+      "creature": 37879,
+      "group": 1,
+      "id": 0,
+      "type": 12,
+      "sound": 16691,
+      "emote": 1,
+      "enGB": "I... I was not at the Wrath Gate, but the soldiers who survived told me much of what happened. Your son fought with honor. He died a hero's death. He deserves a hero's burial.",
+      "deDE": "Ich... Ich war nicht an der Pforte des Zorns, doch ich habe gehört, dass Euer Sohn ehrenvoll kämpfte. Er starb den Tod eines Helden. Er verdient das Begräbnis eines Helden."
+    },
+    {
+      "creature": 37879,
+      "group": 2,
+      "id": 0,
+      "type": 12,
+      "sound": 16692,
+      "emote": 6,
+      "enGB": "Jaina? Why are you crying?",
+      "deDE": "Jaina? Warum weint Ihr?"
+    },
+    {
+      "creature": 37879,
+      "group": 3,
+      "id": 0,
+      "type": 12,
+      "sound": 16693,
+      "enGB": "Bah! Muradin, secure the deck and prepare our soldiers for an assault on the upper citadel. I'll send out another regiment from Stormwind.\\n",
+      "deDE": "Muradin, sichert das Deck. Bereitet den Angriff auf den oberen Teil der Zitadelle vor. Ich sende ein weiteres Regiment aus Sturmwind."
     }
   ]
 }

@@ -179,16 +179,16 @@ function crossOne(world: World, unit: Unit, into: boolean): void {
   if (into) unit.phase = REALM; else delete unit.phase;
   emit(world, { e: "teleport", unit: unit.id, pos: { ...unit.pos }, z: unit.z ?? HALION.z, facing: unit.facing });
 }
-export interface Gate { into: boolean; opens: number }
+export interface Gate { into: boolean; opens: number; /** The one he leaves by (74809). */ first?: boolean }
 export const gateOf = (unit: Unit): Gate => unit.ai as unknown as Gate;
 const RANGE_OF_GATE = 5;
 export const gates = (world: World): Unit[] => inWorld(world).filter((u) => u.kind === "portal");
 
-function spawnGate(world: World, pos: Vec, into: boolean): void {
+function spawnGate(world: World, pos: Vec, into: boolean, first = false): void {
   // GO 202794 and 202795 lead in (74807), 202796 out (74812).
   const gate = addUnit(world, {
     kind: "portal", name: "Twilight Portal", level: 80, pos: { ...pos }, z: floor(pos), facing: 0, combatReach: 0, runSpeed: 0, maxHp: 1,
-    ai: { into, opens: world.time } satisfies Gate as unknown as Record<string, unknown>,
+    ai: { into, opens: world.time, ...(first ? { first } : {}) } satisfies Gate as unknown as Record<string, unknown>,
   });
   if (!into) gate.phase = REALM;
 }
@@ -215,7 +215,7 @@ function phaseTwo(world: World, boss: Unit): void {
   boss.phase = AWAY;
   boss.target = null;
   emit(world, { e: "target", unit: boss.id, target: null });
-  spawnGate(world, boss.pos, true);
+  spawnGate(world, boss.pos, true, true);
   const self = addUnit(world, {
     kind: "twilight", name: "Halion", level: HALION.level, pos: { ...HALION.home }, z: floor(HALION.home), facing: HALION.facing, combatReach: HALION.combatReach, runSpeed: HALION.runSpeed, maxHp: boss.maxHp,
     ai: { script: "halionTwilight", timers: [], woken: false, castFacing: HALION.facing } satisfies TwilightState as unknown as Record<string, unknown>,

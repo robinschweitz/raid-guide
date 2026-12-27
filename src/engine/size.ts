@@ -33,13 +33,15 @@ export const SIZES: Readonly<Record<number, number>> = {
 };
 const BLOOD_POWER = 72371;
 
-/** A unit's size; `always`: the auras its kind always has (UnitDef.auras). */
-export function sizeOf(unit: Unit, always?: readonly number[]): number {
+/** A unit's size; `def`: its kind's: the auras it always has and its own size (a game object's, gameobject_template). */
+export function sizeOf(unit: Unit, def?: { auras?: readonly number[]; size?: (unit: Unit) => number }): number {
+  const always = def?.auras, native = def?.size?.(unit) ?? 1;
   let percent = 0;
   if (always) for (const spell of always) percent += SIZES[spell] ?? 0;
-  for (const aura of unit.auras) {
+  // Its death takes its auras from a creature (Unit::RemoveAllAurasOnDeath, Unit.cpp l.5423–5446): Saurfang's body is no larger for his Blood Power.
+  if (unit.alive || unit.kind === "player") for (const aura of unit.auras) {
     const each = SIZES[aura.spell];
     percent += each === undefined ? scalePercent(aura) : each * (aura.spell === BLOOD_POWER ? unit.power ?? 0 : aura.stacks ?? 1);
   }
-  return percent === 0 ? 1 : Math.max(unit.kind === "player" ? 0.1 : 0.01, 1 + percent / 100);
+  return percent === 0 ? native : Math.max(unit.kind === "player" ? 0.1 : 0.01, native * (1 + percent / 100));
 }

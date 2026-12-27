@@ -45,11 +45,27 @@ export interface EmitterDef {
   color: LifeTrack; alpha: LifeTrack; scale: LifeTrack; headCell: LifeTrack; tailCell: LifeTrack;
 }
 
+/**
+ * A ribbon: a band between the edges a bone leaves behind as it moves (record of 0xb0 bytes at 0x120; read by 0x832ea0, stepped at 0x828d10).
+ * Drawn once per layer, one texture and material each.
+ */
+export interface RibbonDef {
+  position: [number, number, number];
+  bone: number;
+  layers: { texture: string | undefined; blend: number }[];
+  color: Track; alpha: Track; above: Track; below: Track;
+  /** Edges a second (rounded up, 0x9808a0), how long one lives (at least 0.25 s) and how they sink (negative) or rise. */
+  rate: number; lifetime: number; gravity: number;
+  rows: number; columns: number;
+  cell: Track; visible: Track;
+}
+
 export interface M2Effects {
   colors: M2ColorAnim[];
   transparencies: Track[];
   uvTransforms: M2UvAnim[];
   emitters: EmitterDef[];
+  ribbons: RibbonDef[];
 }
 
 export function parseM2Effects(bytes: Uint8Array, sequences: readonly Sequence[]): M2Effects {
@@ -63,7 +79,7 @@ export function parseM2Effects(bytes: Uint8Array, sequences: readonly Sequence[]
   const uvTransforms = records(0x60, 0x3c).map((at) => ({
     translation: readTrack(bytes, at, 3, "float", sequences), rotation: readTrack(bytes, at + 0x14, 4, "float", sequences), scale: readTrack(bytes, at + 0x28, 3, "float", sequences),
   }));
-  return { colors, transparencies, uvTransforms, emitters: parseEmitters(bytes, view, sequences) };
+  return { colors, transparencies, uvTransforms, emitters: parseEmitters(bytes, view, sequences), ribbons: parseRibbons(bytes, view, sequences) };
 }
 
 function textureNames(bytes: Uint8Array, view: DataView): (string | undefined)[] {
@@ -76,6 +92,35 @@ function textureNames(bytes: Uint8Array, view: DataView): (string | undefined)[]
     let end = start;
     while (end < start + length && end < bytes.byteLength && bytes[end] !== 0) end++;
     return end > start ? new TextDecoder().decode(bytes.subarray(start, end)) : undefined;
+  });
+}
+
+/**
+ * The ribbon records, offsets as 0x832ea0 and 0x828d10 read them: bone u16 0x04, position 0x08, textures 0x14 and materials 0x1c (indices u16, one of each
+ * a layer), colour 0x24, opacity 0x38, height above 0x4c and below 0x60, edges a second 0x74, lifetime 0x78, gravity 0x7c, atlas rows 0x80 and columns
+ * 0x82, atlas cell 0x84, visible 0x98.
+ */
+function parseRibbons(bytes: Uint8Array, view: DataView, sequences: readonly Sequence[]): RibbonDef[] {
+  const count = view.getUint32(0x120, true), base = view.getUint32(0x124, true), materials = view.getUint32(0x74, true), materialCount = view.getUint32(0x70, true);
+  if (count === 0 || count > 256 || base + count * 0xb0 > bytes.byteLength) return [];
+  const textures = textureNames(bytes, view);
+  return Array.from({ length: count }, (_, i) => {
+    const e = base + i * 0xb0;
+    const f32 = (at: number) => view.getFloat32(e + at, true);
+    const layerCount = Math.min(view.getUint32(e + 0x14, true), view.getUint32(e + 0x1c, true), 8);
+    return {
+      position: [f32(8), f32(12), f32(16)],
+      bone: view.getUint16(e + 4, true),
+      layers: Array.from({ length: layerCount }, (_, k) => {
+        const material = view.getUint16(view.getUint32(e + 0x20, true) + k * 2, true);
+        return { texture: textures[view.getUint16(view.getUint32(e + 0x18, true) + k * 2, true)], blend: material < materialCount ? view.getUint16(materials + material * 4 + 2, true) : 0 };
+      }),
+      color: readTrack(bytes, e + 0x24, 3, "float", sequences), alpha: readTrack(bytes, e + 0x38, 1, "fixed16", sequences),
+      above: readTrack(bytes, e + 0x4c, 1, "float", sequences), below: readTrack(bytes, e + 0x60, 1, "float", sequences),
+      rate: Math.ceil(f32(0x74)), lifetime: Math.max(0.25, f32(0x78)), gravity: f32(0x7c),
+      rows: Math.max(1, view.getUint16(e + 0x80, true)), columns: Math.max(1, view.getUint16(e + 0x82, true)),
+      cell: readTrack(bytes, e + 0x84, 1, "u16", sequences), visible: readTrack(bytes, e + 0x98, 1, "u8", sequences),
+    };
   });
 }
 

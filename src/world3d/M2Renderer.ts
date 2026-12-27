@@ -14,6 +14,7 @@
 // Not yet: textures not named in the file (type 1+, from DBCs), animation (the bind pose is drawn),
 // texture transforms and colour tracks.
 
+import { throughBox } from "./ClearView.ts";
 import { parseM2Collision, type M2Collision } from "./M2.ts";
 import { segmentHit } from "./WmoRenderer.ts";
 import type { Placement } from "./Adt.ts";
@@ -83,6 +84,8 @@ interface GpuModel {
   center: [number, number, number];
   /** The collision mesh, if the model has one. */
   collision: M2Collision | undefined;
+  /** What it is drawn in, model space: lowest and highest corner. */
+  bounds: readonly number[];
 }
 
 interface Instance { model: string; matrix: Mat4; tile: string; at: [number, number, number]; scale: number; inverse?: Mat4 | undefined }
@@ -140,6 +143,10 @@ export class M2Renderer {
       this.#load(model);
     }
   }
+
+  /** The map's own doodads as they stand (the same object as long as one stands), and the models of theirs that something else draws, moving. */
+  placements(): Furniture[] { return [...this.#instances.values()].map((instance) => instance as Instance & { light: undefined }); }
+  moving: ReadonlySet<string> = new Set();
 
   /** The still doodads that furnish the buildings (WmoRenderer.furniture), in place of those before. */
   furnish(pieces: readonly Furniture[]): void {
@@ -205,6 +212,20 @@ export class M2Renderer {
     return best;
   }
 
+  /** Whether a segment passes through the box of a tall doodad (over `tall` yd, a tree with its crown, which has no collision). */
+  hides(from: readonly number[], to: readonly number[], tall = 8): boolean {
+    for (const instance of this.#instances.values()) {
+      const model = this.#models.get(instance.model);
+      if (!model || typeof model === "string") continue;
+      const b = model.bounds;
+      if ((b[5]! - b[2]!) * instance.scale < tall) continue;
+      instance.inverse ??= invert(instance.matrix);
+      if (!instance.inverse) continue;
+      if (throughBox(transformPoint(instance.inverse, from), transformPoint(instance.inverse, to), b)) return true;
+    }
+    return false;
+  }
+
   /** The highest doodad surface under a column between `top` and `bottom` (world z). */
   floorAt(x: number, y: number, top: number, bottom: number): number | undefined {
     const t = this.segment([x, y, top], [x, y, bottom]);
@@ -265,7 +286,7 @@ export class M2Renderer {
       const batches = model.batches.map((batch) => ({ ...batch, tint: batchTint(effects, batch.color, batch.transparency, 0, 0, skeleton.globalSequences) })).sort((a, b) => Number(a.blendMode >= 2) - Number(b.blendMode >= 2));
       this.#models.set(key, {
         vao, buffers, batches, radius: Math.hypot(bx - ax, by - ay, bz - az) / 2, center: [(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2],
-        collision: (this.geometry++, parseM2Collision(bytes)),
+        collision: (this.geometry++, parseM2Collision(bytes)), bounds: model.bounds,
       });
       // The farthest reach of this model's collision mesh at any of its placements widens the queries.
       const loaded = this.#models.get(key);
@@ -321,7 +342,7 @@ export class M2Renderer {
     const planes = frustumPlanes(viewProjection);
     this.drawn = 0;
     const blended: BlendedDraw<{ vao: WebGLVertexArrayObject; matrix: Mat4; light: IndoorLight | undefined; batch: TintedBatch }>[] = [];
-    for (const [key, instances] of [...this.#byModel, ...this.#furniture]) {
+    for (const [key, instances] of [...[...this.#byModel].filter(([model]) => !this.moving.has(model)), ...this.#furniture]) {
       const model = this.#models.get(key);
       if (!model || typeof model === "string") continue;
       let bound = false;

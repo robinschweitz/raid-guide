@@ -35,7 +35,7 @@ export const GUNSHIP = {
   shipHealth: hp(HP83, by(49.4801, 98.96, 56.9, 113.8)),
   z: 467,
   spells: {
-    wipeBlast: 70443, victoryBlast: 70444, // the ticks of 72134 and 72137, each quarter of a second; the fight ends with the first of them
+    wipeBlast: 70443, victoryBlast: 70444, // the ticks of 72134 and 72137, each quarter of a second
     ride: 46598, blast: 69399, blastHit: 69400, incinerate: 69401, incinerateHit: 69402, overheat: 69487, belowZero: 69705,
     axe: 70161, rocket: 69679, rocketMark: 71371, explosion: 69680,
     wound: 69651, bladestorm: 69652, bladestormHit: 69653, resolve: 69647,
@@ -91,8 +91,9 @@ export { EVENT_BOARD, EVENT_MAGE };
 /** The first boarding party 12 s in, then every minute (l.1000); the first mage not before 45 s (l.1290). */
 const BOARDING = { first: 12000, every: 60000, apart: 3000, run: 1400 } as const;
 const RESPAWN = 30000;
-/** The cannon: 6–10 heat a shot; at 100 it overheats for 2.5 s; one drains each second. [I] A shot flies 2 s; the bots fire each second (as mod-playerbots') and burn the heat from 90 on. */
-const CANNON = { blast: 1500, incinerate: 1000, flight: 2000, every: 1000, burnAt: 90, radius: 8, overheat: 2500 } as const;
+/** The cannon: 6–10 heat a shot; at 100 it overheats for 2.5 s; one drains each second. A shot leaves at 90 yd/s
+ * and falls at 30 yd/s² (SpellMissile.dbc 2675, 2264), [I] on the lower of the two arcs that meet the spot. [I] The bots fire each second (as mod-playerbots') and burn the heat from 90 on. */
+const CANNON = { blast: 1500, incinerate: 1000, speed: 90, gravity: 30, every: 1000, burnAt: 90, radius: 8, overheat: 2500 } as const;
 /** Rocket Artillery (69679): 5 s of aiming, then 16.5 yd/s; the ship loses 5000 with it (l.2550), 8000 with Burning Pitch, which they throw only while nobody is on the deck. */
 const ROCKET = { cast: 5000, every: 9000, speed: 16.5, radius: 4, ship: 5000 } as const;
 
@@ -100,6 +101,8 @@ interface Shot { cannon: number; spell: number; amount: number; at: Vec; lands: 
 interface Rocket { id: number; from: number; at: Vec; lands: number }
 interface ShipState {
   script: "gunship"; engaged: boolean; timers: Timer[];
+  /** The lost ship blows up: whose blow it is, and its next. */
+  blasts?: { won: boolean; unit: number; next: number; until: number };
   /** The places of the shooters: who holds each, and from when a new one comes. */
   slots: { kind: "axe" | "rocketeer"; place: number; unit: number | null; from: number }[];
   /** The boarders on their way. */
@@ -221,7 +224,13 @@ function cannonStep(world: World, boss: Unit, cannon: Unit): void {
   const to = aim?.pos ?? boss.pos;
   cannon.facing = angleTo(cannon.pos, to);
   emit(world, { e: "spell", unit: cannon.id, spell, target: null, at: { ...to } });
-  his(boss).shots.push({ cannon: cannon.id, spell: burn ? S.incinerateHit : S.blastHit, amount, at: { ...to }, lands: t + CANNON.flight });
+  his(boss).shots.push({ cannon: cannon.id, spell: burn ? S.incinerateHit : S.blastHit, amount, at: { ...to }, lands: t + shotFlight(dist(cannon.pos, to)) });
+}
+
+/** ms a shot flies over this many yards (Spell::SelectEffectTraj's delay: the way over the flat part of its speed). */
+export function shotFlight(yards: number): number {
+  const elevation = Math.asin(Math.min(1, (yards * CANNON.gravity) / CANNON.speed ** 2)) / 2;
+  return Math.round((yards / (CANNON.speed * Math.cos(elevation))) * 1000);
 }
 
 function shotStep(world: World, boss: Unit): void {
@@ -448,7 +457,8 @@ function muradinStep(world: World): void {
 const ARMOR = 1 - 10356 / (10356 + 467.5 * 83 - 22167.5);
 
 export const gunshipAI: System = (world) => {
-  const boss = hammer(world), own = skybreaker(world);
+  const boss = hammer(world), own = skybreaker(world), blasts = boss && his(boss).blasts;
+  if (blasts && world.time >= blasts.next && blasts.next <= blasts.until) { blasts.next += 250; blast(world, blasts.unit, blasts.won); }
   if (!boss?.alive || !own?.alive) return;
   if (!his(boss).engaged) {
     if (!world.run || world.run.counting) return;
@@ -480,6 +490,15 @@ export function damageLands(_world: World, source: Unit, unit: Unit, amount: num
   return Math.max(0, Math.min(unit.hp - 1, hasAura(unit, S.taste) ? amount / 2 : amount));
 }
 
+/** One tick of 72137 or 72134 at every hull stalker. */
+function blast(world: World, unit: number, won: boolean): void {
+  const ship = won ? HAMMER : SKYBREAKER;
+  for (const [x, y, z] of won ? HULLS.hammer : HULLS.skybreaker) {
+    const spot = at(ship, [x, y]), from = { ...spot, z: ship.pos[2] + z };
+    emit(world, { e: "spell", unit, spell: won ? S.victoryBlast : S.wipeBlast, target: null, at: spot, z: from.z, from });
+  }
+}
+
 export function died(world: World, unit: Unit): void {
   const boss = hammer(world);
   if (!boss) return;
@@ -493,12 +512,9 @@ export function died(world: World, unit: Unit): void {
   say(world, of(world, "muradin")[0], won ? GUNSHIP.muradinTexts.victory : GUNSHIP.muradinTexts.wipe);
   say(world, captain(world), won ? GUNSHIP.texts.victory : GUNSHIP.texts.wipe);
   for (const c of of(world, "cannon")) dismount(world, c);
-  // l.603–613: every hull stalker (37547) of the ship that is lost blows up.
-  const ship = won ? HAMMER : SKYBREAKER;
-  for (const [x, y, z] of won ? HULLS.hammer : HULLS.skybreaker) {
-    const spot = at(ship, [x, y]), from = { ...spot, z: ship.pos[2] + z };
-    emit(world, { e: "spell", unit: unit.id, spell: won ? S.victoryBlast : S.wipeBlast, target: null, at: spot, z: from.z, from });
-  }
+  // l.603–613: every hull stalker (37547) of the ship that is lost blows up, 72137's 18 s or 72134's 8 s long.
+  his(boss).blasts = { won, unit: unit.id, next: world.time + 250, until: world.time + (won ? 18000 : 8000) };
+  blast(world, unit.id, won);
   Object.assign(his(boss), { shots: [], rockets: [], coming: [], flying: [] });
   for (const u of of(world, ...Object.keys(GUNSHIP.crew), "channeler")) despawn(world, u);
 }

@@ -94,6 +94,8 @@ export interface Missile {
   speed: number;
   /** Its motion off the straight way (SpellMissileMotion), which of its missiles it is, and its three random numbers. */
   motion: { run: Motion; index: number; count: number; rand: readonly [number, number, number]; spell: number } | undefined;
+  /** What pulls it down (yd/s²): it flies an arc over its straight way (SpellMissile.dbc). */
+  gravity?: number | undefined;
   /** How far along its straight way it is (yd), and when that was. */
   travelled: number;
   last: number;
@@ -103,6 +105,9 @@ export interface Missile {
   /** It arrived: its impact plays. */
   arrived: boolean;
   onArrive: () => void;
+  /** Its sound in flight (0 none) and its spell. */
+  sound: number;
+  spell: number;
 }
 
 /** A beam: from its caster over the units it reaches (each hop ends on the next, or all leave the caster). */
@@ -126,6 +131,7 @@ export interface Link { from: bigint; to: readonly bigint[]; spellId: number; ki
 export interface VisualSpell {
   visual: number;
   speed: number;
+  gravity?: number;
   auraVision: number;
   /** Targets (field 16) and EffectImplicitTargetA and B, by which the client tells a harmful spell. */
   targets?: number;
@@ -404,8 +410,8 @@ export class SpellVisuals {
       for (let index = 0; index < (motion?.count ?? 1); index++) this.missiles.push({
         model: missileModel.model, scale: missileModel.scale, source: caster, sourceAttachment: visual.missileSource,
         target, targetAttachment: visual.missileDestination, to, start, speed,
-        from: helper && [helper.x, helper.y, helper.z], at: undefined, arrived: false,
-        motion: motion && { run: motion.run, index, count: motion.count, rand: [Math.random(), Math.random(), Math.random()], spell }, travelled: 0, last: start,
+        from: helper && [helper.x, helper.y, helper.z], at: undefined, arrived: false, gravity: record?.gravity,
+        motion: motion && { run: motion.run, index, count: motion.count, rand: [Math.random(), Math.random(), Math.random()], spell }, travelled: 0, last: start, sound: visual.missileSound, spell,
         onArrive: () => { if (index === 0) land(); },
       });
     };

@@ -4,7 +4,7 @@
 // - the room's objects (RoomDef.objects) in their state: game objects, creatures that look on, buildings.
 // They are the client's world objects under GUIDs of their own, so the 3D renderer and the spell visuals treat them as any other.
 
-import type { BossModule, Link, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
+import type { BossModule, Link, Mark, RealmDef, RoomDef, SkyLight } from "../engine/boss.ts";
 import type { Ground } from "../engine/grounds.ts";
 import type { Link as VisualLink } from "../world/SpellVisuals.ts";
 import type { WorldObject } from "../world/WorldState.ts";
@@ -109,3 +109,7 @@ export class Props {
     return object;
   }
 }
+
+/** The lights over the map's own at a moment, and how far each has faded in (BossModule.skies). */
+export const skiesAt = (skies: readonly SkyLight[] | undefined, t: number): { light: number; weight: number }[] =>
+  (skies ?? []).map(({ light, from, fade }) => ({ light, weight: Math.max(0, Math.min(1, (t - from) / fade)) }));

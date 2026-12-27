@@ -8469,3 +8469,36 @@ Owner: animate how adds, pets and Bone Spikes appear and vanish.
 ## Gaps and not verified
 
 docs/GAPS.md, "Coming and going". The ice tomb, a fade-in of a cultist and pets were not seen in the browser. No AzerothCore reference run.
+
+# Trails, steps and endings (27 Dec 2026)
+
+Owner: close all gaps. Meant were first the ones the last report named (weapon trails, footsteps, Halion's portals, the gargoyle's flight), then the other
+gaps of what the views show and play.
+
+## Built
+
+- **Ribbons and weapon trails** (src/world3d/Ribbon.ts, WeaponTrail.ts): the bands on models and the streak a weapon leaves in a special attack. For it a fighter's
+  weapons are in his hands once he swings or shoots (src/training/weaponsDrawn.ts); a caster's staff stays on his back.
+- **Steps, falling bodies, missiles in flight, the models' own sounds and a creature's cry as it attacks** (src/world3d/ModelEvents.ts, src/data/SoundTables.ts), with a level of their own in the mixer.
+  A step sounds by the ground under it.
+- **The Ebon Gargoyle** comes down from the air and flies off again. **Halion's portals** have their sizes and fade in and out.
+- **Halion's trees** burn when he comes, as in AzerothCore, and no longer hide the fight; the camera keeps clear of tall objects. Trees and torches outside buildings move.
+- **Saurfang's ending:** Muradin, the High Overlord, who carries his son away, and Varian with Jaina. Orgrim's Hammer is not shown.
+- **The Lich King's sky** turns to the snowstorm's light at the first Remorseless Winter and to the soulstorm's in his ending.
+- **The gunship:** the cannon shots fly at the client's 90 yd/s in a flat arc and strike when they land (before: 2 s for any distance); the losing ship blows up four times a second.
+- **Creatures with several looks** (the ships' crews, Saurfang's marines, his Blood Beasts) show them. **Feign Death** lies down. **The Twilight Realm** has its own ambience.
+- **A dead creature** loses the size its auras gave it (Unit.cpp l.5423-5446).
+- **The training page:** in a narrow window the buffs end before the target's frame, and the hint stands above the whole order line.
+
+## Checked
+
+- The 36 reference runs: identical.
+- The gunship on seeds 1 to 4 in all four modes: 16 of 16 won, nobody dead at the end.
+- The whole suite: 3917 pass, 3 skipped, 1 marked as open; one failed, whose made-up unit did not say whether it lives; brought in line with a check for a dead one, it passes.
+- Looked at in the editor: Marrowgar's trails and weapons, Halion's portals and trees, Saurfang 10N to the end of his scene, the Lich King's two skies, the gunship's shots and end.
+- On the training page, stepped by hand: Saurfang 10N and Halion 10N as a mage, without an error.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Trails, steps and endings". Nobody listened to the new sounds. The gargoyle flying off, Feign Death, the ice tomb and pets fading in were not seen in the
+browser. Of the bosses only the gunship's fight changed (the cannon shots' flight); the others' win rates were not measured again. No AzerothCore reference run.

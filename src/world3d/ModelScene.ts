@@ -15,7 +15,7 @@
 // one the model's own ambient lights light it (the login screen's scene); point lights and the
 // models' own directional lights are not drawn yet. Fog only while the frame's fog is on
 // (SetFogColor or a FogColor element; ClearFog), from its near to its far distance.
-// Not drawn yet: the glow (ModelFFX glow, a full-screen bloom), ribbons.
+// Not drawn yet: the glow (ModelFFX glow, a full-screen bloom).
 //
 // The character select scene's character (Wow.exe 0x4e3cd0): the selected character's body with its
 // worn items, attached to the background's attachment 0 (0x831630 through the attachment lookup at
@@ -26,7 +26,8 @@
 
 import { cameraAt, findSequence, parseCameras, parseLights, sampleTrack, type AnimatedCamera, type ModelLightDef } from "./M2Animation.ts";
 import { cross, lookAt, multiply, normalize, perspective, type Mat4 } from "./Matrix.ts";
-import { ParticleEmitter, ParticleRenderer, Vertices, type ParticleDraw } from "./Particles.ts";
+import { ParticleRenderer, Vertices, type ParticleDraw } from "./Particles.ts";
+import { RibbonEmitter, sourcesOf, type Source } from "./Ribbon.ts";
 import type { Lighting } from "./TerrainRenderer.ts";
 import { UnitRenderer } from "./UnitRenderer.ts";
 import { WorldTextures } from "./WorldTextures.ts";
@@ -53,7 +54,7 @@ export interface SceneFrame { state: ModelState; x: number; y: number; width: nu
 
 interface Loaded { cameras: AnimatedCamera[]; lights: ModelLightDef[] }
 
-interface Playing { version: number; path: string; emitters: ParticleEmitter[] | undefined; last: number }
+interface Playing { version: number; path: string; emitters: Source[] | undefined; last: number }
 
 export class ModelScene {
   readonly #gl: WebGL2RenderingContext;
@@ -203,19 +204,20 @@ export class ModelScene {
       const lit = lightSet(state, "character") ? this.#lighting(state, loaded, sequence, time, skeleton.globalSequences, "character") : background;
       this.#units.render([character], viewProjection, eye, lit);
     }
-    const emitters = (playing.emitters ??= model.effects.emitters.map((def) => new ParticleEmitter(def)));
+    const emitters = (playing.emitters ??= sourcesOf(model.effects));
     const vertices = this.#vertices;
     vertices.clear();
     const draws: ParticleDraw[] = [];
-    emitters.forEach((emitter, i) => {
-      const def = model.effects.emitters[i]!;
+    emitters.forEach((emitter) => {
+      const { def } = emitter;
       const b = def.bone * 16;
       const place = def.bone < skeleton.bones.length ? bones.subarray(b, b + 16) : IDENTITY;
       emitter.update(dt, place, sequence, time, skeleton.globalSequences, false);
+      if (emitter instanceof RibbonEmitter) { emitter.draw(1, vertices, draws); return; }
       const first = vertices.quads;
       emitter.quads(place, right, viewUp, 1, vertices);
       const count = vertices.quads - first;
-      if (count > 0) draws.push({ texture: def.texture, blend: def.blend, first, count });
+      if (count > 0) draws.push({ texture: emitter.def.texture, blend: emitter.def.blend, first, count });
     });
     if (draws.length > 0) this.#particles.render(vertices, draws, viewProjection);
   }

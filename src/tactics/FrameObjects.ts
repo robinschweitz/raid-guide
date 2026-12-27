@@ -7,7 +7,7 @@
 import type { WorldObject } from "../world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import { lookFor } from "../training/Looks.ts";
-import { setShape, shapeOf } from "../training/shapes.ts";
+import { setFeigned, setShape, shapeOf } from "../training/shapes.ts";
 import { airborne, createUnitObject, GUID_BASE, setAirborne, setSize } from "../training/unitObject.ts";
 import { dress } from "../training/gestures.ts";
 import type { GearTier } from "../training/Gear.ts";
@@ -40,6 +40,7 @@ export class FrameObjects {
       const on = rides[u.id], vehicle = on === undefined ? undefined : defs[units.find((v) => v.id === on)?.kind ?? ""]?.vehicle;
       if (on !== undefined && vehicle !== undefined) this.#riders.set(GUID_BASE + BigInt(u.id), { on, vehicle });
     }
+    const heightOf = (u: DrawnUnit): number => (u.z ?? this.ground(u.x, u.y)) + (u.lift ?? 0);
     for (const u of units) {
       if (!u.shown) continue;
       // A player, or a creature that wears one's look.
@@ -52,16 +53,16 @@ export class FrameObjects {
       let object = this.#made.get(u.id) === made ? this.#objects.get(u.id) : undefined;
       if (!object) {
         this.#objects.delete(u.id);
-        object = createUnitObject({ id: u.id, kind, name, cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }, look ? undefined : def);
+        object = createUnitObject({ id: u.id, kind, name, cls, role, ...(gear ? { gear } : {}), x: u.x, y: u.y, z: heightOf(u), facing: u.facing }, look ? undefined : def);
         if (!object) continue;
         this.#objects.set(u.id, object);
         this.#made.set(u.id, made);
       }
-      object.position = { x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing };
+      object.position = { x: u.x, y: u.y, z: heightOf(u), facing: u.facing };
       object.path = undefined;
       delete object.movedAt;
       object.moveFlags = playing && u.alive && u.speed > 0.3 ? (u.speed < 4 ? RUN | WALKING : RUN) : 0;
-      setAirborne(object, u.alive && (def?.flies === true || airborne(u.z, this.ground(u.x, u.y))));
+      setAirborne(object, u.alive && (def?.flies === true || airborne(heightOf(u), this.ground(u.x, u.y))));
       object.fields.set(F.UNIT_FIELD_HEALTH, u.alive ? Math.max(1, Math.round(u.hp)) : 0);
       object.fields.set(F.UNIT_FIELD_MAXHEALTH, Math.round(u.maxHp));
       object.fields.set(F.UNIT_FIELD_FLAGS, engaged && u.alive ? IN_COMBAT : 0);
@@ -70,6 +71,7 @@ export class FrameObjects {
       if (u.deadFor === undefined) delete object.diedAt; else object.diedAt = now - u.deadFor;
       setSize(object, u.size, playing);
       dress(object, u.shows);
+      setFeigned(object, u.auras);
       setShape(object, u.alive ? shapeOf(u.id, u.auras, u.form, u.cls ? lookFor(u.name, u.cls).hairColor : 0) : undefined, u.alive ? u.form : 0);
       this.#shown.add(u.id);
     }

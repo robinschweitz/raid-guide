@@ -52,9 +52,9 @@ export interface Skeleton {
 }
 
 /** How a track stores its values: floats, packed quaternion shorts, fixed-point shorts (/32767) or bytes. */
-export type TrackKind = "float" | "quat16" | "fixed16" | "u8";
+export type TrackKind = "float" | "quat16" | "fixed16" | "u8" | "u16";
 
-const KIND_SIZE: Record<TrackKind, number> = { float: 4, quat16: 2, fixed16: 2, u8: 1 };
+const KIND_SIZE: Record<TrackKind, number> = { float: 4, quat16: 2, fixed16: 2, u8: 1, u16: 2 };
 
 /**
  * An animated track (0x14 bytes: interpolation u16, global sequence i16, per-animation timestamp
@@ -97,6 +97,7 @@ function readKeys(header: Uint8Array, data: Uint8Array, timeEntry: number, value
       const offset = valueOffset + (k * components + c) * size;
       if (kind === "float") v[k * components + c] = view.getFloat32(offset, true);
       else if (kind === "u8") v[k * components + c] = data[offset]!;
+      else if (kind === "u16") v[k * components + c] = view.getUint16(offset, true);
       else {
         const raw = view.getInt16(offset, true);
         v[k * components + c] = kind === "quat16" ? (raw < 0 ? raw + 32768 : raw - 32767) / 32767 : raw / 32767;

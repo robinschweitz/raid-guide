@@ -49,6 +49,8 @@ export class WorldMap {
   #mode: "top" | "3d" = "top";
   /** The screen effect of the place shown (RealmDef.screen): Map3D sets it. */
   screen: ScreenDef | undefined;
+  /** The fight's lights over the map's own at the moment shown: Map3D sets them. */
+  skies: readonly { light: number; weight: number }[] = [];
   #top: MapView | undefined;
   #drawn = "";
   #lastDraw = 0;
@@ -122,19 +124,24 @@ export class WorldMap {
       // Noon (Light.dbc's half minutes), as the training page lights the hall.
       halfMinutes: () => 12 * 60 * 2,
       screen: () => map?.screen,
+      skies: () => map?.skies ?? [],
       spellVisuals: () => visuals.system,
       kitAnimation: (guid) => visuals.system.animation(guid) ?? gestures.of(guid),
       emoteAnimation: (emote) => tables.emoteAnimation(emote),
       unitAlpha: (guid) => visuals.system.alpha(guid),
       unitTint: (guid) => visuals.system.tint(guid),
       unitRate: (guid) => visuals.system.rate(guid),
+      weaponsDrawn: (guid) => visuals.weaponsOf(guid),
       swingBegan: (...swing) => map?.sounds?.swing(...swing),
+      modelEvent: (...moment) => map?.sounds?.modelEvent(...moment),
+      effectSounded: (kit, sound) => map?.sounds?.effect(kit, sound),
     });
     visuals.swing = (attacker, swing) => view.swing(attacker, swing);
     map = new WorldMap(canvas, view, visuals, middle, module.room);
     const shown = map, closing = shown.#closing.signal;
     void SoundTables.load(read).then((soundTables) => {
       if (closing.aborted) return;
+      view.groundEffect = (id) => soundTables.groundEffect(id);
       const sounds = new Sounds({
         tables: soundTables, output: new WebOutput(read, log, closing), now: () => performance.now(), random: Math.random,
         object: (guid) => shown.units.objects().find((o) => o.guid === guid) ?? shown.props.objects().find((o) => o.guid === guid),
@@ -218,7 +225,7 @@ export class WorldMap {
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       this.visuals.update();
-      this.sounds?.update(this.visuals.system.kits);
+      this.sounds?.update(this.visuals.system.kits, this.visuals.system.missiles);
       this.view.render(w, h);
       this.afterDraw?.();
       return;

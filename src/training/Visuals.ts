@@ -21,17 +21,19 @@ import { companionDef } from "./companions.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import type { BossModule } from "../engine/boss.ts";
 import { linkGuids, type Props } from "./props.ts";
+import { WeaponsDrawn } from "./weaponsDrawn.ts";
 import { linksOf } from "../engine/links.ts";
 
 const GUID_BASE = 0x1000n;
 const guid = (id: number) => GUID_BASE + BigInt(id);
 
-export interface SpellRecordLike extends VisualSpell { id: number }
+export interface SpellRecordLike extends VisualSpell { id: number; attributes?: number }
 
 export class Visuals {
   readonly system: SpellVisuals;
   readonly #bus = new PacketBus();
   readonly #records = new Map<number, SpellRecordLike>();
+  readonly #weapons = new WeaponsDrawn((spell) => this.#records.get(spell)?.attributes);
   /** The spells asked of the gateway (one whose request failed is asked again). */
   readonly #asked = new Set<number>();
   #tables: SpellVisualTables | undefined;
@@ -83,6 +85,7 @@ export class Visuals {
     // The gos first: a cast begun again in the same frame must not be released by the one before it.
     playGos(events, from, events.length, this.#bus, this.system, guid, ground);
     playSwings(events, from, events.length, guid, swing);
+    this.#weapons.read(events, events.length);
     const module = this.#module;
     gestures.take(events, from, events.length, guid, module.texts.yells, (id) => module.units[this.#world.units[id]!.kind]?.entry, performance.now());
     for (; this.#seen < events.length; this.#seen++) this.#start(events[this.#seen]!);
@@ -91,6 +94,9 @@ export class Visuals {
 
   /** Tells the visual system which spells the attempt can show, so that their models are there when they are first cast. */
   expect(spells: Iterable<number>): void { this.system.expect(spells); }
+
+  /** The weapons a unit drew last. */
+  weaponsOf(unit: bigint): number | undefined { return this.#weapons.of(Number(unit - GUID_BASE)); }
 
   #start(event: StreamEvent): void {
     // A channel's start (after its go) is no cast with a cast time: it shows as a link while it holds.

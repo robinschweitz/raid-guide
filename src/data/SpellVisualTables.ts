@@ -16,8 +16,8 @@
 //   whole ms (0: 1000), a ghost's 0.5 and stealth's 0.3 (benilla-wotlk aura_visual.rs). The dispatcher is 0x7265c0: 0 and 12 a beam
 //   (parameter 0 the SpellChainEffects row, 2 it lasts as long as the kit, 3 every hop leaves the caster), 1 a colour the body is
 //   multiplied with (parameter 0, 0xRRGGBB) while the spell is on it, 11 how fast the body's animation runs (0: it stands still, an Ice
-//   Tomb), 13 a flash of a colour (parameter 1 how long it stays, 2 how long it fades, in s). Not built: 7 (feign death), 8 (weapon trails),
-//   9 (shards), 15 (a fade out and back).
+//   Tomb), 13 a flash of a colour (parameter 1 how long it stays, 2 how long it fades, in s). 8 a streak behind the weapons (parameter 0 its colour, 2 how long in ms, 3 how
+//   opaque of 255). Not built: 7 (feign death), 15 (a fade out and back).
 // - SpellVisualEffectName.dbc (7 fields): 2 model path (.mdx: the file is the .m2), 4 scale, 5 and 6 the
 //   least and the most it is drawn at (0x6f8ae0, 0x6f8c50).
 // - SpellVisualKitModelAttach.dbc (10 fields): further effect models of a kit: 1 the kit, 2 the effect name, 3 the attachment id (-1: none; taken
@@ -53,6 +53,8 @@ export interface SpellVisual {
   targetOffset: readonly [number, number, number];
   /** The missile's motion (SpellMissileMotion id), 0 for the straight way. */
   missileMotion: number;
+  /** Column 11: what it sounds like in flight (SoundEntries id, 0 none). */
+  missileSound: number;
   /** The impact kits of a hit that is the caster and of any other (0: the common one, `impact`; 0x800d00). */
   casterImpact: number; targetImpact: number;
   /** Column 13: 0x1 a spell with a destination still sends a missile to each unit, 0x100 none to a destination nobody was hit at (0x7fffb0). */
@@ -93,6 +95,8 @@ export interface SpellVisualKit {
   flash?: { colour: Colour; stay: number; fade: number };
   /** CharProc 9: what falls about a ground effect, and how many of them a second (Wow.exe 0x704f60 on to 0x7fbd70). */
   shards?: { model: string; rate: number };
+  /** CharProc 8: the streak its weapons leave (WeaponTrail.ts). */
+  trail?: { colour: Colour; opacity: number; ms: number };
   /** CharProc 0 and 12: its beams, each one row of SpellChainEffects and those drawn with it. */
   beams?: readonly BeamDef[];
 }
@@ -106,7 +110,7 @@ export interface BeamDef {
   fromCaster: boolean;
 }
 
-const CHAR_PROC = { beam: 0, tint: 1, shards: 9, rate: 11, beamToo: 12, flash: 13, alpha: 14 } as const;
+const CHAR_PROC = { beam: 0, tint: 1, shards: 9, rate: 11, beamToo: 12, trail: 8, flash: 13, alpha: 14 } as const;
 const colour = (packed: number): Colour => [((packed >>> 16) & 0xff) / 255, ((packed >>> 8) & 0xff) / 255, (packed & 0xff) / 255];
 
 const m2Path = (path: string): string => path.replace(/\.(mdx|mdl)$/i, ".m2");
@@ -184,7 +188,7 @@ export class SpellVisualTables {
       sourceOffset: [f(26), -f(27), f(28)], targetOffset: [f(29), -f(30), f(31)],
       precast: v(1), cast: v(2), impact: v(3), state: v(4), stateDone: v(5), channel: v(6),
       missileModel: v(8), missileDestination: attachment(10), missileSource: attachment(16),
-      missileMotion: v(21), flags,
+      missileMotion: v(21), missileSound: v(11), flags,
       casterImpact: v(14), targetImpact: v(15), instantArea: v(23), impactArea: v(24), persistentArea: v(25),
     };
   }
@@ -232,6 +236,7 @@ export class SpellVisualTables {
         else if (type === CHAR_PROC.tint) kit.tint = colour(Math.round(p(0)));
         else if (type === CHAR_PROC.rate) kit.rate = p(0);
         else if (type === CHAR_PROC.shards) kit.shards ??= { model: this.#areaModels[Math.round(p(0))] ?? this.#areaModels[0]!, rate: p(1) };
+        else if (type === CHAR_PROC.trail) kit.trail = { colour: colour(Math.round(p(0))), opacity: Math.round(p(3)) & 0xff, ms: Math.round(p(2)) };
         else if (type === CHAR_PROC.flash) kit.flash = { colour: colour(Math.round(p(0))), stay: p(1) * 1000, fade: p(2) * 1000 };
         else if (type === CHAR_PROC.beam || type === CHAR_PROC.beamToo) {
           const root = this.#chains.get(Math.trunc(p(0)));

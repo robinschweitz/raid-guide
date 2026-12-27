@@ -16,6 +16,8 @@ import { MARROWGAR } from "../src/engine/bosses/marrowgar/script.ts";
 import { PUTRICIDE } from "../src/engine/bosses/putricide/script.ts";
 import { SINDRAGOSA } from "../src/engine/bosses/sindragosa/script.ts";
 import { LANATHEL } from "../src/engine/bosses/lanathel/script.ts";
+import { shotFlight } from "../src/engine/bosses/gunship/script.ts";
+import { lookOf } from "../src/training/unitObject.ts";
 
 type Mode = "10n" | "25n" | "10h" | "25h";
 function fight(boss: string, difficulty: Mode, seed = 7) {
@@ -90,4 +92,19 @@ test("the spells whose models load ahead: the boss's and each player's, in a rai
     assert.ok(Object.values(module.spells).every((id) => spells.includes(id)), boss);
     assert.ok(spells.includes(42833), `${boss}: the mage's Fireball`);
   }
+});
+
+test("a creature with several looks has one of them by its id, and a crowd shows them all", () => {
+  const marine = bossOf("saurfang").units.marine!, all = [marine.display, ...marine.looks!];
+  const seen = Array.from({ length: 60 }, (_, id) => lookOf(marine, id));
+  assert.deepEqual([...new Set(seen)].sort(), [...all].sort());
+  assert.equal(lookOf(marine, 7), lookOf(marine, 7));
+  assert.equal(lookOf(bossOf("saurfang").units.boss!, 7), bossOf("saurfang").units.boss!.display);
+});
+
+test("a cannon's shot flies at 90 yd/s in a flat arc (SpellMissile.dbc 2675)", () => {
+  assert.equal(shotFlight(0), 0);
+  // sin 2a = 81 · 30 / 90² = 0.3: a = 8.73°, 81 / (90 · 0.9884) s.
+  assert.equal(shotFlight(81), 911);
+  assert.ok(shotFlight(240) > (240 / 90) * 1000);
 });

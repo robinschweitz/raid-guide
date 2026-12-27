@@ -43,6 +43,13 @@ export const GUID_BASE = 0x1000n;
 /** `role`: a player's (its gear is its class and role's, at its mode's tier `gear`). */
 export interface UnitLike { id: number; kind: string; name: string; cls: string | undefined; role?: string | undefined; spec?: string; gear?: GearTier; x: number; y: number; z: number; facing: number; runSpeed?: number }
 
+/** Which of its looks a creature has: by its id, so that it keeps it at every moment of a run and in both views. */
+export function lookOf(def: UnitDef, id: number): number | undefined {
+  if (!def.looks) return def.display;
+  let h = Math.imul(id + 1, 0x9e3779b1); h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h ^= h >>> 13;
+  return [def.display!, ...def.looks][(h >>> 0) % (def.looks.length + 1)];
+}
+
 /** `def`: the creature's definition (none for a player). */
 export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): WorldObject | undefined {
   const fields = new Map<number, number>();
@@ -53,10 +60,10 @@ export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): Worl
       type = TYPE_ID.gameObject;
       fields.set(GAMEOBJECT_DISPLAYID, def.object.display);
       fields.set(GAMEOBJECT_BYTES_1, 1);
-      fields.set(O.OBJECT_FIELD_SCALE_X, new Uint32Array(Float32Array.of(def.object.size).buffer)[0]!);
     } else {
-      fields.set(F.UNIT_FIELD_DISPLAYID, def.display);
-      fields.set(F.UNIT_FIELD_NATIVEDISPLAYID, def.display);
+      const display = lookOf(def, unit.id)!;
+      fields.set(F.UNIT_FIELD_DISPLAYID, display);
+      fields.set(F.UNIT_FIELD_NATIVEDISPLAYID, display);
     }
   } else if (unit.kind === "player") {
     if (!unit.cls || !unit.role) return undefined;

@@ -189,7 +189,7 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .action.advised-now { animation: advise-pulse .6s ease-in-out infinite alternate; }
 @keyframes advise-pulse { from { box-shadow: 0 0 0 2px rgba(60,240,110,.3); } to { box-shadow: 0 0 0 3px #3cf06e, 0 0 14px #3cf06e; } }
 #hud .member.advised, #hud .frame.advised { box-shadow: 0 0 0 2px #3cf06e, 0 0 10px rgba(60,240,110,.7); }
-#hud .hint { position: absolute; left: 50%; bottom: calc(60px + var(--bar, 110px)); transform: translateX(-50%); background: rgba(10,26,16,.82); border: 1px solid #3cf06e; border-radius: 6px; padding: 4px 12px; font-size: 13px; max-width: 720px; text-align: center; }
+#hud .hint { position: absolute; left: 50%; bottom: calc(32px + var(--order, 28px) + var(--bar, 110px)); transform: translateX(-50%); background: rgba(10,26,16,.82); border: 1px solid #3cf06e; border-radius: 6px; padding: 4px 12px; font-size: 13px; max-width: 720px; text-align: center; }
 /* The player's buffs and debuffs (BuffFrame.xml: BuffFrame at UIParent TOPRIGHT −205, −13, our boss frame standing where the minimap is;
    AuraButtonTemplate 30 × 30, the count at BOTTOMRIGHT −2, 2 in NumberFontNormal, the duration under it in GameFontNormalSmall; BUFFS_PER_ROW 8, 5 px
    apart, BUFF_ROW_SPACING 15 with durations shown). */
@@ -349,7 +349,9 @@ export class Hud {
       const row = el("soundrow");
       row.append(levels, label);
     }
-    this.#els.order = el("order");
+    const order = this.#els.order = el("order");
+    // Its height (one or two lines), for the hint above it.
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => order.parentElement?.style.setProperty("--order", `${order.offsetHeight}px`)).observe(order);
     this.#els.hint = el("hint");
     this.#els.hint.hidden = true;
     if (options.advice) {
@@ -550,6 +552,7 @@ export class Hud {
    * fewer than two rows, else rows × (spacing + height)), each with its count above 1, its time (SecondsToTimeAbbrev; white under 60 s), the
    * flash under 31 s, a debuff's border by its dispel type; a right click on a buff cancels it (BuffButton_OnClick).
    */
+  #buffsPerRow = BUFFS_PER_ROW;
   #buffFrame(me: Unit | undefined, time: number, now: number): void {
     const frame = this.#els.buffs!;
     frame.hidden = !me;
@@ -580,7 +583,10 @@ export class Hud {
     draw(fb, buffs, BUFF_MAX_DISPLAY, true);
     draw(fd, debuffs, DEBUFF_MAX_DISPLAY, false);
     fb.style.top = "0px";
-    const rows = Math.ceil(Math.min(buffs.length, BUFF_MAX_DISPLAY) / BUFFS_PER_ROW);
+    // [I] In a narrow window fewer stand in a row: they end before the target's frame (262 + 230 px and a gap; the frame's own right is 326 px).
+    const perRow = Math.max(3, Math.min(BUFFS_PER_ROW, Math.floor((window.innerWidth - 326 - 500 + 5) / 35)));
+    if (perRow !== this.#buffsPerRow) { this.#buffsPerRow = perRow; frame.style.width = `${perRow * 30 + (perRow - 1) * 5}px`; }
+    const rows = Math.ceil(Math.min(buffs.length, BUFF_MAX_DISPLAY) / perRow);
     fd.style.top = `${30 + (rows < 2 ? 2 * 15 + 30 : rows * (15 + 30))}px`;
   }
 

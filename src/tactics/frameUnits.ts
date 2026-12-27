@@ -26,6 +26,8 @@ export interface UnitAt {
   y: number;
   /** Its height, when the recording has one for it (interpolated). */
   z?: number;
+  /** How high over the floor it flies where the recording has no height for it. */
+  lift?: number;
   /** How large it is (engine/size.ts); 1: as its display. */
   size: number;
   /** Its shapeshift form, when it has one. */
@@ -87,12 +89,13 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       id: u.id, kind: u.kind, name: u.name, slot: u.slot, cls: u.cls, ...(worn ? { wears: { name: worn.name, cls: worn.cls } } : {}),
       x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f,
       ...(u.z !== undefined && v.z !== undefined ? { z: u.z + (v.z - u.z) * f } : {}),
+      ...(u.lift !== undefined || v.lift !== undefined ? { lift: (u.lift ?? 0) + ((v.lift ?? 0) - (u.lift ?? 0)) * f } : {}),
       ...(now.phase !== undefined ? { phase: now.phase } : {}),
       facing: turn(u.facing, v.facing, f), size: now.size ?? 1,
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
       hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: def?.auras ? [...def.auras, ...now.auras] : withForm(now.auras, now.form), ...(now.form ? { form: now.form } : {}), auraEnds: now.auraEnds,
       untinted: untinted(def?.entry), ...(now.shows ? { shows: now.shows } : {}),
-      shown: u.kind === "player" || def?.staysDead === true ? true : now.alive,
+      shown: now.shows?.gone ? false : u.kind === "player" || def?.staysDead === true ? true : now.alive,
     };
   };
   return [

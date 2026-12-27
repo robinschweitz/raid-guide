@@ -4,7 +4,8 @@
 // voice. The database password stays inside the container (MYSQL_ROOT_PASSWORD).
 //   node tools/boss-texts.ts <boss id> <creature entry> … > src/engine/bosses/<boss id>/texts.json
 //   node tools/boss-texts.ts marrowgar 36612 36619 > src/engine/bosses/marrowgar/texts.json
-//   node tools/boss-texts.ts saurfang 37813 38508 --skip 37813:3 > src/engine/bosses/saurfang/texts.json
+//   node tools/boss-texts.ts saurfang 37813 38508 37200 37830 37187 37188 37879 37880 --skip 37813:3 --skip 37200:6 --skip 37200:8 --skip 37200:11
+//     --skip 37187:7 --skip 37187:8 --skip 37187:9 > src/engine/bosses/saurfang/texts.json
 // A woman's yells stand in the FemaleText columns alone (Blood-Queen Lana'thel 37955).
 // --skip <entry>:<group> leaves out a group the boss's script never speaks (a narration row; the script
 // says so), which may have no deDE row.

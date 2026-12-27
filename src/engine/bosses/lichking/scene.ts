@@ -7,6 +7,7 @@ import { reviveUnit } from "../../spells/selfRes.ts";
 import { despawn, emit, inWorld } from "../../world.ts";
 import { isCompanion } from "../../companions.ts";
 import { arrives, type Place, type SceneActor, type SceneDef, type SceneStart } from "../../scene.ts";
+import { soulstorm } from "./script.ts";
 import type { Unit, World } from "../../types.ts";
 
 const FURY = 72350, RAISE = 71769, BLESSING = 71797, JUMP = 71809, BARRAGE = 72305, ICE = 71614, SIT = 73220, SHOUT = 73213, QUESTION = 73330;
@@ -159,6 +160,7 @@ export const outro = (_world: World, start: SceneStart): SceneDef => {
       { at: J + 2500, who: "boss", say: 19 }, { at: J + 2500, who: "boss", shows: { holds: 0 } }, { at: J + 2500, who: "boss", spell: SUMMON_BROKEN },
       { at: J + 3500, who: "blade", aura: BROKEN, on: true },
       { at: J + 5500, who: "blade", spell: KNOCK }, { at: J + 5500, who: "tirion", aura: BLESSING, on: false }, { at: J + 5500, who: "tirion", shows: { holds: ASHBRINGER } },
+      { at: S, act: soulstorm },
       { at: S, who: "boss", spell: BARRAGE }, { at: S, who: "boss", aura: BARRAGE, on: true }, { at: S, who: "boss", sound: SOUND_PAIN },
       { at: S + 3000, who: "tirion", say: 3 },
       { at: father, who: "blade", spell: SUMMON_TERENAS },

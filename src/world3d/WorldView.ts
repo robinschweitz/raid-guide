@@ -6,7 +6,8 @@ import { GroundMarks, type GroundMark } from "./GroundMarks.ts";
 import { STEP_SLACK, STEP_UP_HEIGHT } from "./Mover.ts";
 import { Camera, CollisionArm, PIVOT_HEIGHT } from "./Camera.ts";
 import { invert, lookAt, multiply, ortho, transformPoint, type Mat4 } from "./Matrix.ts";
-import { adtPath, heightAt, parseAdt, parseWdt, tileOf, wdtPath, type Adt, type Wdt } from "./Adt.ts";
+import type { ModelEvent } from "./ModelEvents.ts";
+import { adtPath, groundEffectAt, heightAt, parseAdt, parseWdt, tileOf, wdtPath, type Adt, type Wdt } from "./Adt.ts";
 import { DEFAULT_LIGHTING, TerrainRenderer, type Lighting } from "./TerrainRenderer.ts";
 import { WorldTextures } from "./WorldTextures.ts";
 import { WmoRenderer, type Furniture } from "./WmoRenderer.ts";
@@ -57,6 +58,8 @@ export interface WorldViewHost {
   ghost?(): boolean;
   /** The screen effect on the player: its light (LightTables.at) and the fog at the edges of the picture. */
   screen?(): ScreenDef | undefined;
+  /** The lights laid over the map's own now, and how far each has come (LightTables.at). */
+  skies?(): readonly { light: number; weight: number }[];
   /** A unit's body alpha from its auras (a ghost's, stealth), 1 for none. */
   unitAlpha?(guid: bigint): number;
   /** The colour a spell lays on a unit's body, and how fast its body moves (SpellVisuals.tint, rate). */
@@ -67,6 +70,10 @@ export interface WorldViewHost {
   /** An emote's animation (Emotes.dbc field 2). */
   emoteAnimation?(emote: number): number | undefined;
   /** A unit's swing began, with the moments of its animation (MeleeAnimation.ts). */
+  /** A moment of a unit's animation that is heard (ModelEvents.ts); `ground`: what it stands on then (TerrainType.dbc). */
+  modelEvent?(object: WorldObject, event: ModelEvent, ground: () => number | undefined): void;
+  /** A sound a spell effect's model asks for. */
+  effectSounded?(kit: ActiveKit, sound: number): void;
   swingBegan?(attacker: WorldObject, swing: Swing, times: SwingTimes, since: number): void;
   /** An animation's variant for a unit in the air (WorldTables.animationInTier). */
   animationInTier?(id: number, tier: number): readonly number[];
@@ -74,6 +81,8 @@ export interface WorldViewHost {
   animationFallbacks?(id: number): readonly number[];
   /** Whether a unit auto attacks (its weapons drawn). */
   engaged?(guid: bigint): boolean;
+  /** The weapons a unit drew last (UnitRenderer.weaponsDrawn). */
+  weaponsDrawn?(guid: bigint): number | undefined;
   /** The seat a unit rides on a vehicle (UnitRenderer.seat). */
   seat?(object: WorldObject): Seat | undefined;
 }
@@ -145,13 +154,16 @@ export class WorldView {
     this.#units.marker = (guid) => host.marker?.(guid);
     this.#units.kitAnimation = (guid) => host.kitAnimation?.(guid);
     this.#units.emoteAnimation = (emote) => host.emoteAnimation?.(emote);
+    this.#units.modelEvent = (object, event) => host.modelEvent?.(object, event, () => { const at = this.#units.unitFrame(object.guid)?.matrix; return at && this.groundKind(at[12]!, at[13]!, at[14]!); });
     this.#units.swingBegan = (...swing) => host.swingBegan?.(...swing);
     this.#units.animationInTier = (id, tier) => host.animationInTier?.(id, tier) ?? [];
     this.#units.animationFallbacks = (id) => host.animationFallbacks?.(id) ?? [];
     this.#units.engaged = (guid) => host.engaged?.(guid) ?? false;
+    this.#units.weaponsDrawn = (guid) => host.weaponsDrawn?.(guid);
     this.#units.seat = (object) => host.seat?.(object);
     this.#particles = new ParticleRenderer(host.gl, this.textures);
     this.#effects = new SpellEffects(this.#units, this.#particles);
+    this.#effects.sounded = (kit, sound) => host.effectSounded?.(kit, sound);
     this.#death = new DeathEffect(host.gl);
     this.#portraits = new Portraits(host.gl, this.#units);
     this.#units.unitAlpha = (guid) => host.unitAlpha?.(guid) ?? 1;
@@ -196,6 +208,16 @@ export class WorldView {
     const candidates = [terrain, building, doodad].filter((each): each is number => each !== undefined && each <= top);
     return candidates.length > 0 ? Math.max(...candidates) : terrain;
   }
+
+  /** What the ground under a body at height `z` is (TerrainType.dbc id): the building's floor, else the terrain. */
+  groundKind(x: number, y: number, z: number): number | undefined {
+    const { tileX, tileY } = tileOf(x, y), adt = this.#adts.get(`${tileX}_${tileY}`), terrain = adt && heightAt(adt, x, y), floor = this.#wmos.floorAt(x, y, z + 1, z - 40);
+    if (floor !== undefined && (terrain === undefined || terrain > z + 1 || floor >= terrain)) return this.#wmos.groundKind(x, y, z);
+    const effect = adt && groundEffectAt(adt, x, y);
+    return effect === undefined ? undefined : this.groundEffect(effect);
+  }
+  /** GroundEffectTexture.dbc's kind of ground (set by the page, which reads the table with the sounds'). */
+  groundEffect: (id: number) => number | undefined = () => undefined;
 
   #enterMap(id: number): void {
     for (const key of this.#terrain.keys()) { this.#terrain.remove(key); this.#wmos.removeTile(key); this.#doodads.removeTile(key); this.#water.removeTile(key); }
@@ -279,6 +301,16 @@ export class WorldView {
       return Math.max(0, lo);
     }
     return undefined;
+  }
+
+  /** Changes when what may hide the room does. */
+  get hidingVersion(): number { return this.geometryVersion * 100 + this.#units.tallObjects(); }
+
+  /** Whether something drawn hides one point from another above it: a wall below the cut (clipAbove), a doodad's mesh or a tree's crown. */
+  hidden(from: readonly number[], to: readonly number[]): boolean {
+    const t = this.blocked(from, to);
+    if (t !== undefined && from[2]! + (to[2]! - from[2]!) * t < (this.clipAbove ?? Infinity)) return true;
+    return this.#doodads.hides(from, to) || this.#units.hides(from, to);
   }
 
   blocked(from: readonly number[], to: readonly number[]): number | undefined {
@@ -558,13 +590,29 @@ export class WorldView {
     gl.disable(gl.CULL_FACE);
   }
 
-  /** The buildings' furniture that moves or burns; the still pieces are M2Renderer's. */
+  /** The buildings' furniture and the map's doodads that move or burn; the still ones are M2Renderer's. */
   #lively: Furniture[] = [];
   #furnished = -1;
   #sorting: Furniture[] = [];
+  #planted = -1;
+  #outside: Furniture[] = [];
+  #inside: Furniture[] = [];
 
   /** Sorts the furniture once its buildings stand and its models are read. */
   #furnish(): void {
+    this.#furnishBuildings();
+    // The map's own doodads: the trees that sway, lamps and fires outdoors.
+    if (this.#planted === this.#doodads.geometry) return;
+    const planted = this.#doodads.geometry, pieces = this.#doodads.placements(), names = new Set(pieces.map((piece) => piece.model));
+    const moving = new Map([...names].map((model) => [model, this.#units.lively(model)]));
+    if ([...moving.values()].includes(undefined)) return;
+    this.#planted = planted;
+    this.#doodads.moving = new Set([...names].filter((model) => moving.get(model)));
+    this.#outside = pieces.filter((piece) => moving.get(piece.model));
+    this.#lively = [...this.#inside, ...this.#outside];
+  }
+
+  #furnishBuildings(): void {
     if (this.#furnished !== this.#wmos.geometry) {
       this.#furnished = this.#wmos.geometry;
       this.#sorting = this.#wmos.furniture().map((piece) => ({ ...piece, model: m2Path(piece.model) }));
@@ -572,7 +620,8 @@ export class WorldView {
     if (this.#sorting.length === 0) return;
     const models = new Map([...new Set(this.#sorting.map((piece) => piece.model))].map((model) => [model, this.#units.lively(model)]));
     if ([...models.values()].includes(undefined)) return;
-    this.#lively = this.#sorting.filter((piece) => models.get(piece.model));
+    this.#inside = this.#sorting.filter((piece) => models.get(piece.model));
+    this.#lively = [...this.#inside, ...this.#outside];
     this.#doodads.furnish(this.#sorting.filter((piece) => !models.get(piece.model)));
     this.#sorting = [];
   }
@@ -608,7 +657,7 @@ export class WorldView {
   get geometryVersion(): number { return this.#terrainGeometry + this.#wmos.geometry + this.#doodads.geometry; }
 
   /** What is loaded, for checks. */
-  stats(): { tiles: string[]; wmos: ReturnType<WmoRenderer["count"]>; doodads: ReturnType<M2Renderer["count"]>; units: number; blended: number; effects: { models: number; particles: number }; water: ReturnType<WaterRenderer["count"]>; missingTextures: number; cpuMs: Record<string, number> } {
+  stats(): { tiles: string[]; wmos: ReturnType<WmoRenderer["count"]>; doodads: ReturnType<M2Renderer["count"]>; units: number; blended: number; effects: { models: number; particles: number; trails: number }; water: ReturnType<WaterRenderer["count"]>; missingTextures: number; cpuMs: Record<string, number> } {
     return {
       tiles: this.#terrain.keys(), wmos: this.#wmos.count(), doodads: this.#doodads.count(), units: this.#units.drawn, blended: this.#queue.drawn, effects: this.#effects.drawn, water: this.#water.count(), missingTextures: this.textures.missing.size,
       cpuMs: Object.fromEntries([...this.#timings].map(([part, ms]) => [part, Math.round(ms * 100) / 100])),
@@ -622,7 +671,7 @@ export class WorldView {
   #updateLight(): void {
     const at = this.position;
     const time = this.#host.halfMinutes();
-    const light = at && time !== undefined ? this.#lights?.at(at.map, at.x, at.y, at.z, time, this.#host.ghost?.() ? SLOT_DEATH : this.#host.screen?.()?.light ?? 0) : undefined;
+    const light = at && time !== undefined ? this.#lights?.at(at.map, at.x, at.y, at.z, time, this.#host.ghost?.() ? SLOT_DEATH : this.#host.screen?.()?.light ?? 0, this.#host.skies?.()) : undefined;
     this.outdoorLight = light;
     if (!light) return;
     this.lighting = {

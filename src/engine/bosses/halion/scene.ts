@@ -1,5 +1,5 @@
 // Halion comes (npc_halion_controller, boss_halion.cpp l.622–650): a pillar of fire, twice the flames spread to the trees, the blast, and there he
-// is. The burning trees are not built.
+// is. The trees 3 and 4 burn at EVENT_INTRO_PROGRESS_1, 1 and 2 five seconds later (doors of the kind passage: instance_ruby_sanctum.cpp l.41-44).
 
 import type { Place, SceneDef } from "../../scene.ts";
 
@@ -8,6 +8,9 @@ const PILLAR = 76006, BLAST = 76010;
 const HOME: Place = [3156, 533.811, 72.9882];
 /** [I] He is invisible until the blast; the scene has him below the ground so long. */
 const HIDDEN: Place = [3156, 533.811, -400];
+
+/** When the trees catch fire. */
+export const FIRST_TREES = 7000, SECOND_TREES = 12000;
 
 export const intro: SceneDef = {
   length: 17000,

@@ -439,7 +439,7 @@ function swing(world: World, boss: Unit, target: Unit): void {
 /**
  * His JustDied (boss_deathbringer_saurfang.cpp l.402–412): BossAI::_JustDied first (l.404), whose SummonList::DespawnAll
  * (ScriptedCreature.cpp l.672) despawns the Blood Beasts, alive or corpses (JustSummoned l.461); then his yell (l.407).
- * Not built: the achievement cast, the Mark's removal from the players and the outro (l.405–411).
+ * Not built: the achievement cast and the Mark's removal from the players (l.405–409); his father's coming is scene.ts outro.
  */
 export function died(world: World, unit: Unit): void {
   if (unit.kind !== "boss" || unit.ai.script !== "saurfang") return;

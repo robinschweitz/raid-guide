@@ -4,7 +4,7 @@
 //   (without boss or start: the start page; cls: the human's class in a slot shared by classes, scenario.ts controlledClass; spec: his
 //   spec's name, specs.ts SpecDef.spec, absent the class and role's default, scenario.ts controlledSpec; role: a stand-in's, raid.ts standInOf)
 
-import { Props, realmOf } from "./props.ts";
+import { Props, realmOf, skiesAt } from "./props.ts";
 import { fileReader, spellReader } from "./readFile.ts";
 import { groundsOf } from "../engine/grounds.ts";
 import { roomStates } from "../engine/roomObjects.ts";
@@ -250,13 +250,17 @@ async function boot(): Promise<void> {
     itemLook: (entry) => items.get(entry),
     halfMinutes: () => 12 * 60 * 2,
     screen: () => realmOf(module, me)?.screen,
+    skies: () => skiesAt(module.skies?.(world), world.time),
     spellVisuals: () => visuals.system,
     kitAnimation: (guid) => visuals.system.animation(guid) ?? gestures.of(guid),
     emoteAnimation: (emote) => tables.emoteAnimation(emote),
     unitAlpha: (guid) => visuals.system.alpha(guid),
     unitTint: (guid) => visuals.system.tint(guid),
     unitRate: (guid) => visuals.system.rate(guid),
+    weaponsDrawn: (guid) => visuals.weaponsOf(guid),
     swingBegan: (...swing) => sounds?.swing(...swing),
+    modelEvent: (...moment) => sounds?.modelEvent(...moment),
+    effectSounded: (kit, sound) => sounds?.effect(kit, sound),
   });
   adapter.ground = (x, y) => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
   const overlay = new Overlay(view, world, module.room.probe, module);
@@ -286,6 +290,7 @@ async function boot(): Promise<void> {
     },
     foreign: foreignTo(module), volumes: sharedVolumes(),
   })).catch((error: unknown) => { log("sounds", error); return undefined; });
+  if (sounds) { const { tables: heardTables } = sounds; view.groundEffect = (id) => heardTables.groundEffect(id); }
   if (sounds) { sounds.enabled = storedSound(SOUND_KEY); sounds.prepare(voices(module)); }
   const mixer = sounds && new Mixer({
     locale, sounds: () => sounds, line: lineOf(module, locale),
@@ -520,7 +525,7 @@ async function boot(): Promise<void> {
       sounds.running = !driver.paused;
       enterRoom(sounds, module, realmOf(module, me)?.id);
       playSounds(sounds, module, world.events, heard, world.events.length, (id) => GUID_BASE + BigInt(id));
-      sounds.update(visuals.system.kits);
+      sounds.update(visuals.system.kits, visuals.system.missiles);
     }
     heard = world.events.length;
     if (mover && me) {

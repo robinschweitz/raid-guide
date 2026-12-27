@@ -165,7 +165,9 @@ export function endingPlays(world: World, module: BossModule): boolean {
 const lords = (world: World, module: BossModule): Unit[] => inWorld(world).filter((u) => isLord(module, u.kind));
 
 export function beginScene(world: World, module: BossModule, which: SceneState["which"], boss: Unit): void {
-  const state: SceneState = { which, from: world.time, done: 0, units: {}, start: { at: [boss.pos.x, boss.pos.y, boss.z ?? module.room.floor], facing: boss.facing } };
+  // The people an intro left standing take their part in the ending (Saurfang's prisoners).
+  const there = Object.entries(world.run!.scene?.units ?? {}).filter(([, id]) => which === "outro" && world.present.includes(id));
+  const state: SceneState = { which, from: world.time, done: 0, units: Object.fromEntries(there), start: { at: [boss.pos.x, boss.pos.y, boss.z ?? module.room.floor], facing: boss.facing } };
   world.run!.scene = state;
   if (which === "intro" && sceneOf(world, module, state).untouchable) for (const u of lords(world, module)) u.ai.nonAttackable = true;
   enter(world, module, state);
@@ -249,7 +251,8 @@ export const sceneSystem = (module: BossModule): System => (world) => {
 
 function close(world: World, module: BossModule, state: SceneState, boss: Unit): void {
   state.over = true;
-  delete boss.shows;
+  // One whose body has been carried away stays away.
+  if (!boss.shows?.gone) delete boss.shows;
   if (state.which === "outro") return;
   if (sceneOf(world, module, state).untouchable) for (const u of lords(world, module)) delete u.ai.nonAttackable;
   // The people of an ending stay for its last picture; those of an intro leave with the pull.

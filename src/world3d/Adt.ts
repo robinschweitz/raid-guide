@@ -103,6 +103,9 @@ export interface TerrainChunk {
   textures: string[];
   /** 64 × 64 RGBA: R, G, B the opacity of layers 1, 2, 3; undefined with one layer. */
   alpha: Uint8Array | undefined;
+  /** Each layer's GroundEffectTexture.dbc id (MCLY 0x0c), and the layer that counts in each of 8 × 8 cells (header 0x40, two bits each, rows southward). */
+  effects: number[];
+  mainLayers: Uint8Array;
 }
 
 export interface Placement {
@@ -316,6 +319,7 @@ function parseMcnk(bytes: Uint8Array, view: DataView, chunk: Chunk, textures: st
 
   // Layers and the combined alpha map.
   const layerNames: string[] = [];
+  const effects: number[] = [], mainLayers = Uint8Array.from({ length: 64 }, (_, i) => (bytes[base + 0x40 + (i >> 2)]! >> ((i & 3) * 2)) & 3);
   const layerInfo: { flags: number; alphaOffset: number }[] = [];
   const mcly = locate(u32(0x1c), "MCLY");
   if (mcly) {
@@ -323,6 +327,7 @@ function parseMcnk(bytes: Uint8Array, view: DataView, chunk: Chunk, textures: st
       const name = textures[view.getUint32(at, true)];
       if (name === undefined) continue;
       layerNames.push(name);
+      effects.push(view.getUint32(at + 12, true));
       layerInfo.push({ flags: view.getUint32(at + 4, true), alphaOffset: view.getUint32(at + 8, true) });
     }
   }
@@ -334,7 +339,7 @@ function parseMcnk(bytes: Uint8Array, view: DataView, chunk: Chunk, textures: st
   }
   return {
     indexX: u32(0x04), indexY: u32(0x08), areaId: u32(0x34), flags,
-    positions, normals, uvs, colors, indices: Uint16Array.from(indices), holes, textures: layerNames, alpha,
+    positions, normals, uvs, colors, indices: Uint16Array.from(indices), holes, textures: layerNames, alpha, effects, mainLayers,
   };
 }
 
@@ -395,6 +400,16 @@ export function heightAt(adt: Adt, x: number, y: number): number | undefined {
       const z = triangleZ(p(a!), p(b!), p(c!), x, y);
       if (z !== undefined) return z;
     }
+  }
+  return undefined;
+}
+
+/** The ground effect (GroundEffectTexture.dbc id) of the layer that counts under a world column. */
+export function groundEffectAt(adt: Adt, x: number, y: number): number | undefined {
+  for (const chunk of adt.chunks) {
+    const south = (chunk.positions[0]! - x) / CHUNK_SIZE, east = (chunk.positions[1]! - y) / CHUNK_SIZE;
+    if (south < 0 || south > 1 || east < 0 || east > 1) continue;
+    return chunk.effects[chunk.mainLayers[Math.min(7, Math.floor(south * 8)) * 8 + Math.min(7, Math.floor(east * 8))]!];
   }
   return undefined;
 }

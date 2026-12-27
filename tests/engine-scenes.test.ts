@@ -140,3 +140,47 @@ test("who plays himself pulls earlier by walking into the aggro range, but not w
   assert.ok(pull("council", true).at >= 22_000, "the princes lie dead until the orb wakes them");
   assert.ok(pull("deathwhisper", true).at < 60_000, "Lady Deathwhisper is pulled into her sermon");
 });
+
+test("Saurfang's father comes for him: every line is said, he carries the body away and Muradin's men are home at the end", () => {
+  const module = bossOf("saurfang"), run = simulate({ ...options("saurfang"), seconds: module.cap, toEnd: true });
+  const dead = run.events.find((e) => e.e === "say" && run.frames[0]!.focus === e.unit && e.text === 13)!;
+  assert.ok(dead, "he is dead");
+  const kinds = new Map(run.frames.flatMap((f) => f.units.map((u) => [u.id, u.kind] as const)));
+  const said = says(run.events).filter((e) => e.t > dead.t).map((e) => (e.e === "say" ? `${kinds.get(e.unit)} ${e.text}` : ""));
+  assert.deepEqual(said, [
+    "muradin 3", "muradin 4", "muradin 5", "muradin 7", "muradin 9", "overlord 6", "muradin 10", "varian 0", "overlord 10", "varian 1", "overlord 19",
+    "jaina 0", "varian 2", "jaina 2", "jaina 1", "varian 3", "muradin 12",
+  ]);
+  for (const line of said) {
+    const [kind, group] = line.split(" "), entry = module.units[kind!]!.entry;
+    assert.ok(module.texts.yells.some((y) => y.creature === entry && y.group === Number(group)), line);
+  }
+  // The five marines and Muradin of the talk before the fight are the same men.
+  assert.equal([...kinds.values()].filter((k) => k === "marine").length, 5);
+  assert.equal([...kinds.values()].filter((k) => k === "muradin").length, 1);
+  const carried = run.frames.filter((f) => f.rides);
+  assert.ok(carried.length > 0 && carried.every((f) => kinds.get(Object.values(f.rides!)[0]!) === "overlord"));
+  const last = run.frames.at(-1)!, body = last.units.find((u) => u.kind === "boss")!;
+  assert.equal(body.shows?.gone, true);
+  assert.ok(!last.units.some((u) => ["overlord", "varian", "jaina", "stormwindPortal"].includes(u.kind)));
+  const muradin = last.units.find((u) => u.kind === "muradin")!;
+  assert.ok(Math.hypot(muradin.x + 556.007, muradin.y - 2211.42) < 0.1);
+  assert.equal(run.summary.over, "boss");
+});
+
+test("the Lich King's first winter lays the snowstorm's light over the throne, his ending the soulstorm's", () => {
+  const module = bossOf("lichking"), run = simulate({ ...options("lichking", { seed: 5 }), seconds: module.cap, toEnd: true });
+  assert.equal(run.frames.find((f) => f.t < 100_000)!.skies, undefined);
+  const skies = run.frames.at(-1)!.skies!;
+  assert.deepEqual(skies.map((s) => [s.light, s.fade]), [[2490, 5000], [2508, 10000]]);
+  const winter = run.events.find((e) => e.e === "spell" && e.spell === 68981)!;
+  assert.equal(skies[0]!.from, winter.t);
+});
+
+test("the lost gunship blows up four times a second until the run ends", () => {
+  const run = simulate({ ...options("gunship", { seed: 3, scenes: false }), seconds: bossOf("gunship").cap, toEnd: true });
+  assert.equal(run.summary.over, "boss");
+  const times = [...new Set(run.events.filter((e) => e.e === "spell" && e.spell === 70444).map((e) => e.t))];
+  assert.ok(times.length >= 19, `${times.length} blows in the five seconds after the fight`);
+  assert.ok(times.slice(1).every((t, i) => t - times[i]! === 250));
+});

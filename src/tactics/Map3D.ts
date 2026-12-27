@@ -4,7 +4,7 @@
 // - camera: orbits a target on the floor; right drag turns (the context menu is blocked), the wheel
 //   zooms 15–90 yd, a left drag on free floor pans; it starts looking along the line between the two
 //   bait spots (yaw π/2, pitch 1.05, 80 yd), so the middle and both bait spots are in a narrow view
-//   (checked in the browser at the pane's width). The hall is drawn without what lies 16 yd above its floor and without camera collision:
+//   (checked in the browser at the pane's width), or from the side with the clearest view of the room (ClearView.ts). The hall is drawn without what lies 16 yd above its floor and without camera collision:
 //   the ceiling pulled a colliding camera in by 4–24 yd depending on the direction, so the picture
 //   jumped while turning (measured in the browser); units are never cut;
 // - floor picking: the screen ray met with the floor plane (picking.ts), not the world's own ray;
@@ -15,6 +15,7 @@
 
 import { aggroRings } from "./aggro.ts";
 import type { GroundMark, Rgba } from "../world3d/GroundMarks.ts";
+import { clearestYaw } from "../world3d/ClearView.ts";
 import { invert } from "../world3d/Matrix.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
@@ -28,6 +29,7 @@ import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { isLord } from "../engine/boss.ts";
+import { skiesAt } from "../training/props.ts";
 import { auraItems, drawAuraRow } from "./auraIcons.ts";
 import { drawHealthBar } from "./auraIcons.ts";
 import { ADD_BAR_HEIGHT, percent, recordingDef } from "./overhead.ts";
@@ -47,6 +49,9 @@ const HIT = 12;
 /** A member's own ring (mode "each"): its radius and the pointer's reach (px). */
 const MEMBER_HIT = 8;
 const rgba = (hex: string, alpha: number): Rgba => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, alpha];
+
+/** Along the line between Marrowgar's two bait spots. */
+const FIRST_YAW = Math.PI / 2;
 
 export class Map3D implements MapSurface {
   readonly overlay: HTMLCanvasElement;
@@ -87,10 +92,12 @@ export class Map3D implements MapSurface {
     this.#cut();
     view.camera.distance = 80;
     view.camera.pitch = 1.05;
-    view.camera.yaw = Math.PI / 2;
+    view.camera.yaw = FIRST_YAW;
+    this.#turned = false;
+    this.#seenWith = -1;
     this.#place();
     this.#world.setMode("3d");
-    this.#world.afterDraw = () => this.#drawOverlay();
+    this.#world.afterDraw = () => { this.#lookClear(); this.#drawOverlay(); };
     this.show(this.#moment);
   }
 
@@ -104,6 +111,7 @@ export class Map3D implements MapSurface {
     this.#world.view.cameraCollision = true;
     this.#world.view.clipAbove = undefined;
     this.#world.screen = undefined;
+    this.#world.skies = [];
     this.#world.setMode("top");
   }
 
@@ -113,13 +121,26 @@ export class Map3D implements MapSurface {
     if (this.#active) this.#place();
   }
 
+  /** Whether the viewer turned the camera himself, and the world's geometry the direction was last chosen with. */
+  #turned = false;
+  #seenWith = -1;
+
+  /** While the room still loads, the camera looks from the side with the clearest view, until the viewer turns it. */
+  #lookClear(): void {
+    const { view } = this.#world, version = view.hidingVersion;
+    if (this.#turned || version === this.#seenWith) return;
+    this.#seenWith = version;
+    const { pitch, distance } = view.camera;
+    view.camera.yaw = clearestYaw({ ...this.#target, z: this.#world.floor + (this.#moment.realm?.up ?? 0), pitch, distance }, FIRST_YAW, (from, to) => view.hidden(from, to));
+  }
+
   draw(): void { /* the world's loop draws every frame */ }
 
   show(moment: MapMoment): void {
     const elsewhere = moment.realm?.up !== this.#moment.realm?.up;
     this.#moment = moment;
     if (elsewhere && this.#active) this.#place();
-    if (this.#active) this.#world.screen = moment.realm?.screen;
+    if (this.#active) { this.#world.screen = moment.realm?.screen; this.#world.skies = skiesAt(moment.frame?.skies, moment.t); }
     if (!this.#active || !moment.recording) return;
     const zero = moment.recording.summary.engaged;
     const module = bossOf(moment.recording.boss);
@@ -204,7 +225,7 @@ export class Map3D implements MapSurface {
     const at = this.#local(event);
     // The drag keeps the pointer even outside the canvas (a pointer the browser no longer knows cannot be captured).
     try { this.overlay.setPointerCapture(event.pointerId); } catch { /* not captured */ }
-    if (event.button === 2) { this.#turning = { x: event.clientX, y: event.clientY }; return; }
+    if (event.button === 2) { this.#turned = true; this.#turning = { x: event.clientX, y: event.clientY }; return; }
     const grip = this.#grip(at);
     if (grip) { this.#dragging = grip; return; }
     // A unit under the pointer selects its group.

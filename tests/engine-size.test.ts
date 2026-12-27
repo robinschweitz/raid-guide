@@ -16,7 +16,7 @@ const run = (boss: string, difficulty: string, seconds: number, seed = 3): Recor
   profile: "rising-gods", consumables: true, playbook: JSON.parse(readFileSync(new URL(`../server/playbooks/${boss}.json`, import.meta.url), "utf8")),
   seed, start: "pull", difficulty, seconds,
 } as ScenarioOptions & { seconds: number });
-const unit = (kind: string, auras: { spell: number; stacks?: number }[], power?: number) => ({ kind, auras, power }) as unknown as Unit;
+const unit = (kind: string, auras: { spell: number; stacks?: number }[], power?: number, alive = true) => ({ kind, auras, power, alive }) as unknown as Unit;
 
 test("a unit's size is its auras' percent added up, never below a hundredth", () => {
   assert.equal(sizeOf(unit("ball", [])), 1);
@@ -26,6 +26,7 @@ test("a unit's size is its auras' percent added up, never below a hundredth", ()
   assert.equal(sizeOf(unit("boss", [{ spell: 69166, stacks: 3 }])), 1.6);
   assert.equal(sizeOf(unit("boss", [{ spell: 72371 }], 60)), 1.6, "Saurfang's Blood Power by his energy");
   assert.equal(sizeOf(unit("boss", [{ spell: 1 }])), 1);
+  assert.equal(sizeOf(unit("boss", [{ spell: 72371 }], 60, false)), 1, "a dead creature has lost its auras (Unit.cpp l.5423-5446)");
 });
 
 test("the client shows a new size over two seconds along half a cosine", () => {

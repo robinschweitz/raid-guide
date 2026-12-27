@@ -6,13 +6,18 @@ import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
-import { intro } from "./scene.ts";
+import { FIRST_TREES, intro, SECOND_TREES } from "./scene.ts";
 import {
   ADDS, beamLines, beamZones, bodyOf, bossFor, burning, damageLands, died, engage, enterGate, EVENT_BREATH, EVENT_COMBUSTION, EVENT_METEOR, footing, GATE_PLACES, gateOf, gateSafe, gates, HALION, halion, halionAI, inRealm, keepOff, phaseOf,
   spawnHalion, waitsForDistance, wheel, REALM, links, orbMarks,
 } from "./script.ts";
 
 const S = HALION.spells;
+/** A tree by the ring: whole (1) until the scene's fire reaches it, burnt (0) from then on, so in a run without the scene. */
+const burntFrom = (at: number) => (world: World): number => {
+  const scene = world.run?.scene;
+  return scene?.which === "intro" && !scene.over && world.time - scene.from < at ? 1 : 0;
+};
 const players = (world: World) => new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id));
 const hits = (...spells: number[]) => (world: World) => { const p = players(world); return eventsOf(world.events, "damage").filter((e) => spells.includes(e.spell) && p.has(e.unit)).length; };
 
@@ -28,17 +33,18 @@ export const halionModule: BossModule = {
     cut: { top: 40, view: 70 },
     lines: [],
     castBarHeight: 16,
-    sounds: { ambience: 363, music: 566 },
+    // The Twilight Realm's ambience: 74807's screen effect 747 names it (ScreenEffect.dbc field 8, Wow.exe 0x4f7020 → 0x4c8fa0) and no music (field 9): the area's goes on.
+    sounds: { ambience: 363, music: 566, realms: { twilight: { ambience: 505, music: 566 } } },
     loadingScreen: "Interface\\Glues\\LoadingScreens\\loadscreenrubysanctum",
     ground,
     // gameobject / gameobject_template of AzerothCore's world database; doors by DoorData (instance_icecrown_citadel.cpp).
     objects: [
       { entry: 203007, display: 9482, pos: [3154.99, 535.64, 72.89], facing: Math.PI, size: 1.6, state: (world) => (world.combatStart === null ? 0 : 1) },
       { entry: 203624, display: 9624, pos: [3157.37, 534, 72.89], facing: 1.03, size: 1.6, phase: 32, state: (world) => (world.combatStart === null ? 0 : 1) },
-      { entry: 203034, display: 9490, pos: [3187.96, 586.77, 73.56], facing: -3.09, size: 2.2 },
-      { entry: 203035, display: 9490, pos: [3190.34, 486.56, 71.12], facing: 1.63, size: 2.2 },
-      { entry: 203036, display: 9490, pos: [3117.12, 589.13, 71.32], facing: 2.26, size: 2.2 },
-      { entry: 203037, display: 9490, pos: [3108.75, 484.34, 71.66], facing: -2.24, size: 2.2 },
+      { entry: 203034, display: 9490, pos: [3187.96, 586.77, 73.56], facing: -3.09, size: 2.2, state: burntFrom(SECOND_TREES) },
+      { entry: 203035, display: 9490, pos: [3190.34, 486.56, 71.12], facing: 1.63, size: 2.2, state: burntFrom(SECOND_TREES) },
+      { entry: 203036, display: 9490, pos: [3117.12, 589.13, 71.32], facing: 2.26, size: 2.2, state: burntFrom(FIRST_TREES) },
+      { entry: 203037, display: 9490, pos: [3108.75, 484.34, 71.66], facing: -2.24, size: 2.2, state: burntFrom(FIRST_TREES) },
     ],
   },
   stands: {
@@ -94,8 +100,8 @@ export const halionModule: BossModule = {
     ember: { entry: ADDS.ember.entry, display: 1070, attackable: true, staysDead: false, corpse: 1000, faction: 834 },
     // npc_halion_controller 40146, a trigger: the pillar and the blast he comes with (scene.ts).
     controller: { entry: 40146, display: 11686, attackable: false, staysDead: false, inert: true },
-    // The portals are game objects (202794–202796, display 1327; the first is 2.5 times as large, not built). `display` marks the unit as one to draw.
-    portal: { entry: 202795, display: 1327, object: { display: 1327, size: 2 }, attackable: false, staysDead: false, inert: true },
+    // The portals are game objects (display 1327): the one he leaves by, 202794 (74809), of size 5, the four of the last phase of size 2. `display` marks the unit as one to draw.
+    portal: { entry: 202795, display: 1327, object: { display: 1327 }, size: (unit) => (gateOf(unit).first ? 5 : 2), attackable: false, staysDead: false, inert: true },
   },
   lords: ["twilight"],
   timers: { breath: EVENT_BREATH, meteor: EVENT_METEOR, combustion: EVENT_COMBUSTION },

@@ -32,6 +32,12 @@ export function musicAt(events: readonly StreamEvent[], to: number): number {
   return 0;
 }
 
+/** Whether a unit attacked nobody before the event at `at`: only then a creature cries out at whom it turns on (SMSG_AI_REACTION, Unit.cpp l.7238–7241). */
+function idle(events: readonly StreamEvent[], at: number, unit: number): boolean {
+  for (let i = at - 1; i >= 0; i--) { const e = events[i]!; if (e.e === "target" && e.unit === unit) return e.target === null; }
+  return true;
+}
+
 /** Plays what the events from index `from` to before `to` sound like; `lines`: the creatures' lines too (the training's HUD speaks them itself). */
 export function playSounds(sounds: Sounds, module: BossModule, events: readonly StreamEvent[], from: number, to: number, guid: (id: number) => bigint,
   lines?: (unit: number) => number | undefined): void {
@@ -40,6 +46,7 @@ export function playSounds(sounds: Sounds, module: BossModule, events: readonly 
     if (e.e === "sound") sounds.play(e.sound, guid(e.unit));
     else if (e.e === "music") sounds.script(e.sound);
     else if (e.e === "death") sounds.falls(guid(e.unit));
+    else if (e.e === "target" && e.target !== null && idle(events, i, e.unit)) sounds.fights(guid(e.unit));
     else if (e.e === "say" && lines) {
       const entry = lines(e.unit), group = module.texts.yells.filter((t) => t.creature === entry && t.group === e.text);
       const sound = group.length ? group[Math.floor(e.t / 50) % group.length]!.sound : 0;
