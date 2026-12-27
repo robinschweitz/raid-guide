@@ -144,13 +144,31 @@ export const lichkingModule: BossModule = {
     vile: EVENT_VILE, harvest: EVENT_HARVEST,
   },
   fixed: [
-    { enGB: "At {spell:72262} everyone runs in from the outer ring.", deDE: "Bei {spell:72262} laufen alle vom äußeren Ring nach innen." },
-    { enGB: "When he casts {spell:72762} everyone steps aside.", deDE: "Wirkt er {spell:72762}, treten alle zur Seite." },
-    { enGB: "During {spell:68981} everyone walks round it, not through.", deDE: "Bei {spell:68981} laufen alle außen herum und nicht durch ihn." },
-    { enGB: "In the sword they stand by the warden or where no bomb falls.", deDE: "Im Schwert stehen sie beim Wächter oder dort, wo keine Bombe fällt." },
-    { enGB: "They leave {unit:36609} below half health alone in heroic mode.", deDE: "{unit:36609} unter halbem Leben lassen sie im heroischen Modus in Ruhe." },
+    { enGB: "At {spell:72262} everyone runs in from the outer ring.", deDE: "Bei {spell:72262} laufen alle vom äußeren Ring nach innen.", in: ["winter"] },
+    { enGB: "When he casts {spell:72762} everyone steps aside.", deDE: "Wirkt er {spell:72762}, treten alle zur Seite.", in: ["two", "three"] },
+    { enGB: "During {spell:68981} everyone walks round it, not through.", deDE: "Bei {spell:68981} laufen alle außen herum und nicht durch ihn.", in: ["winter"] },
+    { enGB: "In the sword they stand by the warden or where no bomb falls.", deDE: "Im Schwert stehen sie beim Wächter oder dort, wo keine Bombe fällt.", in: ["three"] },
+    { enGB: "They leave {unit:36609} below half health alone in heroic mode.", deDE: "{unit:36609} unter halbem Leben lassen sie im heroischen Modus in Ruhe.", in: ["two"] },
   ],
   frontsHitAll: true,
+  chapters: [
+    {
+      id: "one", label: { enGB: "Phase 1", deDE: "Phase 1" }, stages: ["normal"],
+      signs: ["ghoul", "ghouls", "horror", "infest", "plague", "plagueSiphon", "plagued", "shadowTrap", "trap", "enrage", "shockwave"], counts: { phase: 1 },
+    },
+    {
+      id: "winter", label: { enGB: "Between the phases: {spell:68981}", deDE: "Zwischen den Phasen: {spell:68981}" }, stages: ["outside", "edge"],
+      signs: ["winter", "quake", "pain", "ragingSpirit", "sphere", "iceSphere", "icePulse", "soulShriek"],
+    },
+    {
+      id: "two", label: { enGB: "Phase 2", deDE: "Phase 2" }, stages: ["phase-two", "defile-soon"],
+      signs: ["infest", "valkyr", "carry", "noValkyrs", "lifeSiphon", "soulReaper", "reaper", "defile", "defiling"], counts: { phase: 2 },
+    },
+    {
+      id: "three", label: { enGB: "Phase 3", deDE: "Phase 3" }, stages: ["phase-three", "defile-soon"],
+      signs: ["defile", "defiling", "soulReaper", "reaper", "vile", "vileSpirits", "vileSpirit", "harvest", "harvestSoul", "harvestSouls", "inSword", "sword", "warden", "terenas", "ripping", "soulRip", "wickedSpirit"], counts: { phase: 3 },
+    },
+  ],
   conditionLabels: {
     timers: {
       horror: { enGB: "{unit:37698}", deDE: "{unit:37698}" },

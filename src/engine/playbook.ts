@@ -124,6 +124,8 @@ export interface Mechanic {
   units?: string[];
   /** Switched off: it stays in the playbook, no run has it. */
   off?: true;
+  /** Where the editor's list shows it (chapters.ts: the boss's chapters and the playbook's `sections`); absent: where its moment belongs. No run reads it. */
+  shown?: string[];
   label?: Words;
   /** Shown to a player whom the rule moves. */
   notes?: Words;
@@ -209,6 +211,8 @@ export interface OwnRule {
   do: RuleAction;
   /** Switched off: it stays in the playbook, no run has it. */
   off?: true;
+  /** Where the editor's list shows it (chapters.ts: the boss's chapters and the playbook's `sections`); absent: where its moment belongs. No run reads it. */
+  shown?: string[];
 }
 
 /**
@@ -232,6 +236,8 @@ export interface TargetOrder {
   match?: "any";
   /** Switched off: it stays in the playbook, no run has it. */
   off?: true;
+  /** Where the editor's list shows it (chapters.ts: the boss's chapters and the playbook's `sections`); absent: where its moment belongs. No run reads it. */
+  shown?: string[];
 }
 
 /**
@@ -288,6 +294,8 @@ export interface Playbook {
   allow?: string[];
   /** The raid's general habits (builtin.ts HABITS) switched off for this boss. */
   without?: string[];
+  /** The owner's own groups of the editor's list, in their order; no run reads them. */
+  sections?: { id: string; label: Words }[];
   hazards?: number[];
   slots: Slot[];
   phases: Phase[];

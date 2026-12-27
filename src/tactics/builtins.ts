@@ -76,7 +76,7 @@ export function builtIns(book: Playbook, targets: readonly TargetOrder[]): { mom
   return [
     ...(book.mechanics ?? []).map((rule) => ({ moment: mechanicMoment(module, rule), item: { kind: "rule", rule } as BuiltItem })),
     ...targets.map((entry, index) => ({ moment: { key: `unit:${entry.unit}`, unit: entry.unit }, item: { kind: "target", index, entry } as BuiltItem })),
-    ...[...OWN_MOVES, ...habitsOf(module, book), "fixed" as const].map((habit) => ({ moment: { key: "always" }, item: { kind: "habit", habit } as BuiltItem })),
+    ...[...OWN_MOVES, ...habitsOf(module, book), "fixed" as const].map((habit) => ({ moment: { key: habit === "fixed" ? "fixed" : "habits" }, item: { kind: "habit", habit } as BuiltItem })),
   ];
 }
 

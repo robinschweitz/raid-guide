@@ -96,8 +96,22 @@ export const sindragosaModule: BossModule = {
     cleave: EVENT_CLEAVE, tail: EVENT_TAIL_SMASH, breath: EVENT_FROST_BREATH, unchained: EVENT_UNCHAINED_MAGIC, grip: EVENT_ICY_GRIP, air: EVENT_AIR_PHASE, beacon: EVENT_ICE_TOMB,
   },
   fixed: [
-    { enGB: "In the air phase ice tombs are left while bombs are still to come.", deDE: "In der Luftphase bleiben Eisblöcke stehen, solange noch Bomben kommen." },
-    { enGB: "In the last phase a tomb is left for up to 14 s while someone behind it still loses stacks.", deDE: "In der letzten Phase bleibt ein Eisblock bis zu 14 s stehen, wenn dahinter noch jemand Stapel verliert." },
+    { enGB: "In the air phase ice tombs are left while bombs are still to come.", deDE: "In der Luftphase bleiben Eisblöcke stehen, solange noch Bomben kommen.", in: ["air"] },
+    { enGB: "In the last phase a tomb is left for up to 14 s while someone behind it still loses stacks.", deDE: "In der letzten Phase bleibt ein Eisblock bis zu 14 s stehen, wenn dahinter noch jemand Stapel verliert.", in: ["last"] },
+  ],
+  chapters: [
+    {
+      id: "ground", label: { enGB: "On the ground", deDE: "Am Boden" }, stages: ["normal"],
+      signs: ["cleave", "tailSmash", "frostBreath", "unchainedMagic", "instability", "icyGrip", "blisteringCold", "chilled", "permeatingChill"],
+    },
+    {
+      id: "air", label: { enGB: "In the air", deDE: "In der Luft" }, stages: ["air"],
+      signs: ["airborne", "frostBeacon", "tomb", "iceTomb", "inTheIce", "asphyxiation", "frostBomb", "frostBombThrown"],
+    },
+    {
+      id: "last", label: { enGB: "The last phase, below 35 %", deDE: "Die letzte Phase, unter 35 %" }, stages: ["last"],
+      signs: ["lastPhase", "mysticBuffet", "buffetStack", "frostBreath2", "frostBeacon", "tomb", "iceTomb", "inTheIce", "asphyxiation", "cleave", "tailSmash", "unchainedMagic", "instability", "icyGrip", "blisteringCold", "chilled", "permeatingChill"],
+    },
   ],
   conditionLabels: {
     timers: {

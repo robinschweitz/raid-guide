@@ -7,6 +7,7 @@ import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import type { Frame, Recording } from "../engine/recording.ts";
 import type { HabitKey } from "./builtins.ts";
+import type { Occurrence } from "./effects.ts";
 import type { Icons } from "./Icons.ts";
 import type { Labels } from "./labels.ts";
 import type { MapPoint } from "./MapSurface.ts";
@@ -122,6 +123,10 @@ export interface Editor {
 
   /** The last whole run before the last change and the one with it, side by side; null: none yet. */
   readonly compared: { before: Outcome | null; after: Outcome | null };
+  /** Each time the picked order did something in the run (effects.ts), and the one at or nearest the moment shown (-1: none); null: no order that the run has. */
+  readonly effect: { all: readonly Occurrence[]; index: number } | null;
+  /** The timeline goes to one of them. */
+  showEffect(index: number): void;
   /** Takes the timeline to the nearest moment at which these conditions hold, if the run has one. */
   showWhen(rule: Pick<OwnRule, "when" | "match" | "slots">): void;
   /** Draws the lists and the panel again; the plan has not changed. */

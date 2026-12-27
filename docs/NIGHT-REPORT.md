@@ -8628,3 +8628,36 @@ changeable too.
 ## Gaps and not verified
 
 docs/GAPS.md, "The bots' built-in behaviour in the editor". Whether a changed number makes a fight better was not measured. No AzerothCore reference run: nothing about the unchanged fight differs.
+
+# The list by phases, own groups, and an order's places and ways on the map (27 Dec 2026)
+
+Owner: more groups, so that a boss like the Lich King can be divided better: the Necrotic Plague only in phase 1, Defile from phase 2 on, at other bosses too; where is "Built in"; where exactly are the places of Defile's run to the
+rim, and how does an order work out on positions; own sensible ideas welcome.
+
+## The decision [I]
+
+- A boss module names the **chapters** of his fight (its stages, and the spells, creatures, timers and counters seen in each). An order stands in every chapter in which what sets it off can happen. What was seen in which
+  chapter was read from runs of all 13 bosses. A boss without phases (Saurfang, Festergut, Rotface, the council, Valithria) keeps his moments as the parts.
+- The **owner's own groups** are in the playbook (`sections`, and `shown` at an order), so they are saved with it. No run reads them: ordering the list plays nothing anew.
+- **What an order did** is read from the recorded run, not worked out again: each time it moved or made someone act.
+
+## Built
+
+- **List** (src/tactics/chapters.ts, Lists.ts): chapters with their first time in the run (a click goes there) and a marker at the one shown now; "+ Own group" with its name, order, a new order in it, and orders dragged into
+  it; "What the bots always do" and "Built in" as parts of their own at the end, a built-in line also in its phase. The panel's "In the list under" does the same as dragging.
+- **Map, 2D and 3D** (effects.ts, orderMarks.ts): a ready-made order's places as numbered rings that can be dragged, with who runs there; the way walked and what is left of it; small crosses at every other spot it sent
+  someone to; dotted lines from who acts to his target.
+- **Panel and timeline**: "What it did in this fight": how often, back and forward, who went how far or cast what at whom; yellow marks on the timeline. Picking an order goes to the nearest time it did something.
+- Found on the way: Heroism is recorded only by who received it, so its order seemed never to happen; a stage's ring stayed on the map beside another order.
+- No playbook was edited.
+
+## Checked
+
+- In the editor: all 13 bosses in one mode each (Halion in English), every row clicked, every ready-made rule added and undone: no error, no raw name, nothing left changed. At the Lich King 10N: Defile's places in 2D and 3D, a
+  place dragged, an own group made, named and filled by dragging, without a new run.
+- Tests: tests/tactics-chapters.test.ts (every chapter's names exist, every order stands somewhere, the plague in phase 1 and Defile in 2 and 3, own groups, Defile's walks end at its places).
+- The whole suite: 3956 pass, none fails, 3 skipped, 1 marked as open. After it only src/tactics changed (names, order of parts, a text); its tests ran again: 108 pass. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The list by phases". Saving own groups was not tried through the page (Save was never pressed).

@@ -201,6 +201,12 @@ export type MechanicDef =
    */
   | { rule: "power-infusion" | "pain-suppression"; icon: string; label: Words };
 
+/** A line of what is built in; `in`: the chapters it belongs to (absent: the whole fight). */
+export interface FixedDef extends Words { in?: readonly string[] }
+
+/** A part of the fight ("Phase 2"): the triggers of the stages in it and what is seen in it, by the module's names of spells, units, timers and counters. */
+export interface ChapterDef { id: string; label: Words; stages: readonly string[]; signs: readonly string[]; counts?: Readonly<Record<string, number>> }
+
 /** A bite some players have to give others (rule "bite"; the HUD's button for the human): who has to, whom he may bite, from how near, the bite. */
 export interface BiteDef {
   spell: number;
@@ -665,7 +671,9 @@ export interface BossModule {
   /** Some of his `fronts` hit everyone in them (Front.everyone), so that the raid leaves them (the habit "out-of-fronts", builtin.ts). */
   frontsHitAll?: true;
   /** What the bots do in his fight by the module's own code, in our words, for the editor's "built in" entry (src/tactics/builtins.ts). */
-  fixed?: readonly Words[];
+  fixed?: readonly FixedDef[];
+  /** The parts of the fight as its players name them, in their order, for the editor's list (src/tactics/chapters.ts); absent: it has no such parts. */
+  chapters?: readonly ChapterDef[];
   /** While this holds, a tank does not walk him back to his spot (a placement's holdBoss). */
   holdBlocked?: Condition;
   /** `at` undefined: at his own spawn point. */

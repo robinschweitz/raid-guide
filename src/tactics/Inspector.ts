@@ -101,6 +101,47 @@ export class Inspector {
     else this.renderChecks();
   }
 
+  /** What the picked order did in the run (Editor.effect): how often, and at the moment shown who went or acted where; each click shows another. */
+  renderEffect(): void {
+    const e = this.#editor, w = e.l.board, box = this.#body.querySelector<HTMLElement>(".effect");
+    if (!box) return;
+    const effect = e.effect, all = effect?.all ?? [], i = effect?.index ?? -1, o = all[i], key = o ? `${i} ${all.length} ${o.walks.length} ${o.acts.length} ${o.to}` : effect ? `none ${e.playedTo}` : "";
+    if (box.dataset["key"] === key) return;
+    box.dataset["key"] = key;
+    box.innerHTML = "";
+    if (!effect || !e.recording) return;
+    const line = (text: string, name = "") => { const d = document.createElement("div"); d.className = name; d.textContent = text; box.append(d); return d; };
+    line(w.effect, "effect-title");
+    if (!o) { line(e.playedTo === null ? w.effectNone : w.effectNotYet, "hint"); return; }
+    const zero = e.recording.summary.engaged ?? 0, clock = (t: number) => { const s = Math.max(0, Math.round((t - zero) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    const head = document.createElement("div"); head.className = "effect-head"; box.append(head);
+    const go = (text: string, to: number) => { const b = document.createElement("button"); b.textContent = text; b.disabled = !all[to]; b.addEventListener("click", () => e.showEffect(to)); head.append(b); return b; };
+    go("◀", i - 1).ariaLabel = w.back;
+    const nth = document.createElement("button"); nth.className = "effect-nth"; head.append(nth);
+    nth.textContent = (all.length > 1 ? w.effectNth : w.effectOnce).replace("{i}", String(i + 1)).replace("{n}", String(all.length)).replace("{time}", clock(o.from));
+    nth.addEventListener("click", () => e.showEffect(i));
+    go("▶", i + 1).ariaLabel = w.next;
+    // Everyone who was there, by his number.
+    const frames = e.recording.frames, near = frames[Math.max(0, Math.min(frames.length - 1, Math.round(o.from / (frames[1]?.t ?? 250))))];
+    const unit = (id: number) => near?.units.find((u) => u.id === id) ?? frames.findLast((f) => f.units.some((u) => u.id === id))?.units.find((u) => u.id === id);
+    const name = (id: number | null) => { const u = id === null ? undefined : unit(id); return u ? (u.kind === "player" ? u.name : namesOf(e).unit(u.kind)) : ""; };
+    const places = e.book.mechanics?.find((m) => m.id === e.rule)?.groups ?? [], texts: string[] = [];
+    for (const walk of o.walks) {
+      const place = places.findIndex((g) => Math.hypot(g.at[0] - walk.to.x, g.at[1] - walk.to.y) < 1);
+      texts.push((place < 0 ? w.walk : w.walkPlace).replace("{name}", name(walk.unit)).replace("{n}", e.num(Math.hypot(walk.to.x - walk.from.x, walk.to.y - walk.from.y), 0)).replace("{place}", String(place + 1)));
+    }
+    for (const act of o.acts) {
+      const target = act.target === act.unit ? "" : name(act.target), spell = e.names.spells.get(act.spell);
+      if (act.hit) texts.push(w.hitAt.replace("{name}", name(act.unit)).replace("{target}", target));
+      else texts.push((target ? w.actAt : w.act).replace("{name}", name(act.unit)).replace("{spell}", spell ?? "").replace("{target}", target));
+    }
+    const list = [...new Set(texts)];
+    if (!list.length) line(w.effectHolds.replace("{from}", clock(o.from)).replace("{to}", clock(o.to)));
+    for (const text of list.slice(0, 6)) line(text, "effect-line");
+    if (list.length > 6) line(w.andMore.replace("{n}", String(list.length - 6)), "hint");
+    if (o.walks.length) line(w.goals, "hint");
+  }
+
   /** The Rotation tab's trace at the timeline's moment (each moment shown). */
   renderRotation(): void {
     if (this.#tab === "rotation" && this.#rotation.spec() !== null) this.#rotation.renderTrace(this.#body);
@@ -219,17 +260,20 @@ export class Inspector {
     if (e.buffs) { this.#renderBuffs(box); return; }
     if (e.threat) { this.#renderThreat(box); return; }
     if (e.member !== null) { this.#renderMember(box); return; }
-    if (e.target !== null) { this.#builtin.target(box, e.target); return; }
+    // What the order did in the run comes right after its sentence.
+    const effect = () => { const d = document.createElement("div"); d.className = "effect"; box.querySelector(".order-sentence")?.after(d); this.renderEffect(); };
+    if (e.target !== null) { this.#builtin.target(box, e.target); effect(); return; }
     if (e.habit !== null) { this.#builtin.habit(box, e.habit); return; }
     const own = e.own ? e.book.rules?.find((r) => r.id === e.own) : undefined;
     if (own) {
       this.#order.render(box, own);
       const why = document.createElement("div"); why.className = "whys"; box.append(why);
       this.renderWhy();
+      effect();
       return;
     }
     const ready = e.rule ? e.book.mechanics?.find((m) => m.id === e.rule) : undefined;
-    if (ready) { this.#builtin.mechanic(box, ready); return; }
+    if (ready) { this.#builtin.mechanic(box, ready); effect(); return; }
     const phase = e.phase();
     if (!phase) return;
     // Which stage, and its groups to pick from: the group's ring on the map is dragged to its place.

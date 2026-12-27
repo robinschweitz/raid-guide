@@ -9,6 +9,7 @@ import { fillNames } from "../engine/names.ts";
 import type { Mechanic, TargetOrder } from "../engine/playbook.ts";
 import { COOLDOWNS, habitOn, habitWords, kindName, killSteps, mechanicMoment, numberOf, ORDERED, setHabit, setNumber, stepsOf, type HabitKey } from "./builtins.ts";
 import { BUILTIN_WORDS } from "./builtinWords.ts";
+import { mechanicChapters, targetChapters } from "./chapters.ts";
 import type { Editor } from "./Editor.ts";
 import { copyMechanic, moveEntry, OWN_MOVES, removeRule, setOwnMove, type OwnMove } from "./editing.ts";
 import { whereNow } from "./NewOrder.ts";
@@ -72,6 +73,7 @@ export class BuiltinPanel {
     f.words(more, w.ownName, () => rule.label, (v) => { if (v) rule.label = v; else delete rule.label; }, false);
     f.words(more, l.notes, () => rule.notes, (v) => { if (v) rule.notes = v; else delete rule.notes; }, true);
 
+    p.shown(box, rule, mechanicChapters(module, e.book, rule));
     const end = this.#row(box, "pair three order-end");
     p.offButton(end, rule);
     if (!["heroism", "divine-sacrifice"].includes(def.rule)) this.#button(end, w.duplicate, () => { let id = ""; e.edit(() => { id = copyMechanic(e.book, rule.id); }); e.selectRule(id); });
@@ -118,6 +120,7 @@ export class BuiltinPanel {
     } })) }] })).className = "add wide";
 
     this.#modes(this.#folded(box), entry, own);
+    p.shown(box, entry, targetChapters(bossOf(e.book.boss), e.book, entry), own);
     const end = this.#row(box, "pair order-end");
     p.offButton(end, entry, own);
     this.#button(end, t.killRemove, () => { e.edit(() => { e.ownTargets().splice(index, 1); }); e.selectSlot(e.slot); }).className = "danger";
@@ -202,14 +205,16 @@ export class BuiltinPanel {
     if (hasOwnSpells(rule)) this.#button(box, e.l.targetDefault, () => e.edit(() => { delete rule.spells; }));
   }
 
-  /** The places of a gather or stand rule, each with who gathers there (gather.ts, shelter.ts). */
+  /** The places of a gather or stand rule (gather.ts, shelter.ts), numbered as the map's rings; at a gather rule each with who gathers there. */
   #places(box: HTMLElement, rule: Mechanic, kind: "gather" | "stand"): void {
     const e = this.#editor, l = e.l, f = this.#f, groups = rule.groups ?? [];
+    this.#parts.heading(box, l.board.spots.replace("{n}", String(groups.length)));
+    this.#parts.say(box, l.board.dragSpots);
     groups.forEach((group, i) => {
-      this.#parts.heading(box, group.label?.[e.locale] || `${l.gather.group} ${i + 1}`);
-      const at = this.#row(box, "pair");
-      at.append(f.number(group.at[0], (v) => { if (v !== undefined) group.at[0] = v; }), f.number(group.at[1], (v) => { if (v !== undefined) group.at[1] = v; }));
-      f.field(box, "x · y", at);
+      const at = this.#row(box, "spot"), number = document.createElement("b"); number.textContent = String(i + 1);
+      at.append(number, f.number(group.at[0], (v) => { if (v !== undefined) group.at[0] = v; }), f.number(group.at[1], (v) => { if (v !== undefined) group.at[1] = v; }));
+      const drop = this.#button(at, "×", () => e.edit(() => { groups.splice(i, 1); })); drop.title = drop.ariaLabel = l.gather.remove; drop.disabled = groups.length < 2;
+      if (group.label?.[e.locale]) this.#parts.say(box, group.label[e.locale]);
       if (kind === "gather") {
         const chips = document.createElement("div"); chips.className = "chips";
         for (const slot of e.book.slots.filter((s) => rule.slots.includes(s.id))) {
@@ -218,11 +223,12 @@ export class BuiltinPanel {
         }
         f.field(box, l.gather.members, chips);
       }
-      if (groups.length > 1) this.#button(box, l.gather.remove, () => e.edit(() => { groups.splice(i, 1); }));
     });
     // A new place lies where the selected group stands now.
-    this.#button(box, l.gather.add, () => e.edit(() => { (rule.groups ??= []).push({ at: whereNow(e, [e.slot]), slots: [] }); })).className = "add wide";
-    this.#parts.say(box, kind === "gather" ? l.gather.hint : l.standHint);
+    this.#button(box, kind === "gather" ? l.gather.add : l.board.spotAdd, () => e.edit(() => { (rule.groups ??= []).push({ at: whereNow(e, [e.slot]), slots: [] }); })).className = "add wide";
+    // Everyone to the nearest: the steps say so.
+    const def = bossOf(e.book.boss).mechanics[rule.kind];
+    if (kind === "gather") this.#parts.say(box, l.gather.hint); else if (def?.rule === "stand" && !def.nearest) this.#parts.say(box, l.standHint);
   }
 }
 

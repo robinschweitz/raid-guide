@@ -89,7 +89,8 @@ export function placementOf(e: Editor, mode: Placement["mode"], slots: readonly 
 }
 
 /** The whole dialogue. `slots`: the group it began from (its order needs no "who"). */
-export function newOrder(e: Editor, picker: Picker, slots: readonly string[] = []): void {
+/** `section`: the owner's group of the list it is made in (chapters.ts). */
+export function newOrder(e: Editor, picker: Picker, slots: readonly string[] = [], section?: string): void {
   const w = e.l.board, draft: Draft = { when: [], slots: [...slots] };
   const sofar = () => {
     const n = namesOf(e);
@@ -120,6 +121,7 @@ export function newOrder(e: Editor, picker: Picker, slots: readonly string[] = [
         : kind === "power-infusion" || kind === "pain-suppression" ? addPriestRule(e.book, kind) : insertMechanic(e.book, kind, draft.slots);
       const rule = e.book.mechanics!.find((m) => m.id === id)!;
       rule.slots = [...draft.slots];
+      if (section !== undefined) rule.shown = [section];
       if (def.rule === "gather" || def.rule === "stand") rule.groups = [{ at: whereNow(e, draft.slots), slots: [...draft.slots] }];
       // The moment it was begun with: its own field where it has one, nothing where it is what sets the rule off anyway, else a further condition.
       for (const c of draft.when) {
@@ -139,7 +141,7 @@ export function newOrder(e: Editor, picker: Picker, slots: readonly string[] = [
   const finish = (act: RuleAction) => {
     picker.close();
     let id = "";
-    e.edit(() => { id = insertOwnRule(e.book, { when: draft.when, slots: draft.slots, do: act }); });
+    e.edit(() => { id = insertOwnRule(e.book, { when: draft.when, slots: draft.slots, do: act, ...(section === undefined ? {} : { shown: [section] }) }); });
     e.selectOwn(id);
   };
   when();

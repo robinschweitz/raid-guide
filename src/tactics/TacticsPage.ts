@@ -14,7 +14,7 @@ import { bossOf, hasScenes } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { angleTo, dist, offset } from "../engine/geometry.ts";
 import { MapCanvas } from "./MapCanvas.ts";
-import type { Grip, MapPoint, MapSurface } from "./MapSurface.ts";
+import type { Grip, MapOrder, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import { Map3D } from "./Map3D.ts";
@@ -22,14 +22,15 @@ import { frameIn, unitIn } from "./frameUnits.ts";
 import { isLord, type RealmDef } from "../engine/boss.ts";
 import { formatNumber, type Labels } from "./labels.ts";
 import { type BuffsPart, type Editor, type GameNames, type PageData, type Outcome } from "./Editor.ts";
-import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
+import { goalsOf, mechanicSubject, nearest, occurrencesOf, ownSubject, RULE_SPELLS, showAt, targetSubject, waysAt, type Occurrence, type Subject } from "./effects.ts";
 import { defaultTargets, degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
 import { Mixer } from "../training/Mixer.ts";
 import { lineOf } from "../training/soundscape.ts";
 import { orderTitle } from "./NewOrder.ts";
-import { follows, momentFor } from "./orders.ts";
+import { follows, momentFor, ruleIn } from "./orders.ts";
+import { planOf } from "./chapters.ts";
 import { Picker } from "./Picker.ts";
 import { Lists } from "./Lists.ts";
 import { Inspector } from "./Inspector.ts";
@@ -44,9 +45,6 @@ import { checkRotation } from "./rotationEdit.ts";
 import { BossFrames } from "./BossFrames.ts";
 import type { AuraShow } from "./auraIcons.ts";
 import { kindName, mechanicMoment, type HabitKey } from "./builtins.ts";
-
-/** The playbook cast rules named by their spell's Spell.dbc name when the owner gave none (TacticsPage ruleLabel). */
-const RULE_SPELLS: Readonly<Record<string, number>> = { heroism: HEROISM, "divine-sacrifice": DIVINE_SACRIFICE, "power-infusion": POWER_INFUSION, "pain-suppression": PAIN_SUPPRESSION };
 
 export type { GameNames, PageData } from "./Editor.ts";
 
@@ -279,7 +277,7 @@ export class TacticsPage implements Editor {
     if (data.selection) void data.selection.then((radii) => { this.#map2d.selection = radii; if (this.#map3d) this.#map3d.selection = radii; this.#map2d.draw(); }, (error: unknown) => console.error("the selection circles", error));
     if (data.icons) void data.icons.then((icons) => { this.#icons = icons; this.#map2d.icons = icons; this.#raid.icons = icons; this.#bossFrames.icons = icons; if (this.#map3d) this.#map3d.icons = icons; this.#render(); }, (error: unknown) => console.error("the icons", error));
     this.#map2d.onPick = (slot) => this.selectSlot(slot);
-    this.#map2d.onDrag = (to, done, grip) => (grip === "entrance" ? this.#dragEntrance(to, done) : this.#drag(to, done, grip));
+    this.#map2d.onDrag = (to, done, grip) => (grip === "entrance" ? this.#dragEntrance(to, done) : grip.startsWith("place:") ? this.#dragPlace(to, done, Number(grip.slice("place:".length))) : this.#drag(to, done, grip));
 
     const signal = this.#closed.signal;
     window.addEventListener("keydown", (event) => {
@@ -378,6 +376,53 @@ export class TacticsPage implements Editor {
   get batch(): string | null { return this.#batch; }
 
   // ---- Editor: actions ----
+  get effect(): { all: readonly Occurrence[]; index: number } | null {
+    const all = this.#occurrences();
+    return all && { all, index: nearest(all, this.#t) };
+  }
+  showEffect(index: number): void {
+    const o = this.#occurrences()?.[index];
+    if (o) this.seek(showAt(o));
+  }
+
+  /** The picked order, when the run has it: not switched off, and of this mode. */
+  #subject(): { of: object; read: (r: Recording) => Subject } | null {
+    const heroic = this.#difficulty.endsWith("h"), size = sizeOf(this.#difficulty), runs = (held: { off?: true; difficulty?: "normal" | "heroic"; size?: 10 | 25 }) => !held.off && ruleIn(held, heroic, size);
+    const own = this.#own ? this.#book.rules?.find((x) => x.id === this.#own) : undefined;
+    if (own) return runs(own) ? { of: own, read: (r) => ownSubject(r, own) } : null;
+    const rule = this.#rule ? this.#book.mechanics?.find((x) => x.id === this.#rule) : undefined;
+    if (rule) return runs(rule) ? { of: rule, read: (r) => mechanicSubject(r, rule) } : null;
+    const target = this.#target === null ? undefined : this.targets()[this.#target];
+    return target && runs(target) ? { of: target, read: (r) => targetSubject(r, target) } : null;
+  }
+
+  /** Each time the picked order did something in the run (effects.ts), read once for a run and an order; null: no such order. */
+  #occurrences(): readonly Occurrence[] | null {
+    const r = this.#recording, subject = r && this.#subject();
+    if (!subject) return null;
+    const key = `${r.frames.length} ${JSON.stringify(subject.of)}`;
+    if (this.#effect?.run !== r || this.#effect.key !== key) this.#effect = { run: r, key, all: occurrencesOf(r, subject.read(r)) };
+    return this.#effect.all;
+  }
+  #effect: { run: Recording; key: string; all: Occurrence[] } | null = null;
+
+  /** What the map shows of the picked order at the moment shown (`frame`: as the map has it, one place of the fight). */
+  #mapOrder(frame: Frame | null): MapOrder | null {
+    const rule = this.#rule ? this.#book.mechanics?.find((x) => x.id === this.#rule) : undefined, places = (rule?.groups ?? []).map((g) => ({ x: g.at[0], y: g.at[1], who: [] as string[] }));
+    const all = this.#occurrences(), i = all ? nearest(all, this.#t) : -1;
+    if (!all || !frame || !this.#recording) return places.length ? { places, goals: [], ways: [] } : null;
+    // An own order with a place for each: the rings of its members name them.
+    const named = this.#own !== null && this.place()?.mode === "each";
+    const ways = (all[i] ? waysAt(this.#recording, all[i], frame) : []).map((way) => {
+      const unit = frame.units.find((u) => u.id === way.unit)!;
+      const place = way.to && way.kind === "walk" ? places.find((p) => Math.hypot(p.x - way.to!.x, p.y - way.to!.y) < 1) : undefined;
+      place?.who.push(unit.name);
+      return { path: way.path, to: way.to, kind: way.kind, slot: unit.slot, name: unit.name, placed: place !== undefined || named };
+    });
+    const goals = goalsOf(all).filter((g) => !places.some((p) => Math.hypot(p.x - g.x, p.y - g.y) < 1));
+    return { places, goals, ways };
+  }
+
   get met(): readonly string[] { return this.#met; }
   get compared(): { before: Outcome | null; after: Outcome | null } { return { before: this.#before, after: this.#outcome }; }
   refresh(): void { this.#render(); }
@@ -444,7 +489,7 @@ export class TacticsPage implements Editor {
   selectTarget(index: number): void {
     this.#clear(); this.#target = index;
     const unit = this.targets()[index]?.unit;
-    if (unit !== undefined) this.#goWhere({ when: [{ if: "alive", unit }], slots: [] });
+    if (!this.#goEffect() && unit !== undefined) this.#goWhere({ when: [{ if: "alive", unit }], slots: [] });
     this.#render();
   }
   selectHabit(habit: HabitKey): void { this.#clear(); this.#habit = habit; this.#render(); }
@@ -457,7 +502,7 @@ export class TacticsPage implements Editor {
     const rule = this.#book.mechanics?.find((r) => r.id === id);
     if (rule?.slots.length && !rule.slots.includes(this.#slot)) this.#slot = rule.slots[0]!;
     const at = rule && mechanicMoment(bossOf(this.#book.boss), rule), sign = at?.unit !== undefined ? { if: "alive" as const, unit: at.unit } : at?.spell !== undefined ? { if: "raidAura" as const, spell: at.spell } : undefined;
-    if (rule && sign) this.#goWhere({ when: [sign], slots: rule.slots });
+    if (!this.#goEffect() && rule && sign) this.#goWhere({ when: [sign], slots: rule.slots });
     this.#render();
   }
 
@@ -480,7 +525,14 @@ export class TacticsPage implements Editor {
   #intoOwn(id: string): void {
     this.#wantedOwn = null;
     const rule = this.#book.rules?.find((r) => r.id === id);
-    if (rule && !this.#goWhere(rule) && (this.#runAsked || this.#playedTo !== null)) this.#wantedOwn = id;
+    if (rule && !this.#goEffect() && !this.#goWhere(rule) && (this.#runAsked || this.#playedTo !== null)) this.#wantedOwn = id;
+  }
+  /** The timeline goes to the nearest time the picked order did something, if it did; in the middle of one it stays. */
+  #goEffect(): boolean {
+    const all = this.#occurrences(), o = all?.[nearest(all, this.#t)];
+    if (!o) return false;
+    if (this.#t < o.from || this.#t > o.to) { this.#t = Math.min(this.#span, showAt(o)); this.#playing = false; this.#runs.look(this.#t); }
+    return true;
   }
   showWhen(rule: Pick<OwnRule, "when" | "match" | "slots">): void { if (this.#goWhere(rule)) this.#showMoment(); }
 
@@ -523,7 +575,7 @@ export class TacticsPage implements Editor {
     if (this.#own && !book.rules?.some((r) => r.id === this.#own)) this.#own = null;
     if (this.#rule && !book.mechanics?.some((r) => r.id === this.#rule)) this.#rule = null;
     if (this.#target !== null && this.#target >= this.targets().length) this.#target = null;
-    if (this.#outcome) { this.#before = this.#outcome; this.#outcome = null; }
+    this.#newChange = true;
     for (const spec of Object.keys(rotations)) { this.#rotations[spec] = rotations[spec]!; this.#check(spec); }
     this.#changed(true);
   }
@@ -632,11 +684,12 @@ export class TacticsPage implements Editor {
   /** The place shown and dragged: the picked order's own, else the group's in the stage. */
   place(): Placement | undefined { return this.#ownMove()?.move ?? this.phase()?.places[this.#slot]; }
 
+  #noPlace(): boolean { return (this.#own !== null && !this.#ownMove()) || this.#rule !== null || this.#target !== null || this.#habit !== null; }
   handle(frame: Frame | null): { handle: MapPoint | null; anchor: MapPoint | null } {
     const place = this.place();
     const boss = frame?.units.find((u) => u.id === frame.focus);
     // An order that places nobody has no ring: a drag would move the group's place in the stage behind the owner's back.
-    if (!frame || !boss || (this.#own && !this.#ownMove())) return { handle: null, anchor: null };
+    if (!frame || !boss || this.#noPlace()) return { handle: null, anchor: null };
     const middle = { x: this.#book.middle[0], y: this.#book.middle[1] };
     const relative = (p: Placement) => offset(boss, frame.bossFrame + ((p.angle ?? 0) * Math.PI) / 180, p.distance ?? 0);
     if (place?.mode === "fixed") return { handle: place.at ? { x: place.at[0], y: place.at[1] } : middle, anchor: null };
@@ -663,7 +716,7 @@ export class TacticsPage implements Editor {
 
   /** Each member's own spot (mode "each"), in member order: one ring each on the map. */
   memberSpots(): MapPoint[] {
-    const place = this.place();
+    const place = this.#noPlace() ? undefined : this.place();
     return place?.mode === "each" ? (place.spots ?? []).map((p) => ({ x: p[0], y: p[1] })) : [];
   }
 
@@ -716,7 +769,7 @@ export class TacticsPage implements Editor {
     map3d.icons = this.#map2d.icons;
     map3d.selection = this.#map2d.selection;
     map3d.onPick = (slot) => this.selectSlot(slot);
-    map3d.onDrag = (to, done, grip) => (grip === "entrance" ? this.#dragEntrance(to, done) : this.#drag(to, done, grip));
+    map3d.onDrag = (to, done, grip) => (grip === "entrance" ? this.#dragEntrance(to, done) : grip.startsWith("place:") ? this.#dragPlace(to, done, Number(grip.slice("place:".length))) : this.#drag(to, done, grip));
     this.#map3d = map3d;
     const v3d = page.querySelector(".v3d") as HTMLButtonElement;
     v3d.disabled = false;
@@ -786,12 +839,18 @@ export class TacticsPage implements Editor {
   /** Before a change: the plan as it was, for undo. */
   #remember(): void {
     this.#history.push(JSON.stringify({ book: this.#book, rotations: this.#rotations }));
-    if (this.#outcome) { this.#before = this.#outcome; this.#outcome = null; }
+    this.#newChange = true;
     if (this.#history.length > 200) this.#history.shift();
   }
+  /** The plan of the run asked for last, and whether a change since #remember has not been played yet. */
+  #played = "";
+  #newChange = false;
 
   /** The plan has changed: the run of it is asked for at once, or while a spot is dragged (`now` false) every DRAG_EVERY ms. */
   #changed(now = false): void {
+    // Only the list's order has changed: the run stands.
+    if (now && this.#resimTimer === undefined && this.#plan() === this.#played) { this.#render(); return; }
+    if (this.#newChange) { this.#newChange = false; if (this.#outcome) { this.#before = this.#outcome; this.#outcome = null; } }
     if (now) {
       window.clearTimeout(this.#resimTimer);
       this.#resimTimer = undefined;
@@ -800,12 +859,15 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
+  #plan(): string { return JSON.stringify([planOf(this.#book), this.#rotations]); }
+
   #options(difficulty: World["difficulty"]): RunOptions {
-    return { profile: "rising-gods", consumables: true, playbook: this.#book, seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, ...(this.#scenes && this.#start === "pull" && hasScenes(this.#book.boss) ? { scenes: true } : {}) };
+    return { profile: "rising-gods", consumables: true, playbook: planOf(this.#book), seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, ...(this.#scenes && this.#start === "pull" && hasScenes(this.#book.boss) ? { scenes: true } : {}) };
   }
 
   /** Asks for the run of the plan as it stands; it comes in parts (#arrived). */
   #simulate(): void {
+    this.#played = this.#plan();
     this.#runs.play(this.#options(this.#difficulty), this.#used, this.#t);
     this.#batch = null;
     this.#runError = null;
@@ -832,7 +894,7 @@ export class TacticsPage implements Editor {
         this.#outcome = { over: s.over, time: Math.max(0, (fell ?? news.at) - (s.engaged ?? 0)), hp: s.bossHp, deaths: s.deaths.length };
         this.#timeline.renderOutcome();
         const met = [...new Set(news.recording.frames.map((f) => f.stage).filter((id) => id !== null))];
-        if (met.join() !== this.#met.join()) { this.#met = met; this.#lists.render(); }
+        if (met.join() !== this.#met.join()) { this.#met = met; this.#lists.render(); } else this.#lists.renderTimes();
         this.#playAhead();
       } else if (news.at > this.#span) this.#span = longer(news.at);
     }
@@ -932,6 +994,16 @@ export class TacticsPage implements Editor {
     return !!frame && !!move && frame.units.some((u) => { const o = frame.orders[u.id]; return u.slot === this.#slot && !!o && follows(o, move); });
   }
 
+  /** One of the picked ready-made order's places (gather, stand). */
+  #dragPlace(to: MapPoint, done: boolean, index: number): void {
+    const group = this.#book.mechanics?.find((x) => x.id === this.#rule)?.groups?.[index];
+    if (!group) return;
+    if (!this.#dragStarted) { this.#remember(); this.#dragStarted = true; }
+    group.at = [round1(to.x), round1(to.y)];
+    if (done) this.#dragStarted = false;
+    this.#changed(done);
+  }
+
   /** The entrance: where the raid waits before the pull, and the line the pull spot lies on. */
   #dragEntrance(to: MapPoint, done: boolean): void {
     if (!this.#dragStarted) { this.#remember(); this.#dragStarted = true; }
@@ -951,15 +1023,17 @@ export class TacticsPage implements Editor {
     }
     this.#map.show({
       recording: this.#recording, realm, t: this.#t, frame: shown, playing: this.#playing, selectedSlot: this.#slot,
-      ...this.handle(frame), members: this.memberSpots(), handleActive: this.#ownMove() ? this.#ownHolds(frame) : frame?.stage === this.#stage, entrance: this.entrance(), pullLine: this.place()?.mode === "pull",
+      ...this.handle(frame), members: this.memberSpots(), handleActive: this.#ownMove() ? this.#ownHolds(frame) : frame?.stage === this.#stage, entrance: this.entrance(), pullLine: !this.#noPlace() && this.place()?.mode === "pull",
       auras: this.#aurasOverHeads ? this.#auraShow : null,
       addHealth: this.#healthOverAdds ? this.l.numbers : null,
+      order: this.#mapOrder(shown),
     });
     this.#timeline.draw();
     this.#raid.show(frame, this.#t);
     this.#bossFrames.show(frame && { ...frame, units: frame.units.filter((u) => isLord(module, u.kind) || unitIn(module, realm, u)) }, this.#t);
     this.#lists.markActive();
     this.#inspector.renderWhy();
+    this.#inspector.renderEffect();
     this.#inspector.renderMeter();
     this.#inspector.renderRotation();
   }

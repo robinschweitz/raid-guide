@@ -119,6 +119,12 @@ export class Timeline {
       g.fillStyle = "#000"; g.fillText(`${s}`, at + px(3), px(12));
       g.fillStyle = "#f2f5f8"; g.fillText(`${s}`, at + px(2), px(11));
     }
+    // Each time the picked order did something: yellow, on the bands' lower edge.
+    for (const o of e.effect?.all ?? []) {
+      const from = x(o.from), width = Math.max(px(3), x(o.to) - from);
+      g.fillStyle = "#000"; g.fillRect(from - px(1), band - px(7), width + px(2), px(7));
+      g.fillStyle = "#ffd200"; g.fillRect(from, band - px(6), width, px(5));
+    }
     // One row of marks under the bar: his casts (as his module marks them), the tanks' defensive
     // cooldowns (green), the charges (red ticks), players' deaths (a white cross).
     const row = band + px(4), rowH = h - row - px(2);

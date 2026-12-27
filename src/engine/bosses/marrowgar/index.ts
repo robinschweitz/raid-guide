@@ -131,7 +131,17 @@ export const marrowgar: BossModule = {
   },
   timers: { warnBoneStorm: EVENT_WARN_BONE_STORM },
   fixed: [
-    { enGB: "During {spell:69076} the tank does not lead him back to his place.", deDE: "Während {spell:69076} zieht ihn der Tank nicht auf seinen Platz zurück." },
+    { enGB: "During {spell:69076} the tank does not lead him back to his place.", deDE: "Während {spell:69076} zieht ihn der Tank nicht auf seinen Platz zurück.", in: ["storm"] },
+  ],
+  chapters: [
+    {
+      id: "ground", label: { enGB: "Between the storms", deDE: "Zwischen den Stürmen" }, stages: ["normal", "storm-soon"],
+      signs: ["spike", "impale", "impaled", "boneSpikeGraveyard", "coldflame", "boneSlice"],
+    },
+    {
+      id: "storm", label: { enGB: "{spell:69076}", deDE: "{spell:69076}" }, stages: ["storm-cast", "storm", "storm-first", "after-storm"],
+      signs: ["boneStorm", "boneStormDamage", "coldflameStorm", "spike", "impale", "impaled"],
+    },
   ],
   conditionLabels: {
     timers: { warnBoneStorm: { enGB: "{spell:69076}", deDE: "{spell:69076}" } },

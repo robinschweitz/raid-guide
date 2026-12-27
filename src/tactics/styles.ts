@@ -141,6 +141,22 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics details.moment > summary.active { background: rgba(84, 211, 106, 0.10); box-shadow: inset 3px 0 0 #54d36a; }
 #tactics details.moment > summary.active .moment-name { color: #8fe39d; }
 #tactics details.moment li { grid-template-columns: 0 20px 1fr auto; }
+#tactics details.moment h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px 6px; font-size: 11px; font-weight: 600; color: #8fb3d9; }
+#tactics details.moment h4.active { color: #8fe39d; }
+#tactics details.moment.drop { outline: 2px dashed #ffd200; border-radius: 4px; }
+#tactics details.moment li[draggable="true"] { cursor: grab; }
+#tactics details.moment li.fixed { color: #9aa4b2; font-size: 12px; }
+#tactics details.moment li .lock { font-size: 11px; opacity: .7; margin: 0 4px; }
+#tactics details.moment summary .small { padding: 0 6px; font-size: 11px; line-height: 18px; min-width: 20px; }
+#tactics details.moment summary input.group-name { flex: 1; min-width: 0; padding: 2px 6px; }
+#tactics details.moment.rest { border-top-color: #3a4658; }
+#tactics .effect:not(:empty) { margin: 8px 0; padding: 8px 10px; background: #161b22; border: 1px solid #3a4658; border-radius: 6px; }
+#tactics .effect-title { font-weight: 600; margin-bottom: 4px; }
+#tactics .effect-head { display: flex; gap: 6px; margin-bottom: 4px; }
+#tactics .effect-head .effect-nth { flex: 1; }
+#tactics .effect-line { padding: 2px 0; }
+#tactics .spot { display: grid; grid-template-columns: 20px 1fr 1fr 28px; gap: 6px; align-items: center; margin: 4px 0; }
+#tactics .spot button { padding: 2px 0; }
 #tactics details.moment li small { display: block; color: #8b95a3; font-size: 11px; }
 #tactics details.block { border-top: 1px solid #262e3a; margin-top: 10px; padding-top: 8px; }
 #tactics .order-sentence { background: #1a2029; border-left: 3px solid #ffd200; border-radius: 4px; padding: 8px 10px; font-size: 14px; line-height: 1.4; }

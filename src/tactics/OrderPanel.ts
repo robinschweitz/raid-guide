@@ -8,6 +8,7 @@ import type { OwnRule, Placement } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
 import { copyOwnRule, moveOwnRule, raiseOwnRule, removeOwnRule } from "./editing.ts";
 import { ACTIONS, askAction, askSpell, kindOf, placementOf } from "./NewOrder.ts";
+import { ruleChapters } from "./chapters.ts";
 import type { Fields, OrderParts } from "./OrderParts.ts";
 import { actionText, whenText } from "./orders.ts";
 import { tileButton, type Picker } from "./Picker.ts";
@@ -72,6 +73,7 @@ export class OrderPanel {
     this.#f.field(more, w.priority, order);
     say(w.priorityHint, "hint", more);
 
+    this.#parts.shown(box, rule, ruleChapters(bossOf(e.book.boss), e.book, rule));
     const end = row("pair three order-end");
     this.#parts.offButton(end, rule);
     button(w.duplicate, () => { let id = ""; e.edit(() => { id = copyOwnRule(e.book, rule.id); }); e.selectOwn(id); }, end);

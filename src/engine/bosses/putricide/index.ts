@@ -116,9 +116,27 @@ export const putricide: BossModule = {
     mutatedPlague: EVENT_MUTATED_PLAGUE,
   },
   fixed: [
-    { enGB: "The off tank runs to the table at the pull, drinks the potion and becomes {unit:37672}.", deDE: "Der Offtank läuft beim Pull zum Tisch, trinkt den Trank und wird zu {unit:37672}." },
-    { enGB: "Whoever cannot harm an ooze in the heroic phase does not attack it.", deDE: "Wer in der heroischen Phase einem Schlamm nichts anhaben kann, greift ihn nicht an." },
-    { enGB: "They go towards the oozes before they appear.", deDE: "Sie gehen den Schlämmen schon entgegen, bevor sie erscheinen." },
+    { enGB: "The off tank runs to the table at the pull, drinks the potion and becomes {unit:37672}.", deDE: "Der Offtank läuft beim Pull zum Tisch, trinkt den Trank und wird zu {unit:37672}.", in: ["one"] },
+    { enGB: "Whoever cannot harm an ooze in the heroic phase does not attack it.", deDE: "Wer in der heroischen Phase einem Schlamm nichts anhaben kann, greift ihn nicht an.", in: ["changing"] },
+    { enGB: "They go towards the oozes before they appear.", deDE: "Sie gehen den Schlämmen schon entgegen, bevor sie erscheinen.", in: ["one", "two"] },
+  ],
+  chapters: [
+    {
+      id: "one", label: { enGB: "Phase 1", deDE: "Phase 1" }, stages: ["normal"],
+      signs: ["volatileOoze", "gasCloud", "unstableExperiment", "experiment", "adhesive", "bloat", "oozes", "oozeGap", "unboundPlague", "plagueAge", "drinkMe"], counts: { phase: 1 },
+    },
+    {
+      id: "changing", label: { enGB: "Between two phases", deDE: "Zwischen zwei Phasen" }, stages: ["changing"],
+      signs: ["changing", "tearGas", "createConcoction", "guzzlePotions", "volatileOoze", "gasCloud", "oozes", "oozeGap"],
+    },
+    {
+      id: "two", label: { enGB: "Phase 2", deDE: "Phase 2" }, stages: ["phase-two"],
+      signs: ["volatileOoze", "gasCloud", "unstableExperiment", "experiment", "adhesive", "bloat", "oozes", "oozeGap", "malleableGoo", "goo", "gasBomb", "bomb", "unboundPlague", "plagueAge"], counts: { phase: 2 },
+    },
+    {
+      id: "three", label: { enGB: "Phase 3", deDE: "Phase 3" }, stages: ["phase-three"],
+      signs: ["mutatedPlague", "mutatedStrength", "mutated", "malleableGoo", "goo", "gasBomb", "bomb", "unboundPlague", "plagueAge"], counts: { phase: 3 },
+    },
   ],
   conditionLabels: {
     timers: {

@@ -133,8 +133,18 @@ export const deathwhisper: BossModule = {
   },
   timers: { wave: EVENT_SUMMON_WAVE_P1 },
   fixed: [
-    { enGB: "The melee keep out of {spell:70670} while \"Melee step behind their target\" is on.", deDE: "Der Nahkampf bleibt aus {spell:70670} heraus, solange „Nahkampf geht hinter sein Ziel“ an ist." },
-    { enGB: "Shortly before {unit:38222} comes no rogue begins {spell:51690}.", deDE: "Kurz bevor {unit:38222} kommt, beginnt kein Schurke {spell:51690}." },
+    { enGB: "The melee keep out of {spell:70670} while \"Melee step behind their target\" is on.", deDE: "Der Nahkampf bleibt aus {spell:70670} heraus, solange „Nahkampf geht hinter sein Ziel“ an ist.", in: ["one", "two"] },
+    { enGB: "Shortly before {unit:38222} comes no rogue begins {spell:51690}.", deDE: "Kurz bevor {unit:38222} kommt, beginnt kein Schurke {spell:51690}.", in: ["two"] },
+  ],
+  chapters: [
+    {
+      id: "one", label: { enGB: "Phase 1: {spell:70842}", deDE: "Phase 1: {spell:70842}" }, stages: ["normal", "barrier", "adds", "wave-soon"],
+      signs: ["manaBarrier", "shadowBolt", "fanatic", "deformedFanatic", "reanimatedFanatic", "fallenFanatic", "adherent", "empoweredAdherent", "reanimatedAdherent", "fallenAdherent", "wave", "leftWaveIn", "rightWaveIn", "leftWaveAgo", "rightWaveAgo", "dominateMind", "deathAndDecay"],
+    },
+    {
+      id: "two", label: { enGB: "Phase 2", deDE: "Phase 2" }, stages: ["phase-two"],
+      signs: ["shade", "summonShade", "vengefulBlast", "frostbolt", "frostboltVolley", "touchOfInsignificance", "fanatic", "deformedFanatic", "reanimatedFanatic", "fallenFanatic", "adherent", "empoweredAdherent", "reanimatedAdherent", "fallenAdherent", "wave", "leftWaveIn", "rightWaveIn", "leftWaveAgo", "rightWaveAgo", "dominateMind", "deathAndDecay"],
+    },
   ],
   conditionLabels: {
     timers: { wave: { enGB: "the next add wave", deDE: "die nächste Add-Welle" } },

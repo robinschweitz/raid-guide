@@ -7,6 +7,9 @@ import type { RuleCondition, Words } from "../engine/playbook.ts";
 import { BUILTIN_WORDS } from "./builtinWords.ts";
 import type { Editor } from "./Editor.ts";
 import { Icons, type Sprite } from "./Icons.ts";
+import { fillNames } from "../engine/names.ts";
+import { addSection, setShown, shownIn } from "./chapters.ts";
+import { LABELS } from "./labels.ts";
 import { askWhen } from "./NewOrder.ts";
 import { conditionText, spellConditions } from "./orders.ts";
 import type { Picker } from "./Picker.ts";
@@ -92,6 +95,23 @@ export class OrderParts {
     }
     if (!slots.length) this.say(box, w.whoFirst, "hint inactive");
     else if (order) this.say(box, BUILTIN_WORDS[e.locale].orderHint);
+  }
+
+  /** Under which parts of the list it stands (chapters.ts); by itself: where its moment belongs. */
+  shown(box: HTMLElement, held: { shown?: string[] }, auto: readonly string[] | null, own: () => { shown?: string[] } = () => held): void {
+    const e = this.#editor, w = e.l.board, module = bossOf(e.book.boss), now = shownIn(module, e.book, held.shown);
+    const parts = [...(module.chapters ?? []), ...(e.book.sections ?? [])];
+    this.heading(box, w.inList);
+    const chips = document.createElement("div"); chips.className = "chips"; box.append(chips);
+    this.chip(chips, w.inListAuto, undefined, () => { if (now) e.edit(() => setShown(own(), [])); }).setAttribute("aria-pressed", String(!now));
+    for (const part of parts) {
+      const on = (now ?? auto ?? []).includes(part.id);
+      this.chip(chips, fillNames(part.label[e.locale], e.names), undefined, () => e.edit(() => setShown(own(), on ? (now ?? auto ?? []).filter((id) => id !== part.id) : [...(now ?? []), part.id])))
+        .setAttribute("aria-pressed", String(on));
+    }
+    const add = document.createElement("button"); add.className = "chip-add"; add.textContent = w.groupAdd; chips.append(add);
+    add.addEventListener("click", () => e.edit(() => setShown(own(), [...(now ?? []), addSection(e.book, { enGB: LABELS.enGB.board.groupNew, deDE: LABELS.deDE.board.groupNew })])));
+    this.say(box, w.inListHint);
   }
 
   offNote(box: HTMLElement, held: { off?: true }): void { if (held.off) this.say(box, BUILTIN_WORDS[this.#editor.locale].isOff, "hint inactive"); }

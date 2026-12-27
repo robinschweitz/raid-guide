@@ -19,6 +19,7 @@ import { clearestYaw } from "../world3d/ClearView.ts";
 import { invert } from "../world3d/Matrix.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
+import { drawOrder, PLACE_HIT } from "./orderMarks.ts";
 import type { WorldMap } from "./WorldMap.ts";
 import { drawnAt } from "./comings.ts";
 import { unitIn, unitsAt, type UnitAt } from "./frameUnits.ts";
@@ -57,7 +58,7 @@ export class Map3D implements MapSurface {
   readonly overlay: HTMLCanvasElement;
   readonly #world: WorldMap;
   readonly #options: Map3DOptions;
-  #moment: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, members: [], anchor: null, entrance: null, pullLine: false, auras: null, addHealth: null };
+  #moment: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, members: [], anchor: null, entrance: null, pullLine: false, auras: null, addHealth: null, order: null };
   #target: MapPoint;
   #active = false;
   #dragging: Grip | null = null;
@@ -215,6 +216,8 @@ export class Map3D implements MapSurface {
     // A member's own ring first: it is smaller and drawn over the group's.
     const member = this.#moment.members.findIndex((p) => near(p, MEMBER_HIT));
     if (member >= 0) return `member:${member}`;
+    const place = (this.#moment.order?.places ?? []).findIndex((p) => near(p, PLACE_HIT));
+    if (place >= 0) return `place:${place}`;
     if (near(this.#moment.handle)) return "slot";
     if (near(this.#moment.entrance)) return "entrance";
     return null;
@@ -354,6 +357,7 @@ export class Map3D implements MapSurface {
         if (q) drawCastBar(g, q.x, q.y, px, cast, castName(o.spellNames, cast.spell), this.icons);
       }
     }
+    if (m.order) drawOrder({ g, px, at: (p) => this.#toScreen(p, floor), color: (slot) => o.slotColor(slot) }, m.order);
     // The handle: the selected group's spot, a ring on the floor drawn over the picture.
     const handle = m.handle && this.#toScreen(m.handle, floor);
     if (handle) {

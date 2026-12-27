@@ -106,8 +106,22 @@ export const halionModule: BossModule = {
   lords: ["twilight"],
   timers: { breath: EVENT_BREATH, meteor: EVENT_METEOR, combustion: EVENT_COMBUSTION },
   fixed: [
-    { enGB: "Everyone fights {unit:39863} in their own realm.", deDE: "Jeder kämpft gegen {unit:39863} in seiner eigenen Welt." },
+    { enGB: "Everyone fights {unit:39863} in their own realm.", deDE: "Jeder kämpft gegen {unit:39863} in seiner eigenen Welt.", in: ["three"] },
     { enGB: "The tank only steps aside on the line to the boss, so that he does not turn.", deDE: "Der Tank weicht nur auf der Linie zum Boss aus, damit dieser sich nicht dreht." },
+  ],
+  chapters: [
+    {
+      id: "one", label: { enGB: "Phase 1: the Physical Realm", deDE: "Phase 1: die physische Welt" }, stages: ["normal"],
+      signs: ["flameBreath", "meteor", "combustion", "combustionMark", "inferno", "ember", "cleave", "tailLash"], counts: { phase: 1 },
+    },
+    {
+      id: "two", label: { enGB: "Phase 2: the Twilight Realm", deDE: "Phase 2: das Zwielichtreich" }, stages: ["phase-two"],
+      signs: ["darkBreath", "consumption", "consumptionMark", "cutter", "twilight", "phasing", "realm", "dusk", "cleave", "tailLash"], counts: { phase: 2 },
+    },
+    {
+      id: "three", label: { enGB: "Phase 3: both realms", deDE: "Phase 3: beide Welten" }, stages: ["phase-three"],
+      signs: ["flameBreath", "meteor", "combustion", "combustionMark", "inferno", "ember", "darkBreath", "consumption", "consumptionMark", "cutter", "twilight", "leaveRealm", "division", "corporeality", "body", "cleave", "tailLash"], counts: { phase: 3 },
+    },
   ],
   conditionLabels: {
     timers: {

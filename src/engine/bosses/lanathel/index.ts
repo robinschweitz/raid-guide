@@ -86,6 +86,16 @@ export const lanathelModule: BossModule = {
   spells: LANATHEL.spells,
   units: { boss: { entry: LANATHEL.entry, display: 31165, attackable: true, staysDead: true, faction: 16 } },
   timers: { slash: EVENT_DELIRIOUS_SLASH, pact: EVENT_PACT, shadows: EVENT_SWARMING_SHADOWS, bolt: EVENT_TWILIGHT_BLOODBOLT, air: EVENT_AIR_PHASE },
+  chapters: [
+    {
+      id: "ground", label: { enGB: "On the ground", deDE: "Am Boden" }, stages: ["normal"],
+      signs: ["pact", "swarmingShadows", "deliriousSlash", "bloodMirror", "twilightBolt", "bloodthirst", "bite", "vampiricBite", "essence", "slash", "shadows", "bolt", "vampires"],
+    },
+    {
+      id: "air", label: { enGB: "In the air", deDE: "In der Luft" }, stages: ["air"],
+      signs: ["inciteTerror", "bloodboltWhirl", "whirlBolt", "airborne", "spreads", "air", "bloodthirst", "bite", "vampiricBite", "essence", "vampires"],
+    },
+  ],
   conditionLabels: {
     timers: {
       slash: { enGB: "{spell:71623}", deDE: "{spell:71623}" },

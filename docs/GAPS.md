@@ -3122,3 +3122,14 @@ skies, cannon shots in an arc, creatures with several looks. The addresses stand
   followed in the data only: nobody listened to them.
 - [I] Which of its looks a creature has goes by its unit number.
 - No AzerothCore reference run.
+
+## The list by phases, own groups and an order's ways (27 Dec 2026, src/tactics/chapters.ts, effects.ts, orderMarks.ts)
+
+- **Which signs belong to a chapter** was read from a few runs of each boss and written by hand [I]; the tests check that the names exist, not that a spell is never seen in another chapter.
+- **What an order did** is matched to the recording: a ready-made rule by its name at a unit's order; an own move by its place; a cast by who cast what at which kind of target. A cast the rotation made by itself at the same
+  target in the same moment counts as the order's.
+- Orders that forbid or only hold something ("do not cast", habits) show when they hold or nothing, no places.
+- The habits (leaving burning ground, stepping behind the target) show no ways on the map.
+- An own order's place is still one ring for the group; places as numbered rings exist for the ready-made gather and stand rules only.
+- Saving a playbook with own groups through the page was not tried; the save route keeps every field of the file (vite.config.ts).
+- The places' coordinates in the panel are the game's own; they are meant to be dragged, not typed.

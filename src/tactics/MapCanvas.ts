@@ -6,6 +6,7 @@
 import { aggroRings } from "./aggro.ts";
 import type { Frame } from "../engine/recording.ts";
 import { Icons } from "./Icons.ts";
+import { drawOrder, PLACE_HIT } from "./orderMarks.ts";
 import { castsAt } from "./casts.ts";
 import { castName, drawCastBar } from "./castBar.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
@@ -40,7 +41,7 @@ const MEMBER_HIT = 8;
 export class MapCanvas implements MapSurface {
   readonly canvas: HTMLCanvasElement;
   readonly #options: MapOptions;
-  #state: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, members: [], anchor: null, entrance: null, pullLine: false, auras: null, addHealth: null };
+  #state: MapMoment = { recording: null, t: 0, frame: null, playing: false, selectedSlot: null, handle: null, handleActive: true, members: [], anchor: null, entrance: null, pullLine: false, auras: null, addHealth: null, order: null };
   #dragging: Grip | null = null;
   /** A pan in progress: where the pointer went down and the view's centre then. */
   #panning: { at: MapPoint; center: MapPoint } | null = null;
@@ -122,6 +123,8 @@ export class MapCanvas implements MapSurface {
     // A member's own ring first: it is smaller and drawn over the group's.
     const member = this.#state.members.findIndex((p) => near(p, MEMBER_HIT));
     if (member >= 0) return `member:${member}`;
+    const place = (this.#state.order?.places ?? []).findIndex((p) => near(p, PLACE_HIT));
+    if (place >= 0) return `place:${place}`;
     if (near(this.#state.handle)) return "slot";
     if (near(this.#state.entrance)) return "entrance";
     return null;
@@ -222,6 +225,8 @@ export class MapCanvas implements MapSurface {
 
     const frame = this.#state.frame;
     if (frame) this.#drawFrame(g, frame, px);
+
+    if (this.#state.order) drawOrder({ g, px, at: (p) => this.toScreen(p), color: (slot) => o.slotColor(slot) }, this.#state.order);
 
     // The entrance: a square to drag, with its name.
     if (entrance) {

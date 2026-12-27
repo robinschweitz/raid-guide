@@ -74,6 +74,16 @@ export const gunshipModule: BossModule = {
   fixed: [
     { enGB: "Everyone fights what is on their ship: over there the captain, here the enemy ship.", deDE: "Jeder kämpft gegen das, was auf seinem Schiff ist: drüben gegen den Hauptmann, hier gegen das feindliche Schiff." },
   ],
+  chapters: [
+    {
+      id: "firing", label: { enGB: "The cannons fire", deDE: "Die Kanonen schießen" }, stages: ["normal"],
+      signs: ["blast", "incinerate", "overheat", "axe", "rocketeer", "sergeant", "reaver"],
+    },
+    {
+      id: "frozen", label: { enGB: "The cannons are frozen", deDE: "Die Kanonen sind eingefroren" }, stages: ["frozen"],
+      signs: ["mage", "belowZero", "axe", "rocketeer", "sergeant", "reaver"],
+    },
+  ],
   conditionLabels: {
     timers: { boarders: { enGB: "The next boarding party", deDE: "Der nächste Entertrupp" }, mage: { enGB: "{unit:37117} (freezes the cannons)", deDE: "{unit:37117} (friert die Kanonen ein)" } },
     counters: { frozen: { enGB: "The cannons are frozen (1) or not (0)", deDE: "Die Kanonen sind eingefroren (1) oder nicht (0)" } },
