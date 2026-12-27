@@ -16,7 +16,10 @@ const TURN_RANGE = 31;
  * each shot at the one nearest to him, and seven of ten came down with two thirds of their health).
  */
 export function hisShare(world: World, module: BossModule, bot: Unit, u: Unit): boolean {
-  const rule = module.targets.find((t) => t.unit === u.kind);
+  // The playbook's kill order may say it itself (TargetOrder.share).
+  const own = world.playbook?.targets?.find((t) => t.unit === u.kind && t.share !== undefined)?.share;
+  if (own === "together") return true;
+  const rule: { shared?: true; inTurn?: number } | undefined = own === "each" ? { shared: true } : module.targets.find((t) => t.unit === u.kind);
   if (!rule?.shared && !rule?.inTurn) return true;
   const there = inWorld(world).filter((o) => o.kind === u.kind && o.alive && !module.harmless?.(bot, o, world));
   if (there.length < 2) return true;

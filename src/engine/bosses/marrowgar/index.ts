@@ -130,6 +130,9 @@ export const marrowgar: BossModule = {
     coldflame: { entry: 36672, attackable: false, staysDead: false },
   },
   timers: { warnBoneStorm: EVENT_WARN_BONE_STORM },
+  fixed: [
+    { enGB: "During {spell:69076} the tank does not lead him back to his place.", deDE: "Während {spell:69076} zieht ihn der Tank nicht auf seinen Platz zurück." },
+  ],
   conditionLabels: {
     timers: { warnBoneStorm: { enGB: "{spell:69076}", deDE: "{spell:69076}" } },
     counters: { charges: { enGB: "his charges in this {spell:69076}", deDE: "seine Anstürme in diesem {spell:69076}" } },

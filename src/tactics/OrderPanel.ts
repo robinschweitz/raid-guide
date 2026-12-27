@@ -4,23 +4,14 @@
 import { fillNames } from "../engine/names.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { assignedSlots } from "../engine/director.ts";
-import { RULE_VICTIMS } from "../engine/ownRules.ts";
-import type { OwnRule, Placement, RuleCondition, Words } from "../engine/playbook.ts";
+import type { OwnRule, Placement } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
 import { copyOwnRule, moveOwnRule, raiseOwnRule, removeOwnRule } from "./editing.ts";
-import { Icons, type Sprite } from "./Icons.ts";
-import { ACTIONS, askAction, askSpell, askWhen, kindOf, placementOf } from "./NewOrder.ts";
-import { actionText, conditionText, spellConditions, whenText } from "./orders.ts";
+import { ACTIONS, askAction, askSpell, kindOf, placementOf } from "./NewOrder.ts";
+import type { Fields, OrderParts } from "./OrderParts.ts";
+import { actionText, whenText } from "./orders.ts";
 import { tileButton, type Picker } from "./Picker.ts";
-import { actionIcon, adds, bossSpells, castable, conditionIcon, namesOf, slotIcon, whoText } from "./vocabulary.ts";
-
-/** The inspector's own fields, which each write through Editor.edit. */
-export interface Fields {
-  field(box: HTMLElement, label: string, input: HTMLElement): HTMLElement;
-  number(value: number | undefined, set: (v: number | undefined) => void, step?: number): HTMLInputElement;
-  select(options: readonly (readonly [string, string])[], value: string, set: (v: string) => void): HTMLSelectElement;
-  words(box: HTMLElement, label: string, get: () => Words | undefined, set: (w: Words | undefined) => void, area: boolean): void;
-}
+import { actionIcon, adds, bossSpells, castable, namesOf, whoText } from "./vocabulary.ts";
 
 const MODES = ["fixed", "boss", "spread", "each", "stay"] as const;
 
@@ -28,11 +19,11 @@ export class OrderPanel {
   readonly #editor: Editor;
   readonly #picker: Picker;
   readonly #f: Fields;
-  /** The condition whose numbers are open, and whether "More settings" is; kept while the panel draws itself again. */
-  #open: { rule: string; condition: number } | null = null;
+  readonly #parts: OrderParts;
+  /** Whether "More settings" is open; kept while the panel draws itself again. */
   #more = false;
 
-  constructor(editor: Editor, picker: Picker, fields: Fields) { this.#editor = editor; this.#picker = picker; this.#f = fields; }
+  constructor(editor: Editor, picker: Picker, fields: Fields, parts: OrderParts) { this.#editor = editor; this.#picker = picker; this.#f = fields; this.#parts = parts; }
 
   render(box: HTMLElement, rule: OwnRule): void {
     const e = this.#editor, w = e.l.board, n = namesOf(e);
@@ -41,49 +32,14 @@ export class OrderPanel {
     const row = (name: string, into = box) => { const d = document.createElement("div"); d.className = name; into.append(d); return d; };
     const button = (text: string, press: () => void, into: HTMLElement) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", press); into.append(b); return b; };
 
+    this.#parts.offNote(box, rule);
     // The order as a sentence.
     const sentence = row("order-sentence");
     if (rule.label?.[e.locale]) say(fillNames(rule.label[e.locale], e.names), "order-name", sentence);
     say(`${whenText(n, rule)} → ${whoText(e, rule.slots)}: ${actionText(n, rule.do)}`, "", sentence);
 
-    // When.
-    heading(w.when);
-    const conditions = row("chips");
-    rule.when.forEach((c, i) => {
-      const chip = this.#chip(conditions, conditionText(n, c), conditionIcon(e, c), () => {
-        this.#open = this.#open?.rule === rule.id && this.#open.condition === i ? null : { rule: rule.id, condition: i };
-        e.refresh();
-      });
-      chip.setAttribute("aria-expanded", String(this.#open?.rule === rule.id && this.#open.condition === i));
-      const drop = document.createElement("button"); drop.className = "chip-drop"; drop.textContent = "×"; drop.title = drop.ariaLabel = `${e.l.own.remove}: ${conditionText(n, c)}`;
-      drop.addEventListener("click", () => { this.#open = null; e.edit(() => { rule.when.splice(i, 1); if (rule.when.length < 2) delete rule.match; }); });
-      const both = document.createElement("span"); both.className = "chip-pair"; chip.replaceWith(both); both.append(chip, drop);
-    });
-    button(w.addWhen, () => askWhen(e, this.#picker, w.when, (c) => {
-      this.#picker.close();
-      if (!c) return;
-      e.edit(() => { rule.when.push(c); });
-      this.#open = { rule: rule.id, condition: rule.when.length - 1 };
-      e.refresh();
-    }, false), conditions).className = "chip-add";
-    if (!rule.when.length) say(w.wholeFight);
-    const open = this.#open?.rule === rule.id ? rule.when[this.#open.condition] : undefined;
-    if (open) this.#condition(row("chip-open"), rule, open, this.#open!.condition);
-    if (rule.when.length > 1) this.#f.field(box, e.l.own.match, this.#f.select([["all", e.l.own.matchAll], ["any", e.l.own.matchAny]], rule.match ?? "all",
-      (v) => { if (v === "any") rule.match = "any"; else delete rule.match; }));
-
-    // Who.
-    heading(w.who);
-    const who = row("chips");
-    for (const slot of e.book.slots) {
-      const on = rule.slots.includes(slot.id);
-      this.#chip(who, e.slotLabel(slot.id), slotIcon(e, slot.who), () => {
-        const next = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? !on : rule.slots.includes(id)));
-        e.edit(() => { rule.slots = next; if ("target" in rule.do && next.length !== 1) delete rule.do.each; });
-        e.selectOwn(rule.id);
-      }).setAttribute("aria-pressed", String(on));
-    }
-    if (!rule.slots.length) say(w.whoFirst, "hint inactive");
+    this.#parts.when(box, rule.id, rule);
+    this.#parts.who(box, rule.slots, (next) => { e.edit(() => { rule.slots = next; if ("target" in rule.do && next.length !== 1) delete rule.do.each; }); e.selectOwn(rule.id); });
 
     // What.
     heading(w.what);
@@ -116,18 +72,10 @@ export class OrderPanel {
     this.#f.field(more, w.priority, order);
     say(w.priorityHint, "hint", more);
 
-    const end = row("pair order-end");
+    const end = row("pair three order-end");
+    this.#parts.offButton(end, rule);
     button(w.duplicate, () => { let id = ""; e.edit(() => { id = copyOwnRule(e.book, rule.id); }); e.selectOwn(id); }, end);
     button(e.l.own.removeRule, () => { e.edit(() => removeOwnRule(e.book, rule.id)); e.selectSlot(e.slot); }, end).className = "danger";
-  }
-
-  #chip(into: HTMLElement, text: string, icon: Sprite | undefined, press: () => void): HTMLButtonElement {
-    const b = document.createElement("button"); b.className = "order-chip"; b.type = "button";
-    if (icon) b.append(Icons.element(icon, 18));
-    const words = document.createElement("span"); words.textContent = text; b.append(words);
-    b.addEventListener("click", press);
-    into.append(b);
-    return b;
   }
 
   /** What the action still says: the place, the spell and its target, the adds. */
@@ -136,7 +84,7 @@ export class OrderPanel {
     const field = (label: string, input: HTMLElement, into = box) => f.field(into, label, input);
     if ("move" in act) {
       const place = act.move, modes = document.createElement("div"); modes.className = "chips";
-      for (const mode of MODES) this.#chip(modes, w.placeModes[mode], undefined, () => { if (mode !== place.mode) { e.edit(() => { act.move = placementOf(e, mode, rule.slots); }); e.selectOwn(rule.id); } })
+      for (const mode of MODES) this.#parts.chip(modes, w.placeModes[mode], undefined, () => { if (mode !== place.mode) { e.edit(() => { act.move = placementOf(e, mode, rule.slots); }); e.selectOwn(rule.id); } })
         .setAttribute("aria-pressed", String(mode === place.mode));
       field(w.place, modes);
       if (place.mode !== "stay") say(place.mode === "each" ? w.dragEach : w.drag, "hint drag-hint");
@@ -147,7 +95,7 @@ export class OrderPanel {
     else {
       const spell = "hold" in act ? act.hold : act.cast, known = castable(e, rule.slots).some(([id]) => id === spell);
       const chips = document.createElement("div"); chips.className = "chips";
-      this.#chip(chips, spell === 0 ? o.pickSpell : e.names.spells.get(spell) ?? String(spell), actionIcon(e, act), () =>
+      this.#parts.chip(chips, spell === 0 ? o.pickSpell : e.names.spells.get(spell) ?? String(spell), actionIcon(e, act), () =>
         askSpell(e, this.#picker, rule.slots, (id) => { this.#picker.close(); e.edit(() => { if ("hold" in act) act.hold = id; else act.cast = id; }); }));
       field(o.castSpell, chips);
       if (spell !== 0 && !known) say(o.noCaster, "hint inactive");
@@ -194,7 +142,7 @@ export class OrderPanel {
     const e = this.#editor, o = e.l.own, module = bossOf(e.book.boss), list = document.createElement("div"); list.className = "chips";
     for (const [kind, name] of [...adds(e), ["boss", namesOf(e).unit("boss")] as [string, string]]) {
       const at = act.target.indexOf(kind);
-      this.#chip(list, `${at >= 0 ? `${at + 1}. ` : ""}${name}`, kind === "boss" ? e.icons?.raidTarget(8) : e.icons?.spell(kind), () =>
+      this.#parts.chip(list, `${at >= 0 ? `${at + 1}. ` : ""}${name}`, kind === "boss" ? e.icons?.raidTarget(8) : e.icons?.spell(kind), () =>
         e.edit(() => { act.target = at < 0 ? [...act.target, kind] : act.target.filter((k) => k !== kind); delete act.each; })).setAttribute("aria-pressed", String(at >= 0));
     }
     this.#f.field(box, o.targetUnits, list);
@@ -207,42 +155,6 @@ export class OrderPanel {
         const each = all.map((_, j) => (j === i ? Number(v) : act.each?.[j] ?? 0));
         if (each.some((n) => n > 0)) act.each = each; else delete act.each;
       })));
-  }
-
-  /** A condition's own fields, under its chip. */
-  #condition(box: HTMLElement, rule: OwnRule, c: RuleCondition, index: number): void {
-    const e = this.#editor, l = e.l, o = l.own, w = l.board, f = this.#f, n = namesOf(e), module = bossOf(e.book.boss);
-    const bound = (label: string, value: number | undefined, set: (v: number | undefined) => void) => f.field(box, label, f.number(value, set, 1));
-    const count = (label: string, held: { atLeast?: number }) => bound(label, held.atLeast ?? 1, (v) => { if (v === undefined || v <= 1) delete held.atLeast; else held.atLeast = Math.round(v); });
-    const limits = (held: { atLeast?: number; below?: number }) => {
-      bound(o.atLeast, held.atLeast, (v) => { if (v === undefined) delete held.atLeast; else held.atLeast = v; });
-      bound(o.below, held.below, (v) => { if (v === undefined) delete held.below; else held.below = v; });
-    };
-    switch (c.if) {
-      case "bossCasting": case "bossAura": case "selfAura": case "raidAura": {
-        const spells = bossSpells(e);
-        if (!spells.some(([name]) => name === c.spell)) spells.push([c.spell, n.bossSpell(c.spell)]);
-        f.field(box, o.castSpell, f.select(spells, c.spell, (v) => { c.spell = v; }));
-        f.field(box, w.pickAuraKind, f.select(spellConditions(module, c.spell).map((k): [string, string] => [k.if, w.auraKinds[k.if as keyof typeof w.auraKinds]]), c.if,
-          (v) => { rule.when[index] = { if: v, spell: c.spell } as RuleCondition; }));
-        if (c.if === "selfAura") count(o.stacksAtLeast, c);
-        if (c.if === "raidAura") count(o.countAtLeast, c);
-        break;
-      }
-      case "bossHp": case "bossPower": case "counter": limits(c); break;
-      case "timer": bound(o.seconds, c.within, (v) => { c.within = Math.max(0, v ?? 5); }); break;
-      case "alive":
-        count(o.countAtLeast, c);
-        bound(o.within, c.within, (v) => { if (v === undefined || v <= 0) delete c.within; else c.within = v; });
-        break;
-      case "selfHp": case "bossTargetHp": case "healerMana": bound(o.kinds[c.if], c.below, (v) => { c.below = Math.max(1, Math.min(100, v ?? 35)); }); break;
-      case "bossTarget": f.field(box, o.kinds.bossTarget, f.select(RULE_VICTIMS.map((v): [string, string] => [v, o.victims[v]]), c.who, (v) => { c.who = v as typeof c.who; })); break;
-      case "fightTime":
-        bound(o.from, c.from, (v) => { if (v === undefined) delete c.from; else c.from = Math.max(0, v); });
-        bound(o.to, c.to, (v) => { if (v === undefined) delete c.to; else c.to = Math.max(0, v); });
-        break;
-      case "stage": f.field(box, o.kinds.stage, f.select(e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)]), c.stage, (v) => { c.stage = v; })); break;
-    }
   }
 }
 

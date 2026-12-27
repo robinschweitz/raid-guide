@@ -114,6 +114,16 @@ export interface Mechanic {
    * (S7c1 [Fable, 6 Dec 2026, Q3; correction 7; answer 2]).
    */
   target?: string;
+  /** Further conditions of the owner's (as an own rule's), on top of the kind's own moment; `match`: how they combine. */
+  when?: RuleCondition[];
+  match?: "any";
+  /** Numbers of the kind in place of its own (builtin.ts RULE_VALUES). */
+  values?: Record<string, number>;
+  /** The boss's spells (the module's names) and the adds it is about, in place of the kind's own (builtin.ts defOf). */
+  spells?: string[];
+  units?: string[];
+  /** Switched off: it stays in the playbook, no run has it. */
+  off?: true;
   label?: Words;
   /** Shown to a player whom the rule moves. */
   notes?: Words;
@@ -197,6 +207,8 @@ export interface OwnRule {
   when: RuleCondition[];
   slots: string[];
   do: RuleAction;
+  /** Switched off: it stays in the playbook, no run has it. */
+  off?: true;
 }
 
 /**
@@ -209,6 +221,17 @@ export interface TargetOrder {
   slots: string[];
   /** Which of them first: the nearest (the default), or the farthest (crossed: a unit that turns on its hitter runs the longest way). */
   pick?: "nearest" | "farthest";
+  /** No tank spends his taunt on it (boss.ts TargetRule.untaunted). */
+  untaunted?: true;
+  /** Several at once: `each`: the damage dealers of a role share them out; `together`: all at the same. Absent: as the boss module has it. */
+  share?: "each" | "together";
+  difficulty?: "normal" | "heroic";
+  size?: 10 | 25;
+  /** Only while these hold (as an own rule's). */
+  when?: RuleCondition[];
+  match?: "any";
+  /** Switched off: it stays in the playbook, no run has it. */
+  off?: true;
 }
 
 /**
@@ -263,6 +286,8 @@ export interface Playbook {
   /** Where the raid waits before the pull; the pull spot lies on the line from his spot to it. */
   entrance?: [number, number];
   allow?: string[];
+  /** The raid's general habits (builtin.ts HABITS) switched off for this boss. */
+  without?: string[];
   hazards?: number[];
   slots: Slot[];
   phases: Phase[];

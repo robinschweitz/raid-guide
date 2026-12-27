@@ -143,6 +143,14 @@ export const lichkingModule: BossModule = {
     horror: EVENT_HORROR, ghouls: EVENT_GHOULS, infest: EVENT_INFEST, plague: EVENT_PLAGUE, trap: EVENT_TRAP, quake: EVENT_QUAKE, valkyr: EVENT_VALKYR, reaper: EVENT_REAPER, defile: EVENT_DEFILE,
     vile: EVENT_VILE, harvest: EVENT_HARVEST,
   },
+  fixed: [
+    { enGB: "At {spell:72262} everyone runs in from the outer ring.", deDE: "Bei {spell:72262} laufen alle vom äußeren Ring nach innen." },
+    { enGB: "When he casts {spell:72762} everyone steps aside.", deDE: "Wirkt er {spell:72762}, treten alle zur Seite." },
+    { enGB: "During {spell:68981} everyone walks round it, not through.", deDE: "Bei {spell:68981} laufen alle außen herum und nicht durch ihn." },
+    { enGB: "In the sword they stand by the warden or where no bomb falls.", deDE: "Im Schwert stehen sie beim Wächter oder dort, wo keine Bombe fällt." },
+    { enGB: "They leave {unit:36609} below half health alone in heroic mode.", deDE: "{unit:36609} unter halbem Leben lassen sie im heroischen Modus in Ruhe." },
+  ],
+  frontsHitAll: true,
   conditionLabels: {
     timers: {
       horror: { enGB: "{unit:37698}", deDE: "{unit:37698}" },

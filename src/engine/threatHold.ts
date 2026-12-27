@@ -20,6 +20,7 @@ import { inWorld } from "./world.ts";
 import { threatValue } from "./combat.ts";
 import { isAttackable } from "./units.ts";
 import { withinMeleeRange } from "./spells/reach.ts";
+import { mechanicHolds } from "./builtin.ts";
 
 /** The presets the tactics editor offers, by their names (labels.ts threat.presets words them). */
 export type ThreatPreset = "mod-playerbots" | "none" | "classic";
@@ -148,7 +149,7 @@ export function swapsByThreat(world: World, unit: Unit, target: Unit): boolean {
   if (target.tauntImmune !== true || !world.boss) return false;
   const kinds = bossOf(world.boss).mechanics, heroic = isHeroic(world), slot = world.run?.slotOf[unit.id] ?? "";
   return (world.playbook?.mechanics ?? []).some((rule) => kinds[rule.kind]?.rule === "taunt-at-stacks" && rule.slots.includes(slot)
-    && (!rule.difficulty || (rule.difficulty === "heroic") === heroic));
+    && (!rule.difficulty || (rule.difficulty === "heroic") === heroic) && mechanicHolds(world, rule, unit, target));
 }
 
 /**

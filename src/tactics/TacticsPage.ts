@@ -43,6 +43,7 @@ import type { ResolvedRotation, Rotation, RotationProblem } from "../engine/rota
 import { checkRotation } from "./rotationEdit.ts";
 import { BossFrames } from "./BossFrames.ts";
 import type { AuraShow } from "./auraIcons.ts";
+import { kindName, mechanicMoment, type HabitKey } from "./builtins.ts";
 
 /** The playbook cast rules named by their spell's Spell.dbc name when the owner gave none (TacticsPage ruleLabel). */
 const RULE_SPELLS: Readonly<Record<string, number>> = { heroism: HEROISM, "divine-sacrifice": DIVINE_SACRIFICE, "power-infusion": POWER_INFUSION, "pain-suppression": PAIN_SUPPRESSION };
@@ -109,6 +110,7 @@ export class TacticsPage implements Editor {
   #rule: string | null = null;
   #own: string | null = null;
   #target: number | null = null;
+  #habit: HabitKey | null = null;
   #member: number | null = null;
   #threat = false;
   #buffs: BuffsPart | null = null;
@@ -350,6 +352,7 @@ export class TacticsPage implements Editor {
   get rule(): string | null { return this.#rule; }
   get own(): string | null { return this.#own; }
   get target(): number | null { return this.#target; }
+  get habit(): HabitKey | null { return this.#habit; }
   get member(): number | null { return this.#member; }
   get threat(): boolean { return this.#threat; }
   get buffs(): BuffsPart | null { return this.#buffs; }
@@ -359,9 +362,9 @@ export class TacticsPage implements Editor {
     const size = sizeOf(this.#difficulty);
     return (this.#book[raidField(size)] ??= defaultRaid(size).map((m) => ({ ...m })));
   }
-  targets(): { unit: string; slots: string[]; pick?: "nearest" | "farthest"; isDefault: boolean }[] {
+  targets(): (TargetOrder & { isDefault: boolean })[] {
     const own = this.#book.targets;
-    return (own ?? defaultTargets(this.#book, bossOf(this.#book.boss))).map((t) => ({ unit: t.unit, slots: [...t.slots], ...(t.pick ? { pick: t.pick } : {}), isDefault: !own }));
+    return (own ?? defaultTargets(this.#book, bossOf(this.#book.boss))).map((t) => ({ ...t, isDefault: !own }));
   }
   ownTargets(): TargetOrder[] { return (this.#book.targets ??= defaultTargets(this.#book, bossOf(this.#book.boss))); }
   get icons(): Icons | undefined { return this.#icons; }
@@ -419,12 +422,7 @@ export class TacticsPage implements Editor {
     if (!phase) return;
     this.#stagePicked = true;
     this.#stage = id;
-    this.#rule = null;
-    this.#own = null;
-    this.#target = null;
-    this.#member = null;
-    this.#threat = false;
-    this.#buffs = null;
+    this.#clear();
     // The timeline goes to the moment nearest now at which the stage holds (stageEntry). The pull's
     // stages hold only in a run that starts with the pull, so a later start switches to it.
     const at = this.#entry(id);
@@ -440,15 +438,31 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
-  selectSlot(id: string): void { this.#own = null; this.#slot = id; this.#rule = null; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectRule(id: string): void { this.#own = null; this.#rule = id; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectTarget(index: number): void { this.#own = null; this.#target = index; this.#rule = null; this.#member = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectMember(index: number): void { this.#own = null; this.#member = index; this.#rule = null; this.#target = null; this.#threat = false; this.#buffs = null; this.#render(); }
-  selectThreat(): void { this.#own = null; this.#threat = true; this.#rule = null; this.#target = null; this.#member = null; this.#buffs = null; this.#render(); }
-  selectBuffs(part: BuffsPart): void { this.#own = null; this.#buffs = part; this.#threat = false; this.#rule = null; this.#target = null; this.#member = null; this.#render(); }
+  /** Nothing is picked but what the caller sets: the panel shows one thing. */
+  #clear(): void { this.#own = null; this.#rule = null; this.#target = null; this.#habit = null; this.#member = null; this.#threat = false; this.#buffs = null; }
+  selectSlot(id: string): void { this.#clear(); this.#slot = id; this.#render(); }
+  selectTarget(index: number): void {
+    this.#clear(); this.#target = index;
+    const unit = this.targets()[index]?.unit;
+    if (unit !== undefined) this.#goWhere({ when: [{ if: "alive", unit }], slots: [] });
+    this.#render();
+  }
+  selectHabit(habit: HabitKey): void { this.#clear(); this.#habit = habit; this.#render(); }
+  selectMember(index: number): void { this.#clear(); this.#member = index; this.#render(); }
+  selectThreat(): void { this.#clear(); this.#threat = true; this.#render(); }
+  selectBuffs(part: BuffsPart): void { this.#clear(); this.#buffs = part; this.#render(); }
+  selectRule(id: string): void {
+    this.#clear(); this.#rule = id;
+    // The map shows its first group, at a moment its add lives or somebody has its debuff.
+    const rule = this.#book.mechanics?.find((r) => r.id === id);
+    if (rule?.slots.length && !rule.slots.includes(this.#slot)) this.#slot = rule.slots[0]!;
+    const at = rule && mechanicMoment(bossOf(this.#book.boss), rule), sign = at?.unit !== undefined ? { if: "alive" as const, unit: at.unit } : at?.spell !== undefined ? { if: "raidAura" as const, spell: at.spell } : undefined;
+    if (rule && sign) this.#goWhere({ when: [sign], slots: rule.slots });
+    this.#render();
+  }
 
   selectOwn(id: string): void {
-    this.#own = id; this.#rule = null; this.#target = null; this.#member = null; this.#threat = false; this.#buffs = null;
+    this.#clear(); this.#own = id;
     // The map shows its first group; a place's ring is its own, at a moment the group stands by it.
     const rule = this.#book.rules?.find((r) => r.id === id);
     if (rule?.slots.length && !rule.slots.includes(this.#slot)) this.#slot = rule.slots[0]!;
@@ -507,6 +521,8 @@ export class TacticsPage implements Editor {
     const { book, rotations } = JSON.parse(last) as { book: Playbook; rotations: Record<string, Rotation> };
     this.#book = book;
     if (this.#own && !book.rules?.some((r) => r.id === this.#own)) this.#own = null;
+    if (this.#rule && !book.mechanics?.some((r) => r.id === this.#rule)) this.#rule = null;
+    if (this.#target !== null && this.#target >= this.targets().length) this.#target = null;
     if (this.#outcome) { this.#before = this.#outcome; this.#outcome = null; }
     for (const spec of Object.keys(rotations)) { this.#rotations[spec] = rotations[spec]!; this.#check(spec); }
     this.#changed(true);
@@ -676,8 +692,8 @@ export class TacticsPage implements Editor {
     const rule = this.#book.mechanics?.find((m) => m.id === id);
     // A heroism, divine-sacrifice, power-infusion or pain-suppression rule without the owner's name is named by its spell's Spell.dbc name
     // (heroism.ts, S5b; divineSacrifice.ts, S6c1; priestRules.ts, S7c1).
-    const spell = rule === undefined ? undefined : RULE_SPELLS[rule.kind];
-    return this.#words(rule?.label) ?? (spell === undefined ? undefined : this.names.spells.get(spell)) ?? id;
+    const spell = rule === undefined ? undefined : RULE_SPELLS[rule.kind], def = rule && bossOf(this.#book.boss).mechanics[rule.kind];
+    return this.#words(rule?.label) ?? (spell === undefined ? undefined : this.names.spells.get(spell)) ?? (rule && def ? kindName(this, def) : id);
   }
   ownLabel(id: string): string { const rule = this.#book.rules?.find((r) => r.id === id); return rule ? orderTitle(this, rule) : id; }
   languages(): ClientLocale[] { return [this.locale, ...CLIENT_LOCALES.filter((other) => other !== this.locale)]; }

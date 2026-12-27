@@ -113,7 +113,7 @@ export function healTarget(world: World, healer: Unit): Unit | null {
   const pool = poolOfUnit(world, healer);
   const charms = charmsOf(world);
   // Ours [I] (24 Dec 2026): whom the boss module names is counted lower than he is (BossModule.healFirst).
-  const first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
+  const first = world.boss === undefined || world.playbook?.without?.includes("heal-first") ? undefined : bossOf(world.boss).healFirst;
   const sight = world.boss === undefined ? undefined : bossOf(world.boss).inSight;
   let best: Unit | null = null, min = 100;
   // The healed boss before everyone.
@@ -146,7 +146,7 @@ const BEACON = 53563;
  * Lights come with the beacon's, and about half heal somebody at full health (uwu-logs, 24 Dec 2026, six bosses).
  */
 export function beaconedTarget(world: World, healer: Unit): Unit | null {
-  const charms = charmsOf(world), first = world.boss === undefined ? undefined : bossOf(world.boss).healFirst;
+  const charms = charmsOf(world), first = world.boss === undefined || world.playbook?.without?.includes("heal-first") ? undefined : bossOf(world.boss).healFirst;
   // A paladin on the healed boss: his Beacon lies on another, so all of it lands twice.
   const healed = healedBoss(world, healer);
   if (healed) return healed;
@@ -260,7 +260,7 @@ function onlySlows(aura: Aura): boolean {
  * - ours [I] (23 Dec 2026): `slows` asks for the auras that only slow (onlySlows), else for the others alone (cureTargetIn).
  */
 function hasAuraToDispel(world: World, unit: Unit, dispelType: number, slows: boolean): boolean {
-  const waits = world.boss === undefined ? undefined : bossOf(world.boss).cureWaits;
+  const waits = world.boss === undefined || world.playbook?.without?.includes("cure-waits") ? undefined : bossOf(world.boss).cureWaits;
   return unit.auras.some((a) => {
     if (dispelOf(a) !== dispelType || onlySlows(a) !== slows) return false;
     if (a.since === undefined && waits?.(world, unit, a)) return false;

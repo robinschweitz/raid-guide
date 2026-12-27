@@ -105,6 +105,10 @@ export const halionModule: BossModule = {
   },
   lords: ["twilight"],
   timers: { breath: EVENT_BREATH, meteor: EVENT_METEOR, combustion: EVENT_COMBUSTION },
+  fixed: [
+    { enGB: "Everyone fights {unit:39863} in their own realm.", deDE: "Jeder kämpft gegen {unit:39863} in seiner eigenen Welt." },
+    { enGB: "The tank only steps aside on the line to the boss, so that he does not turn.", deDE: "Der Tank weicht nur auf der Linie zum Boss aus, damit dieser sich nicht dreht." },
+  ],
   conditionLabels: {
     timers: {
       breath: { enGB: "{spell:74525}", deDE: "{spell:74525}" },

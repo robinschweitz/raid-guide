@@ -49,7 +49,7 @@ const BURNING_WAY = 5;
  * else the ring place that costs least: its way, burning ground there and on the way (`zones`) and ground that burns next (`soon`), a way close
  * by the creature, a place near it, and a way for him or for it through the raid's places in the middle.
  */
-export function kiteSpot(bot: Unit, kited: Unit, middle: Vec, zones: readonly Zone[], soon: readonly Zone[]): Vec {
+export function kiteSpot(bot: Unit, kited: Unit, middle: Vec, zones: readonly Zone[], soon: readonly Zone[], near = KITE_NEAR, far = KITE_FAR): Vec {
   // Not on him: up to it, or waiting beside it, on the side he comes from.
   if (kited.target !== bot.id) {
     delete bot.ai.kite;
@@ -59,12 +59,12 @@ export function kiteSpot(bot: Unit, kited: Unit, middle: Vec, zones: readonly Zo
   }
   const held = bot.ai.kite as Vec | undefined;
   const pass = Math.min(KITE_PASS, Math.max(0, dist(bot.pos, kited.pos) - 0.5));
-  if (held && dist(held, kited.pos) > KITE_NEAR && !burns(held, zones) && burningWay(bot.pos, held, zones) === 0 && wayDistance(kited.pos, bot.pos, held) >= pass) return held;
+  if (held && dist(held, kited.pos) > near && !burns(held, zones) && burningWay(bot.pos, held, zones) === 0 && wayDistance(kited.pos, bot.pos, held) >= pass) return held;
   let best: Vec = bot.pos, bestScore = Infinity;
   for (const ring of KITE_RINGS) for (let i = 0; i < 36; i++) {
     const p = offset(middle, (i * Math.PI) / 18, ring);
     const score = dist(p, bot.pos) + (burns(p, zones) ? 80 : burns(p, soon) ? 30 : 0) + BURNING_WAY * burningWay(bot.pos, p, zones)
-      + 12 * Math.max(0, pass - wayDistance(kited.pos, bot.pos, p)) + 8 * Math.max(0, KITE_FAR - dist(p, kited.pos))
+      + 12 * Math.max(0, pass - wayDistance(kited.pos, bot.pos, p)) + 8 * Math.max(0, far - dist(p, kited.pos))
       + 6 * Math.max(0, INNER - wayDistance(middle, bot.pos, p)) + 3 * Math.max(0, INNER - wayDistance(middle, kited.pos, p));
     if (score < bestScore) { best = p; bestScore = score; }
   }

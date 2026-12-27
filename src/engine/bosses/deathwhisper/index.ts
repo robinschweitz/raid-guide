@@ -132,6 +132,10 @@ export const deathwhisper: BossModule = {
     shade: { entry: 38222, display: 31553, attackable: false, staysDead: false, faction: 974 },
   },
   timers: { wave: EVENT_SUMMON_WAVE_P1 },
+  fixed: [
+    { enGB: "The melee keep out of {spell:70670} while \"Melee step behind their target\" is on.", deDE: "Der Nahkampf bleibt aus {spell:70670} heraus, solange „Nahkampf geht hinter sein Ziel“ an ist." },
+    { enGB: "Shortly before {unit:38222} comes no rogue begins {spell:51690}.", deDE: "Kurz bevor {unit:38222} kommt, beginnt kein Schurke {spell:51690}." },
+  ],
   conditionLabels: {
     timers: { wave: { enGB: "the next add wave", deDE: "die nächste Add-Welle" } },
     counters: {

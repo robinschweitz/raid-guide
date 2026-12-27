@@ -1883,10 +1883,15 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
     hint.
 - **The easy editor (27 Dec 2026, src/tactics/orders.ts, NewOrder.ts, OrderPanel.ts)** — built and tested. Open:
   - Fable could not be asked about the design; the alternatives were weighed, not built as prototypes. Nobody but Claude has used it.
-  - An order cannot be switched off, only deleted (and undone); the playbook has no field for it.
   - Two orders with the very same place are not told apart on the map: the frames keep why a bot stands there, not which order sent it.
   - The timeline goes to a moment an order holds in as far as the frames tell: timers, counters, casts and the boss's target are not in them.
   - "Before and now" compares one fight each, on one seed; a change that helps there may be chance.
+- **The bots' built-in behaviour in the editor (27 Dec 2026, src/engine/builtin.ts, src/tactics/builtins.ts, builtinWords.ts, BuiltinPanel.ts)** — built and tested. Open:
+  - The steps are our own words for the code, written by hand: a change of the code needs a change of its words. The tests check that every kind and habit has steps, names and settable numbers, not that they say what the code does.
+  - What stands under "Fest eingebaut" / "Built in" is shown and cannot be changed; a habit has a switch and no numbers.
+  - Only some kinds may name other spells (interrupt, taunt at stacks, gather, stand, meet, outward) or adds (reach, kite, taunt near); the others keep their boss module's.
+  - What a member casts and how it heals is in its rotation, whether a group flees from something in its place's settings: the "built in" entry says where.
+  - The switches and numbers were tried one by one at Lady Deathwhisper and Marrowgar only; which of them make a fight better or worse was not measured.
 - **The owner's own groups (23 Dec 2026, editing.ts addSlot, raiseSlot, removeSlot; the editor's "+ Neue Gruppe")** — built and tested
   (tests/tactics-editing.test.ts), checked in the browser (deDE, Saurfang 25H: a group cut from the healers takes both paladins, then the
   first with class paladin and n 1; its heal pool). A new group copies its source's places and its rule, kill order and own rule memberships

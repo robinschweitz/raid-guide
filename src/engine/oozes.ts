@@ -135,7 +135,7 @@ function campSpot(world: World, unit: Unit, hunters: readonly string[], zones: r
 }
 
 /** Where `unit` stands to share what comes down on whoever holds `aura`; null: nobody holds it, or he does himself. */
-export function shareSpot(world: World, unit: Unit, aura: number, hunters: readonly string[], zones: readonly Zone[], ground: RoomDef["ground"], z: number, helpers?: number): { spot: Vec; at: string } | null {
+export function shareSpot(world: World, unit: Unit, aura: number, hunters: readonly string[], zones: readonly Zone[], ground: RoomDef["ground"], z: number, helpers?: number, early = SHARE_EARLY): { spot: Vec; at: string } | null {
   const open = (p: Vec): boolean => ground === undefined || ground(p.x, p.y, z) !== undefined;
   const holder = inWorld(world).find((u) => u.kind === "player" && u.alive && hasAura(u, aura));
   if (!holder) {
@@ -157,7 +157,7 @@ export function shareSpot(world: World, unit: Unit, aura: number, hunters: reado
   const hunter = inWorld(world).find((u) => u.alive && u.kind !== "player" && u.target === holder.id && holder.auras.some((a) => a.spell === aura && a.source === u.id));
   if (hunter && dist(unit.pos, holder.pos) > SHARE_NEAR) {
     const comes = Math.max(0, dist(hunter.pos, holder.pos) - ARRIVED) / (hunter.runSpeed * Math.max(0.1, pace(hunter)));
-    if ((dist(unit.pos, holder.pos) - SHARE_NEAR) / (RUN * Math.max(0.1, pace(unit))) + SHARE_EARLY < comes) return null;
+    if ((dist(unit.pos, holder.pos) - SHARE_NEAR) / (RUN * Math.max(0.1, pace(unit))) + early < comes) return null;
   }
   // Behind him, seen from the hunter: so all are thrown the same way and are together again.
   const own = hunter ? angleTo(hunter.pos, holder.pos) : angleTo(holder.pos, unit.pos);
@@ -177,7 +177,7 @@ const OUTRUN_REST = 20, OUTRUN_LEGS = [14, 22, 30], OUTRUN_ON = 24, ROOMY = 6, A
  * he walks it (the hunter's own pace against his), over open floor, off burning ground, near a healer and with a way on from there. He keeps his leg until it is
  * done or no longer good. Null: nobody follows him.
  */
-export function outrunSpot(world: World, unit: Unit, hunters: readonly string[], zones: readonly Zone[], ground: RoomDef["ground"], z: number): { spot: Vec; from: Unit } | null {
+export function outrunSpot(world: World, unit: Unit, hunters: readonly string[], zones: readonly Zone[], ground: RoomDef["ground"], z: number, rest = OUTRUN_REST): { spot: Vec; from: Unit } | null {
   const hunter = inWorld(world).find((u) => u.alive && hunters.includes(u.kind) && u.target === unit.id);
   if (!hunter) { delete unit.ai.outrun; return clearOf(world, unit, hunters, zones, ground, z); }
   const touch = unit.combatReach + hunter.combatReach + 4 / 3;
@@ -208,7 +208,7 @@ export function outrunSpot(world: World, unit: Unit, hunters: readonly string[],
   // Slower than he is, he lets it come; as fast as he is or faster, he uses every second of his start.
   // Not at a wall or in a corner though: what slows it may end at any moment (the abomination's ooze, as his phase does).
   const roomy = (): boolean => Array.from({ length: 12 }, (_, i) => offset(unit.pos, (i * Math.PI) / 6, OUTRUN_ON)).filter((p) => free(p)).length >= ROOMY;
-  if (chase < speed && dist(unit.pos, hunter.pos) - touch > OUTRUN_REST && !burns(unit.pos, zones) && unhealed(unit.pos) === 0 && roomy()) { delete unit.ai.outrun; return { spot: { ...unit.pos }, from: hunter }; }
+  if (chase < speed && dist(unit.pos, hunter.pos) - touch > rest && !burns(unit.pos, zones) && unhealed(unit.pos) === 0 && roomy()) { delete unit.ai.outrun; return { spot: { ...unit.pos }, from: hunter }; }
   // A hunter as fast as he is gains on every bend, so he looks four legs ahead (a beam of the best ways) and takes the first of the best way.
   if (chase >= speed) {
     interface Way { me: Vec; it: Vec; first: Vec | null; heading: number; score: number; cost: number }

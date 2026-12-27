@@ -24,10 +24,13 @@ const AFTER_PULL = 3000;
 /** The stage (PhasePlan.when) a boss's Heroism waits for; none: the pull. */
 const STAGE: Readonly<Record<string, string>> = { deathwhisper: "phase-two" };
 
+/** Whether it waits for a later stage at this boss. */
+export const raidHeroismWaits = (boss: string): boolean => STAGE[boss] !== undefined;
+
 export function raidHeroism(world: World): void {
   const run = world.run, book = world.playbook;
   if (!run || !book || world.profile !== "rising-gods" || world.combatStart === null || world.time < world.combatStart + AFTER_PULL) return;
-  if (bossOf(world.boss!).lab || book.mechanics?.some((m) => m.kind === "heroism")) return;
+  if (bossOf(world.boss!).lab || book.without?.includes("raid-heroism") || book.mechanics?.some((m) => m.kind === "heroism")) return;
   const stage = STAGE[book.boss];
   if (stage !== undefined && book.phases.find((p) => p.id === run.stage)?.when !== stage) return;
   const boss = bossUnit(world);

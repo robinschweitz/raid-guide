@@ -83,7 +83,7 @@ export function tileButton(tile: Tile): HTMLButtonElement {
   if (tile.on !== undefined) button.setAttribute("aria-pressed", String(tile.on));
   if (tile.icon) button.append(Icons.element(tile.icon, 24));
   const words = document.createElement("span"); words.className = "tile-words"; words.textContent = tile.text;
-  if (tile.hint) { const small = document.createElement("small"); small.textContent = tile.hint; words.append(small); }
+  if (tile.hint) { const small = document.createElement("small"); small.textContent = tile.hint; words.append(small); if (tile.hint.length > 80) button.title = tile.hint; }
   button.append(words);
   button.addEventListener("click", () => tile.pick());
   return button;

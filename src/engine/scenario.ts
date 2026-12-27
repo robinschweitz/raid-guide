@@ -21,6 +21,7 @@ import { clientCastAdvice, enableAdvisor } from "./advice.ts";
 import { coach } from "./coach.ts";
 import type { ResolvedRotation } from "./rotation.ts";
 import { raidOf, sizedBook, sizeOf } from "./raid.ts";
+import { checkBuiltins } from "./builtin.ts";
 import { checkHealPools } from "./healTarget.ts";
 import { checkRaidBuffs } from "./raidChoices.ts";
 import { checkHeroismRules } from "./heroism.ts";
@@ -145,6 +146,9 @@ export const systemsFor = (module: BossModule, opts: { coach?: boolean; scenes?:
   return [sceneSystem(module), ...systems.map((system): System => (world) => { if (world.run?.scene === undefined || !resting(world, module)) system(world); })];
 };
 
+const ruleIsOf = (r: { difficulty?: "normal" | "heroic"; size?: 10 | 25 }, difficulty: World["difficulty"]): boolean =>
+  (r.difficulty === undefined || (r.difficulty === "heroic") === difficulty.endsWith("h")) && (r.size === undefined || r.size === sizeOf(difficulty));
+
 /**
  * The playbook as a run of this mode reads it: its own copy, checked. The run's options are checked by buildScenario; liveRun.ts takes a changed
  * playbook into a run under way with it.
@@ -157,6 +161,12 @@ export function runBook(playbook: Playbook, difficulty: World["difficulty"]): Pl
     if (m.size !== undefined && m.size !== 10 && m.size !== 25) throw new Error(`playbook "${book.boss}": mechanic "${m.id}": size ${JSON.stringify(m.size)} is not 10 or 25`);
     return m.size === undefined || m.size === sizeOf(difficulty);
   });
+  // What is switched off, or is for the other mode, is in no run. A Heroism rule switched off means none: not the raid's own instead of it.
+  if (book.mechanics?.some((m) => m.kind === "heroism" && m.off) && !book.mechanics.some((m) => m.kind === "heroism" && !m.off)) book.without = [...(book.without ?? []), "raid-heroism"];
+  if (book.mechanics) book.mechanics = book.mechanics.filter((m) => !m.off);
+  if (book.rules) book.rules = book.rules.filter((r) => !r.off);
+  if (book.targets) book.targets = book.targets.filter((t) => !t.off && ruleIsOf(t, difficulty));
+  checkBuiltins(book);
   // The healer slots' pools (healTarget.ts): a malformed one is the playbook's error before any bot reads it.
   checkHealPools(book);
   // The playbook's raid buff choices (raidChoices.ts, S5b): a name or choice this raid cannot make is the playbook's error.

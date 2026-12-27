@@ -105,6 +105,10 @@ export const rotface: BossModule = {
     professor: PROFESSOR,
   },
   timers: { spray: EVENT_SLIME_SPRAY, infection: EVENT_MUTATED_INFECTION, flood: EVENT_ROTFACE_OOZE_FLOOD, vileGas: EVENT_ROTFACE_VILE_GAS },
+  fixed: [
+    { enGB: "Whoever moves also avoids ground that floods next, where possible.", deDE: "Wer sich bewegt, meidet möglichst auch Boden, der als Nächstes überflutet wird." },
+  ],
+  frontsHitAll: true,
   conditionLabels: {
     timers: {
       spray: { enGB: "{spell:69508}", deDE: "{spell:69508}" },

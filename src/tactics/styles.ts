@@ -147,6 +147,13 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .order-name { font-weight: 600; margin-bottom: 4px; }
 #tactics .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 #tactics .order-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 14px; text-align: left; }
+#tactics .order-chip.fixed { opacity: 1; border-color: #4a5a70; background: #1c2430; color: #c9d2dc; cursor: default; }
+#tactics .steps { margin: 6px 0 10px; padding-left: 22px; line-height: 1.55; }
+#tactics .steps li { margin: 3px 0; display: list-item; cursor: default; }
+#tactics .steps input { width: 58px; display: inline-block; padding: 1px 4px; margin: 0 2px; }
+#tactics .kill-order { margin: 4px 0 8px; padding-left: 24px; }
+#tactics .kill-order li { display: list-item; cursor: pointer; padding: 2px 4px; }
+#tactics input.switch { width: auto; margin: 0 4px; cursor: pointer; align-self: center; }
 #tactics .chip-pair { display: inline-flex; }
 #tactics .chip-pair .order-chip { border-radius: 14px 0 0 14px; }
 #tactics .chip-pair .order-chip[aria-expanded="true"] { border-color: #ffd200; }
@@ -162,7 +169,7 @@ body { margin: 0; background: #0b0e13; color: #dde3ea; font: 13px system-ui, san
 #tactics .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 #tactics .tiles.whats { grid-template-columns: 1fr 1fr; gap: 6px; }
 #tactics .tile { display: flex; align-items: center; gap: 9px; text-align: left; padding: 9px 11px; }
-#tactics .tile small { display: block; color: #8b95a3; }
+#tactics .tile small { color: #8b95a3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 #tactics .picker { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(5, 8, 12, .6); }
 #tactics .picker-window { width: min(880px, 94vw); max-height: 86vh; display: flex; flex-direction: column; background: #131820; border: 1px solid #3a4658; border-radius: 10px; padding: 14px 18px; box-sizing: border-box; }
 #tactics .picker-head { display: flex; justify-content: space-between; align-items: center; }

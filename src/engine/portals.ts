@@ -31,7 +31,7 @@ export function crossOrder(world: World, run: RunState, portals: PortalDef, rule
 /** How much earlier than its opening he wants to stand at the portal (ms). */
 const EARLY = 1000;
 
-export function portalOrder(world: World, run: RunState, portals: PortalDef, rule: Mechanic, unit: Unit, order: Order): Order | null {
+export function portalOrder(world: World, run: RunState, portals: PortalDef, rule: Mechanic, unit: Unit, order: Order, early = EARLY): Order | null {
   const why = { kind: "rule", rule: rule.id, unit: "boss" } as const;
   if (portals.travels(unit)) {
     const goals = portals.goals(world), at = unit.z ?? 0;
@@ -55,7 +55,7 @@ export function portalOrder(world: World, run: RunState, portals: PortalDef, rul
     unit.ai.gate = gate.unit.id;
   }
   const mine = holds(unit)!;
-  if (mine.opens - world.time > (dist(unit.pos, mine.unit.pos) / 7) * 1000 + EARLY) return null;
+  if (mine.opens - world.time > (dist(unit.pos, mine.unit.pos) / 7) * 1000 + early) return null;
   return { ...order, mode: "mechanic", rule: rule.id, spot: { ...mine.unit.pos }, leash: 1, portal: mine.unit.id, urgent: true, why };
 }
 

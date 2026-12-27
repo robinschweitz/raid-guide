@@ -1,20 +1,26 @@
-// The left column, in two sides. The tactic: the fight's orders by their moment (orders.ts), the boss's ready-made rules and the kill order.
-// The raid: its members, groups, buffs (S5b), threat hold and own moves. A click selects; the stage active at the timeline's moment is marked.
+// The left column, in two sides. The tactic: the fight's orders by their moment (orders.ts), with what the engine brings along.
+// The raid: its members, groups, buffs (S5b) and threat hold. A click selects; the stage active at the timeline's moment is marked.
 
-import { Icons } from "./Icons.ts";
+import { Icons, type Sprite } from "./Icons.ts";
 import { stageColor, type Editor } from "./Editor.ts";
-import { addDivineSacrificeRule, addHeroismRule, addPriestRule, addSlot, OWN_MOVES, setOwnMove, threatChoice } from "./editing.ts";
+import { addSlot, OWN_MOVES, setOwnMove, threatChoice, type OwnMove } from "./editing.ts";
+import { builtIns, habitOn, habitWords, killSteps, setHabit, stepsOf, type BuiltItem } from "./builtins.ts";
+import { BUILTIN_WORDS } from "./builtinWords.ts";
+import { unitsOf } from "../engine/builtin.ts";
 import { newOrder, orderTitle } from "./NewOrder.ts";
 import { actionText, boardOf, momentText, ruleIn, whenText } from "./orders.ts";
 import type { Picker } from "./Picker.ts";
 import { actionIcon, bossSpellIcon, namesOf, slotIcon, whoText } from "./vocabulary.ts";
 import { LABELS } from "./labels.ts";
-import { DIVINE_SACRIFICE, FOCUS_MAGIC, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../engine/character/providers.ts";
+import { FOCUS_MAGIC } from "../engine/character/providers.ts";
 import type { BuffsPart } from "./Editor.ts";
 import type { OwnRule } from "../engine/playbook.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
 import { raidMax, sizeOf } from "../engine/raid.ts";
+
+interface BuiltRow { name: string; who: string; steps: string[]; icon: Sprite | undefined; on: boolean; selected: boolean; set?: (on: boolean) => void; pick(): void }
+const isOwnMove = (habit: string): habit is OwnMove => (OWN_MOVES as readonly string[]).includes(habit);
 
 export class Lists {
   readonly #editor: Editor;
@@ -27,20 +33,16 @@ export class Lists {
   readonly #opened = new Set<string>();
   readonly #slots: HTMLElement;
   readonly #raid: HTMLElement;
-  readonly #rules: HTMLElement;
-  readonly #targets: HTMLElement;
   readonly #threat: HTMLElement;
   readonly #buffs: HTMLElement;
-  readonly #moves: HTMLElement;
 
   constructor(root: HTMLElement, editor: Editor, picker: Picker) {
     this.#editor = editor;
     const l = editor.l;
     root.innerHTML = `<div class="tabs side"><button data-side="tactic"></button><button data-side="raid"></button></div>
-      <div class="side-tactic"><button class="new-order primary"></button><input class="order-search" type="search"><div class="board"></div>
-        <details class="block"><summary class="h-rules"></summary><ul class="rules"></ul></details><details class="block"><summary class="h-targets"></summary><ul class="targets"></ul></details></div>
+      <div class="side-tactic"><button class="new-order primary"></button><input class="order-search" type="search"><div class="board"></div></div>
       <div class="side-raid"><h3 class="h-raid"></h3><ul class="raid"></ul><h3 class="h-slots"></h3><ul class="slots"></ul><h3 class="h-buffs"></h3><ul class="buffs"></ul>
-        <h3 class="h-threat"></h3><ul class="threat"></ul><h3 class="h-moves"></h3><ul class="moves"></ul></div>`;
+        <h3 class="h-threat"></h3><ul class="threat"></ul></div>`;
     this.#root = root;
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-side]")) {
       const side = button.dataset["side"] as "tactic" | "raid";
@@ -55,19 +57,13 @@ export class Lists {
     search.addEventListener("input", () => { this.#search = search.value; this.#renderBoard(); });
     root.querySelector(".h-slots")!.textContent = l.slots;
     root.querySelector(".h-raid")!.textContent = l.raid;
-    root.querySelector(".h-rules")!.textContent = l.board.blocks;
-    root.querySelector(".h-targets")!.textContent = l.targets;
     root.querySelector(".h-threat")!.textContent = l.threat.heading;
     root.querySelector(".h-buffs")!.textContent = l.buffs.heading;
-    root.querySelector(".h-moves")!.textContent = l.moves.heading;
     this.#board = root.querySelector(".board")!;
     this.#slots = root.querySelector(".slots")!;
     this.#raid = root.querySelector(".raid")!;
-    this.#rules = root.querySelector(".rules")!;
-    this.#targets = root.querySelector(".targets")!;
     this.#threat = root.querySelector(".threat")!;
     this.#buffs = root.querySelector(".buffs")!;
-    this.#moves = root.querySelector(".moves")!;
     this.#showSide();
   }
 
@@ -81,10 +77,7 @@ export class Lists {
     this.#renderBoard();
     this.#renderRaid();
     this.#renderSlots();
-    this.#renderRules();
-    this.#renderTargets();
     this.#renderThreat();
-    this.#renderMoves();
     this.#renderBuffs();
   }
 
@@ -107,17 +100,21 @@ export class Lists {
 
   /**
    * The fight's orders by their moment (orders.ts boardOf): a heading for each stage and each sign, under it where everyone stands in that
-   * stage and the owner's orders, each named by what it does. Orders of the other modes are only counted.
+   * stage, the owner's orders, each named by what it does, and what the engine brings along for that moment (builtins.ts): the boss's
+   * ready-made rules, the kill order, the raid's habits. Each has a switch. Orders of the other modes are only counted.
    */
   #renderBoard(): void {
     const e = this.#editor, w = e.l.board, n = namesOf(e), root = this.#board, top = this.#root.scrollTop;
     root.innerHTML = "";
     const heroic = e.difficulty.endsWith("h"), size = sizeOf(e.difficulty);
     const words = (rule: OwnRule) => `${orderTitle(e, rule)} ${whenText(n, rule)} ${actionText(n, rule.do)} ${rule.slots.map((s) => e.slotLabel(s)).join(" ")}`;
-    const groups = boardOf(e.book, heroic, size, this.#search, words, e.met);
-    for (const { moment, rules } of groups) {
+    const wanted = this.#search.trim().toLowerCase(), all = builtIns(e.book, e.targets()).map((x) => ({ ...x, row: this.#built(x.item) }));
+    const fits = ({ item }: (typeof all)[number]) => item.kind === "habit" || ruleIn(item.kind === "rule" ? item.rule : item.entry, heroic, size);
+    const built = all.filter((x) => fits(x) && (!wanted || `${x.row.name} ${x.row.who} ${x.row.steps.join(" ")} ${momentText(n, x.moment)}`.toLowerCase().includes(wanted))).map(({ moment, row }) => ({ moment, item: row }));
+    const groups = boardOf(e.book, heroic, size, this.#search, words, e.met, built);
+    for (const { moment, rules, built: rows } of groups) {
       const phase = moment.stage === undefined ? undefined : e.phase(moment.stage);
-      const shown = rules.some((r) => r.id === e.own) || (phase !== undefined && phase.id === e.stage && this.#placesShown());
+      const shown = rules.some((r) => r.id === e.own) || rows.some((r) => r.selected) || (phase !== undefined && phase.id === e.stage && this.#placesShown());
       const details = document.createElement("details"); details.className = "moment";
       details.open = this.#search !== "" || shown || this.#opened.has(moment.key);
       const head = document.createElement("summary");
@@ -126,7 +123,7 @@ export class Lists {
       const icon = moment.spell !== undefined ? bossSpellIcon(e, moment.spell) : moment.unit !== undefined ? e.icons?.spell(moment.unit) : undefined;
       const name = document.createElement("span"); name.className = "moment-name"; name.textContent = momentText(n, moment);
       head.append(chip, ...(icon ? [Icons.element(icon, 18)] : []), name);
-      if (rules.length) { const count = document.createElement("span"); count.className = "badge"; count.textContent = String(rules.length); head.append(count); }
+      if (rules.length + rows.length) { const count = document.createElement("span"); count.className = "badge"; count.textContent = String(rules.length + rows.length); head.append(count); }
       head.addEventListener("click", () => { if (details.open) this.#opened.delete(moment.key); else this.#opened.add(moment.key); });
       const ul = document.createElement("ul");
       if (phase && !this.#search) {
@@ -141,7 +138,20 @@ export class Lists {
         li.children[2]!.append(who);
         li.title = `${whenText(n, rule)} → ${actionText(n, rule.do)}`;
         li.classList.toggle("selected", rule.id === e.own);
+        li.classList.toggle("off", rule.off === true);
+        li.append(this.#switch(!rule.off, orderTitle(e, rule), (on) => { if (on) delete rule.off; else rule.off = true; }));
         li.addEventListener("click", () => e.selectOwn(rule.id));
+        ul.append(li);
+      }
+      for (const row of rows) {
+        const li = this.#row("transparent", row.icon ? Icons.element(row.icon, 20) : undefined, row.name, undefined);
+        const who = document.createElement("small"); who.textContent = row.who;
+        li.children[2]!.append(who);
+        li.title = row.steps.join("\n").replace(/\{v:\w+\}/g, "…");
+        li.classList.toggle("selected", row.selected);
+        li.classList.toggle("off", !row.on);
+        if (row.set) li.append(this.#switch(row.on, row.name, row.set));
+        li.addEventListener("click", row.pick);
         ul.append(li);
       }
       details.append(head, ul);
@@ -149,14 +159,41 @@ export class Lists {
     }
     const note = (text: string) => { const d = document.createElement("div"); d.className = "hint"; d.textContent = text; root.append(d); };
     if (!groups.length) note(w.nothing);
-    const others = (e.book.rules ?? []).filter((r) => !ruleIn(r, heroic, size)).length;
+    const others = (e.book.rules ?? []).filter((r) => !ruleIn(r, heroic, size)).length + all.filter((x) => !fits(x)).length;
     if (others) note(w.others.replace("{n}", String(others)));
     this.markActive();
     this.#root.scrollTop = top;
   }
 
+  /** What the engine brings along, as a row of the board. */
+  #built(item: BuiltItem): BuiltRow {
+    const e = this.#editor, w = BUILTIN_WORDS[e.locale];
+    if (item.kind === "rule") {
+      const { rule } = item, def = bossOf(e.book.boss).mechanics[rule.kind]!, name = e.ruleLabel(rule.id);
+      return { name, who: whoText(e, rule.slots), steps: stepsOf(e, rule), icon: e.icons?.spell(def.rule === "reach" ? unitsOf(def)[0]! : def.icon), on: !rule.off, selected: rule.id === e.rule,
+        set: (on) => { if (on) delete rule.off; else rule.off = true; }, pick: () => e.selectRule(rule.id) };
+    }
+    if (item.kind === "target") {
+      const { entry, index } = item;
+      return { name: w.killName, who: `${w.killNth.replace("{n}", String(index + 1))} · ${whoText(e, entry.slots)}`, steps: killSteps(e, entry), icon: e.icons?.raidTarget(8), on: !entry.off, selected: index === e.target,
+        set: (on) => { const own = e.ownTargets()[index]!; if (on) delete own.off; else own.off = true; }, pick: () => e.selectTarget(index) };
+    }
+    const { habit } = item, words = habitWords(e, habit);
+    return { ...words, who: "", icon: undefined, on: habitOn(e.book, habit), selected: habit === e.habit, pick: () => e.selectHabit(habit),
+      ...(habit === "fixed" ? {} : { set: (on: boolean) => { if (isOwnMove(habit)) setOwnMove(e.book, habit, on); else setHabit(e.book, habit, on); } }) };
+  }
+
+  /** An order's switch at the end of its row. */
+  #switch(on: boolean, name: string, set: (on: boolean) => void): HTMLInputElement {
+    const e = this.#editor, w = BUILTIN_WORDS[e.locale], box = document.createElement("input");
+    box.type = "checkbox"; box.className = "switch"; box.checked = on; box.title = on ? w.off : w.on; box.ariaLabel = `${name}: ${on ? w.off : w.on}`;
+    box.addEventListener("click", (ev) => ev.stopPropagation());
+    box.addEventListener("change", () => e.edit(() => set(box.checked)));
+    return box;
+  }
+
   /** Whether the right column shows a group's place in the stage. */
-  #placesShown(): boolean { const e = this.#editor; return !e.own && !e.rule && e.target === null && e.member === null && !e.threat && !e.buffs; }
+  #placesShown(): boolean { const e = this.#editor; return !e.own && !e.rule && e.target === null && e.habit === null && e.member === null && !e.threat && !e.buffs; }
 
   /** The raid's setup (raid.ts): a row a player, its class icon and role; a button adds one. */
   #renderRaid(): void {
@@ -197,7 +234,7 @@ export class Lists {
       const members = frame?.units.filter((u) => u.slot === slot.id).map((u) => u.name) ?? [];
       // A group that holds no one (the raid setup has none of its role) is marked.
       const li = this.#row(slot.color ?? "#888", icon ? Icons.element(icon, 20) : undefined, `${e.slotLabel(slot.id)}${members.length ? ` (${members.join(", ")})` : ""}`, frame && !members.length ? e.l.slotEmpty : undefined);
-      li.classList.toggle("selected", slot.id === e.slot && !e.rule && !e.own);
+      li.classList.toggle("selected", slot.id === e.slot && !e.rule && !e.own && e.target === null && e.habit === null);
       li.addEventListener("click", () => e.selectSlot(slot.id));
       ul.append(li);
     }
@@ -216,79 +253,6 @@ export class Lists {
     }
   }
 
-  #renderRules(): void {
-    const e = this.#editor, l = e.l;
-    const ul = this.#rules;
-    ul.innerHTML = "";
-    for (const rule of e.book.mechanics ?? []) {
-      // The rule's unit kind's icon (BossModule.show.icons).
-      const def = bossOf(e.book.boss).mechanics[rule.kind];
-      const sprite = e.icons?.spell(def ? (def.rule === "reach" ? def.units[0]! : def.icon) : "");
-      const li = this.#row("#d8d0b8", sprite ? Icons.element(sprite, 20) : undefined, `${e.ruleLabel(rule.id)} (${rule.slots.map((s) => e.slotLabel(s)).join(", ")})`,
-        [rule.difficulty ? (rule.difficulty === "heroic" ? l.heroicOnly : l.normalOnly) : "", rule.size ? (rule.size === 25 ? l.own.size25 : l.own.size10) : ""].filter(Boolean).join(", ") || undefined);
-      li.classList.toggle("selected", rule.id === e.rule);
-      li.classList.toggle("off", (!!rule.difficulty && (rule.difficulty === "heroic") !== e.difficulty.endsWith("h")) || (rule.size !== undefined && rule.size !== sizeOf(e.difficulty)));
-      li.addEventListener("click", () => e.selectRule(rule.id));
-      ul.append(li);
-    }
-    // The Heroism rule (heroism.ts, S5b): added while the raid holds a shaman and the playbook has none, with every slot.
-    if (e.raid().some((m) => m.cls === "shaman") && !(e.book.mechanics ?? []).some((m) => m.kind === "heroism")) {
-      const add = document.createElement("button");
-      add.className = "add"; add.textContent = l.buffs.addHeroism.replace("{spell}", e.names.spells.get(HEROISM) ?? "");
-      add.addEventListener("click", () => {
-        let id = "";
-        e.edit(() => { id = addHeroismRule(e.book); });
-        e.selectRule(id);
-      });
-      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
-      ul.append(li);
-    }
-    // The Divine Sacrifice rule (divineSacrifice.ts, S6c1): added while the raid holds a paladin tank and the playbook has none, with every slot.
-    if (e.raid().some((m) => m.cls === "paladin" && m.role === "tank") && !(e.book.mechanics ?? []).some((m) => m.kind === "divine-sacrifice")) {
-      const add = document.createElement("button");
-      add.className = "add"; add.textContent = l.buffs.addHeroism.replace("{spell}", e.names.spells.get(DIVINE_SACRIFICE) ?? "");
-      add.addEventListener("click", () => {
-        let id = "";
-        e.edit(() => { id = addDivineSacrificeRule(e.book); });
-        e.selectRule(id);
-      });
-      const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
-      ul.append(li);
-    }
-    // The Power Infusion and Pain Suppression rules (priestRules.ts, S7c1): added while the raid holds a priest healer; a second rule of a
-    // kind may be added (a second moment is a second rule [Fable, 6 Dec 2026, answer 1]).
-    if (e.raid().some((m) => m.cls === "priest" && m.role === "healer")) {
-      for (const [kind, spell] of [["power-infusion", POWER_INFUSION], ["pain-suppression", PAIN_SUPPRESSION]] as const) {
-        const add = document.createElement("button");
-        add.className = "add"; add.textContent = l.buffs.addHeroism.replace("{spell}", e.names.spells.get(spell) ?? "");
-        add.addEventListener("click", () => {
-          let id = "";
-          e.edit(() => { id = addPriestRule(e.book, kind); });
-          e.selectRule(id);
-        });
-        const li = document.createElement("li"); li.style.display = "block"; li.style.cursor = "default"; li.append(add);
-        ul.append(li);
-      }
-    }
-  }
-
-  /** The kill order before the boss: the playbook's entries, or the boss's default (badged). */
-  #renderTargets(): void {
-    const e = this.#editor, l = e.l;
-    const ul = this.#targets;
-    ul.innerHTML = "";
-    const units = bossOf(e.book.boss).units;
-    e.targets().forEach((entry, index) => {
-      const sprite = e.icons?.spell(entry.unit);
-      const def = units[entry.unit];
-      const name = def ? e.names.creature(def.entry) : entry.unit;
-      const li = this.#row("#b0a0d0", sprite ? Icons.element(sprite, 20) : undefined, `${name} (${entry.slots.map((s) => e.slotLabel(s)).join(", ")})${entry.pick === "farthest" ? ` · ${l.pickFarthest}` : ""}`, entry.isDefault ? l.targetDefault : undefined);
-      li.classList.toggle("selected", index === e.target);
-      li.addEventListener("click", () => e.selectTarget(index));
-      ul.append(li);
-    });
-  }
-
   /** The damage dealers' threat hold for this boss (the playbook's threatHold): one row, its choice and numbers. */
   #renderThreat(): void {
     const e = this.#editor;
@@ -298,26 +262,6 @@ export class Lists {
     li.classList.toggle("selected", e.threat);
     li.addEventListener("click", () => e.selectThreat());
     ul.append(li);
-  }
-
-  /** The bots' own moves the playbook allows (its `allow`): one row with a box each, ticked in place. */
-  #renderMoves(): void {
-    const e = this.#editor, l = e.l.moves;
-    const ul = this.#moves;
-    ul.innerHTML = "";
-    const allowed = e.book.allow ?? ["avoid aoe"];
-    for (const move of OWN_MOVES) {
-      // The box stands in the icon's cell of the row's grid.
-      const box = document.createElement("input"); box.type = "checkbox"; box.checked = allowed.includes(move);
-      box.setAttribute("aria-label", l.names[move]);
-      const li = this.#row("#a0c080", box, l.names[move], undefined);
-      li.title = l.hint.replace("{name}", move);
-      li.addEventListener("click", (ev) => {
-        if (ev.target !== box) box.checked = !box.checked;
-        e.edit(() => setOwnMove(e.book, move, box.checked));
-      });
-      ul.append(li);
-    }
   }
 
   /**

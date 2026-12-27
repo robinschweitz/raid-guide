@@ -16,6 +16,7 @@ import { applyAura } from "./spells/auras.ts";
 import { spellInfo } from "./spells/data.ts";
 import { unitRng } from "./rng.ts";
 import { dist3 } from "./geometry.ts";
+import { mechanicHolds } from "./builtin.ts";
 
 /** Throws on a heroism rule that cannot fire as written: a stage the playbook lacks, a health outside 1–99 (buildScenario). */
 export function checkHeroismRules(book: Playbook): void {
@@ -53,6 +54,7 @@ export function heroismRules(world: World): boolean {
     if (rule.stage !== undefined && run.stage !== rule.stage) continue;
     // A boss the raid heals comes up to that health (Valithria), any other down to it.
     if (rule.health !== undefined && (boss.raidUnit ? boss.hp * 100 < rule.health * boss.maxHp : boss.hp * 100 > rule.health * boss.maxHp)) continue;
+    if (!mechanicHolds(world, rule, boss, boss)) continue;
     const caster = casterOf(world, rule);
     if (!caster) continue;
     const info = spellInfo(HEROISM), radius = info.effects[0]!.radius;

@@ -118,7 +118,7 @@ export function momentText(n: OrderNames, m: Moment): string {
 export const ruleIn = (rule: Pick<OwnRule, "difficulty" | "size">, heroic: boolean, size: RaidSize): boolean =>
   (!rule.difficulty || (rule.difficulty === "heroic") === heroic) && (rule.size === undefined || rule.size === size);
 
-export interface MomentGroup { moment: Moment; rules: OwnRule[] }
+export interface MomentGroup<B = never> { moment: Moment; rules: OwnRule[]; built: B[] }
 
 /**
  * The stages by time: before the pull, the pull, then in the order a run came to them (`met`), then those it never met, from the back:
@@ -131,20 +131,26 @@ export function byTime<T extends Pick<Phase, "id" | "when">>(phases: readonly T[
 
 /**
  * The board: every stage of this mode (with or without orders of its own) as the fight comes to them (`met`), then the other moments as the
- * rules first name them, the whole fight first. In a group the rules keep the playbook's order (the first moving rule wins).
+ * rules first name them, the whole fight first. In a group the rules keep the playbook's order (the first moving rule wins); after them comes what
+ * the engine brings along (`built`, builtins.ts), chosen by the caller.
  */
-export function boardOf(book: Playbook, heroic: boolean, size: RaidSize, search = "", text: (rule: OwnRule) => string = () => "", met: readonly string[] = []): MomentGroup[] {
-  const groups = new Map<string, MomentGroup>([["always", { moment: { key: "always" }, rules: [] }]]);
-  for (const p of byTime(book.phases, met)) if (!p.difficulty || (p.difficulty === "heroic") === heroic) groups.set(`stage:${p.id}`, { moment: { key: `stage:${p.id}`, stage: p.id }, rules: [] });
+export function boardOf<B = never>(book: Playbook, heroic: boolean, size: RaidSize, search = "", text: (rule: OwnRule) => string = () => "", met: readonly string[] = [], built: readonly { moment: Moment; item: B }[] = []): MomentGroup<B>[] {
+  const groups = new Map<string, MomentGroup<B>>([["always", { moment: { key: "always" }, rules: [], built: [] }]]);
+  for (const p of byTime(book.phases, met)) if (!p.difficulty || (p.difficulty === "heroic") === heroic) groups.set(`stage:${p.id}`, { moment: { key: `stage:${p.id}`, stage: p.id }, rules: [], built: [] });
   const wanted = search.trim().toLowerCase();
   for (const rule of book.rules ?? []) {
     if (!ruleIn(rule, heroic, size) || (wanted && !text(rule).toLowerCase().includes(wanted))) continue;
     const moment = momentOf(rule);
-    const group = groups.get(moment.key) ?? { moment, rules: [] };
+    const group = groups.get(moment.key) ?? { moment, rules: [], built: [] };
     group.rules.push(rule);
     groups.set(moment.key, group);
   }
-  return [...groups.values()].filter((g) => g.rules.length > 0 || (!wanted && g.moment.stage !== undefined));
+  for (const { moment, item } of built) {
+    const group = groups.get(moment.key) ?? { moment, rules: [], built: [] };
+    group.built.push(item);
+    groups.set(moment.key, group);
+  }
+  return [...groups.values()].filter((g) => g.rules.length > 0 || g.built.length > 0 || (!wanted && g.moment.stage !== undefined));
 }
 
 /** The conditions a spell of the boss offers, the likeliest first: a cast of his, a debuff on the players (his HUD's), else his own aura. */

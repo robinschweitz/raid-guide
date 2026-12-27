@@ -11,6 +11,7 @@ import { inWorld } from "./world.ts";
 import { casterState } from "./spells/state.ts";
 import { requestCast } from "./spells/runner.ts";
 import type { Intent } from "./spells/castable.ts";
+import { mechanicHolds } from "./builtin.ts";
 
 /** Where a rule kind keeps its spent and asked moments in RunState. */
 export interface RuleKeys { spent: "divineSacrifice" | "priestRules" | "raidHeroism"; asked: "divineSacrificeAsked" | "priestRulesAsked" | "raidHeroismAsked" }
@@ -21,7 +22,7 @@ export function ruleMomentHolds(world: World, rule: Mechanic, boss: Unit): boole
   if (rule.difficulty && (rule.difficulty === "heroic") !== isHeroic(world)) return false;
   if (rule.stage !== undefined && run.stage !== rule.stage) return false;
   if (rule.health !== undefined && boss.hp * 100 > rule.health * boss.maxHp) return false;
-  return true;
+  return mechanicHolds(world, rule, boss, boss);
 }
 
 /**

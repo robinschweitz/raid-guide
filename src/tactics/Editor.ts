@@ -6,6 +6,7 @@ import type { OwnRule, Phase, Placement, Playbook, TargetOrder } from "../engine
 import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import type { Frame, Recording } from "../engine/recording.ts";
+import type { HabitKey } from "./builtins.ts";
 import type { Icons } from "./Icons.ts";
 import type { Labels } from "./labels.ts";
 import type { MapPoint } from "./MapSurface.ts";
@@ -95,6 +96,8 @@ export interface Editor {
   readonly own: string | null;
   /** The kill order's entry shown instead of the slot's order, if one is picked (its index). */
   readonly target: number | null;
+  /** The habit of the raid shown instead of the slot's order (builtins.ts), if one is picked. */
+  readonly habit: HabitKey | null;
   /** The raid member shown instead of the slot's order, if one is picked (its index in the raid). */
   readonly member: number | null;
   /** Whether the threat hold (the playbook's threatHold) is shown instead of the slot's order. */
@@ -140,6 +143,7 @@ export interface Editor {
   selectSlot(id: string): void;
   selectRule(id: string): void;
   selectTarget(index: number): void;
+  selectHabit(habit: HabitKey): void;
   selectOwn(id: string): void;
   selectMember(index: number): void;
   selectThreat(): void;
@@ -149,7 +153,7 @@ export interface Editor {
   /** The playbook's own raid, made from the ten on first use; call it inside edit(). */
   ownRaid(): RaidMember[];
   /** The kill order: the playbook's own, or the boss module's default as slots (isDefault). */
-  targets(): { unit: string; slots: string[]; pick?: "nearest" | "farthest"; isDefault: boolean }[];
+  targets(): (TargetOrder & { isDefault: boolean })[];
   /** The playbook's own kill order, made from the default on first use; call it inside edit(). */
   ownTargets(): TargetOrder[];
   seek(t: number): void;

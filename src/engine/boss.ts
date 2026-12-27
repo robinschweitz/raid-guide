@@ -662,6 +662,10 @@ export interface BossModule {
   reactions: Readonly<Record<string, ReactionDef>>;
   /** The tank who holds him (a placement's holdBoss) leads him off burning ground, so that the melee can stand about him (leadClear.ts). */
   leadsClear?: true;
+  /** Some of his `fronts` hit everyone in them (Front.everyone), so that the raid leaves them (the habit "out-of-fronts", builtin.ts). */
+  frontsHitAll?: true;
+  /** What the bots do in his fight by the module's own code, in our words, for the editor's "built in" entry (src/tactics/builtins.ts). */
+  fixed?: readonly Words[];
   /** While this holds, a tank does not walk him back to his spot (a placement's holdBoss). */
   holdBlocked?: Condition;
   /** `at` undefined: at his own spawn point. */

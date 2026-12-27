@@ -9,6 +9,7 @@
 
 import type { BossModule } from "../engine/boss.ts";
 import { spellsNamed } from "../engine/names.ts";
+import { builtinSpells } from "./builtinWords.ts";
 import { DEFENSIVE_SPELLS } from "../engine/defensives.ts";
 import { KITS, MELEE_SPECS, ROTATION_SPELLS, specKey, specsOf } from "../engine/character/specs.ts";
 import { SCRIPT_CASTS } from "../engine/spells/scripts/casts.ts";
@@ -87,5 +88,5 @@ export const raidBuffSpells = (): number[] => [...Object.values(BLESSING_SPELLS)
  */
 export function pageSpells(module: BossModule): number[] {
   return [...new Set([...spellsNamed(module), ...Object.values(module.spells), ...DEFENSIVE_SPELLS, ...rotationSpells(), ...notBuiltSpells(), ...raidBuffSpells(),
-    ...providerDebuffSpells(), ...procSpells(), ...Object.values(KITS).flat()])];
+    ...providerDebuffSpells(), ...procSpells(), ...builtinSpells(), ...Object.values(KITS).flat()])];
 }

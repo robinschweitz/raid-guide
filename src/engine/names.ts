@@ -36,6 +36,7 @@ export function moduleWords(module: BossModule): { path: string; words: Words }[
   for (const [id, r] of Object.entries(module.reactions)) all.push({ path: `reactions.${id}`, words: r.label });
   for (const s of module.starts) if (s.label && "words" in s.label) all.push({ path: `starts.${s.id}`, words: s.label.words });
   module.room.lines.forEach((line, i) => all.push({ path: `room.lines.${i}`, words: line.label }));
+  (module.fixed ?? []).forEach((words, i) => all.push({ path: `fixed.${i}`, words }));
   for (const c of module.checks) all.push({ path: `checks.${c.id}`, words: c.label });
   for (const [entry, words] of Object.entries(module.texts.names)) all.push({ path: `texts.names.${entry}`, words });
   return all;

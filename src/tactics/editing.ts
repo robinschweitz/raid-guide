@@ -3,7 +3,7 @@
 // slot's heal pool, and the raid's buffs (the playbook's `buffs`, S5b) and the Heroism rule.
 
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
-import type { BlessingName, HealPoolMember, JudgementName, OwnRule, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
+import type { BlessingName, HealPoolMember, JudgementName, Mechanic, OwnRule, Phase, Playbook, Slot, TargetOrder, Words } from "../engine/playbook.ts";
 import type { BossModule } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { presetOf, THREAT_PRESETS, type ThreatPreset } from "../engine/threatHold.ts";
@@ -118,6 +118,7 @@ export function defaultTargets(book: Playbook, module: BossModule): TargetOrder[
   return module.targets.map((rule) => ({
     unit: rule.unit,
     slots: book.slots.filter((s) => s.who.role !== undefined && (rule.roles as readonly string[]).includes(s.who.role)).map((s) => s.id),
+    ...(rule.untaunted ? { untaunted: true as const } : {}),
   }));
 }
 
@@ -320,6 +321,29 @@ export function insertOwnRule(book: Playbook, rule: Omit<OwnRule, "id">): string
   while (book.rules?.some((r) => r.id === `rule-${n}`)) n++;
   (book.rules ??= []).unshift({ id: `rule-${n}`, ...rule });
   return `rule-${n}`;
+}
+/** A new ready-made rule (a kind of the boss's module) for these groups; its id is its kind's, numbered. */
+export function insertMechanic(book: Playbook, kind: string, slots: readonly string[], more: Partial<Mechanic> = {}): string {
+  let id = kind, n = 2;
+  while (book.mechanics?.some((m) => m.id === id)) id = `${kind}-${n++}`;
+  (book.mechanics ??= []).push({ id, kind, slots: [...slots], ...more });
+  return id;
+}
+/** A copy of a ready-made rule, right after it. */
+export function copyMechanic(book: Playbook, id: string): string {
+  const all = book.mechanics ?? [], i = all.findIndex((m) => m.id === id);
+  if (i < 0) throw new Error(`no mechanic rule "${id}"`);
+  let n = 2;
+  while (all.some((m) => m.id === `${all[i]!.kind}-${n}`)) n++;
+  all.splice(i + 1, 0, { ...structuredClone(all[i]!), id: `${all[i]!.kind}-${n}` });
+  return `${all[i]!.kind}-${n}`;
+}
+/** Moves an entry of a list one place. */
+export function moveEntry<T>(entries: T[], from: number, by: 1 | -1): number {
+  const to = Math.max(0, Math.min(entries.length - 1, from + by));
+  const [entry] = entries.splice(from, 1);
+  entries.splice(to, 0, entry!);
+  return to;
 }
 /** A copy of an own rule, right after it. */
 export function copyOwnRule(book: Playbook, id: string): string {

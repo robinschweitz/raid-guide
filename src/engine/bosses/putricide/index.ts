@@ -115,6 +115,11 @@ export const putricide: BossModule = {
     puddle: EVENT_SLIME_PUDDLE, experiment: EVENT_UNSTABLE_EXPERIMENT, unboundPlague: EVENT_UNBOUND_PLAGUE, goo: EVENT_MALLEABLE_GOO, bomb: EVENT_CHOKING_GAS_BOMB,
     mutatedPlague: EVENT_MUTATED_PLAGUE,
   },
+  fixed: [
+    { enGB: "The off tank runs to the table at the pull, drinks the potion and becomes {unit:37672}.", deDE: "Der Offtank läuft beim Pull zum Tisch, trinkt den Trank und wird zu {unit:37672}." },
+    { enGB: "Whoever cannot harm an ooze in the heroic phase does not attack it.", deDE: "Wer in der heroischen Phase einem Schlamm nichts anhaben kann, greift ihn nicht an." },
+    { enGB: "They go towards the oozes before they appear.", deDE: "Sie gehen den Schlämmen schon entgegen, bevor sie erscheinen." },
+  ],
   conditionLabels: {
     timers: {
       puddle: { enGB: "{spell:70346}", deDE: "{spell:70346}" },

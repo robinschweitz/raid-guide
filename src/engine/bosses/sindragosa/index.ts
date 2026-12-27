@@ -95,6 +95,10 @@ export const sindragosaModule: BossModule = {
   timers: {
     cleave: EVENT_CLEAVE, tail: EVENT_TAIL_SMASH, breath: EVENT_FROST_BREATH, unchained: EVENT_UNCHAINED_MAGIC, grip: EVENT_ICY_GRIP, air: EVENT_AIR_PHASE, beacon: EVENT_ICE_TOMB,
   },
+  fixed: [
+    { enGB: "In the air phase ice tombs are left while bombs are still to come.", deDE: "In der Luftphase bleiben Eisblöcke stehen, solange noch Bomben kommen." },
+    { enGB: "In the last phase a tomb is left for up to 14 s while someone behind it still loses stacks.", deDE: "In der letzten Phase bleibt ein Eisblock bis zu 14 s stehen, wenn dahinter noch jemand Stapel verliert." },
+  ],
   conditionLabels: {
     timers: {
       cleave: { enGB: "{spell:19983}", deDE: "{spell:19983}" },

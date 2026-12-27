@@ -116,6 +116,9 @@ export const valithriaModule: BossModule = {
     portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true },
   },
   timers: { portals: EVENT_PORTALS, skeleton: EVENT_SKELETON, suppresser: EVENT_SUPPRESSER, archmage: EVENT_ARCHMAGE, abomination: EVENT_ABOMINATION, zombie: EVENT_ZOMBIE },
+  fixed: [
+    { enGB: "The melee keep out of the spray of {unit:37886} while \"Melee step behind their target\" is on.", deDE: "Der Nahkampf bleibt aus dem Sprühen von {unit:37886} heraus, solange „Nahkampf geht hinter sein Ziel“ an ist." },
+  ],
   conditionLabels: {
     timers: {
       portals: { enGB: "{spell:72224}", deDE: "{spell:72224}" },

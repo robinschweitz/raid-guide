@@ -43,6 +43,24 @@ const spellOf = (module: BossModule, name: string, where: string): number => {
   return id;
 };
 
+type Conditions = Partial<Pick<OwnRule, "when" | "match" | "difficulty" | "size">>;
+
+/** Throws on a condition that names what the boss module or the playbook lacks. */
+export function checkConditions(book: Playbook, module: BossModule, rule: Conditions, where: string): void {
+  for (const c of rule.when ?? []) {
+    switch (c.if) {
+      case "bossCasting": case "bossAura": case "selfAura": case "raidAura": spellOf(module, c.spell, where); break;
+      case "timer": if (module.timers[c.timer] === undefined) throw new Error(`${where}: boss module "${module.id}" has no timer "${c.timer}"`); break;
+      case "alive": if (!module.units[c.unit]) throw new Error(`${where}: boss module "${module.id}" has no unit "${c.unit}"`); break;
+      case "counter": if (!module.counters[c.counter]) throw new Error(`${where}: boss module "${module.id}" has no counter "${c.counter}"`); break;
+      case "bossTarget": if (!RULE_VICTIMS.includes(c.who)) throw new Error(`${where}: the boss's target "${String(c.who)}" is not one of ${RULE_VICTIMS.join(", ")}`); break;
+      case "stage": if (!book.phases.some((p) => p.id === c.stage)) throw new Error(`${where}: no stage "${c.stage}"`); break;
+      case "bossHp": case "bossPower": case "selfHp": case "bossTargetHp": case "healerMana": case "fightTime": break;
+      default: throw new Error(`${where}: unknown condition ${JSON.stringify(c)}`);
+    }
+  }
+}
+
 /** Throws on a rule that cannot work as written: a name the boss module or the playbook lacks, a number out of range. */
 export function checkOwnRules(book: Playbook): void {
   const module = bossOf(book.boss);
@@ -55,18 +73,7 @@ export function checkOwnRules(book: Playbook): void {
     if (rule.difficulty !== undefined && rule.difficulty !== "normal" && rule.difficulty !== "heroic") throw new Error(`${where}: difficulty ${JSON.stringify(rule.difficulty)} is not normal or heroic`);
     if (rule.match !== undefined && rule.match !== "any") throw new Error(`${where}: match ${JSON.stringify(rule.match)} is not "any"`);
     for (const slot of rule.slots) if (!book.slots.some((s) => s.id === slot)) throw new Error(`${where}: no slot "${slot}"`);
-    for (const c of rule.when) {
-      switch (c.if) {
-        case "bossCasting": case "bossAura": case "selfAura": case "raidAura": spellOf(module, c.spell, where); break;
-        case "timer": if (module.timers[c.timer] === undefined) throw new Error(`${where}: boss module "${module.id}" has no timer "${c.timer}"`); break;
-        case "alive": if (!module.units[c.unit]) throw new Error(`${where}: boss module "${module.id}" has no unit "${c.unit}"`); break;
-        case "counter": if (!module.counters[c.counter]) throw new Error(`${where}: boss module "${module.id}" has no counter "${c.counter}"`); break;
-        case "bossTarget": if (!RULE_VICTIMS.includes(c.who)) throw new Error(`${where}: the boss's target "${String(c.who)}" is not one of ${RULE_VICTIMS.join(", ")}`); break;
-        case "stage": if (!book.phases.some((p) => p.id === c.stage)) throw new Error(`${where}: no stage "${c.stage}"`); break;
-        case "bossHp": case "bossPower": case "selfHp": case "bossTargetHp": case "healerMana": case "fightTime": break;
-        default: throw new Error(`${where}: unknown condition ${JSON.stringify(c)}`);
-      }
-    }
+    checkConditions(book, module, rule, where);
     const act = rule.do;
     if ("target" in act && act.each && rule.slots.length !== 1) throw new Error(`${where}: each member's own unit of a wave needs exactly one slot, not ${rule.slots.length}`);
     if ("target" in act && act.each) for (const n of act.each) {
@@ -86,7 +93,7 @@ export function checkOwnRules(book: Playbook): void {
 }
 
 /** Whether a rule's difficulty and size fit this run. */
-export function ruleFits(world: World, rule: OwnRule): boolean {
+export function ruleFits(world: World, rule: Conditions): boolean {
   if (rule.difficulty && (rule.difficulty === "heroic") !== isHeroic(world)) return false;
   return rule.size === undefined || rule.size === sizeOf(world.difficulty);
 }
@@ -140,10 +147,10 @@ export function conditionHolds(world: World, c: RuleCondition, unit: Unit, boss:
 }
 
 /** Whether the rule's conditions hold for this bot (all, or any with `match: "any"`; none: always). */
-export function ruleHolds(world: World, rule: OwnRule, unit: Unit, boss: Unit): boolean {
+export function ruleHolds(world: World, rule: Conditions, unit: Unit, boss: Unit): boolean {
   if (!ruleFits(world, rule)) return false;
   const module = bossOf(world.boss!);
-  if (!rule.when.length) return true;
+  if (!rule.when?.length) return true;
   return rule.match === "any" ? rule.when.some((c) => conditionHolds(world, c, unit, boss, module)) : rule.when.every((c) => conditionHolds(world, c, unit, boss, module));
 }
 
@@ -209,7 +216,7 @@ export function mayComeBack(world: World, unit: Unit): boolean {
  */
 function auraHolder(world: World, aura: number, caster: Unit, spell: number): Unit | undefined {
   // A cure waits as the healers' does (BossModule.cureWaits: Mutated Infection until its bearer stands by the ooze).
-  const waits = spellInfo(spell).effects.some((e) => e.effect === EFFECT.DISPEL) ? bossOf(world.boss!).cureWaits : undefined;
+  const waits = spellInfo(spell).effects.some((e) => e.effect === EFFECT.DISPEL) && !world.playbook?.without?.includes("cure-waits") ? bossOf(world.boss!).cureWaits : undefined;
   const holders = inWorld(world).filter((u) => u.kind === "player" && u.alive && samePhase(u, caster) && !u.ai.controlled && hasAura(u, aura)
     && !u.auras.some((a) => a.spell === aura && waits?.(world, u, a)));
   if (isSingleTarget(spellInfo(spell)) && holders.some((u) => u.auras.some((a) => a.spell === spell && a.source === caster.id))) return undefined;

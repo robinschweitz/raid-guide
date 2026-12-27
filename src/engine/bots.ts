@@ -49,6 +49,7 @@ import { charmStep, formsTaken } from "./charmAi.ts";
 import { startAttack, stopAttack } from "./spells/swing.ts";
 import { diminishedToImmune } from "./spells/diminishing.ts";
 import { healTarget } from "./healTarget.ts";
+import { defOf, hasHabit, mechanicHolds, valueOf } from "./builtin.ts";
 import { modelHeal, modelHit } from "./modelProcs.ts";
 import { answerResurrect } from "./spells/resurrect.ts";
 import { useSelfRes } from "./spells/selfRes.ts";
@@ -113,9 +114,9 @@ function ignoresTaunt(world: World, bot: Unit, b: Unit): boolean {
  * (measured 23 Dec 2026, 25H: every late swap of three fights had one).
  */
 function keepsTaunt(world: World, module: BossModule, run: RunState, bot: Unit, b: Unit): boolean {
-  if (!b.alive || b.target === null || b.target === bot.id || world.units[b.target]?.role !== "tank") return false;
+  if (!hasHabit(world, "keep-taunt") || !b.alive || b.target === null || b.target === bot.id || world.units[b.target]?.role !== "tank") return false;
   return rulesOf(world, module).some(({ rule, def }) => {
-    if (def.rule !== "taunt-at-stacks" || def.timer === undefined || !rule.slots.includes(run.slotOf[bot.id] ?? "")) return false;
+    if (def.rule !== "taunt-at-stacks" || def.timer === undefined || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !mechanicHolds(world, rule, bot, b)) return false;
     const id = module.timers[def.timer];
     if (id === undefined) throw new Error(`boss module "${module.id}" has no timer "${def.timer}"`);
     const at = b.ai.timers?.find((each) => each.id === id)?.at;
@@ -330,14 +331,14 @@ function crowdControl(world: World, run: RunState, module: BossModule): void {
       addAura(world, unit, pending.spell, pending.duration, caster);
       continue;
     }
-    if (controlled(unit) || world.time - ai.charmSeen < INTERRUPT_DELAY) continue;
+    if (controlled(unit)) continue;
     for (const { rule, def } of rulesOf(world, module)) {
-      if (def.rule !== "crowd-control" || !def.auras.some((name) => module.spells[name] === charm.spell)) continue;
+      if (def.rule !== "crowd-control" || !def.auras.some((name) => module.spells[name] === charm.spell) || world.time - ai.charmSeen < valueOf(rule, def, "delay") * 1000) continue;
       // The rule's first class (the owner's, 20 Dec 2026: the druids cyclone the mind-controlled) before the others, each in unit order.
       const candidates = inWorld(world).filter((b) => b.kind === "player");
       if (rule.firstClass) candidates.sort((a, b) => Number(b.cls === rule.firstClass) - Number(a.cls === rule.firstClass));
       const bot = candidates.find((b) => {
-        if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "")) return false;
+        if (b.kind !== "player" || !b.alive || b.ai.controlled || b === unit || charmed(module, b) || !rule.slots.includes(run.slotOf[b.id] ?? "") || !mechanicHolds(world, rule, b, bossFor(world, b))) return false;
         const cc = CROWD_CONTROL[b.cls ?? ""];
         if (!cc) return false;
         if (hunted(world, run, module, b, cc.cast) || ai.ccBroken?.includes(cc.spell)) return false;
@@ -401,7 +402,7 @@ function rulesOf(world: World, module: BossModule): { rule: Mechanic; def: Mecha
   const heroic = isHeroic(world);
   return (world.playbook?.mechanics ?? [])
     .filter((rule) => !rule.difficulty || (rule.difficulty === "heroic") === heroic)
-    .flatMap((rule) => { const def = module.mechanics[rule.kind]; return def ? [{ rule, def }] : []; });
+    .flatMap((rule) => { const def = defOf(module, rule); return def ? [{ rule, def }] : []; });
 }
 
 /**
@@ -414,12 +415,12 @@ function rulesOf(world: World, module: BossModule): { rule: Mechanic; def: Mecha
  */
 function interrupts(world: World, run: RunState, module: BossModule, b: Unit): void {
   const cast = b.cast;
-  if (!cast || world.time - (cast.started ?? world.time) < INTERRUPT_DELAY) return;
+  if (!cast) return;
   for (const { rule, def } of rulesOf(world, module)) {
-    if (def.rule !== "interrupt" || !def.spells.some((name) => module.spells[name] === cast.spell)) continue;
+    if (def.rule !== "interrupt" || !def.spells.some((name) => module.spells[name] === cast.spell) || world.time - (cast.started ?? world.time) < valueOf(rule, def, "delay") * 1000) continue;
     let casting: Unit | null = null;
     for (const bot of inWorld(world)) {
-      if (bot.kind !== "player" || !bot.alive || bot.ai.controlled || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
+      if (bot.kind !== "player" || !bot.alive || bot.ai.controlled || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !mechanicHolds(world, rule, bot, b)) continue;
       if (module.incapacitating.some((spell) => hasAura(bot, spell))) continue;
       const kick = INTERRUPT[bot.cls ?? ""];
       if (!kick) continue;
@@ -750,7 +751,8 @@ export const bots: System = (world) => {
   // The owner's own target rules (ownRules.ts) come first, each while it holds for the bot.
   const ownTargets = (world.playbook?.rules ?? []).flatMap((r) => ("target" in r.do ? r.do.target.map((unit) => ({ unit, farthest: false, untaunted: undefined as true | undefined, each: (r.do as { each?: number[] }).each,
     applies: (bot: Unit) => r.slots.includes(run.slotOf[bot.id] ?? "") && ruleHolds(world, r, bot, bossFor(world, bot) ?? fought) })) : []));
-  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", untaunted: undefined, each: undefined, applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") }))
+  const order = [...ownTargets, ...(world.playbook?.targets?.map((t) => ({ unit: t.unit, farthest: t.pick === "farthest", untaunted: t.untaunted, each: undefined,
+    applies: (bot: Unit) => t.slots.includes(run.slotOf[bot.id] ?? "") && (!t.when?.length || ruleHolds(world, t, bot, bossFor(world, bot) ?? fought)) }))
     ?? module.targets.map((t) => ({ unit: t.unit, farthest: false, untaunted: t.untaunted, each: undefined, applies: (bot: Unit) => bot.role !== undefined && t.roles.includes(bot.role) })))];
   const pools = order.map((rule) => ({ rule, units: inWorld(world).filter((u) => u.kind === rule.unit && u.alive) }));
   const pursuits = module.pursuits(world);
@@ -769,8 +771,8 @@ export const bots: System = (world) => {
   if (fighting) crowdControl(world, run, module);
   for (const bot of inWorld(world)) {
     // His own side's boss and burning ground (Halion's two realms).
-    const b = bossFor(world, bot) ?? fought, zones = inPhaseOf(everywhere, bot), kept = module.keepOff ? [...zones, ...module.keepOff(world, bot)] : zones;
-    if (fighting && bot.kind === "player" && bot.role) comeBack(world, bot, zones);
+    const b = bossFor(world, bot) ?? fought, zones = inPhaseOf(everywhere, bot), kept = module.keepOff && hasHabit(world, "keep-off") ? [...zones, ...module.keepOff(world, bot)] : zones;
+    if (fighting && bot.kind === "player" && bot.role && hasHabit(world, "come-back")) comeBack(world, bot, zones);
     if (bot.kind !== "player" || !bot.alive || !bot.role) continue;
     // A caster of the spell runner (casters.ts) holds unless this step finds it a target below.
     const spells = casterState(bot);
@@ -901,7 +903,7 @@ export const bots: System = (world) => {
       if (bot.move.kind !== "point" || dist(bot.move.to, order.spot) > 1) planMove(world, bot, "avoid-aoe", order.spot, RUN, 2);
     } else if (fire && avoiding) {
       if (bot.move.kind !== "point" || bot.move.id !== 2) planMove(world, bot, "avoid-aoe", exit(bot.pos, fire, walking || (fire.lands && order) ? order!.spot : null, kept,
-        module.apart === undefined || bot.role === "melee" || bot.role === "tank" ? null
+        module.apart === undefined || !hasHabit(world, "apart") || bot.role === "melee" || bot.role === "tank" ? null
           : { places: inWorld(world).flatMap((u) => (u.kind === "player" && u.alive && u !== bot ? [u.move.kind === "point" ? u.move.to : u.pos] : [])), apart: module.apart }), RUN, 2);
     } else if (walking) {
       const beside = bot.role === "melee" && (world.playbook?.allow ?? ["avoid aoe"]).includes("set behind") ? clearWay(bot, order.spot, module.fronts?.(world) ?? []) : order.spot;
@@ -972,7 +974,7 @@ export const bots: System = (world) => {
     // ready defensive cooldown once the boss's power reaches the rule's (his damage grows with it:
     // Saurfang's Blood Power, +1 % per point), never while one of his own still runs.
     if (bot.role === "tank" && fighting && b.alive && b.target === bot.id && b.power !== undefined && runningDefensive(bot) === undefined) {
-      const rule = rulesOf(world, module).find(({ rule, def }) => def.rule === "defensive-at-power" && rule.slots.includes(run.slotOf[bot.id] ?? ""))?.rule;
+      const rule = rulesOf(world, module).find(({ rule, def }) => def.rule === "defensive-at-power" && rule.slots.includes(run.slotOf[bot.id] ?? "") && mechanicHolds(world, rule, bot, b))?.rule;
       if (rule && b.power >= (rule.power ?? 70) && (rule.health === undefined || b.hp * 100 <= rule.health * b.maxHp)) useDefensive(world, bot);
     }
     // The playbook's taunt-at-stacks rule: a tank of its slots taunts the boss off the other tank once
@@ -986,7 +988,7 @@ export const bots: System = (world) => {
       const holder = b.target === null ? undefined : world.units[b.target];
       let ignored: boolean | undefined;
       for (const { rule, def } of rulesOf(world, module)) {
-        if (def.rule !== "taunt-at-stacks" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !holder || holder.id === bot.id || holder.role !== "tank") continue;
+        if (def.rule !== "taunt-at-stacks" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !holder || holder.id === bot.id || holder.role !== "tank" || !mechanicHolds(world, rule, bot, b)) continue;
         if (ignored ??= ignoresTaunt(world, bot, b)) break;
         const aura = module.spells[def.aura];
         if (aura === undefined) throw new Error(`boss module "${module.id}" has no spell "${def.aura}"`);
@@ -1002,7 +1004,7 @@ export const bots: System = (world) => {
     // within the rule's distance of a player it runs at who is not a tank (about to reach the ranged).
     if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0) && !keepsTaunt(world, module, run, bot, b)) {
       for (const { rule, def } of rulesOf(world, module)) {
-        if (def.rule !== "taunt-near" || !rule.slots.includes(run.slotOf[bot.id] ?? "")) continue;
+        if (def.rule !== "taunt-near" || !rule.slots.includes(run.slotOf[bot.id] ?? "") || !mechanicHolds(world, rule, bot, b)) continue;
         const near = rule.distance ?? 8;
         const close = inWorld(world).filter((u) => {
           if (!u.alive || !def.units.includes(u.kind) || u.target === null) return false;
@@ -1018,7 +1020,7 @@ export const bots: System = (world) => {
     // A tank takes a unit of its kill order that attacks someone who is not a tank: its class taunt
     // within 30 yd, every 8 s (mod-playerbots' tank strategy, "taunt"). The boss is not one of them:
     // the main tank holds him from the pull.
-    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0) && !keepsTaunt(world, module, run, bot, b)) {
+    if (bot.role === "tank" && world.time >= ((bot.ai.tauntReady as number | undefined) ?? 0) && hasHabit(world, "loose-taunt") && !keepsTaunt(world, module, run, bot, b)) {
       const loose = pools.filter(({ rule }) => rule.applies(bot) && !rule.untaunted).flatMap(({ units }) => units)
         .filter((u) => u.alive && !module.harmless?.(bot, u, world) && u.target !== null && world.units[u.target]?.role !== "tank" && dist(u.pos, bot.pos) <= TAUNT_RANGE + u.combatReach + bot.combatReach)
         .sort((x, y) => dist(x.pos, bot.pos) - dist(y.pos, bot.pos) || x.id - y.id)[0];
@@ -1060,7 +1062,7 @@ export const bots: System = (world) => {
     const kills = pools.slice(ownTargets.length);
     if (!chosen && bot.role === "tank" && spells) {
       const stays = world.focus === undefined && bot.id === run.mainTank && b.alive && bot.target === b.id && inReach(bot, b);
-      chosen = stays ? b : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => !module.harmless?.(bot, u, world)));
+      chosen = stays ? b : !hasHabit(world, "loose-first") ? undefined : tankTarget(world, bot, kills.filter(({ rule }) => rule.applies(bot)).flatMap(({ units }) => units).filter((u) => !module.harmless?.(bot, u, world)));
     }
     if (!waits) chosen ??= firstOf(kills);
     // Of several bosses a tank goes on with his own when none is in his reach, not with the one the raid fights: another tank holds that one, and
@@ -1104,9 +1106,9 @@ export const bots: System = (world) => {
         if (!target.alive || restsWeapon(world, bot, target)) stopAttack(bot);
         else if (spells.melee.target !== target.id) startAttack(bot, target.id, world.time);
       }
-      if (bot.role === "tank" && target.alive && runnerTaunts(bot) && !module.targets.some((t) => t.unit === target.kind && t.untaunted) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
+      if (bot.role === "tank" && target.alive && runnerTaunts(bot) && hasHabit(world, "taunt-back") && !(world.playbook?.targets ?? module.targets).some((t) => t.unit === target.kind && t.untaunted) && losesAggro(world, run, bot, target)) tauntBack(world, bot, target);
       // A damage dealer its threat holds back, or that the target is on, drops its threat (threatDrops.ts).
-      if (fighting && target.alive) dropThreat(world, bot, target);
+      if (fighting && target.alive && hasHabit(world, "threat-drop")) dropThreat(world, bot, target);
       continue;
     }
     if (!target.alive || !inReach(bot, target) || silencedModel) continue;

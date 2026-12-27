@@ -5,7 +5,7 @@ import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import type { Placement, Slot, Words } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
 import { raiseSlot, removeSlot, slotUsers } from "./editing.ts";
-import { blessingView, halfMissing, healPoolChoice, removeRule, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
+import { blessingView, halfMissing, healPoolChoice, renameInBuffs, setFocusMagic, setGreater, setHealPoolMember, setJudgement, setSmall, setThreatChoice, setThreatValue,
   shareOfPercent, textsMissing, threatChoice, tidyBuffs } from "./editing.ts";
 import { BLESSING_SPELLS, defaultJudgement, FOCUS_MAGIC, JUDGEMENT_DEBUFFS } from "../engine/character/providers.ts";
 import { BLESSING_BY_NAME, BLESSING_NAMES, focusMagicTargetOf, JUDGEMENT_NAMES } from "../engine/raidChoices.ts";
@@ -17,7 +17,6 @@ import { bossOf } from "../engine/bosses/index.ts";
 import { fillNames } from "../engine/names.ts";
 import { checkValue } from "../engine/recording.ts";
 import { CLASS_ROLES } from "../engine/raid.ts";
-import { CROWD_CONTROL } from "../engine/bots.ts";
 import type { Role } from "../engine/types.ts";
 import { meterParts, meterRows, meterSpellRows, type MeterMode } from "./meter.ts";
 import { CLASS_COLOR } from "../training/Looks.ts";
@@ -28,6 +27,8 @@ import type { RaidMember } from "../engine/raid.ts";
 import { RotationTab } from "./RotationTab.ts";
 import { newOrder, whereNow } from "./NewOrder.ts";
 import { OrderPanel } from "./OrderPanel.ts";
+import { OrderParts, type Fields } from "./OrderParts.ts";
+import { BuiltinPanel } from "./BuiltinPanel.ts";
 import type { Picker } from "./Picker.ts";
 import { Icons } from "./Icons.ts";
 import { namesOf, slotIcon } from "./vocabulary.ts";
@@ -44,6 +45,7 @@ export class Inspector {
   readonly #body: HTMLElement;
   readonly #rotation: RotationTab;
   readonly #order: OrderPanel;
+  readonly #builtin: BuiltinPanel;
   readonly #picker: Picker;
   /** Whether "More settings" of a place is open; kept from group to group. */
   #moreOpen = false;
@@ -53,10 +55,13 @@ export class Inspector {
     this.#editor = editor;
     this.#picker = picker;
     this.#rotation = new RotationTab(editor);
-    this.#order = new OrderPanel(editor, picker, {
+    const fields: Fields = {
       field: (box, label, input) => this.#field(box, label, input), number: (value, set, step) => this.#number(value, set, step),
       select: (options, value, set) => this.#select(options, value, set), words: (box, label, get, set, area) => this.#words(box, label, get, set, area),
-    });
+    };
+    const parts = new OrderParts(editor, picker, fields);
+    this.#order = new OrderPanel(editor, picker, fields, parts);
+    this.#builtin = new BuiltinPanel(editor, picker, fields, parts);
     const l = editor.l;
     root.innerHTML = `<div class="tabs"><button data-tab="order"></button><button data-tab="texts"></button><button data-tab="results"></button><button data-tab="meter"></button><button data-tab="rotation"></button></div><div class="tab-body"></div>`;
     this.#tabs = root.querySelector(".tabs")!;
@@ -214,7 +219,8 @@ export class Inspector {
     if (e.buffs) { this.#renderBuffs(box); return; }
     if (e.threat) { this.#renderThreat(box); return; }
     if (e.member !== null) { this.#renderMember(box); return; }
-    if (e.target !== null) { this.#renderTarget(box); return; }
+    if (e.target !== null) { this.#builtin.target(box, e.target); return; }
+    if (e.habit !== null) { this.#builtin.habit(box, e.habit); return; }
     const own = e.own ? e.book.rules?.find((r) => r.id === e.own) : undefined;
     if (own) {
       this.#order.render(box, own);
@@ -222,7 +228,8 @@ export class Inspector {
       this.renderWhy();
       return;
     }
-    if (e.rule) { this.#renderRule(box); return; }
+    const ready = e.rule ? e.book.mechanics?.find((m) => m.id === e.rule) : undefined;
+    if (ready) { this.#builtin.mechanic(box, ready); return; }
     const phase = e.phase();
     if (!phase) return;
     // Which stage, and its groups to pick from: the group's ring on the map is dragged to its place.
@@ -381,101 +388,6 @@ export class Inspector {
     }
   }
 
-  /** A mechanic rule: what it does, its slots, its difficulty, its name and the note for the player. */
-  #renderRule(box: HTMLElement): void {
-    const e = this.#editor, l = e.l;
-    const rule = e.book.mechanics?.find((m) => m.id === e.rule);
-    if (!rule) return;
-    const head = document.createElement("div"); head.className = "why";
-    head.innerHTML = "<b></b>"; head.querySelector("b")!.textContent = e.ruleLabel(rule.id);
-    box.append(head);
-    const what = document.createElement("div"); what.className = "hint";
-    const def = bossOf(e.book.boss).mechanics[rule.kind];
-    if (!def) throw new Error(`boss module "${e.book.boss}" has no mechanic rule "${rule.kind}"`);
-    what.textContent = fillNames(def.label[e.locale], e.names);
-    box.append(what);
-    const slots = document.createElement("div"); slots.className = "checks-list";
-    for (const slot of e.book.slots) {
-      const label = document.createElement("label");
-      const check = document.createElement("input"); check.type = "checkbox"; check.checked = rule.slots.includes(slot.id);
-      check.addEventListener("change", () => e.edit(() => { rule.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : rule.slots.includes(id))); }));
-      label.append(check, ` ${e.slotLabel(slot.id)}`);
-      slots.append(label);
-    }
-    this.#field(box, l.ruleSlots, slots);
-    this.#field(box, l.ruleDifficulty, this.#select([["", l.bothDifficulties], ["normal", l.normalOnly], ["heroic", l.heroicOnly]], rule.difficulty ?? "",
-      (v) => { if (v) rule.difficulty = v as "normal" | "heroic"; else delete rule.difficulty; }));
-    this.#field(box, l.own.size, this.#select([["", l.own.bothSizes], ["10", l.own.size10], ["25", l.own.size25]], rule.size === undefined ? "" : String(rule.size),
-      (v) => { if (v) rule.size = Number(v) as 10 | 25; else delete rule.size; }));
-    if (def.rule === "taunt-at-stacks")
-      this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 3, (v) => { rule.stacks = Math.max(1, Math.min(20, Math.round(v ?? 3))); }, 1));
-    if (def.rule === "shelter") this.#field(box, l.ruleStacks, this.#number(rule.stacks ?? 2, (v) => { rule.stacks = Math.max(1, Math.min(20, Math.round(v ?? 2))); }, 1));
-    // crowd-control: the class that controls first (bots.ts crowdControl); the classes with a control (bots.ts CROWD_CONTROL) in the raid.
-    if (def.rule === "crowd-control") {
-      const classes = [...new Set(e.raid().map((m) => m.cls))].filter((cls) => CROWD_CONTROL[cls] !== undefined);
-      this.#field(box, l.ruleFirstClass, this.#select([["", l.anyClass], ...classes.map((cls): [string, string] => [cls, e.names.className(cls)])], rule.firstClass ?? "",
-        (v) => { if (v) rule.firstClass = v; else delete rule.firstClass; }));
-    }
-    // gather: each group's place and its slots (gather.ts).
-    if (def.rule === "gather" || def.rule === "stand") {
-      const groups = rule.groups ??= [];
-      groups.forEach((group, i) => {
-        const head = document.createElement("div"); head.className = "why";
-        const title = document.createElement("b"); title.textContent = group.label?.[e.locale] || `${l.gather.group} ${i + 1}`; head.append(title);
-        box.append(head);
-        this.#field(box, "x", this.#number(group.at[0], (v) => { if (v !== undefined) group.at[0] = v; }));
-        this.#field(box, "y", this.#number(group.at[1], (v) => { if (v !== undefined) group.at[1] = v; }));
-        const members = document.createElement("div"); members.className = "checks-list";
-        for (const slot of e.book.slots.filter((s) => rule.slots.includes(s.id))) {
-          const label = document.createElement("label");
-          const check = document.createElement("input"); check.type = "checkbox"; check.checked = group.slots.includes(slot.id);
-          check.addEventListener("change", () => e.edit(() => { group.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : group.slots.includes(id))); }));
-          label.append(check, ` ${e.slotLabel(slot.id)}`);
-          members.append(label);
-        }
-        if (def.rule === "gather") this.#field(box, l.gather.members, members);
-        if (groups.length > 1) {
-          const drop = document.createElement("button"); drop.textContent = l.gather.remove;
-          drop.addEventListener("click", () => e.edit(() => { groups.splice(i, 1); }));
-          box.append(drop);
-        }
-      });
-      const add = document.createElement("button"); add.textContent = l.gather.add;
-      add.addEventListener("click", () => e.edit(() => { groups.push({ at: [...e.book.middle], slots: [] }); }));
-      box.append(add);
-      const shared = document.createElement("div"); shared.className = "hint"; shared.textContent = def.rule === "gather" ? l.gather.hint : l.standHint;
-      box.append(shared);
-    }
-    if (def.rule === "trap") this.#field(box, l.ruleLead, this.#number(rule.lead ?? 5, (v) => { rule.lead = Math.max(0, v ?? 5); }, 1));
-    if (def.rule === "pass") this.#field(box, l.rulePassAfter, this.#number(rule.lead ?? 10, (v) => { rule.lead = Math.max(1, Math.round(v ?? 10)); }, 1));
-    if (def.rule === "taunt-near") this.#field(box, l.ruleDistance, this.#number(rule.distance ?? 8, (v) => { rule.distance = Math.max(0, v ?? 8); }, 1));
-    if (def.rule === "defensive-at-power") {
-      this.#field(box, l.rulePower, this.#number(rule.power ?? 70, (v) => { rule.power = Math.max(0, Math.min(100, Math.round(v ?? 70))); }, 1));
-      this.#field(box, l.buffs.ruleHealth, this.#number(rule.health, (v) => { if (v === undefined) delete rule.health; else rule.health = Math.max(1, Math.min(99, Math.round(v))); }, 1));
-    }
-    const priestRule = def.rule === "power-infusion" || def.rule === "pain-suppression";
-    if (def.rule === "heroism" || def.rule === "divine-sacrifice" || priestRule) {
-      // Its moment (heroism.ts, divineSacrifice.ts, priestRules.ts): at the pull, or at a stage's first moment; from a boss health on (1–99 %,
-      // empty: none).
-      const b = l.buffs;
-      this.#field(box, b.ruleStage, this.#select([["", b.atPull], ...e.book.phases.map((p): [string, string] => [p.id, e.stageLabel(p.id)])], rule.stage ?? "",
-        (v) => { if (v) rule.stage = v; else delete rule.stage; }));
-      this.#field(box, b.ruleHealth, this.#number(rule.health, (v) => { if (v === undefined) delete rule.health; else rule.health = Math.max(1, Math.min(99, Math.round(v))); }, 1));
-      // S7c1: the priest rules' target, the main tank or a slot (its first living member in raid order).
-      if (priestRule)
-        this.#field(box, b.ruleTarget, this.#select([["mainTank", l.healPool.members.mainTank], ...e.book.slots.map((s): [string, string] => [s.id, e.slotLabel(s.id)])],
-          rule.target ?? "mainTank", (v) => { rule.target = v; }));
-      const caster = def.rule === "heroism" ? e.raid().some((m) => m.cls === "shaman")
-        : priestRule ? e.raid().some((m) => m.cls === "priest" && m.role === "healer") : e.raid().some((m) => m.cls === "paladin" && m.role === "tank");
-      const hint = (text: string) => { const note = document.createElement("div"); note.className = "hint"; note.textContent = text; box.append(note); };
-      if (!caster) hint(def.rule === "heroism" ? b.noShaman : priestRule ? b.noPriestHealer : b.noPaladinTank);
-      if (def.rule === "power-infusion") hint(b.modelHaste);
-      const remove = document.createElement("button"); remove.textContent = b.removeRule;
-      remove.addEventListener("click", () => { e.edit(() => removeRule(e.book, rule.id)); e.selectSlot(e.slot); });
-      box.append(remove);
-    }
-  }
-
   /**
    * The raid's buffs the playbook chooses (its `buffs`, src/engine/raidChoices.ts; S5b): the blessings by class with its members under it
    * [Fable, 3 Dec 2026], each paladin's judgement, each mage's Focus Magic target. A select's first entry is mod-playerbots' choice (or the
@@ -560,7 +472,6 @@ export class Inspector {
       (v) => setThreatValue(e.book, { against: v as "victim" | "topTank" })));
   }
 
-  /** An entry of the kill order: whose it is, what it means, its slots, its place in the order. */
   /** A raid member: name, class (ChrClasses.dbc), the roles its class can play, and remove. */
   #renderMember(box: HTMLElement): void {
     const e = this.#editor, l = e.l;
@@ -646,46 +557,6 @@ export class Inspector {
     box.append(table);
     const note = document.createElement("div"); note.className = "hint"; note.textContent = l.sheetNote;
     box.append(note);
-  }
-
-  #renderTarget(box: HTMLElement): void {
-    const e = this.#editor, l = e.l;
-    const index = e.target!;
-    const entry = e.targets()[index];
-    if (!entry) return;
-    const def = bossOf(e.book.boss).units[entry.unit];
-    const head = document.createElement("div"); head.className = "why";
-    head.innerHTML = "<b></b>"; head.querySelector("b")!.textContent = def ? e.names.creature(def.entry) : entry.unit;
-    if (entry.isDefault) head.append(` · ${l.targetDefault}`);
-    box.append(head);
-    const what = document.createElement("div"); what.className = "hint"; what.textContent = l.targetHint;
-    box.append(what);
-    const slots = document.createElement("div"); slots.className = "checks-list";
-    for (const slot of e.book.slots) {
-      const label = document.createElement("label");
-      const check = document.createElement("input"); check.type = "checkbox"; check.checked = entry.slots.includes(slot.id);
-      check.addEventListener("change", () => e.edit(() => {
-        const own = e.ownTargets()[index]!;
-        own.slots = e.book.slots.map((s) => s.id).filter((id) => (id === slot.id ? check.checked : own.slots.includes(id)));
-      }));
-      label.append(check, ` ${e.slotLabel(slot.id)}`);
-      slots.append(label);
-    }
-    this.#field(box, l.targetSlots, slots);
-    this.#field(box, l.targetPick, this.#select([["nearest", l.pickNearest], ["farthest", l.pickFarthest]], entry.pick ?? "nearest",
-      (v) => { const own = e.ownTargets()[index]!; if (v === "farthest") own.pick = "farthest"; else delete own.pick; }));
-    const moves = document.createElement("div"); moves.className = "pair";
-    const count = e.targets().length;
-    for (const [text, to] of [[l.earlier, index - 1], [l.later, index + 1]] as const) {
-      const button = document.createElement("button"); button.textContent = text;
-      button.disabled = to < 0 || to >= count;
-      button.addEventListener("click", () => {
-        e.edit(() => { const own = e.ownTargets(); [own[index], own[to]] = [own[to]!, own[index]!]; });
-        e.selectTarget(to);
-      });
-      moves.append(button);
-    }
-    box.append(moves);
   }
 
   /** The owner's texts: the player's note and the names, or the rule's name and note, in both languages. */

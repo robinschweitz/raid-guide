@@ -20,10 +20,10 @@ const BUSY = 500, GROUP = 1000;
  * Whom this thirsty bot goes to bite: of the living who may still be bitten the first in the order of the rule's slots, there the nearest; no
  * two at the same one. He keeps his choice while it is good. Null: he has no thirst, or nobody is left.
  */
-export function biteTarget(world: World, run: RunState, unit: Unit, slots: readonly string[], def: BiteDef, busy: readonly number[]): Unit | null {
+export function biteTarget(world: World, run: RunState, unit: Unit, slots: readonly string[], def: BiteDef, busy: readonly number[], looks = LOOKS): Unit | null {
   if (!def.thirsts(unit)) { delete unit.ai.bites; delete unit.ai.thirstSince; return null; }
   const since = (unit.ai.thirstSince ??= world.time) as number;
-  if (world.time - since < LOOKS) return null;
+  if (world.time - since < looks) return null;
   const all = inWorld(world).filter((u) => u.kind === "player" && u.alive);
   const taken = new Set(all.filter((u) => u !== unit && def.thirsts(u)).map((u) => u.ai.bites as number | undefined));
   const held = unit.ai.bites === undefined ? undefined : world.units[unit.ai.bites as number];

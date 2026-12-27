@@ -108,6 +108,11 @@ export const councilModule: BossModule = {
     kineticBomb: { entry: 38454, display: 31095, flies: true, auras: [72054], attackable: true, staysDead: false },
   },
   timers: { invocation: EVENT_INVOCATION, bomb: EVENT_KINETIC_BOMB, vortex: EVENT_SHOCK_VORTEX, nucleus: EVENT_SHADOW_RESONANCE, sparks: EVENT_SPARKS, flame: EVENT_FLAME },
+  fixed: [
+    { enGB: "No damage dealer attacks a prince who takes no damage at the time.", deDE: "Kein Schadensausteiler greift einen Prinzen an, der gerade keinen Schaden nimmt." },
+    { enGB: "{unit:38454}: two ranged at a time hit it, and only once it is low.", deDE: "{unit:38454}: Es schlagen immer zwei Fernkämpfer darauf, und erst wenn sie tief ist." },
+    { enGB: "The melee keep out of {spell:71806}.", deDE: "Der Nahkampf bleibt aus {spell:71806} heraus." },
+  ],
   conditionLabels: {
     timers: {
       invocation: { enGB: "{spell:70952}: the next prince", deDE: "{spell:70952}: der nächste Prinz" },

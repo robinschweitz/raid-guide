@@ -8593,3 +8593,38 @@ Owner: the editor is hard to use; creating and changing tactics should be very e
 ## Gaps and not verified
 
 docs/GAPS.md, "The easy editor". Nobody but Claude has used it. In 25-player heroic fights the comparison takes 20 to 35 s.
+
+# Everything the bots do, visible and changeable (27 Dec 2026)
+
+Owner: what is the category "ready-made for this boss"? For really everything one should see how the logic is, also things like killing an add or doing this at that spell; exactly visible in the order, and in theory
+changeable too.
+
+## The decision [I]
+
+- The category held the rules that come from the boss modules' code (mechanics); it showed a name and a few fields, never the logic. It is gone, and so is the separate kill order: both are orders under their moment.
+- Three sorts of built-in behaviour: a **ready-made rule** (when, who, steps with their numbers, further conditions, for some kinds its spells or adds), an **entry of the kill order**, and a **habit** of the raid in every fight
+  (taunting loose adds, leaving burning ground, ...), which can be switched off for a boss. What belongs to the module's code and has no switch is listed as "Built in".
+- The steps are our own words for the code, written by hand and beside each other in both languages; they are not made from the code.
+
+## Built
+
+- **Engine** (src/engine/builtin.ts): `Mechanic` takes `when`, `match`, `values`, `spells`, `units`, `off`; an own rule `off`; an entry of the kill order `when`, `untaunted`, `share`, `difficulty`, `size`, `off`; the playbook
+  `without` (habits). A playbook that names none of it plays as before, and one that names what cannot work is refused by name.
+- **Editor**: builtins.ts (moments, numbers, steps), builtinWords.ts (the words), BuiltinPanel.ts (the panel), OrderParts.ts (when, who and the switch, shared with the owner's own orders). Every order has a switch in the list.
+  "+ New order" offers the boss's ready-made rules under "What?", those of the chosen moment first. What is fixed at a boss is told by his own module (`fixed`).
+- **Found on the way**: the first change of the default kill order lost that the tanks leave an add alone (`untaunted`), so the edit changed more than it said. The kill order's sentence now also says whether the tanks taunt.
+- No playbook was edited.
+
+## Checked
+
+- In the editor, all 13 bosses in one mode each: every row clicked, every ready-made rule of the module added through the dialogue and undone again: no error, no raw name, nothing left changed. At Lady Deathwhisper a number, the
+  switches of a rule and a habit, the kill order's places and undo; at Marrowgar the Bone Spike's entry switched off: at 49 s the spike has 100 % health instead of 3 %.
+- **Do they do anything**: each switch and each number was changed alone and the fight compared with the unchanged one (one seed, ten bosses, over the whole fight where the first 45 to 70 s showed nothing). Most change it.
+  Those that did not, in these fights: habits about loose adds at bosses without any; at the Lich King the interrupt of Soul Rip and the kill order's Spirit Warden and Wicked Spirit; Sindragosa's ice tombs and Halion's adds
+  in the kill order; the council's bomb rule; how early Putricide's group stands together; Festergut's Divine Sacrifice; Marrowgar's far spike (his first 70 s only); and Saurfang's trap and beasts rules in 25N, where the owner's
+  own places go first. Why each of the others did nothing was not looked into.
+- The whole suite: 3949 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The bots' built-in behaviour in the editor". Whether a changed number makes a fight better was not measured. No AzerothCore reference run: nothing about the unchanged fight differs.

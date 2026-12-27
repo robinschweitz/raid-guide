@@ -71,6 +71,9 @@ export const gunshipModule: BossModule = {
     pad: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true },
   },
   timers: { boarders: EVENT_BOARD, mage: EVENT_MAGE },
+  fixed: [
+    { enGB: "Everyone fights what is on their ship: over there the captain, here the enemy ship.", deDE: "Jeder kämpft gegen das, was auf seinem Schiff ist: drüben gegen den Hauptmann, hier gegen das feindliche Schiff." },
+  ],
   conditionLabels: {
     timers: { boarders: { enGB: "The next boarding party", deDE: "Der nächste Entertrupp" }, mage: { enGB: "{unit:37117} (freezes the cannons)", deDE: "{unit:37117} (friert die Kanonen ein)" } },
     counters: { frozen: { enGB: "The cannons are frozen (1) or not (0)", deDE: "Die Kanonen sind eingefroren (1) oder nicht (0)" } },

@@ -6,8 +6,11 @@ import { fillNames } from "../engine/names.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import type { OwnRule, Placement, RuleAction, RuleCondition } from "../engine/playbook.ts";
 import type { Editor } from "./Editor.ts";
-import { insertOwnRule } from "./editing.ts";
-import { actionText, byTime, momentText, spellConditions, whenText } from "./orders.ts";
+import { addDivineSacrificeRule, addHeroismRule, addPriestRule, insertMechanic, insertOwnRule } from "./editing.ts";
+import { COOLDOWNS, kindName, kindsToAdd, mechanicMoment } from "./builtins.ts";
+import { BUILTIN_WORDS } from "./builtinWords.ts";
+import type { MechanicDef } from "../engine/boss.ts";
+import { actionText, byTime, momentOf, momentText, spellConditions, whenText } from "./orders.ts";
 import type { Picker, Tile } from "./Picker.ts";
 import { spellIconKey } from "./pageSpells.ts";
 import { adds, bossSpellIcon, bossSpells, castable, firstTarget, isSign, namesOf, slotIcon, whoText } from "./vocabulary.ts";
@@ -101,12 +104,38 @@ export function newOrder(e: Editor, picker: Picker, slots: readonly string[] = [
         pick: () => { draft.slots = all.filter((id) => (id === s.id ? !draft.slots.includes(id) : draft.slots.includes(id))); who(); } })),
     ] }] });
   };
+  // What is ready-made for this boss, that of the moment chosen first.
+  const ready = (): Tile[] => {
+    const module = bossOf(e.book.boss), at = momentOf(draft).key, here = (kind: string) => mechanicMoment(module, { id: "", kind, slots: [] }).key === at;
+    return kindsToAdd(e.book).sort((a, b) => Number(here(b[0])) - Number(here(a[0]))).map(([kind, def]): Tile => {
+      const text = fillNames(def.label[e.locale], e.names);
+      return { text: kindName(e, def), hint: text, icon: e.icons?.spell(def.rule === "reach" ? def.units[0]! : def.icon), pick: () => add(kind, def) };
+    });
+  };
+  const add = (kind: string, def: MechanicDef) => {
+    picker.close();
+    let id = "";
+    e.edit(() => {
+      id = kind === "heroism" ? addHeroismRule(e.book) : kind === "divine-sacrifice" ? addDivineSacrificeRule(e.book)
+        : kind === "power-infusion" || kind === "pain-suppression" ? addPriestRule(e.book, kind) : insertMechanic(e.book, kind, draft.slots);
+      const rule = e.book.mechanics!.find((m) => m.id === id)!;
+      rule.slots = [...draft.slots];
+      if (def.rule === "gather" || def.rule === "stand") rule.groups = [{ at: whereNow(e, draft.slots), slots: [...draft.slots] }];
+      // The moment it was begun with: its own field where it has one, nothing where it is what sets the rule off anyway, else a further condition.
+      for (const c of draft.when) {
+        if (COOLDOWNS.includes(def.rule) && c.if === "stage") rule.stage = c.stage;
+        else if (COOLDOWNS.includes(def.rule) && c.if === "bossHp" && c.below !== undefined) rule.health = Math.max(1, Math.min(99, Math.round(c.below)));
+        else if (momentOf({ when: [c] }).key !== mechanicMoment(bossOf(e.book.boss), { ...rule, when: [] }).key) (rule.when ??= []).push(c);
+      }
+    });
+    e.selectRule(id);
+  };
   const what = () => picker.ask({ title: w.steps.what, sofar: sofar(), back: slots.length ? when : who, sections: [{ tiles: ACTIONS.filter((k) => k !== "target" || adds(e).length > 0).map((kind): Tile =>
     ({ text: w.whatKinds[kind], hint: w.whatHints[kind], pick: () => {
       // The place starts where the group stands when the order holds.
       if (kind === "move") e.showWhen(draft);
       askAction(e, picker, kind, draft.slots, finish, sofar(), what);
-    } })) }] });
+    } })) }, { title: BUILTIN_WORDS[e.locale].ready, tiles: ready() }] });
   const finish = (act: RuleAction) => {
     picker.close();
     let id = "";
