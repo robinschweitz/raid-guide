@@ -5,10 +5,10 @@ import { addUnit, createWorld, emit, inWorld, type System } from "./world.ts";
 import type { Unit, World } from "./types.ts";
 import { entranceOf, type Playbook } from "./playbook.ts";
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
-import { addThreat, ENGAGE, expireAuras, threatUpdates } from "./combat.ts";
+import { addThreat, aggroRange, ENGAGE, expireAuras, isUnattackable, threatUpdates } from "./combat.ts";
 import { movementWith } from "./movement.ts";
 import { bossOf } from "./bosses/index.ts";
-import { startOf, type BossModule } from "./boss.ts";
+import { isLord, startOf, type BossModule } from "./boss.ts";
 import { beginScene, resting, sceneOf, sceneSystem } from "./scene.ts";
 import { assign, boss, director, newRunState, planFor } from "./director.ts";
 import { bots, TAUNT } from "./bots.ts";
@@ -85,6 +85,21 @@ export interface ScenarioOptions {
 
 const vec = (pair: [number, number]): Vec => ({ x: pair[0], y: pair[1] });
 
+/**
+ * Whether the human has pulled before the timer is up: he struck one of the bosses or walked into his aggro range (Creature::GetAggroRange).
+ * Not while he is still on his way in, cannot be touched (SceneDef.untouchable) or is one who attacks of himself (SceneDef.attacks). [I] Nor by standing where the playbook has him
+ * wait (the owner's places for Lord Marrowgar's tanks are within his range). The bots keep to their places.
+ */
+function pulledEarly(world: World, run: NonNullable<World["run"]>): boolean {
+  const module = bossOf(world.boss!);
+  if (run.start !== "pull" || module.arrival || typeof module.intro === "object" && module.intro.attacks || run.scene && !run.scene.over && sceneOf(world, module, run.scene).untouchable) return false;
+  const human = inWorld(world).find((u) => u.kind === "player" && u.ai.controlled === true);
+  if (!human?.alive || isUnattackable(human)) return false;
+  const spot = run.orders[human.id]?.spot;
+  return inWorld(world).some((u) => isLord(module, u.kind) && u.alive && !u.raidUnit
+    && (u.threat[human.id] !== undefined || dist(human.pos, u.pos) <= aggroRange(u, human) && !(spot && dist(spot, u.pos) <= aggroRange(u, human))));
+}
+
 /** The countdown, the wait for the puller, and the pull at 0. */
 const starter: System = (world) => {
   const run = world.run, b = boss(world);
@@ -92,12 +107,13 @@ const starter: System = (world) => {
   const left = Math.ceil((run.countdownEnd - world.time) / 1000);
   // A talk before the fight goes on through the countdown; only its last seconds are counted.
   if (left > 0 && left !== run.announced && left * 1000 <= startOf(bossOf(world.boss!), run.start).countdown) { run.announced = left; emit(world, { e: "countdown", left }); }
-  if (world.time < run.countdownEnd) return;
+  if (world.time < run.countdownEnd && !pulledEarly(world, run)) return;
   const puller = run.puller === null ? null : world.units[run.puller]!;
   // The taunt waits for a puller still a step short of its spot, for up to 3 s (BeginWhenReady).
   const order = puller ? run.orders[puller.id] : null;
   if (run.start === "pull" && puller && !puller.ai.controlled && order && dist(puller.pos, order.spot) > 2 && run.waited < 3000) { run.waited += world.step; return; }
   run.counting = false;
+  if (world.time < run.countdownEnd) return; // the bosses' own checks find who it was
   // A human puller pulls himself: he attacks, taunts, or walks into the aggro range (marrowgarAI).
   if (!puller || puller.ai.controlled) return;
   // The tank's taunt at the pull; a player without one (a mage pulling the lab's dummy) simply attacks.
@@ -271,7 +287,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
   run.nextTick = 0;
   if (run.scenes && module.intro) {
     beginScene(world, module, "intro", b);
-    run.countdownEnd = world.time + Math.max(startDef.countdown, sceneOf(world, module, run.scene!).length);
+    const scene = sceneOf(world, module, run.scene!);
+    run.countdownEnd = world.time + (scene.attacks ? Math.max(startDef.countdown, scene.length) : scene.length + startDef.countdown);
   }
   return { world, systems: systemsFor(module, { scenes: run.scenes === true }) };
 }

@@ -38,6 +38,8 @@ export const frozenTirion = FROZEN;
 
 export const intro: SceneDef = {
   length: T + 55000,
+  untouchable: true,
+  attacks: true, // EVENT_INTRO_FINISH: SetInCombatWithZone (l.1466)
   actors: [
     { id: "boss", at: THRONE, facing: 0, ways: DOWN.map((to) => ({ from: T + 3000, to, speed: LK_WALK })) },
     {

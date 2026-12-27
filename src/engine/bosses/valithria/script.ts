@@ -487,7 +487,7 @@ function addStep(world: World, boss: Unit, unit: Unit): void {
   // Lay Waste burns on while he holds it, whatever he does.
   if (ai.wasteAt !== undefined) {
     if (!hasAura(unit, S.layWaste)) delete ai.wasteAt;
-    else if (t >= ai.wasteAt) { ai.wasteAt += 2000; const amount = () => roll(world, "layWaste"); for (const p of units(world)) dealDamage(world, unit, p, S.layWasteHit, amount()); }
+    else if (t >= ai.wasteAt) { ai.wasteAt += 2000; emit(world, { e: "spell", unit: unit.id, spell: S.layWasteHit, target: null }); const amount = () => roll(world, "layWaste"); for (const p of units(world)) dealDamage(world, unit, p, S.layWasteHit, amount()); }
   }
   let id = updateVictim(world, unit, false);
   // Whom he went for has died or walked into the dream: AzerothCore's evade ends with him going for the raid again [I].

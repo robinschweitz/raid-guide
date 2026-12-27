@@ -11,7 +11,7 @@ import { addAura, hasAura, removeAura } from "./combat.ts";
 import { stopMoving } from "./movement.ts";
 import { castHooks } from "./spells/hooks.ts";
 import { addUnit, despawn, emit, fightOver, inWorld, type System } from "./world.ts";
-import type { BossModule } from "./boss.ts";
+import { isLord, type BossModule } from "./boss.ts";
 import type { Unit, World } from "./types.ts";
 
 export type Place = readonly [x: number, y: number, z: number];
@@ -54,8 +54,12 @@ export type SceneAct = { at: number } & (
 );
 
 export interface SceneDef {
-  /** ms: an intro ends with the pull; an ending is over when it has run and `done` says so. */
+  /** ms: an intro is over then, the boss stands at his place and the pull timer begins; an ending when it has run and `done` says so. */
   length: number;
+  /** An intro after which he attacks of himself, without waiting for a pull: the timer runs out with the talk. */
+  attacks?: true;
+  /** An intro in which the bosses cannot be attacked: not there yet, lying as dead or immune (UNIT_FLAG_NOT_SELECTABLE, SetImmuneToPC). */
+  untouchable?: true;
   actors: readonly SceneActor[];
   /** In the order of their times. */
   acts: readonly SceneAct[];
@@ -158,9 +162,12 @@ export function endingPlays(world: World, module: BossModule): boolean {
   return run?.scenes === true && module.outro !== undefined && !(run.scene?.which === "outro" && run.scene.over) && fightOver(world) === "boss";
 }
 
+const lords = (world: World, module: BossModule): Unit[] => inWorld(world).filter((u) => isLord(module, u.kind));
+
 export function beginScene(world: World, module: BossModule, which: SceneState["which"], boss: Unit): void {
   const state: SceneState = { which, from: world.time, done: 0, units: {}, start: { at: [boss.pos.x, boss.pos.y, boss.z ?? module.room.floor], facing: boss.facing } };
   world.run!.scene = state;
+  if (which === "intro" && sceneOf(world, module, state).untouchable) for (const u of lords(world, module)) u.ai.nonAttackable = true;
   enter(world, module, state);
 }
 
@@ -236,7 +243,7 @@ export const sceneSystem = (module: BossModule): System => (world) => {
     unit.cast = null;
   }
   while (state.done < scene.acts.length && scene.acts[state.done]!.at <= t) perform(world, state, scene.acts[state.done++]!, boss);
-  const ended = state.which === "intro" ? !run.counting : (t >= scene.length && (scene.done?.(world, boss) ?? true)) || t >= LONGEST;
+  const ended = state.which === "intro" ? !run.counting || !scene.attacks && t >= scene.length && state.done === scene.acts.length : (t >= scene.length && (scene.done?.(world, boss) ?? true)) || t >= LONGEST;
   if (ended) close(world, module, state, boss);
 };
 
@@ -244,6 +251,7 @@ function close(world: World, module: BossModule, state: SceneState, boss: Unit):
   state.over = true;
   delete boss.shows;
   if (state.which === "outro") return;
+  if (sceneOf(world, module, state).untouchable) for (const u of lords(world, module)) delete u.ai.nonAttackable;
   // The people of an ending stay for its last picture; those of an intro leave with the pull.
   for (const actor of sceneOf(world, module, state).actors) {
     const id = state.units[actor.id];

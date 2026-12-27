@@ -410,6 +410,7 @@ function swing(world: World, boss: Unit, target: Unit): void {
       // 2026_07_25_06.sql l.37–40; Unit::IsDamageReducedByArmor, Unit.cpp l.2218); Rising Gods agrees (raw median
       // 6358, up to 11309 with Blood Power).
       const amount = his_(boss, roll(world, "runeLeech")), from = world.events.length;
+      emit(world, { e: "spell", unit: boss.id, spell: S.runeLeech, target: target.id });
       hit(world, boss, target, S.runeLeech, amount, gains(world).runeLeech);
       // The heal (Spell::DoSpellHitOnUnit's health leech, Spell.cpp l.2925–2945): what the victim lost after its taken modifiers and
       // absorbs, capped at its health (GetHealthGain, U l.10815–10840: the damage event's amount), times EffectMultipleValue: 10 in
@@ -424,8 +425,9 @@ function swing(world: World, boss: Unit, target: Unit): void {
   // 4720, median 4381). Raised by Blood Power and Berserk only
   // in heroic (72445, 72446): Rising Gods #17848 and #9029 (the official log's Mark ticks did not grow;
   // AzerothCore would raise them). No Blood Power for it (l.1714, its icon 2731).
-  for (const p of players(world)) {
-    if (!hasAura(p, S.markOfTheFallenChampion)) continue;
+  const marked = players(world).filter((p) => hasAura(p, S.markOfTheFallenChampion));
+  if (marked.length) emit(world, { e: "spell", unit: boss.id, spell: S.markDamage, target: null });
+  for (const p of marked) {
     const amount = roll(world, "markDamage");
     dealDamage(world, boss, p, S.markDamage, isHeroic(world) ? his_(boss, amount) : amount);
   }

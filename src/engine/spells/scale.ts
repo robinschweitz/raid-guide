@@ -19,17 +19,24 @@ import { auraHooks } from "./hooks.ts";
 import { summonCreatureOf, summonStateOf } from "./summonData.ts";
 
 const f = Math.fround;
-/** SPELL_AURA_MOD_SCALE_2 329 (SpellAuraDefines.h). */
-const MOD_SCALE_2 = 329;
+/** SPELL_AURA_MOD_SCALE_2 (SpellAuraDefines.h l.302). */
+const MOD_SCALE_2 = 239;
 /** DEFAULT_WORLD_OBJECT_SIZE, DEFAULT_COMBAT_REACH (ObjectDefines.h l.44–45). */
 export const DEFAULT_WORLD_OBJECT_SIZE = f(0.388999998569489), DEFAULT_COMBAT_REACH = f(1.5);
 
 const scaleEffects = (a: Aura) => (recordOf(a.spell)?.effects ?? []).filter((e) => AURA_EFFECTS.has(e.effect) && (e.aura === AURA.MOD_SCALE || e.aura === MOD_SCALE_2));
 
+/** What a held aura of the spell runner adds to the size, in percent. */
+export function scalePercent(a: Aura): number {
+  let pct = 0;
+  for (const e of scaleEffects(a)) pct += a.amounts?.[e.i] ?? 0;
+  return pct;
+}
+
 /** RecalculateObjectScale's scale of a player (U l.12828–12834): 1 + the held MOD_SCALE amounts in percent, at least 0.1. */
 export function playerScale(unit: Unit): number {
   let pct = 0;
-  for (const a of unit.auras) for (const e of scaleEffects(a)) pct += a.amounts?.[e.i] ?? 0;
+  for (const a of unit.auras) pct += scalePercent(a);
   const scale = f(1 + f(pct / 100));
   return scale > f(0.1) ? scale : f(0.1);
 }
@@ -37,7 +44,7 @@ export function playerScale(unit: Unit): number {
 /** RecalculateObjectScale's scale of a pet or guardian (U l.12828–12834): its native scale + the held MOD_SCALE amounts in percent, at least 0.01. */
 export function petScale(unit: Unit, native: number): number {
   let pct = 0;
-  for (const a of unit.auras) for (const e of scaleEffects(a)) pct += a.amounts?.[e.i] ?? 0;
+  for (const a of unit.auras) pct += scalePercent(a);
   const scale = f(native + f(pct / 100));
   return scale > f(0.01) ? scale : f(0.01);
 }

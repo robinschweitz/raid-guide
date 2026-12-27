@@ -32,6 +32,8 @@ const all = people.slice(1).map((p) => p.id);
 
 export const intro: SceneDef = {
   length: A + 15600,
+  untouchable: true,
+  attacks: true, // EVENT_INTRO_FINISH: he goes for the nearest player (l.1156)
   actors: people,
   acts: [
     { at: 0, who: "muradin", say: 0 },

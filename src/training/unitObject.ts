@@ -29,6 +29,12 @@ export function setAirborne(object: WorldObject, up: boolean): void {
   }
 }
 
+/** Its size (engine/size.ts, OBJECT_FIELD_SCALE_X). `smooth`: it grows and shrinks as the client has it (UnitRenderer.ts); else it has it at once. */
+export function setSize(object: WorldObject, size: number, smooth: boolean): void {
+  object.fields.set(O.OBJECT_FIELD_SCALE_X, new Uint32Array(Float32Array.of(size).buffer)[0]!);
+  object.sizeAtOnce = !smooth;
+}
+
 export const GAMEOBJECT_DISPLAYID = 0x08, GAMEOBJECT_BYTES_1 = 0x11;
 
 /** The engine units' GUIDs in the client's world: a base plus the unit id. */

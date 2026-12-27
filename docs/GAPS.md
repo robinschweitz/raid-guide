@@ -3062,3 +3062,14 @@ Sounds (src/world/Sounds.ts, src/training/soundscape.ts), the talks before the f
   71322 (an evade). 72259 looks as 68981, which is shown. The gunship's 69660 is not shown.
 - **The gunship:** the ranged at the rail shoot the Axethrowers, not the Rocketeers beyond; the place at the rail and who shoots whom are the playbook's (server/playbooks/gunship.json).
 - The scene creatures (Muradin 37200, a marine 37830, Lana'thel 38004, the blood orb 30298, Tirion 38995, Frostmourne's trigger 38584, Terenas 38579, Halion's controller 40146) are not in the export of immunities and combat data: nobody can strike them.
+
+## Sizes, heights and the start after the talk (27 Dec 2026)
+
+- **Sizes** (src/engine/size.ts): the auras with MOD_SCALE of the bosses' fights are drawn with the client's two seconds of growing or shrinking (Wow.exe 0x7441d0, 0x743ec0). A boss's own reach and hitbox do not grow with
+  him, as Creature::SetObjectScale (Creature.cpp l.3591-3608) has it: only Lady Deathwhisper's does.
+- **The Council's bombs and balls:** the bomb's height is the script's, not a physical flight. Raids on Rising Gods keep them up by hitting them, the bots do so too; nobody compared the speed of rise and fall with a recording.
+- **The aggro range before the pull** (src/tactics/aggro.ts, scenario.ts pulledEarly): 23 yd for every boss (level 83 against 80). Bots never pull early. [I] Whoever stands where the playbook has him wait does not pull, although Lord
+  Marrowgar's tanks wait 14 yd from him.
+- After their talk the Council, Halion, Marrowgar and Lady Deathwhisper stand and wait for the pull; the Lich King and Saurfang attack of themselves (boss_the_lich_king.cpp l.1466, boss_deathbringer_saurfang.cpp l.1156).
+- Moonfire's impact covers a large boss's whole surroundings in white light: SpellVisualEffectName 1885 allows a size up to 100, so it is the client's as far as its tables say. Not compared with the native client.
+- Still silent in the stream: 70751 at Valithria was not checked.

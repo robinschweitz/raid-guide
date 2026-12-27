@@ -70,6 +70,8 @@ export interface WorldObject {
    * movement flags): it is not set on the ground below it.
    */
   ungrounded?: boolean;
+  /** A changed OBJECT_FIELD_SCALE_X shows at once, not over the client's 2 s (a jump on the editor's timeline). */
+  sizeAtOnce?: boolean;
   /** A player's movement flags from its last movement packet, and when it came (performance.now()). */
   moveFlags?: number;
   movedAt?: number;

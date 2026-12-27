@@ -463,7 +463,8 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
       }
       if (!move.to || dist(move.to, target.pos) > REPATH) {
         move.to = { ...target.pos };
-        emit(world, { e: "move", unit: unit.id, to: { ...target.pos }, speed: unit.runSpeed });
+        // A flier's way ends at its prey's own height.
+        emit(world, { e: "move", unit: unit.id, to: { ...target.pos }, ...(unit.fly && unit.z !== undefined && target.z !== undefined ? { z: target.z } : {}), speed: unit.runSpeed });
       }
       const left = dist(unit.pos, move.to) - cut;
       // Arrived, but for the rounding of the last step: without it a chaser could stay a hair short, and moving, for good.
@@ -473,7 +474,14 @@ function moveAll(world: World, ground: RoomDef["ground"]): void {
         emit(world, stopEvent(unit));
         continue;
       }
-      unit.pos = moveTowards(unit.pos, move.to, Math.min(unit.runSpeed * pace(unit) * seconds, left));
+      let step = unit.runSpeed * pace(unit) * seconds;
+      if (unit.fly && unit.z !== undefined && target.z !== undefined) {
+        // Straight through the air: down (or up) by as much of the height as of the way.
+        const way = dist(unit.pos, move.to), drop = target.z - unit.z;
+        step = Math.min(step * way / Math.hypot(way, drop), left);
+        unit.z += drop * step / way;
+      }
+      unit.pos = moveTowards(unit.pos, move.to, Math.min(step, left));
       unit.facing = angleTo(unit.pos, target.pos);
     }
     // A walker stands on the floor wherever it is (a flier keeps its height).

@@ -8383,3 +8383,31 @@ docs/GAPS.md, "Sounds, scenes and show spells". Nobody listened to the sounds: w
 ## Gaps and not verified
 
 docs/GAPS.md, "Sounds, scenes and show spells". Nobody listened to it: above 100 % loud moments may distort, how soon was not measured.
+
+# Sizes, heights and pulling after the talk (27 Dec 2026)
+
+Owner: the Council's Kinetic Bombs lie in the floor, the empowered flame does not get smaller as it burns people, other bosses surely have the like; and after a talk the boss should stand there first and be pulled as usual, with his aggro range.
+
+## Built
+
+- **Heights at the Council** (src/engine/bosses/council/script.ts, movement.ts): the bombs fall from 20 yd and rise when hit; the flame balls start 5 yd up and fly down to their prey.
+- **Sizes** (src/engine/size.ts, spells/scale.ts, recording.ts, UnitRenderer.ts): whatever a MOD_SCALE aura makes larger or smaller is drawn so on both pages. The empowered flame starts at twice its size and loses 5 % with each flare; the flares fly at the
+  players. The same rule covers Festergut (20 % a breath), Saurfang's Blood Power and Frenzy, the prince with the orb, the Blood-Queen's biters, the Deformed Fanatic, the gas cloud's prey, the gunship's crew, the Lich King's Harvested Soul, Bloodlust and more.
+  The aura id 239 was read as 329 before.
+- **Bursts and missiles that were never shown:** Rotface's Slime Spray and ooze pulses, Vile Gas, Valithria's 69326, the marks of Saurfang, the Abomination's slash, the Bone Spike's impale.
+- **The start:** after the talk the Council and Halion stand there, then the pull timer runs; whoever plays himself pulls earlier by striking or by walking into the aggro range (23 yd). Lady Deathwhisper can be pulled into her sermon. The Lich King and Saurfang
+  attack of themselves after their talk. The editor's maps draw the aggro range as a dashed circle until the pull.
+- **Playbooks:** the Council's waiting places moved outside the aggro range (server/playbooks/council.json, stage countdown). Casters who move up before the pull (Halion, Putricide) now stop outside it (director.ts inWorkingRange).
+
+## Checked
+
+- The Council on seeds 1 to 6: 10N, 25N, 25H 6 of 6, 10H 5 of 6. Seeds 1 and 2 of Festergut, Rotface, Putricide, Valithria, Halion 10N, Saurfang and Deathwhisper 10H: all won; the Lich King 10N 1 of 2. No comparison with the state before on the same seeds.
+- The 36 reference runs: all changed, only by the new frame field `size` and the Bone Spike's new cast event 69062. Without these two, events, frames and summaries equal those of 8bb059a in all 36. Rewritten.
+- New tests: engine-size (sizes, the client's two seconds, the bombs' height, the shrinking flame, the waiting places), two more in engine-scenes (the pull after the talk, the early pull).
+- Looked at in the editor: the Council (bombs, flame, flares, the range on the 2D map), Halion (the range in 3D), Festergut growing, Rotface's spray. On the training page as a mage at the Council: the talk skipped, the princes standing, the timer, the pull by walking in.
+- The whole suite: 3875 tests pass, none fails, 3 skipped, 1 todo. The first full run failed two: a paladin test, whose cause (a pull too early at
+  bosses that attack of themselves) was fixed, and the golden hashes, rewritten after the proof above.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Sizes, heights and the start after the talk". No AzerothCore reference run. Saurfang's growth was read from the data (twice his size at the end), his picture was hidden behind a wall in the view tried. The sizes at Putricide, the Lich King, the gunship and Lana'thel were not looked at.

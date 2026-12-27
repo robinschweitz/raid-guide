@@ -267,6 +267,7 @@ function boneSpikes(world: World, boss: Unit): void {
     dist(p.pos, boss.pos) < 150 && !hasAura(p, S.impaled) && p.id !== victimId && !ai.lastSliceTargets.includes(p.id));
   const count = is25(world) ? 3 : 1;
   for (const target of shuffle(world.rng, valid).slice(0, count)) {
+    emit(world, { e: "spell", unit: target.id, spell: S.impale, target: target.id }); // he casts it himself (boss_lord_marrowgar.cpp l.566)
     dealDamage(world, boss, target, S.impale, 9000);
     if (!target.alive) continue;
     addAura(world, target, S.impaled, Infinity, boss);

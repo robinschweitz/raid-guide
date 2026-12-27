@@ -704,7 +704,7 @@ export const abominationAI: System = (world) => {
   if (beast.move.kind !== "none") stopMoving(world, beast);
   beast.facing = angleTo(beast.pos, target.pos);
   const d = PUTRICIDE.abomination, hit = () => rollWeapon(world.rng, { base: d.weapon.base, attackPower: d.weapon.attackPower, attackTime: d.attackTime, damageModifier: d.damageModifier[world.difficulty] }) * ARMOR;
-  if (act) { ai.ready = t + 1000; applyDamage(world, beast, target, S.mutatedSlash, hit()); }
+  if (act) { ai.ready = t + 1000; emit(world, { e: "spell", unit: beast.id, spell: S.mutatedSlash, target: target.id }); applyDamage(world, beast, target, S.mutatedSlash, hit()); }
   if (target.alive && t >= ai.nextSwing) { ai.nextSwing = t + d.attackTime; applyDamage(world, beast, target, 0, hit()); }
 };
 

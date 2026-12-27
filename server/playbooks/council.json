@@ -146,41 +146,57 @@
       },
       "places": {
         "mt": {
-          "mode": "pull",
+          "mode": "fixed",
           "notes": {
             "enGB": "Just outside their aggro range; run in at 0.",
             "deDE": "Knapp außerhalb ihrer Aggro-Reichweite; lauf bei 0 hinein."
-          }
+          },
+          "at": [
+            4656,
+            2769
+          ]
         },
         "ot": {
           "mode": "fixed",
           "at": [
-            4655,
-            2772
+            4654,
+            2773
           ]
         },
         "melee": {
           "mode": "fixed",
           "at": [
-            4650,
-            2764
+            4653,
+            2765
           ]
         },
         "ranged": {
-          "mode": "same-phase",
-          "phase": "normal"
+          "mode": "fixed",
+          "at": [
+            4650,
+            2761
+          ]
         },
         "healers": {
-          "mode": "same-phase",
-          "phase": "normal"
+          "mode": "fixed",
+          "at": [
+            4650,
+            2777
+          ]
         },
         "hunters": {
-          "mode": "same-phase",
-          "phase": "normal"
+          "mode": "fixed",
+          "at": [
+            4647,
+            2769
+          ]
         },
         "tank-healer": {
-          "mode": "same-phase",
-          "phase": "normal"
+          "mode": "fixed",
+          "at": [
+            4651,
+            2772
+          ]
         }
       }
     },

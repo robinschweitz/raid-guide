@@ -57,6 +57,7 @@ export const COUNCIL = {
     ballBursts: 55947,          // Flame Sphere Death Effect: only a look (l.1300)
     flames: 71393,              // 15 yd where the ball reaches its prey
     empoweredFlare: 71708,      // the Ball of Inferno Flame on its way: every 0.2 s within 10 yd
+    sphereSpawn: 55891,         // on a new ball for 1 s: -99 % size
     infernoStacks: 71756,       // on the ball: 20; each flare that hits takes one away; its Flames +5 % and +3520 a stack
     // Valanar
     kineticBombTarget: 72053,
@@ -76,7 +77,7 @@ export const COUNCIL = {
   /** 38369: basehp2 13481 of level 82 x 7.41785; run 7 x 1.42857; CombatReach 3.75. */
   nucleus: { level: 82, health: 13481 * 7.41785, runSpeed: 7 * 1.42857, combatReach: 3.75, near: 15, decay: 4000 },
   /** 38332 and 38451: run 7 x 1.57143, CombatReach 1. */
-  ball: { level: 82, health: 13481, runSpeed: 7 * 1.57143, combatReach: 1, flames: 15, flare: 10, stacks: 20 },
+  ball: { level: 82, health: 13481, runSpeed: 7 * 1.57143, combatReach: 1, flames: 15, flare: 10, stacks: 20, above: 5 },
   /**
    * 38454: it starts 20 yd above the floor (spell_valanar_kinetic_bomb) and falls at its walk speed, 2.5 x 0.8; a hit sends it up at its run
    * speed, 7 x 0.28571, for 3 s (EVENT_CONTINUE_FALLING, renewed by every hit); gone after a minute.
@@ -139,7 +140,7 @@ interface CouncilState {
   prisonAt: number;
 }
 /** The two other princes, the nuclei, the balls and the bombs. */
-interface PartState { script: "council"; keepers?: number[]; timers?: Timer[]; decayAt?: number; resistAt?: number; prey?: number; startAt?: number; flareAt?: number; goneAt?: number; height?: number; risesUntil?: number; dueAt?: number; tickAt?: number }
+interface PartState { script: "council"; keepers?: number[]; timers?: Timer[]; decayAt?: number; resistAt?: number; prey?: number; startAt?: number; flareAt?: number; goneAt?: number; height?: number; floor?: number; rising?: boolean; risesUntil?: number; dueAt?: number; tickAt?: number }
 
 export const valanar = (world: World): Unit | undefined => inWorld(world).find((u) => u.kind === "boss" && u.ai.script === "council");
 const council = (boss: Unit): CouncilState => boss.ai as unknown as CouncilState;
@@ -243,8 +244,11 @@ function summonBall(world: World, taldaram: Unit, inferno: boolean): void {
   const b = COUNCIL.ball;
   const ball = addUnit(world, {
     kind: inferno ? "infernoBall" : "flameBall", name: inferno ? "Ball of Inferno Flame" : "Ball of Flame", level: b.level, pos: offset(taldaram.pos, taldaram.facing, 2), facing: taldaram.facing,
-    z: taldaram.z ?? COUNCIL.z, combatReach: b.combatReach, runSpeed: b.runSpeed, maxHp: b.health, summoner: taldaram.id, ai: { script: "council", goneAt: world.time + 60000 } as unknown as Unit["ai"],
+    // 5 yd over the floor (NearTeleportTo in its constructor, l.1274); from there it flies down to its prey (SetCanFly, l.1335).
+    z: (taldaram.z ?? COUNCIL.z) + b.above, combatReach: b.combatReach, runSpeed: b.runSpeed, maxHp: b.health, summoner: taldaram.id, ai: { script: "council", goneAt: world.time + 60000 } as unknown as Unit["ai"],
   });
+  ball.fly = true;
+  addAura(world, ball, S.sphereSpawn, 1000, ball); // creature_template_addon: a spark at first
   const far = players(world).filter((p) => taldaram.threat[p.id] !== undefined && dist(p.pos, taldaram.pos) >= 10 + p.combatReach + taldaram.combatReach);
   const prey = far.length ? pick(world.rng, far) : randomTarget(world, taldaram);
   if (prey) part(ball).prey = prey.id;
@@ -326,8 +330,11 @@ function finishCast(world: World, unit: Unit, spell: number, targetId: number | 
   } else if (spell === S.kineticBombTarget && target) {
     // spell_valanar_kinetic_bomb_summon: 6 yd from the player towards him.
     const b = COUNCIL.bomb, pos = offset(target.pos, angleTo(target.pos, unit.pos), 6);
-    addUnit(world, { kind: "kineticBomb", name: "Kinetic Bomb", level: b.level, pos, facing: 0, z: ground(pos.x, pos.y, COUNCIL.z) ?? target.z ?? COUNCIL.z, combatReach: b.combatReach, runSpeed: 0,
-      maxHp: b.health, summoner: unit.id, ai: { script: "council", height: b.start, goneAt: world.time + b.life, tickAt: world.time + 1500 } as unknown as Unit["ai"] });
+    const floor = ground(pos.x, pos.y, COUNCIL.z) ?? target.z ?? COUNCIL.z;
+    const bomb = addUnit(world, { kind: "kineticBomb", name: "Kinetic Bomb", level: b.level, pos, facing: 0, z: floor + b.start, combatReach: b.combatReach, runSpeed: 0,
+      maxHp: b.health, summoner: unit.id, ai: { script: "council", height: b.start, floor, goneAt: world.time + b.life, tickAt: world.time + 1500 } as unknown as Unit["ai"] });
+    bomb.fly = true;
+    emit(world, { e: "move", unit: bomb.id, to: { ...pos }, z: floor, speed: b.fall });
   } else if (spell === S.shockVortex && target) {
     const v = COUNCIL.vortex;
     ai.vortices.push({ id: 1_000_000 + ai.thrown++, x: target.pos.x, y: target.pos.y, next: world.time + v.arms + v.every, until: world.time + v.life });
@@ -335,6 +342,8 @@ function finishCast(world: World, unit: Unit, spell: number, targetId: number | 
     const near = players(world).filter((p) => dist(p.pos, unit.pos) <= COUNCIL.empoweredVortex.near);
     const places = near.map((p) => ({ p, at: { ...p.pos } }));
     for (const p of near) dealDamage(world, unit, p, S.empoweredShockVortex, roll(world, "empoweredVortex"));
+    // 72039's effect 1 has each of them cast 72038 (SPELL_EFFECT_FORCE_CAST).
+    for (const { p } of places) emit(world, { e: "spell", unit: p.id, spell: S.empoweredShockVortexHit, target: null });
     for (const { p, at } of places) hits(at, COUNCIL.empoweredVortex.radius, S.empoweredShockVortexHit, () => roll(world, "empoweredVortexHit"), p);
   } else if (spell === S.conjureFlame || spell === S.conjureEmpoweredFlame) {
     // ACTION_FLAME_BALL_CHASE to every ball that is not yet after somebody.
@@ -442,6 +451,8 @@ function ball(world: World, unit: Unit): void {
     ai.flareAt! += 200;
     const near = players(world).filter((p) => dist(p.pos, unit.pos) <= d.flare);
     for (const p of risingGods(world) && near.length ? [near[Math.floor(roll01(world.rng) * near.length)]!] : near) {
+      // 71709's tick casts 71708: a small flame flies to him (Speed 20).
+      emit(world, { e: "spell", unit: unit.id, spell: S.empoweredFlare, target: p.id });
       dealDamage(world, unit, p, S.empoweredFlare, roll(world, "flare"));
       const left = stacksOf(unit, S.infernoStacks) - 1;
       const aura = unit.auras.find((a) => a.spell === S.infernoStacks);
@@ -470,6 +481,12 @@ function bomb(world: World, unit: Unit): void {
   else if (!ai.keepers || !ai.keepers.some((id) => world.units[id]!.alive)) ai.keepers = players(world).filter((p) => p.role === "ranged" || p.role === "hunter")
     .sort((x, y) => dist(x.pos, unit.pos) - dist(y.pos, unit.pos) || x.id - y.id).slice(0, KEEPERS).map((p) => p.id);
   ai.height = Math.max(0, ai.height! + (rising ? b.rise : -b.fall) * (world.step / 1000));
+  unit.z = ai.floor! + ai.height;
+  // MoveCharge up to 60 yd above where it was hit, and down again (l.1422, l.1441).
+  if (rising !== (ai.rising ?? false)) {
+    ai.rising = rising;
+    emit(world, { e: "move", unit: unit.id, to: { ...unit.pos }, z: rising ? unit.z + 60 : ai.floor!, speed: rising ? b.rise : b.fall });
+  }
   if (t < ai.tickAt!) return;
   ai.tickAt! += 1500;
   if (ai.height > 1) return;

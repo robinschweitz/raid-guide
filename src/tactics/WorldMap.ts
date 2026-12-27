@@ -199,9 +199,9 @@ export class WorldMap {
   showTop(view: MapView): void { this.#top = view; }
 
   /** What stands about at this moment (training/props.ts). */
-  showProps(...[module, marks, states, realm]: [BossModule, readonly Mark[], readonly number[] | undefined, RealmDef | undefined]): void {
+  showProps(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, realm: RealmDef | undefined, playing: boolean): void {
     const before = this.props.buildings();
-    this.props.update(module, marks, states, this.units.ground, realm);
+    this.props.update(module, marks, states, this.units.ground, realm, playing);
     if (this.props.buildings() !== before) this.view.setBuildings(this.props.buildings());
   }
 

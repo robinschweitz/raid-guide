@@ -13,7 +13,8 @@ import type { StreamEvent } from "../engine/stream.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import { makePath, currentPosition } from "../world/ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
-import { GUID_BASE, airborne, createUnitObject, setAirborne } from "./unitObject.ts";
+import { GUID_BASE, airborne, createUnitObject, setAirborne, setSize } from "./unitObject.ts";
+import { sizeOf } from "../engine/size.ts";
 import { unitDef } from "../engine/units.ts";
 import { companionEntry, isCompanion } from "../engine/companions.ts";
 import { companionDef, wearsOwner } from "./companions.ts";
@@ -56,6 +57,7 @@ export class Adapter {
       object.fields.set(F.UNIT_FIELD_TARGET, Number(target & 0xffffffffn));
       object.fields.set(F.UNIT_FIELD_TARGET + 1, Number(target >> 32n));
       object.fields.set(F.UNIT_FIELD_FLAGS, world.combatStart !== null && unit.alive ? IN_COMBAT : 0);
+      setSize(object, sizeOf(unit, unitDef(world, unit)?.auras), true);
       dress(object, unit.shows);
       if (unit.id !== this.controlled) setAirborne(object, unit.alive && (unitDef(world, unit)?.flies === true || airborne(unit.z, this.ground(unit.pos.x, unit.pos.y))));
       if (object.path && unit.id !== this.controlled) this.#repace(unit, object, now);

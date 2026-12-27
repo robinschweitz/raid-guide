@@ -54,8 +54,8 @@ export interface PageData {
   world?(canvas: HTMLCanvasElement): Promise<WorldMap>;
   /** The game's icons (boss mark, spikes, classes, roles), once loaded. */
   icons?: Promise<Icons>;
-  /** The selection circles' radii (yd) by unit kind, from the client's model tables. */
-  selection?: Promise<Record<string, number>>;
+  /** The selection circles' radii (yd) by unit kind and its size, from the client's model tables. */
+  selection?: Promise<Record<string, (size: number) => number>>;
 }
 
 export const STAGE_COLORS = ["#4c78a8", "#e45756", "#f58518", "#54a24b", "#b279a2", "#72b7b2", "#eeca3b", "#9d755d", "#ff9da6"];

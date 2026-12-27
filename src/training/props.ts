@@ -9,7 +9,7 @@ import type { Link as VisualLink } from "../world/SpellVisuals.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import { TYPE_ID } from "../world/WorldState.ts";
 import { arm } from "./creatureWeapons.ts";
-import { airborne, GUID_BASE, GAMEOBJECT_BYTES_1, GAMEOBJECT_DISPLAYID, setAirborne } from "./unitObject.ts";
+import { airborne, GUID_BASE, GAMEOBJECT_BYTES_1, GAMEOBJECT_DISPLAYID, setAirborne, setSize } from "./unitObject.ts";
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
 
 /** The zones' ground effects, the props and the room's objects, each apart from the units (GUID_BASE 0x1000). */
@@ -24,7 +24,6 @@ export const linkGuids = (links: readonly Link[]): VisualLink[] => links.map((li
 type ZoneMark = Extract<Mark, { kind: "zone" }>;
 type Building = NonNullable<RoomDef["buildings"]>[number];
 
-const bits = (value: number): number => new Uint32Array(Float32Array.of(value).buffer)[0]!;
 
 /** Whether something in these phases, at this place, is seen in this realm (absent: the room's own, the ordinary phase). */
 export function inRealm(realm: RealmDef | undefined, realms: readonly RealmDef[] | undefined, phase: number | undefined, x: number, y: number): boolean {
@@ -45,8 +44,12 @@ export class Props {
   #buildings: readonly Building[] = [];
   #buildingsKey = "";
 
+  /** Whether a changed size shows over the client's 2 s (UnitRenderer.ts): not while the editor stands. */
+  #smooth = true;
+
   /** Takes the moment: the marks, the objects' states (the frame's or the live world's), and the floor's height under a point. */
-  update(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, ground: (x: number, y: number) => number, realm?: RealmDef): void {
+  update(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, ground: (x: number, y: number) => number, realm?: RealmDef, smooth = true): void {
+    this.#smooth = smooth;
     this.#shown = [];
     this.#auras = [];
     this.#areas = [];
@@ -95,7 +98,7 @@ export class Props {
     }
     object.position = position;
     object.fields.set(type === TYPE_ID.unit ? F.UNIT_FIELD_DISPLAYID : GAMEOBJECT_DISPLAYID, display);
-    object.fields.set(O.OBJECT_FIELD_SCALE_X, bits(size));
+    setSize(object, size, this.#smooth);
     this.#shown.push(object);
     return object;
   }

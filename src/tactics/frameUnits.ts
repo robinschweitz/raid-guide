@@ -25,6 +25,8 @@ export interface UnitAt {
   y: number;
   /** Its height, when the recording has one for it (interpolated). */
   z?: number;
+  /** How large it is (engine/size.ts); 1: as its display. */
+  size: number;
   /** The phases it is in, when not the ordinary one. */
   phase?: number;
   facing: number;
@@ -83,7 +85,7 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f,
       ...(u.z !== undefined && v.z !== undefined ? { z: u.z + (v.z - u.z) * f } : {}),
       ...(now.phase !== undefined ? { phase: now.phase } : {}),
-      facing: turn(u.facing, v.facing, f),
+      facing: turn(u.facing, v.facing, f), size: now.size ?? 1,
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
       hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: def?.auras ? [...def.auras, ...now.auras] : now.auras, auraEnds: now.auraEnds,
       untinted: untinted(def?.entry), ...(now.shows ? { shows: now.shows } : {}),

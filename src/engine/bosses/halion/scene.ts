@@ -10,7 +10,8 @@ const HOME: Place = [3156, 533.811, 72.9882];
 const HIDDEN: Place = [3156, 533.811, -400];
 
 export const intro: SceneDef = {
-  length: 26500,
+  length: 17000,
+  untouchable: true,
   actors: [
     { id: "boss", at: HIDDEN, facing: 3.15905, ways: [{ from: 16500, to: HOME, speed: 1e6, glides: true }] },
     { id: "controller", kind: "controller", at: HOME, facing: 0 },

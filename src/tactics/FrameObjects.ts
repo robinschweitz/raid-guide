@@ -6,7 +6,7 @@
 
 import type { WorldObject } from "../world/WorldState.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
-import { airborne, createUnitObject, GUID_BASE, setAirborne } from "../training/unitObject.ts";
+import { airborne, createUnitObject, GUID_BASE, setAirborne, setSize } from "../training/unitObject.ts";
 import { dress } from "../training/gestures.ts";
 import type { GearTier } from "../training/Gear.ts";
 import type { UnitAt } from "./frameUnits.ts";
@@ -62,6 +62,7 @@ export class FrameObjects {
       object.fields.set(F.UNIT_FIELD_HEALTH, u.alive ? Math.max(1, Math.round(u.hp)) : 0);
       object.fields.set(F.UNIT_FIELD_MAXHEALTH, Math.round(u.maxHp));
       object.fields.set(F.UNIT_FIELD_FLAGS, engaged && u.alive ? IN_COMBAT : 0);
+      setSize(object, u.size, playing);
       dress(object, u.shows);
       this.#shown.add(u.id);
     }

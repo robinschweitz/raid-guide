@@ -7,7 +7,8 @@ const FEIGN = 71598, ORB = 70934;
 const PRINCES = ["boss", "keleseth", "taldaram"] as const;
 
 export const intro: SceneDef = {
-  length: 24000,
+  length: 22000,
+  untouchable: true,
   actors: [
     // creature guid 201252; introFinalPos.
     { id: "queen", kind: "queen", at: [4686.46, 2769.38, 377.477], facing: Math.PI, leaves: 21500, ways: [{ from: 14000, to: [4660.49, 2769.2, 430], speed: 8, glides: true }] },

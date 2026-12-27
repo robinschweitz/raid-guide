@@ -279,6 +279,8 @@ function hazards(world: World, boss: Unit): void {
 
   if (ai.spray?.next != null && t >= ai.spray.next) {
     ai.spray.next += 1000;
+    // 69508's tick casts 69507: slime flies to everyone it meets (Speed 20).
+    emit(world, { e: "spell", unit: boss.id, spell: S.slimeSprayHit, target: null });
     for (const p of players(world)) if (inSpray(boss, ai.spray.facing, p.pos)) dealDamage(world, boss, p, S.slimeSprayHit, roll(world, "slimeSpray"));
   }
   for (const flood of ai.floods) {
@@ -325,6 +327,7 @@ function hazards(world: World, boss: Unit): void {
     dot.left--;
     if (!p.alive || !hasAura(p, S.vileGas) && dot.left > 0) { dot.left = 0; continue; }
     dealDamage(world, boss, p, S.vileGas, roll(world, "vileGas"), { tick: true });
+    emit(world, { e: "spell", unit: p.id, spell: S.vileGasSpew, target: null });
     for (const other of players(world)) if (other !== p && dist(other.pos, p.pos) <= ROTFACE.vileGasRadius) dealDamage(world, boss, other, S.vileGasSpew, roll(world, "vileGasSpew"));
   }
   ai.vile = ai.vile.filter((d) => d.left > 0 && world.units[d.target]!.alive);
@@ -438,6 +441,7 @@ export const oozesAI: System = (world) => {
     if (ai.goneAt !== undefined) { if (t >= ai.goneAt) despawn(world, ooze); continue; }
     if (t >= ai.nextPulse) {
       ai.nextPulse += 2000;
+      emit(world, { e: "spell", unit: ooze.id, spell: big ? S.radiatingHit : S.weakRadiatingHit, target: null });
       for (const p of players(world)) if (dist(p.pos, ooze.pos) <= ROTFACE.radiatingRadius)
         dealDamage(world, ooze, p, big ? S.radiatingHit : S.weakRadiatingHit, roll(world, big ? "radiating" : "weakRadiating") * factor);
     }

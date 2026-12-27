@@ -13,6 +13,7 @@
 //   the dashed selection circles; over the picture (this overlay canvas): the handles, the entrance's
 //   name, the selected group's names, which ground marks behind the boss would hide.
 
+import { aggroRings } from "./aggro.ts";
 import type { GroundMark, Rgba } from "../world3d/GroundMarks.ts";
 import { invert } from "../world3d/Matrix.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
@@ -33,6 +34,8 @@ import { ADD_BAR_HEIGHT, percent, recordingDef } from "./overhead.ts";
 export interface Map3DOptions {
   middle: MapPoint;
   entranceLabel: string;
+  /** The aggro range's name on the map (aggro.ts). */
+  aggroLabel: string;
   slotColor(slot: string | null): string;
   /** The names of the spells an enemy's cast bar shows. */
   spellNames: ReadonlyMap<number, string>;
@@ -57,7 +60,7 @@ export class Map3D implements MapSurface {
   onDrag: ((to: MapPoint, done: boolean, grip: Grip) => void) | undefined;
   onPick: ((slot: string) => void) | undefined;
   icons: Icons | undefined;
-  selection: Record<string, number> | undefined;
+  selection: Record<string, (size: number) => number> | undefined;
 
   constructor(overlay: HTMLCanvasElement, world: WorldMap, options: Map3DOptions) {
     this.overlay = overlay;
@@ -140,6 +143,7 @@ export class Map3D implements MapSurface {
     if (!frame) return marks;
     // One in the air (a dream cloud) has no ring on the floor: the overlay draws it at its height.
     for (const z of frame.marks) if (z.kind === "zone" && z.z === undefined && !z.bare) marks.push({ kind: "ring", x: z.x, y: z.y, z: probe, radius: z.radius, color: [0.47, 0.78, 1, 0.9], fill: [0.31, 0.63, 1, 0.22] });
+    for (const a of aggroRings(m)) marks.push(...dashedCircle(a.x, a.y, a.radius, probe, [1, 0.78, 0.31, 0.95], 48, 0.2));
     for (const u of frame.units) {
       const order = frame.orders[u.id];
       if (u.kind !== "player" || !u.alive || !order || u.slot !== m.selectedSlot) continue;
@@ -152,7 +156,7 @@ export class Map3D implements MapSurface {
     if (sel) {
       const red: Rgba = [1, 0.18, 0.18, 0.95];
       for (const u of frame.units) {
-        const radius = sel[u.kind];
+        const radius = sel[u.kind]?.(u.size ?? 1);
         if (!u.alive || radius === undefined) continue;
         marks.push(...(u.kind === "boss" ? dashedCircle(u.x, u.y, radius, probe, red, 48, 0.3) : dashedCircle(u.x, u.y, radius, probe, red, 16, 0.15)));
       }
@@ -264,6 +268,13 @@ export class Map3D implements MapSurface {
       g.font = `bold ${px(11)}px system-ui, sans-serif`; g.textAlign = "center";
       g.fillStyle = "#000"; g.fillText(o.entranceLabel, e.x + px(1), e.y + r + px(14));
       g.fillStyle = "#ffd27a"; g.fillText(o.entranceLabel, e.x, e.y + r + px(13));
+      g.textAlign = "start";
+    }
+    const aggro = aggroRings(m)[0], at = aggro && this.#toScreen({ x: aggro.x, y: aggro.y - aggro.radius }, floor);
+    if (at) {
+      g.font = `bold ${px(11)}px system-ui, sans-serif`; g.textAlign = "center";
+      g.fillStyle = "#000"; g.fillText(o.aggroLabel, at.x + px(1), at.y + px(15));
+      g.fillStyle = "#ffd27a"; g.fillText(o.aggroLabel, at.x, at.y + px(14));
       g.textAlign = "start";
     }
     // Marks in the air: a ring at their height, for what is in this place of the fight.

@@ -7,7 +7,7 @@
 //           (0x71ed80 through 0x717a20: CreatureDisplayInfo field 1 → CreatureModelData);
 //   half  = half the box's diagonal across the ground: sqrt(width² + depth²) × 0.5 (0x9e2ec4);
 //   f     = half × the unit's scale (its vtable +0x7c, 0x71c0e0: the model scale of 0x71c110 times
-//           OBJECT_FIELD_SCALE_X; a further factor at +0x990, used when +0x98c is set, is not traced);
+//           OBJECT_FIELD_SCALE_X; the further factor at +0x990, used when +0x98c is set, is a mount's, 0x73d5d0);
 //   r     = sqrt(f), plus (f − 5)² × 0.06 when f > 5 (0x9ebf34, 0xa34c50);
 //   r is at most 10 yards (0x9e30cc); a box with no width and no depth (both under 2^−22, 0x9ea27c)
 //   gives 1.2 yards (0xa34c54).

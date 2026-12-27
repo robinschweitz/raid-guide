@@ -3,6 +3,7 @@
 // rings, Coldflame, Bone Storm's charge, a handle for the selected slot's spot and one for the
 // entrance (where the raid waits before the pull) to drag.
 
+import { aggroRings } from "./aggro.ts";
 import type { Frame } from "../engine/recording.ts";
 import { Icons } from "./Icons.ts";
 import { castsAt } from "./casts.ts";
@@ -22,6 +23,8 @@ export interface MapOptions {
   middle: MapPoint;
   /** The entrance handle's name on the map. */
   entranceLabel: string;
+  /** The aggro range's name on the map (aggro.ts). */
+  aggroLabel: string;
   /** The room's lines (RoomDef.lines), dashed in amber. */
   lines: readonly { from: MapPoint; to: MapPoint }[];
 
@@ -48,7 +51,7 @@ export class MapCanvas implements MapSurface {
   /** The game's icons once loaded: the boss's skull, the spikes', the players' classes. */
   icons: Icons | undefined;
   /** The selection circles' radii (yd), once known. */
-  selection: Record<string, number> | undefined;
+  selection: Record<string, (size: number) => number> | undefined;
   /** The area shown changed (centre, canvas pixels per yard, size): the room layer under it follows. */
   onView: ((view: { center: MapPoint; scale: number; width: number; height: number }) => void) | undefined;
   /** A unit was clicked: its slot. */
@@ -283,6 +286,18 @@ export class MapCanvas implements MapSurface {
 
     for (const m of frame.marks) if (m.kind === "zone" && !m.bare) ring(m, m.radius * s, "rgba(120, 200, 255, 0.85)", "rgba(80, 160, 255, 0.25)");
 
+    aggroRings(this.#state).forEach((a, i) => {
+      g.setLineDash([px(7), px(5)]);
+      ring(a, a.radius * s, "rgba(255, 200, 80, 0.95)");
+      g.setLineDash([]);
+      if (i > 0) return;
+      const at = this.toScreen({ x: a.x, y: a.y - a.radius });
+      g.font = `bold ${px(11)}px system-ui, sans-serif`; g.textAlign = "center";
+      g.fillStyle = "#000"; g.fillText(o.aggroLabel, at.x + px(1), at.y + px(15));
+      g.fillStyle = "#ffd27a"; g.fillText(o.aggroLabel, at.x, at.y + px(14));
+      g.textAlign = "start";
+    });
+
     // The bots' orders: a ring at the spot (its leash), a line from the unit when it is away.
     for (const u of frame.units) {
       const order = frame.orders[u.id];
@@ -341,7 +356,7 @@ export class MapCanvas implements MapSurface {
       if (u.kind === "boss" || (module && isLord(module, u.kind))) {
         // The red circle the game shows under him when he is selected, dashed; his facing (an
         // arrow) and the skull mark the raid puts on him.
-        const bossRadius = this.selection?.[u.kind], front = focused ? frame.bossFrame : u.facing;
+        const bossRadius = this.selection?.[u.kind]?.(u.size ?? 1), front = focused ? frame.bossFrame : u.facing;
         if (bossRadius !== undefined) selected(u, bossRadius);
         const f = this.toScreen({ x: u.x + Math.cos(front) * 7, y: u.y + Math.sin(front) * 7 });
         g.strokeStyle = "#ffb0b0"; g.lineWidth = px(3);
@@ -367,7 +382,7 @@ export class MapCanvas implements MapSurface {
         }
       } else if (u.kind !== "player") {
         // Any other creature of the boss: its selection circle, its icon (the module's, by unit kind) in a frame.
-        const radius = this.selection?.[u.kind];
+        const radius = this.selection?.[u.kind]?.(u.size ?? 1);
         if (radius !== undefined) selected(u, radius);
         const sprite = icons?.spell(u.kind);
         g.fillStyle = "#000"; g.fillRect(p.x - px(10), p.y - px(10), px(20), px(20));

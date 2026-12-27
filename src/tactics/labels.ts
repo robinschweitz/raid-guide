@@ -47,6 +47,7 @@ const enGB = {
   stageInactive: "At this moment the bots follow «{stage}»; this ring applies once its stage holds. After a drop the timeline goes there.",
   noHandle: "This order has no spot to drag.",
   entrance: "Entrance",
+  aggro: "Aggro range",
   showRoom: "Show the room",
   pullHint: "This spot follows the entrance: drag the entrance (the yellow square) on the map.",
   stayHint: "Stays where it stands as the stage begins.",
@@ -323,7 +324,7 @@ const enGB = {
   bothDifficulties: "normal and heroic",
   /** When a stage holds (its trigger), on hovering it; {storm}: Bone Storm's name, {spike}: Bone Spike's. */
   triggers: {
-    countdown: "The pull timer at a pull start (the boss cannot be pulled yet)",
+    countdown: "The pull timer at a pull start (whoever plays himself can pull earlier: by an attack or in the boss's aggro range)",
     pull: "The first seconds of the fight",
     normal: "Always (the fallback, keep it last)",
   } as Record<string, string>,
@@ -463,6 +464,7 @@ const deDE: Labels = {
   stageInactive: "In diesem Moment folgen die Bots „{stage}“; dieser Ring gilt, sobald seine Phase gilt. Nach dem Loslassen springt die Zeitleiste dorthin.",
   noHandle: "Diese Anweisung hat keinen Platz zum Ziehen.",
   entrance: "Eingang",
+  aggro: "Aggro-Reichweite",
   showRoom: "Raum anzeigen",
   pullHint: "Dieser Platz hängt am Eingang: zieh den Eingang (das gelbe Quadrat) auf der Karte.",
   stayHint: "Bleibt, wo sie zu Beginn der Phase steht.",
@@ -731,7 +733,7 @@ const deDE: Labels = {
   later: "Später",
   bothDifficulties: "normal und heroisch",
   triggers: {
-    countdown: "Der Pull-Countdown beim Start mit dem Pull (der Boss kann noch nicht gepullt werden)",
+    countdown: "Der Pull-Countdown beim Start mit dem Pull (wer selbst spielt, kann früher pullen: durch einen Angriff oder in der Aggro-Reichweite des Bosses)",
     pull: "Die ersten Sekunden des Kampfes",
     normal: "Immer (die letzte Wahl, bleibt unten)",
   },

@@ -348,6 +348,7 @@ function hazards(world: World, boss: Unit): void {
     if (!p.alive || !hasAura(p, S.vileGas) && dot.left > 0) { dot.left = 0; continue; }
     dealDamage(world, boss, p, S.vileGas, roll(world, "vileGas"), { tick: true });
     // 69244 (targets 22, 30: the caster's allies around him): whoever stands within 8 yd of him, not himself (Rising Gods: none without a neighbour).
+    emit(world, { e: "spell", unit: p.id, spell: S.vileGasSpew, target: null });
     for (const other of players(world)) if (other !== p && dist(other.pos, p.pos) <= FESTERGUT.vileGasRadius) dealDamage(world, boss, other, S.vileGasSpew, roll(world, "vileGasSpew"));
   }
   ai.vile = ai.vile.filter((d) => d.left > 0 && world.units[d.target]!.alive);

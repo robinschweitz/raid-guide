@@ -18,6 +18,7 @@ import { casterState } from "./spells/state.ts";
 import { POWER } from "./spells/data.ts";
 import { trapMarks } from "./bots.ts";
 import { arriving, roomStates } from "./roomObjects.ts";
+import { sizeOf } from "./size.ts";
 
 export interface FrameUnit {
   id: number;
@@ -29,6 +30,8 @@ export interface FrameUnit {
   y: number;
   /** Its height, only when it has one. */
   z?: number;
+  /** How large it is (size.ts), only when not 1. */
+  size?: number;
   /** The player whose look it wears (UnitDef.wears). */
   wears?: number;
   /** The phases it is in (Unit.phase), only when not the ordinary one. */
@@ -153,7 +156,8 @@ function framePowerType(world: World, u: Unit): NonNullable<FrameUnit["powerType
 }
 
 function frameUnit(world: World, u: Unit, slot: string | null, wears: number | undefined): FrameUnit {
-  return { id: u.id, kind: u.kind, ...(u.shows ? { shows: u.shows } : {}), ...(wears !== undefined ? { wears } : {}), name: u.name, slot, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined && !isCompanion(u) ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) };
+  const size = sizeOf(u, unitDef(world, u)?.auras);
+  return { id: u.id, kind: u.kind, ...(u.shows ? { shows: u.shows } : {}), ...(wears !== undefined ? { wears } : {}), ...(size !== 1 ? { size } : {}), name: u.name, slot, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined && !isCompanion(u) ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) };
 }
 
 export function frameOf(world: World): Frame {

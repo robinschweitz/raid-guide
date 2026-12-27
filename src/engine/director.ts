@@ -502,10 +502,16 @@ export function mechanics(world: World, run: RunState, book: Playbook, unit: Uni
   return order;
 }
 
-/** Where the ground is taken away bit by bit (BossModule.staysInRange), healers and ranged keep a clear place they can work from. */
+/**
+ * Where the ground is taken away bit by bit (BossModule.staysInRange), healers and ranged keep a clear place they can work from; before the pull
+ * one outside the boss's aggro range.
+ */
 function inWorkingRange(world: World, unit: Unit, order: Order): Order {
   const module = bossOf(world.boss!), b = module.staysInRange ? bossFor(world, unit) : undefined;
-  return b?.alive ? withinRange(world, b, unit, order, offLimits(world, module, unit), module.room.ground, module.room.floor) : order;
+  if (!b?.alive) return order;
+  const zones = offLimits(world, module, unit);
+  const kept = world.combatStart === null ? [...zones, { id: b.id, pos: b.pos, facing: b.facing, radius: aggroRange(b, unit), spell: 0 }] : zones;
+  return withinRange(world, b, unit, order, kept, module.room.ground, module.room.floor);
 }
 
 /** A healer's order under a rule that runs from a hunter (boss.ts "outrun"): never so far off that whom it follows is out of his reach. */

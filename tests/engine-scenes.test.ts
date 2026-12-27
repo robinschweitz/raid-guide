@@ -108,3 +108,35 @@ test("gestures: an emote and a line's own play once, a step ends them", () => {
   gestures.take([{ t: 1, e: "move", unit: 2, to: { x: 0, y: 0 }, speed: 7 }] as StreamEvent[], 0, 1, BigInt, [], () => undefined, 60);
   assert.equal(gestures.of(2n), undefined);
 });
+
+test("after the talk the boss stands there and the pull timer runs; whom he attacks of himself waits for none", () => {
+  for (const [boss, waits] of [["council", true], ["halion", true], ["saurfang", false], ["lichking", false]] as const) {
+    const { world, systems } = buildScenario(options(boss));
+    let over = -1;
+    while (world.combatStart === null && world.time < 300_000) { step(world, systems); if (over < 0 && world.run!.scene?.over) over = world.time; }
+    const intro = bossOf(boss).intro;
+    if (!waits && over < 0 && typeof intro === "object") over = intro.length; // his attack ends the talk in the same step
+    assert.ok(over > 0 && world.combatStart !== null, boss);
+    if (waits) assert.ok(world.combatStart! - over >= 9000 && world.combatStart! - over <= 14_000, `${boss}: the pull ${world.combatStart! - over} ms after the talk`);
+    else assert.ok(Math.abs(world.combatStart! - over) <= 1500, `${boss}: ${world.combatStart! - over} ms`);
+  }
+});
+
+test("who plays himself pulls earlier by walking into the aggro range, but not while the talk makes the boss untouchable", () => {
+  const pull = (boss: string, scenes: boolean) => {
+    const { world, systems } = buildScenario(options(boss, { scenes, controlled: "ranged" } as Partial<ScenarioOptions>));
+    const me = world.units.find((u) => u.ai.controlled)!, lord = world.units.find((u) => u.kind === "boss")!;
+    let away = Infinity;
+    while (world.combatStart === null && world.time < 200_000) {
+      const d = Math.hypot(lord.pos.x - me.pos.x, lord.pos.y - me.pos.y);
+      if (d > 5) { me.pos.x += ((lord.pos.x - me.pos.x) / d) * 0.35; me.pos.y += ((lord.pos.y - me.pos.y) / d) * 0.35; }
+      away = Math.hypot(lord.pos.x - me.pos.x, lord.pos.y - me.pos.y);
+      step(world, systems);
+    }
+    return { at: world.combatStart!, away };
+  };
+  const plain = pull("council", false);
+  assert.ok(plain.at < 9000 && plain.away > 20 && plain.away <= 23.5, `${plain.at} ms, ${plain.away} yd`);
+  assert.ok(pull("council", true).at >= 22_000, "the princes lie dead until the orb wakes them");
+  assert.ok(pull("deathwhisper", true).at < 60_000, "Lady Deathwhisper is pulled into her sermon");
+});

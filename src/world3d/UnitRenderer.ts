@@ -241,11 +241,35 @@ interface Described {
 }
 
 interface UnitState extends Described {
+  /** Its OBJECT_FIELD_SCALE_X, the one before and when it changed; `scale` is the drawn one, `own` the display's. */
+  own: number; field: number; before: number; resized: number;
   animation: number; since: number; signature: string;
   /** When it was last drawn: a body held still (unitRate) lets this time go by. */
   seen?: number;
   /** What it plays once: a swing, parry, dodge or block, or a flinch of a body at rest; and a flinch over something else, on the upper body. */
   action?: Action | undefined; flinch?: Action | undefined;
+}
+
+const bits = new Uint32Array(1), asFloat = new Float32Array(bits.buffer);
+/** An object's OBJECT_FIELD_SCALE_X; 1 without one. */
+function fieldScale(object: Pick<WorldObject, "fields">): number {
+  bits[0] = object.fields.get(O.OBJECT_FIELD_SCALE_X) ?? 0x3f800000;
+  return asFloat[0] || 1;
+}
+
+/** How long a changed size takes to show (0x743f6e), ms. */
+const RESIZE_MS = 2000;
+
+/**
+ * The size a unit is drawn with. When OBJECT_FIELD_SCALE_X changes, the client goes from the value before to the new one over 2 s along half a
+ * cosine: 0x744e10 calls 0x7441d0 with the old field value (+0xa4, the time in +0xa0), 0x743ec0 draws (0.5 - 0.5 cos(ms x 0.0005 x pi)) of the way
+ * each frame (+0x98). Another change meanwhile starts anew from the value it replaces, not from what is drawn.
+ */
+export function resize(state: Pick<UnitState, "own" | "field" | "before" | "resized" | "scale">, object: Pick<WorldObject, "fields" | "sizeAtOnce">, now: number): void {
+  const field = fieldScale(object);
+  if (field !== state.field) { state.before = state.field; state.field = field; state.resized = object.sizeAtOnce ? -Infinity : now; }
+  const ms = now - state.resized;
+  state.scale = state.own * (ms < RESIZE_MS ? state.before + (field - state.before) * (0.5 - 0.5 * Math.cos((ms / RESIZE_MS) * Math.PI)) : field);
 }
 
 /**
@@ -423,7 +447,7 @@ export class UnitRenderer {
   #describe(object: WorldObject): Described | undefined {
     const tables = this.#tables();
     if (!tables) return undefined;
-    const fieldScale = new Float32Array(Uint32Array.of(object.fields.get(O.OBJECT_FIELD_SCALE_X) ?? 0x3f800000).buffer)[0] || 1;
+    const size = fieldScale(object);
     if (object.type === TYPE_ID.unit || object.type === TYPE_ID.player) {
       const creature = tables.creature(object.fields.get(F.UNIT_FIELD_DISPLAYID) ?? 0);
       if (!creature) return undefined;
@@ -467,13 +491,13 @@ export class UnitRenderer {
           skins.set(1, key);
         }
       }
-      return { model: creature.model, skins, scale: creature.scale * fieldScale, geosets: look && characters?.geosets(look, worn), held: this.#held(object, look, creature.extra) };
+      return { model: creature.model, skins, scale: creature.scale * size, geosets: look && characters?.geosets(look, worn), held: this.#held(object, look, creature.extra) };
     }
-    if (object.type === TYPE_ID.corpse) return this.#describeCorpse(object, tables, fieldScale);
+    if (object.type === TYPE_ID.corpse) return this.#describeCorpse(object, tables, size);
     if (object.type === TYPE_ID.gameObject) {
       const model = tables.gameObject(object.fields.get(GAMEOBJECT_DISPLAYID) ?? 0);
       if (!model || !/\.m2$/i.test(model)) return undefined;
-      return { model, skins: new Map(), scale: fieldScale, geosets: undefined, held: [] };
+      return { model, skins: new Map(), scale: size, geosets: undefined, held: [] };
     }
     return undefined;
   }
@@ -689,7 +713,9 @@ export class UnitRenderer {
       if (!state || state.signature !== signature) {
         const described = this.#describe(object);
         if (!described) continue;
-        state = { ...described, animation: state?.animation ?? -1, since: state?.since ?? now, signature };
+        const field = fieldScale(object);
+        state = { ...described, own: described.scale / field, field: state?.field ?? field, before: state?.before ?? field, resized: state?.resized ?? -Infinity,
+          animation: state?.animation ?? -1, since: state?.since ?? now, signature };
         this.#states.set(object, state);
         this.#load(state.model);
         for (const skin of state.skins.values()) if (!skin.startsWith("composed:")) this.#textures.request(skin, false);
@@ -698,6 +724,7 @@ export class UnitRenderer {
           if (item.texture) this.#textures.request(item.texture, false);
         }
       }
+      resize(state, object, now);
       const model = this.#models.get(state.model.toLowerCase());
       if (!model || typeof model === "string") continue;
       const seat = this.seat(object);
@@ -1112,7 +1139,8 @@ export class UnitRenderer {
     if (!state || state.signature !== signature) {
       const described = this.#describe(object);
       if (!described) return false;
-      state = { ...described, animation: -1, since: performance.now(), signature };
+      const field = fieldScale(object);
+      state = { ...described, own: described.scale / field, field, before: field, resized: -Infinity, animation: -1, since: performance.now(), signature };
       this.#states.set(object, state);
       this.#load(state.model);
       for (const skin of state.skins.values()) if (!skin.startsWith("composed:")) this.#textures.request(skin, false);

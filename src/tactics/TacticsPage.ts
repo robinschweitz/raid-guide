@@ -209,6 +209,7 @@ export class TacticsPage implements Editor {
     const map = new MapCanvas(page.querySelector(".map") as HTMLCanvasElement, {
       middle: { x: this.#book.middle[0], y: this.#book.middle[1] },
       entranceLabel: l.entrance,
+      aggroLabel: l.aggro,
       lines: bossOf(this.#book.boss).room.lines,
       slotColor: (slot) => this.#book.slots.find((s) => s.id === slot)?.color ?? "#888",
       spellNames: this.names.spells,
@@ -633,6 +634,7 @@ export class TacticsPage implements Editor {
     const map3d = new Map3D(overlay, world, {
       middle: { x: this.#book.middle[0], y: this.#book.middle[1] },
       entranceLabel: this.l.entrance,
+      aggroLabel: this.l.aggro,
       slotColor: (slot) => this.#book.slots.find((s) => s.id === slot)?.color ?? "#888",
       spellNames: this.names.spells,
     });
@@ -850,7 +852,7 @@ export class TacticsPage implements Editor {
     this.#nameRealms(frame);
     const shown = frame && frameIn(module, realm, frame);
     if (this.#world) {
-      this.#world.showProps(module, shown?.marks ?? [], frame?.objects, realm);
+      this.#world.showProps(module, shown?.marks ?? [], frame?.objects, realm, this.#playing);
       if (this.#map === this.#map2d) this.#world.visuals.show([], this.#world.props);
     }
     this.#map.show({

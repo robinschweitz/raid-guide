@@ -150,12 +150,12 @@ async function boot(params: URLSearchParams): Promise<boolean> {
       ...Object.fromEntries(rotationSpells().map((id) => [spellIconKey(id), record(id).icon])),
     }),
     // The circles under a selected creature, by unit kind: its display's model box and scale
-    // (Selection.ts); OBJECT_FIELD_SCALE_X is 1 (creature_template_model scale).
+    // (Selection.ts), times its size at the moment (engine/size.ts).
     selection: ModelTables.load(readBytes).then((tables) => Object.fromEntries(Object.entries(module.units).flatMap(([kind, def]) => {
       if (def.display === undefined) return [];
       const box = tables.geoBox(def.display), model = tables.creature(def.display);
       if (!box || !model) throw new Error(`creature display ${def.display} is not in the client's tables`);
-      return [[kind, selectionRadius(box, model.scale)]];
+      return [[kind, (size: number) => selectionRadius(box, model.scale * size)]];
     }))),
     // The hall (and the 3D view's world), with the item records the characters' gear needs.
     world: async (canvas) => {
