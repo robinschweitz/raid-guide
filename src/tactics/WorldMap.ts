@@ -14,8 +14,9 @@ import type { BossModule, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
 import { Props } from "../training/props.ts";
 import { GUID_BASE } from "../training/unitObject.ts";
 import { Gestures } from "../training/gestures.ts";
-import { enterRoom, musicAt, playSounds, voices } from "../training/soundscape.ts";
+import { enterRoom, foreignTo, musicAt, playSounds, voices } from "../training/soundscape.ts";
 import { Sounds } from "../world/Sounds.ts";
+import { sharedVolumes } from "../training/Mixer.ts";
 import { WebOutput } from "../world/WebOutput.ts";
 import { SoundTables } from "../data/SoundTables.ts";
 import { firstSeat } from "../training/seats.ts";
@@ -139,6 +140,8 @@ export class WorldMap {
         // The point looked at listens [I]: nobody here is the player's character.
         listener: () => { const [x, y, z] = view.camera.target; return { x, y, z, facing: view.camera.yaw }; },
         own: () => undefined, item: (entry) => items.get(entry),
+        side: (guid) => (["player", "pet"].includes(shown.units.kindOf(Number(guid - GUID_BASE)) ?? "") ? "raid" : "foe"),
+        foreign: foreignTo(module), volumes: sharedVolumes(),
       });
       sounds.enabled = shown.#sound;
       sounds.running = false;

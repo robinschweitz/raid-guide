@@ -33,6 +33,8 @@ export interface GameNames extends GameNameLookup {
 }
 
 export interface PageData {
+  /** The names of these spells, from the locale's data (the mixer's list). */
+  spellNames(ids: number[]): Promise<Iterable<readonly [number, string]>>;
   locale: ClientLocale;
   labels: Labels;
   book: Playbook;
@@ -120,6 +122,9 @@ export interface Editor {
   readonly scenes: boolean;
   /** Whether the 3D view is heard while it plays. */
   sound: boolean;
+  /** The window with every sound's volume, and the text of its button. */
+  readonly mixerLabel: string;
+  openMixer(): void;
   selectStage(id: string): void;
   selectSlot(id: string): void;
   selectRule(id: string): void;

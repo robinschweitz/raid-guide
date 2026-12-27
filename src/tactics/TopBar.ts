@@ -21,7 +21,7 @@ export class TopBar {
     this.#editor = editor;
     const l = editor.l;
     root.innerHTML = `<h1></h1><select class="boss"></select><div class="group difficulty"></div><div class="group start"></div><label class="scenes"><input type="checkbox"> <span></span></label>
-      <label class="sound"><input type="checkbox"> <span></span></label><label class="seed"><span></span> <input type="number" style="width: 70px"></label>
+      <label class="sound"><input type="checkbox"> <span></span></label><button class="levels"></button><label class="seed"><span></span> <input type="number" style="width: 70px"></label>
       <span class="spacer"></span><span class="status"></span><button class="undo"></button><button class="save primary"></button><button class="training"></button>`;
     root.querySelector("h1")!.textContent = l.title;
     const boss = root.querySelector<HTMLSelectElement>(".boss")!;
@@ -48,6 +48,9 @@ export class TopBar {
     sound.title = l.soundTitle;
     sound.querySelector("span")!.textContent = l.sound;
     heard.checked = editor.sound;
+    const levels = root.querySelector<HTMLButtonElement>(".levels")!;
+    levels.textContent = editor.mixerLabel;
+    levels.addEventListener("click", () => editor.openMixer());
     heard.addEventListener("change", () => { editor.sound = heard.checked; });
     this.#seed.addEventListener("change", () => editor.setRun({ seed: Number(this.#seed.value) || 1 }));
     this.#undo.addEventListener("click", () => editor.undo());

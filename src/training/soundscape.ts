@@ -8,6 +8,7 @@
 
 import type { BossModule } from "../engine/boss.ts";
 import type { StreamEvent } from "../engine/stream.ts";
+import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { Sounds } from "../world/Sounds.ts";
 
 /** The room one hears: the fight's, or that of its other place. */
@@ -18,6 +19,12 @@ export function enterRoom(sounds: Sounds, module: BossModule, realm: string | un
 
 /** The voices of a module's lines, to have them ready. */
 export const voices = (module: BossModule): number[] => [...new Set(module.texts.yells.map((t) => t.sound).filter((id) => id > 0))];
+
+/** Whether a spell is the fight's own, not one of the raid's classes. */
+export function foreignTo(module: BossModule): (spell: number) => boolean { const own = new Set(Object.values(module.spells)); return (spell) => own.has(spell); }
+
+/** What a voice says, by its sound. */
+export const lineOf = (module: BossModule, locale: ClientLocale) => (sound: number): string | undefined => module.texts.yells.find((t) => t.sound === sound)?.[locale];
 
 /** The script's music after the events before index `to` (0 none). */
 export function musicAt(events: readonly StreamEvent[], to: number): number {

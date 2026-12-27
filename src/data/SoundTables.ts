@@ -63,6 +63,9 @@ export class SoundTables {
     return this.#entries.get(id);
   }
 
+  /** The entry's own name in the client's data (one for every language). */
+  name(id: number): string { const dbc = this.#tables["SoundEntries"]!, row = dbc.row(id); return row === undefined ? "" : dbc.string(row, 2).replace("(DONOTRENAME)", ""); }
+
   /** One of the sounds the client's code plays by name ("Combat Miss 1H", "AbsorbGetHit"). */
   named(name: string): number { return this.#names.get(name) ?? 0; }
 

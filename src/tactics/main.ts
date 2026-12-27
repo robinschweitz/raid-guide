@@ -167,6 +167,7 @@ async function boot(params: URLSearchParams): Promise<boolean> {
       const fetchSpells = spellReader<SpellRecordLike>(gateway, locale);
       return WorldMap.load(canvas, readBytes, locale, { x: book.middle[0], y: book.middle[1] }, module, items, fetchSpells, (message, error) => console.warn(message, error ?? ""));
     },
+    spellNames: async (ids) => (await spellReader<{ id: number; name: string }>(gateway, locale)(ids)).map((r) => [r.id, r.name] as const),
     save: async (playbook) => {
       const response = await fetch(`/__playbook/${playbook.boss}`, { method: "POST", body: JSON.stringify(playbook) });
       if (!response.ok) throw new Error(await response.text());

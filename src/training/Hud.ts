@@ -64,7 +64,7 @@ export interface HudOptions {
   /** A yell's voice (SoundEntries id), when sound is on. */
   voice?(sound: number): void;
   /** The sound switch (labelled ENABLE_SOUND, GlobalStrings): its state and a change. */
-  sound?: { on: boolean; set(on: boolean): void };
+  sound?: { on: boolean; set(on: boolean): void; mixer: { label: string; open(): void } };
   /** The human's bar (actionBar.ts barOf): its buttons, and the order of his HoTs on the raid frames; null for a watcher. */
   bar: ActionBar | null;
   /**
@@ -179,7 +179,9 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .chat { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); width: min(820px, 90vw); text-align: center; display: flex; flex-direction: column; gap: 4px; }
 #hud .chat div { font-size: 17px; font-weight: 600; text-shadow: 0 0 6px #000, 0 1px 2px #000; transition: opacity .6s; }
 #hud .chat .yell { color: #ff4040; } #hud .chat .emote { color: #ffb34a; }
-#hud .sound { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 8px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 6px; pointer-events: auto; cursor: pointer; }
+#hud .soundrow { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; }
+#hud .soundrow .levels { font: inherit; font-size: 12px; color: inherit; padding: 4px 8px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 6px; pointer-events: auto; cursor: pointer; }
+#hud .sound { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 8px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 6px; pointer-events: auto; cursor: pointer; }
 #hud .errors { position: absolute; left: 50%; top: 122px; transform: translateX(-50%); width: 512px; max-width: 90vw; text-align: center; display: flex; flex-direction: column; }
 #hud .errors div { font-size: 16px; font-weight: 600; color: rgb(255,26,26); text-shadow: 0 0 4px #000, 0 1px 2px #000; transition: opacity .6s; }
 #hud .order { position: absolute; left: 50%; bottom: 136px; transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
@@ -332,7 +334,14 @@ export class Hud {
       // Keys typed while the box has focus belong to the game, not the box.
       box.addEventListener("keydown", (event) => event.preventDefault());
       label.append(box, options.strings.get("ENABLE_SOUND") ?? "ENABLE_SOUND");
-      root.append(label);
+      const levels = document.createElement("button");
+      levels.className = "levels";
+      levels.type = "button";
+      levels.textContent = sound.mixer.label;
+      levels.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+      levels.addEventListener("click", () => { sound.mixer.open(); levels.blur(); });
+      const row = el("soundrow");
+      row.append(levels, label);
     }
     this.#els.order = el("order");
     this.#els.hint = el("hint");

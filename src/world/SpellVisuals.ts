@@ -55,6 +55,11 @@ export interface ActiveKit {
   point: Point | undefined;
   start: number;
   stage: "oneShot" | "hold" | "state";
+  /** The spell it belongs to and who cast it, where known (its sound's volume goes by them). */
+  spell?: number;
+  caster?: bigint;
+  /** The kit held while its spell is being cast. */
+  casting?: boolean;
   /** Its colour does not show on this unit (a harmful spell on an `untinted` one). */
   plain?: boolean;
   /** When it was ended (a hold or state stops; what is left plays out). */
@@ -262,12 +267,13 @@ export class SpellVisuals {
     this.#host.want([spellId]).then(run, (error: unknown) => this.#host.log(`spell ${spellId} for its visual`, error));
   }
 
-  #play(kitId: number, unit: bigint | undefined, point: Point | undefined, stage: ActiveKit["stage"], spellId?: number): ActiveKit | undefined {
+  #play(kitId: number, unit: bigint | undefined, point: Point | undefined, stage: ActiveKit["stage"], spellId?: number, caster?: bigint, casting = false): ActiveKit | undefined {
     const kit = this.#host.tables()?.kit(kitId);
     if (!kit) return undefined;
     const record = spellId === undefined ? undefined : this.#host.spell(spellId);
     const plain = (kit.flash ?? kit.tint) !== undefined && unit !== undefined && record !== undefined && harmful(record) && (this.#host.untinted?.(unit) ?? false);
-    const active: ActiveKit = { plain, kit, unit, point, start: this.#host.now(), stage, ended: undefined, done: false };
+    const active: ActiveKit = { plain, kit, unit, point, start: this.#host.now(), stage, ended: undefined, done: false, casting,
+      ...(spellId === undefined ? {} : { spell: spellId }), ...(caster === undefined ? {} : { caster }) };
     this.kits.push(active);
     this.#host.began?.(active);
     if (kit.flash && unit !== undefined && !plain) this.#flashes.set(unit, { colour: kit.flash.colour, until: active.start + kit.flash.stay, fade: kit.flash.fade });
@@ -286,7 +292,7 @@ export class SpellVisuals {
 
   #hold(caster: bigint, kind: "precast" | "channel", spellId: number, kitId: number): void {
     this.#release(caster, kind, undefined);
-    const active = this.#play(kitId, caster, undefined, "hold", spellId);
+    const active = this.#play(kitId, caster, undefined, "hold", spellId, caster, kind === "precast");
     if (active) this.#holds.set(`${kind}:${caster}`, Object.assign(active, { spellId }));
   }
 
@@ -301,14 +307,14 @@ export class SpellVisuals {
   }
 
   #go(caster: bigint, spell: number, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, speed: number, hits: bigint[], misses: bigint[], targets: Targets): void {
-    const cast = this.#play(visual.cast, caster, undefined, "oneShot", spell);
+    const cast = this.#play(visual.cast, caster, undefined, "oneShot", spell, caster);
     if (cast) this.#beam(cast.kit, visual, [caster, ...hits.filter((each) => each !== caster)]);
     const tables = this.#host.tables();
     const missileModel = tables?.effect(visual.missileModel);
     const flies = speed > 0 && missileModel !== undefined;
     const impact = (unit: bigint | undefined, point: Point | undefined) => {
-      if (unit !== undefined) this.#play(visual.impact, unit, undefined, "oneShot", spell);
-      else if (point) this.#play(visual.impactArea || visual.impact, undefined, point, "oneShot");
+      if (unit !== undefined) this.#play(visual.impact, unit, undefined, "oneShot", spell, caster);
+      else if (point) this.#play(visual.impactArea || visual.impact, undefined, point, "oneShot", spell, caster);
     };
     const launch = (target: bigint | undefined, to: Point | undefined, hit: boolean) => {
       if (!flies || !missileModel) { if (hit) impact(target, to); return; }
@@ -323,7 +329,7 @@ export class SpellVisuals {
     for (const unit of hits) launch(unit, undefined, true);
     for (const unit of misses) launch(unit, undefined, false);
     if (targets.destination) {
-      if (visual.instantArea) this.#play(visual.instantArea, undefined, targets.destination, "oneShot");
+      if (visual.instantArea) this.#play(visual.instantArea, undefined, targets.destination, "oneShot", spell, caster);
       if (hits.length === 0 && misses.length === 0) launch(undefined, targets.destination, true);
     }
   }
@@ -463,7 +469,7 @@ export class SpellVisuals {
       const kit = tables?.kit(tables.visual(record.visual)?.persistentArea ?? 0);
       const effect = kit?.effects.find((each) => each.attachment === WORLD_EFFECT) ?? kit?.effects.find((each) => each.attachment === BASE_SLOT);
       if (!kit || !effect) { this.#areas.set(area.guid, undefined); continue; }
-      const active: ActiveKit = { kit: { startAnimation: undefined, animation: undefined, effects: [effect], ...(kit.sound ? { sound: kit.sound } : {}) }, unit: undefined, point: area.position, start: now, stage: "hold", ended: undefined, done: false };
+      const active: ActiveKit = { kit: { startAnimation: undefined, animation: undefined, effects: [effect], ...(kit.sound ? { sound: kit.sound } : {}) }, unit: undefined, point: area.position, spell: area.spellId, start: now, stage: "hold", ended: undefined, done: false };
       this.kits.push(active);
       this.#host.began?.(active);
       this.#areas.set(area.guid, active);

@@ -8365,3 +8365,21 @@ Owner: "Ne gehe das hier an : Geräusche, die Gespräche vor den Kämpfen und da
 ## Gaps and not verified
 
 docs/GAPS.md, "Sounds, scenes and show spells". Nobody listened to the sounds: which entries start was read from the page. No AzerothCore reference run. The other bosses' win rates were not measured again beyond these.
+
+# The mixer: how loud what is (27 Dec 2026)
+
+## Built
+
+- A window `Lautstärken` on the training page (beside the sound switch) and in the editor's top bar: a slider from 0 to 200 % for everything together, each of eleven kinds of sounds, whose they are (oneself, the raid, the enemy) and every single
+  sound heard, with its spell's name or its line. Each can be tried out, also while the fight stands; the single ones can be searched. What sounds follows at once.
+- Both pages share the levels, in the browser's store (src/world/Volumes.ts).
+- A spell's kit now knows its spell and caster (src/world/SpellVisuals.ts), so that its sound is its caster's.
+
+## Checked
+
+- The whole suite: 3868 pass, none fails, 3 skipped, 1 marked as open; four new tests in tests/world-sounds.test.ts. The 36 reference runs are identical.
+- Looked at: Saurfang 10N in the editor and on the training page as a mage. Levels set on one page hold on the other; the own Fireball counts as one's own.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Sounds, scenes and show spells". Nobody listened to it: above 100 % loud moments may distort, how soon was not measured.

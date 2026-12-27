@@ -26,6 +26,8 @@ import { DIVINE_SACRIFICE, HEROISM, PAIN_SUPPRESSION, POWER_INFUSION } from "../
 import { defaultTargets, degrees, round1, stageEntry } from "./editing.ts";
 import { CSS } from "./styles.ts";
 import { TopBar } from "./TopBar.ts";
+import { Mixer } from "../training/Mixer.ts";
+import { lineOf } from "../training/soundscape.ts";
 import { Lists } from "./Lists.ts";
 import { Inspector } from "./Inspector.ts";
 import { Timeline } from "./Timeline.ts";
@@ -79,6 +81,7 @@ export class TacticsPage implements Editor {
   #seed: number;
   #scenes = false;
   #sound = true;
+  readonly #mixer: Mixer;
   #recording: Recording | null = null;
   #simMs: number | null = null;
   readonly #runs: Runs;
@@ -166,6 +169,7 @@ export class TacticsPage implements Editor {
       <div class="bottom"></div>`;
     root.append(page);
     const l = this.l;
+    this.#mixer = new Mixer({ locale: this.locale, sounds: () => this.#world?.sounds, spellNames: (ids) => data.spellNames(ids), line: lineOf(bossOf(this.#book.boss), this.locale) });
     this.#top = new TopBar(page.querySelector(".top")!, this);
     this.#lists = new Lists(page.querySelector("aside.left")!, this);
     this.#inspector = new Inspector(page.querySelector("aside.right")!, this);
@@ -319,6 +323,8 @@ export class TacticsPage implements Editor {
   get start(): Start { return this.#start; }
   get seed(): number { return this.#seed; }
   get scenes(): boolean { return this.#scenes; }
+  get mixerLabel(): string { return this.#mixer.label; }
+  openMixer(): void { this.#mixer.toggle(); }
   get sound(): boolean { return this.#sound; }
   set sound(on: boolean) {
     this.#sound = on;
@@ -367,6 +373,7 @@ export class TacticsPage implements Editor {
     window.clearTimeout(this.#aheadTimer);
     this.#aheadTimer = undefined;
     this.#runs.hear(() => {}, () => {});
+    this.#mixer.dispose();
     this.#world?.close();
     this.#page.remove();
     this.#style.remove();

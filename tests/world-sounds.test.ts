@@ -2,6 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Volumes } from "../src/world/Volumes.ts";
 import { Deck, falloff, panOf, Sounds, type Output, type SoundHost } from "../src/world/Sounds.ts";
 import type { SoundEntry, SoundTables, VoiceSounds } from "../src/data/SoundTables.ts";
 import type { WorldObject } from "../src/world/WorldState.ts";
@@ -33,11 +34,13 @@ function scene(flags: Record<number, number> = {}, random = 0) {
   const unit = (guid: bigint, x: number, items: Record<number, number> = {}): WorldObject =>
     ({ guid, type: TYPE_ID.unit, fields: new Map(Object.entries(items).map(([k, v]) => [F.UNIT_VIRTUAL_ITEM_SLOT_ID + Number(k), v])), position: { x, y: 0, z: 0, facing: 0 }, path: undefined }) as WorldObject;
   const objects = new Map([[1n, unit(1n, 0, { 0: 50 })], [2n, unit(2n, 20, { 0: 50, 1: 60 })]]);
+  const volumes = new Volumes();
   const host: SoundHost = {
+    side: (guid) => (guid === 1n ? "own" : guid === 3n ? "raid" : "foe"), foreign: (spell) => spell === 900, volumes,
     tables, output, now: () => clock.now, random: () => random, object: (guid) => objects.get(guid), listener: () => ({ x: 0, y: 0, z: 0, facing: 0 }), own: () => 1n,
     item: (id) => (id === 50 ? { itemClass: 2, subclass: 7, material: 1 } : id === 60 ? { itemClass: 4, subclass: 6, material: 2 } : undefined),
   };
-  return { sounds: new Sounds(host), started, clock, objects };
+  return { sounds: new Sounds(host), started, clock, objects, volumes };
 }
 const times = { swing: 100, avoid: 200, hit: 300 };
 
@@ -144,4 +147,61 @@ test("switched off, nothing sounds; a unit that is not there is not heard", () =
   sounds.enabled = false;
   sounds.play(5); sounds.room(1, 2); sounds.update([]);
   assert.equal(started.length, 0);
+});
+
+const kitOf = (more: Partial<ActiveKit>): ActiveKit => ({ kit: { startAnimation: undefined, animation: undefined, effects: [], sound: 500 }, unit: undefined, point: { x: 0, y: 0, z: 0, facing: 0 }, start: 0, stage: "oneShot", ended: undefined, done: false, ...more }) as ActiveKit;
+
+test("the viewer's levels multiply: all, the kind, whose it is, the single sound; what sounds follows at once", () => {
+  const { sounds, started, volumes } = scene();
+  volumes.onChange(() => sounds.remix());
+  sounds.kit(kitOf({ spell: 900, caster: 2n }));
+  assert.equal(started[0]!.gain, 1);
+  volumes.setMaster(50); volumes.setKind("spells", 40); volumes.setSide("foe", 200); volumes.setSound(500, 50, "spells", [900]);
+  assert.ok(Math.abs(started[0]!.set! - 0.5 * 0.4 * 2 * 0.5) < 1e-9, `${started[0]!.set}`);
+  // Another kind, and music, which is nobody's: only the whole counts.
+  volumes.setSide("raid", 0);
+  sounds.room(0, 7);
+  sounds.update([]);
+  assert.ok(Math.abs(started[1]!.gain - 0.4 * 0.5) < 1e-9);
+});
+
+test("a spell's sound is its caster's; without one the fight's spells are the enemy's and the others the raid's; a blow is the striker's", () => {
+  const { sounds, clock, objects } = scene({ 501: LOOP });
+  const side = () => sounds.heard.get(500);
+  sounds.kit(kitOf({ spell: 12, caster: 1n, unit: 2n }));
+  assert.deepEqual([side()!.side, side()!.kind], ["own", "spells"]);
+  sounds.kit(kitOf({ spell: 900, stage: "state", unit: 1n }));
+  assert.deepEqual([side()!.side, side()!.kind], ["foe", "lasting"]);
+  sounds.kit(kitOf({ spell: 12, stage: "hold" }));
+  assert.equal(side()!.side, "raid");
+  sounds.kit(kitOf({ spell: 12, stage: "hold", casting: true, caster: 1n }));
+  assert.deepEqual([side()!.side, side()!.kind, side()!.count, [...side()!.spells]], ["own", "casting", 4, [12, 900]]);
+  sounds.swing(objects.get(2n)!, { victim: 1n } as never, times, clock.now);
+  clock.now += 300;
+  sounds.update([]);
+  assert.equal([...sounds.heard.values()].find((h) => h.kind === "hits")!.side, "foe");
+});
+
+test("a sound is tried out while the fight stands, and ends when asked", () => {
+  const { sounds, started, volumes } = scene();
+  sounds.running = false;
+  volumes.setSound(500, 150, "spells", []);
+  sounds.preview(500, "spells", "raid");
+  assert.equal(started[0]!.gain, 1.5);
+  sounds.update([]);
+  assert.equal(sounds.previewing, 500);
+  sounds.endPreview();
+  assert.ok(started[0]!.stopped);
+  assert.equal(sounds.previewing, undefined);
+});
+
+test("the levels come back from the store; what is not a level stays at 100 %", () => {
+  const volumes = new Volumes(), again = new Volumes();
+  volumes.setMaster(80); volumes.setKind("music", 0); volumes.setSide("raid", 30); volumes.setSound(9, 999, "hits", [5]); volumes.setSound(10, 100, "hits", []);
+  again.read(volumes.write());
+  assert.deepEqual([again.master, again.kind("music"), again.side("raid"), again.sound(9), again.sounds.size], [80, 0, 30, 200, 1]);
+  for (const text of ["no json", "null", "[]", '{"master":"loud","kinds":{"music":null},"sounds":{"5":null,"6":{"level":10}}}']) {
+    again.read(text);
+    assert.deepEqual([again.master, again.kind("music"), again.sounds.size], [100, 100, 0], text);
+  }
 });

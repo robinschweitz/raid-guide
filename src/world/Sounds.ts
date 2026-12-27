@@ -11,6 +11,7 @@
 //
 // A swing: at its model's $CSS the weapon's swing, half as loud when it misses, none when it is dodged (0x756240); at the hit the weapon on
 // the armour, the parrying weapon or the shield, or the miss, and the victim's cry (0x755a60, 0x755e40).
+// The viewer's own levels (Volumes.ts) multiply all of it: by kind, by whose sound it is, and by the single sound.
 // Not built: footsteps, the thud of a falling body, fidgets, sounds of the models' own events, EAX, and the zone's intro music.
 
 import type { SoundEntry, SoundTables, VoiceSounds } from "../data/SoundTables.ts";
@@ -20,6 +21,7 @@ import { currentPosition } from "./ObjectMovement.ts";
 import { UNIT_FIELDS as F } from "../generated/protocol.ts";
 import type { ActiveKit } from "./SpellVisuals.ts";
 import type { Swing, SwingTimes } from "../world3d/MeleeAnimation.ts";
+import { Volumes, type Kind, type Side } from "./Volumes.ts";
 
 export interface Place { x: number; y: number; z: number }
 /** Where one hears from, and the way one faces (radians). */
@@ -34,6 +36,9 @@ const CHANNELS = {
   speech: { most: Infinity, volume: 1 }, music: { most: Infinity, volume: 0.4 }, ambience: { most: Infinity, volume: 0.6 },
 } as const;
 export type Channel = keyof typeof CHANNELS;
+/** The kind a channel's sound is, unless said otherwise, and the channel a kind is tried out on. */
+const KIND_OF: Record<Channel, Kind> = { effect: "scenes", swing: "swings", impact: "hits", effort: "cries", pain: "cries", speech: "speech", music: "music", ambience: "ambience" };
+const CHANNEL_OF: Partial<Record<Kind, Channel>> = { music: "music", ambience: "ambience", speech: "speech" };
 
 /** How often a unit cries out, of 100 (0xadb5d8 a creature, 0xadba74 a player): effort, its critical, pain, its critical. */
 const CRIES = { creature: [70, 100, 60, 100], player: [35, 100, 30, 100] } as const;
@@ -61,7 +66,16 @@ export interface SoundHost {
   /** The player's own character, if there is one. */
   own(): bigint | undefined;
   item(entry: number): HeldItem | undefined;
+  /** Whose a unit's sounds are, and whether a spell is the fight's own (one whose caster is not known). */
+  side(guid: bigint): Side;
+  foreign(spell: number): boolean;
+  volumes: Volumes;
 }
+
+/** What a sound is, for the viewer's levels. */
+interface What { kind?: Kind; side?: Side | undefined; spell?: number | undefined }
+/** A sound heard so far: as what, by which spells, how often and when last (the host's clock). */
+export interface Heard { id: number; kind: Kind; side: Side | undefined; spells: Set<number>; count: number; at: number }
 
 /** How loud a sound is at a distance. */
 export const falloff = (distance: number, min: number, cutoff: number): number =>
@@ -97,7 +111,7 @@ export class Deck {
   }
 }
 
-interface Active { entry: SoundEntry; channel: Channel; gain: number; at: Place | bigint | undefined; own: boolean; sound: Playing }
+interface Active { entry: SoundEntry; channel: Channel; kind: Kind; side: Side | undefined; /** Before the viewer's levels. */ gain: number; at: Place | bigint | undefined; own: boolean; sound: Playing }
 
 export class Sounds {
   readonly #host: SoundHost;
@@ -116,8 +130,40 @@ export class Sounds {
   running = true;
   /** The entries started so far, the newest last (for checks: the page cannot be listened to). */
   readonly played: number[] = [];
+  /** Each sound heard so far, for the mixer. */
+  readonly heard = new Map<number, Heard>();
+  #preview: Active | undefined;
 
   constructor(host: SoundHost) { this.#host = host; }
+
+  get tables(): SoundTables { return this.#host.tables; }
+
+  /** The viewer moved a level: what sounds now follows at once. */
+  remix(): void { for (const a of [...this.#active, ...(this.#preview ? [this.#preview] : [])]) { const heard = this.#heard(a, a.at); a.sound.set(heard.gain, heard.pan); } }
+
+  /** Tries a sound out, also while the fight stands: without a place, once; the one tried before ends. */
+  preview(id: number, kind: Kind, side: Side | undefined): void {
+    this.endPreview();
+    const host = this.#host, entry = host.tables.entry(id), channel = CHANNEL_OF[kind] ?? "effect";
+    if (!entry) return;
+    const base = { entry, channel, kind, side, gain: entry.volume * CHANNELS[channel].volume * (side === "own" ? OWN_VOLUME : 1), at: undefined, own: false };
+    const file = entry.files[Math.floor(host.random() * entry.files.length)]!;
+    this.#preview = { ...base, sound: host.output.start(file.path, { ...this.#heard(base, undefined), rate: 1, loop: false, stream: channel === "music" || channel === "ambience", within: Infinity }) };
+  }
+  endPreview(): void { this.#preview?.sound.stop(50); this.#preview = undefined; }
+  /** The sound being tried out, if one still sounds. */
+  get previewing(): number | undefined { return this.#preview && !this.#preview.sound.done() ? this.#preview.entry.id : undefined; }
+
+  /** A sound to try a kind out with: the last one heard of it, else the room's or a sword's; none before the first is heard. */
+  example(kind: Kind): Heard | { id: number; side: Side | undefined } | undefined {
+    let last: Heard | undefined;
+    for (const one of this.heard.values()) if (one.kind === kind && (!last || one.at >= last.at)) last = one;
+    if (last) return last;
+    const { tables } = this.#host;
+    const id = kind === "music" ? tables.music(this.#room.music)?.sound ?? 0 : kind === "ambience" ? tables.ambience(this.#room.ambience)
+      : kind === "swings" ? tables.swing(1, false) : kind === "hits" ? tables.impact(7, true, 0, false) : 0;
+    return id ? { id, side: undefined } : undefined;
+  }
 
   get enabled(): boolean { return this.#enabled; }
   set enabled(on: boolean) { this.#enabled = on; if (!on) this.silence(); }
@@ -162,23 +208,24 @@ export class Sounds {
   }
 
   /** Plays an entry at a place or a unit (or everywhere). */
-  play(id: number, at?: Place | bigint, channel: Channel = "effect", factor = 1, own = false): Active | undefined {
+  play(id: number, at?: Place | bigint, channel: Channel = "effect", factor = 1, what: What = {}): Active | undefined {
     const host = this.#host, entry = host.tables.entry(id);
     if (!entry || !this.#enabled || !this.running || !host.output.ready()) return undefined;
     // A unit that is not there to see is not heard.
     if (typeof at === "bigint" && !host.object(at)) return undefined;
-    const own2 = own || (typeof at === "bigint" && at === host.own());
+    const own = typeof at === "bigint" && at === host.own();
+    const kind = what.kind ?? KIND_OF[channel], side = what.side ?? (typeof at === "bigint" ? host.side(at) : undefined);
     this.#active = this.#active.filter((a) => !a.sound.done());
     if (this.#active.filter((a) => a.channel === channel).length >= CHANNELS[channel].most) return undefined;
     if (entry.flags & FLAG.single && this.#active.some((a) => a.entry.id === id)) return undefined;
     let deck = this.#decks.get(id);
     if (!deck) this.#decks.set(id, (deck = new Deck(entry.files.map((f) => f.weight))));
     const vary = (from: number, to: number) => from + host.random() * (to - from);
-    const gain = Math.max(0, entry.volume * factor + (entry.flags & FLAG.volume ? vary(-0.15, 0.15) : 0)) * CHANNELS[channel].volume * (own2 ? OWN_VOLUME : 1);
-    const heard = this.#heard(entry, gain, own2 ? undefined : at);
+    const gain = Math.max(0, entry.volume * factor + (entry.flags & FLAG.volume ? vary(-0.15, 0.15) : 0)) * CHANNELS[channel].volume * (own ? OWN_VOLUME : 1);
+    const base = { entry, channel, kind, side, gain, at: own ? undefined : at, own }, heard = this.#heard(base, base.at);
     const stream = channel === "music" || channel === "ambience";
     const active: Active = {
-      entry, channel, gain, at: own2 ? undefined : at, own: own2,
+      ...base,
       sound: host.output.start(entry.files[deck.draw(host.random)]!.path, {
         ...heard, rate: entry.flags & FLAG.pitch ? vary(0.85, 1.15) : 1, loop: channel === "ambience" || (entry.flags & FLAG.loop) !== 0, stream,
         within: channel === "speech" || stream ? Infinity : 400,
@@ -186,6 +233,10 @@ export class Sounds {
     };
     this.#active.push(active);
     this.played.push(id);
+    const known = this.heard.get(id) ?? { id, kind, side, spells: new Set<number>(), count: 0, at: 0 };
+    Object.assign(known, { kind, side, count: known.count + 1, at: host.now() });
+    if (what.spell !== undefined) known.spells.add(what.spell);
+    this.heard.set(id, known);
     if (this.played.length > 400) this.played.splice(0, 200);
     return active;
   }
@@ -195,7 +246,8 @@ export class Sounds {
     const object = this.#host.object(at);
     return object ? currentPosition(object, this.#host.now()) ?? object.position : undefined;
   }
-  #heard(entry: SoundEntry, gain: number, at: Place | bigint | undefined): { gain: number; pan: number } {
+  #heard(sound: Pick<Active, "entry" | "gain" | "kind" | "side">, at: Place | bigint | undefined): { gain: number; pan: number } {
+    const entry = sound.entry, gain = sound.gain * this.#host.volumes.factor(sound.kind, sound.side, entry.id);
     const place = this.#place(at);
     if (!place) return { gain, pan: 0 };
     const ear = this.#host.listener();
@@ -206,7 +258,12 @@ export class Sounds {
   kit(kit: ActiveKit): void {
     const id = kit.kit.sound;
     if (!id || (this.#host.tables.entry(id)?.flags ?? 0) & FLAG.loop) return; // a loop belongs to the kit's life (update)
-    this.play(id, kit.unit ?? kit.point);
+    this.play(id, kit.unit ?? kit.point, "effect", 1, this.#ofKit(kit));
+  }
+  #ofKit(kit: ActiveKit): What {
+    const { caster, spell, unit } = kit, host = this.#host;
+    const side = caster !== undefined ? host.side(caster) : spell !== undefined ? (host.foreign(spell) ? "foe" : unit !== undefined && unit === host.own() ? "own" : "raid") : unit !== undefined ? host.side(unit) : "foe";
+    return { kind: kit.casting ? "casting" : kit.stage === "oneShot" ? "spells" : "lasting", side, spell };
   }
 
   /** A swing's animation began: what is heard at its events (the moments on the host's clock). */
@@ -219,14 +276,16 @@ export class Sounds {
       if (size !== undefined && size < 3) this.play(tables.swing(size, crit), attacker.guid, "swing", swing.avoided === "miss" ? MISSED_SWING : 1);
       this.#cry(attacker, voice, crit ? 1 : 0);
     });
+    // A blow is the striker's, wherever it lands.
+    const side = this.#host.side(attacker.guid);
     const own = times.custom === undefined ? 0 : voice?.attacks[times.custom] ?? 0;
     if (times.hit === undefined || victim === undefined) return;
     this.#at(since + times.hit, () => {
       const object = this.#host.object(victim);
       if (!object) return;
       const strikes = weapon ? weapon.soundSubclass ?? weapon.subclass! : UNARMED, metal = weapon ? (tables.material(weapon.material ?? 0) & 1) !== 0 : false;
-      const impact = (on: number) => this.play(tables.impact(strikes, metal, on, crit), victim, "impact");
-      if (swing.avoided === "miss" || swing.avoided === "dodge") { this.play(tables.named(weapon && TWO_HANDED.has(weapon.subclass!) ? "Combat Miss 2H" : "Combat Miss 1H"), attacker.guid); return; }
+      const impact = (on: number) => this.play(tables.impact(strikes, metal, on, crit), victim, "impact", 1, { side });
+      if (swing.avoided === "miss" || swing.avoided === "dodge") { this.play(tables.named(weapon && TWO_HANDED.has(weapon.subclass!) ? "Combat Miss 2H" : "Combat Miss 1H"), attacker.guid, "effect", 1, { kind: "swings" }); return; }
       if (swing.avoided === "immune") return;
       if (swing.avoided === "parry" || swing.blocked) {
         const main = this.#hand(object, 0), off = this.#hand(object, 1);
@@ -234,7 +293,7 @@ export class Sounds {
         impact(swing.blocked && with_?.itemClass === 4 ? (shiny ? 3 : 4) : shiny ? 5 : 6);
         if (swing.avoided === "parry") return;
       }
-      if (own) this.play(own, victim, "impact"); else impact(this.#armour(object));
+      if (own) this.play(own, victim, "impact", 1, { side }); else impact(this.#armour(object));
       this.#cry(object, this.#voice(object), crit ? 3 : 2);
     });
   }
@@ -242,7 +301,7 @@ export class Sounds {
   /** A unit fell, or began to fight (0x7474b0). */
   falls(guid: bigint): void { this.#voiced(guid, "death"); }
   fights(guid: bigint): void { this.#voiced(guid, "aggro"); }
-  #voiced(guid: bigint, what: "death" | "aggro"): void { const object = this.#host.object(guid), id = object && this.#voice(object)?.[what]; if (id) this.play(id, guid); }
+  #voiced(guid: bigint, what: "death" | "aggro"): void { const object = this.#host.object(guid), id = object && this.#voice(object)?.[what]; if (id) this.play(id, guid, "effect", 1, { kind: "deaths" }); }
 
   #cry(object: WorldObject, voice: VoiceSounds | undefined, which: 0 | 1 | 2 | 3): void {
     if (!voice || this.#host.random() * 100 >= CRIES[object.type === TYPE_ID.player ? "player" : "creature"][which]) return;
@@ -277,7 +336,7 @@ export class Sounds {
     for (const kit of alive) {
       const id = kit.kit.sound;
       if (!id || this.#loops.has(kit) || !((host.tables.entry(id)?.flags ?? 0) & FLAG.loop)) continue;
-      const active = this.play(id, kit.unit ?? kit.point);
+      const active = this.play(id, kit.unit ?? kit.point, "effect", 1, this.#ofKit(kit));
       if (active) this.#loops.set(kit, active);
     }
     if (this.#room.ambience && !this.#ambience) this.#ambience = this.play(host.tables.ambience(this.#room.ambience), undefined, "ambience");
@@ -291,6 +350,6 @@ export class Sounds {
       if (id) this.#music = this.play(id, undefined, "music");
     }
     this.#active = this.#active.filter((a) => !a.sound.done());
-    for (const a of this.#active) if (a.at !== undefined) { const heard = this.#heard(a.entry, a.gain, a.at); a.sound.set(heard.gain, heard.pan); }
+    for (const a of this.#active) if (a.at !== undefined) { const heard = this.#heard(a, a.at); a.sound.set(heard.gain, heard.pan); }
   }
 }

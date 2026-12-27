@@ -20,7 +20,8 @@ import { Sounds } from "../world/Sounds.ts";
 import { WebOutput } from "../world/WebOutput.ts";
 import { SoundTables } from "../data/SoundTables.ts";
 import { GUID_BASE } from "./unitObject.ts";
-import { enterRoom, playSounds, voices } from "./soundscape.ts";
+import { enterRoom, foreignTo, lineOf, playSounds, voices } from "./soundscape.ts";
+import { Mixer, sharedVolumes } from "./Mixer.ts";
 import type { ItemLook } from "../world3d/UnitRenderer.ts";
 import { WorldView } from "../world3d/WorldView.ts";
 import { buildScenario } from "../engine/scenario.ts";
@@ -277,8 +278,17 @@ async function boot(): Promise<void> {
     listener: () => { const [x, y, z] = view.camera.target; return { x, y, z, facing: view.camera.yaw }; },
     own: () => (me ? GUID_BASE + BigInt(me.id) : undefined),
     item: (entry) => items.get(entry),
+    side: (guid) => {
+      const unit = world.units[Number(guid - GUID_BASE)];
+      return me && unit?.id === me.id ? "own" : unit?.kind === "player" || (unit?.kind === "pet" && unit.owner !== undefined) ? "raid" : "foe";
+    },
+    foreign: foreignTo(module), volumes: sharedVolumes(),
   })).catch((error: unknown) => { log("sounds", error); return undefined; });
   if (sounds) { sounds.enabled = storedSound(SOUND_KEY); sounds.prepare(voices(module)); }
+  const mixer = sounds && new Mixer({
+    locale, sounds: () => sounds, line: lineOf(module, locale),
+    spellNames: async (ids) => (await fetchSpells(ids)).map((record) => [record.id, record.name] as const),
+  });
   // Targeting mode's cursor (Hud.ts): cursor 0x1c of the client's table, Interface\Cursor\UnableCast.blp (0x80d7fc, 0x6163f0).
   const targetingCursor = bar ? await iconUrlOf("Interface\\Cursor\\UnableCast") : undefined;
   if (bar && !targetingCursor) throw new Error("the client's archives have no Interface\\Cursor\\UnableCast.blp (targeting mode's cursor)");
@@ -307,7 +317,7 @@ async function boot(): Promise<void> {
     nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
     ...(sounds ? {
       voice: (sound: number) => { sounds!.play(sound, undefined, "speech"); },
-      sound: { on: sounds.enabled, set: (on: boolean) => { sounds!.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },
+      sound: { on: sounds.enabled, mixer: { label: mixer!.label, open: () => mixer!.toggle() }, set: (on: boolean) => { sounds!.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },
     } : {}),
   });
 

@@ -3053,6 +3053,8 @@ Sounds (src/world/Sounds.ts, src/training/soundscape.ts), the talks before the f
   sequences that lie in .anim files have no event times here. The creatures' aggro cry exists (Sounds.fights) and is not called.
 - [I] In the editor the point looked at listens. [I] A room whose building group has no ambience takes the building's (group -1).
 - Nobody listened to the pages: which entries start, and when, was read from the page (Sounds.played); how loud they are beside each other was not judged by ear.
+- **The mixer** (src/training/Mixer.ts, src/world/Volumes.ts): the levels are our own, 100 % is the client's loudness. A single sound is set by its SoundEntries id, so spells that share one share its level. A spell whose
+  caster is not known (an aura, a patch on the ground) counts as the enemy's if it is one of the boss module's spells, else as the raid's [I]. In the editor a friendly creature (Valithria, the gunship's crew) counts as the enemy's side.
 - **The talks:** Festergut, Rotface, Putricide, Lana'thel, Valithria and Sindragosa have no talk before the pull here. Saurfang's ending (Muradin and Varian), the Horde's versions, Orgrim's Hammer flying in, and Halion's burning trees are not built.
 - **The Lich King's ending:** the soulstorm's light (2508) and its black snow, the knock 72405 gives the dead, and the closing film are not built; Tirion's blows are his emote 38 every 2 s, not real swings. While a human plays, the ending can be skipped.
 - The batch simulator, the measurements and the reference runs play no scenes: the fight alone.
