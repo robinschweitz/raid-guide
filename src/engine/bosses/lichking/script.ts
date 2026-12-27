@@ -1292,6 +1292,12 @@ export function ringOf(world: World): "whole" | "breaking" | "broken" | "rebuild
   const ai = his(boss);
   return ai.outer ? (ai.shatterAt !== null ? "breaking" : "whole") : ai.rebuildAt !== null ? "rebuilding" : "broken";
 }
+/**
+ * The four ice shards on the platform (202141–202144) shatter as his first winter lands: 68981 (74270/74271/74272) opens them (effect 86, action 8;
+ * conditions of the world database), the second one (72259) has no such effect, and only a new fight closes them again (boss_the_lich_king.cpp
+ * l.484–488). The snowstorm comes in the same moment (skies).
+ */
+export const shardsStand = (world: World): boolean => { const boss = king(world); return !boss || his(boss).skies === undefined; };
 export const ringUp = (world: World): boolean => ringOf(world) === "whole" || ringOf(world) === "breaking";
 /** Whether this Shadow Trap still arms. */
 export const arming = (world: World, id: number): boolean => { const boss = king(world); return !!boss && his(boss).traps.some((x) => x.id === id && world.time < x.armed); };

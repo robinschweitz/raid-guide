@@ -8665,3 +8665,16 @@ docs/GAPS.md, "The list by phases". Saving own groups was not tried through the 
 **Added on 28 Dec 2026** (owner: the Val'kyr's heading in a phase should fold): every heading inside a part of the list folds, with the number of its orders; ⇅ at a part folds or unfolds all in it; the browser keeps what is folded.
 A part or heading closed by hand stays closed until an order in it is picked from elsewhere (before, the part of the picked order opened again at every change). Checked in the editor at the Lich King 10N, also after a reload;
 the editor's tests pass. The whole suite was not run again: only the list's drawing changed.
+
+# The Lich King's ice shards break (28 Dec 2026)
+
+Owner: the big ice spikes on the platform are still there after phase 1; they should break.
+
+- **Source:** his first Remorseless Winter (68981 and its difficulty variants) opens the four Doodad_IceShard_standing (202141 to 202144): effect 86 with action 8, and the world database's conditions name these four as its only
+  targets. The winter after phase 2 (72259) has no such effect. Only a new fight closes them again (boss_the_lich_king.cpp l.484 to 488). The model's Open (5 s) is the shattering.
+- **Built:** the four objects have a state (bosses/lichking/index.ts, `shardsStand` in script.ts): shut until the first winter lands, open from then on. Display only; no playbook was edited.
+- **Checked:** editor, Lich King 10N, in 3D (standing, shattering, gone in phase 2, there again after a jump back) and in 2D; training page: shattering and gone (his health set to 70 % by hand to reach the winter). A new test
+  in tests/engine-lichking.test.ts.
+- The whole suite: 3957 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+- **Other bosses:** their objects without a state were checked against the scripts: none is opened, closed or broken during its boss's fight.
+- **Gap:** the shards break without their sound (docs/GAPS.md, "What the views show").

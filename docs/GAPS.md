@@ -3004,6 +3004,7 @@ Lich King and Sindragosa, missiles by their motion scripts. src/training/props.t
 - After a jump on the timeline a missile in flight starts at its caster's place of that moment, not of its throw. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
 - The client files answered 404 are the clothes' texture variants (`_U` before `_M`/`_F`) that the client tries in turn too.
 - [I] The height from which a unit counts as in the air (2 yd), the cut of the top view over the gunships (18 yd), the waits before a failed file is asked for again (0.3, 1 and 3 s).
+- Room objects make no sound of their own (GameObjectDisplayInfo.dbc columns 2 to 11): the Lich King's ice shards break without theirs (Open, 17179). Doors were not looked at.
 - The Lich King's platform the owner saw missing: most probably a file whose request failed once and was never asked for again. It is asked for again now; the cause is not proven.
 - The editor once stayed without a fight after a change of boss, while source files were being changed; 18 changes in a row afterwards worked.
 - Marrowgar starts 9.4 yd from the playbook's middle and stops where the tank comes into his reach, 4 to 6.5 yd off it. The playbook allows it ("near his spot"); a placement's "Brings the boss back to the spot" would bring him onto it.

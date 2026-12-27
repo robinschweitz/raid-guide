@@ -7,6 +7,8 @@ import type { Playbook } from "../src/engine/playbook.ts";
 import type { Unit } from "../src/engine/types.ts";
 import { buildScenario } from "../src/engine/scenario.ts";
 import { bossUnit, inWorld, run } from "../src/engine/world.ts";
+import { bossOf } from "../src/engine/bosses/index.ts";
+import { roomStates } from "../src/engine/roomObjects.ts";
 import { takenModifier } from "../src/engine/combat.ts";
 import { angleTo, dist, offset } from "../src/engine/geometry.ts";
 import { attackersWithin } from "../src/engine/spells/view.ts";
@@ -130,4 +132,21 @@ test("the training page draws a slowed Val'kyr and her passenger where the engin
   }
   assert.ok(slowed > 0, "she was slowed on her way");
   assert.ok(rode > 0, "her passenger rides her");
+});
+
+test("the four ice shards on the platform stand until his first winter lands, and never again in this fight", () => {
+  const f = started("10n", 1), at = bossOf("lichking").room.objects!.flatMap((o, i) => (o.entry >= 202141 && o.entry <= 202144 ? [i] : []));
+  const states = () => { const all = roomStates(bossOf("lichking").room.objects!, f.world); return at.map((i) => all[i]); };
+  assert.deepEqual(states(), [1, 1, 1, 1], "shut");
+  const boss = bossUnit(f.world)!, last = f.world.time + 200000;
+  for (;;) {
+    run(f.world, 100, f.systems);
+    if (boss.auras.some((a) => a.spell === S.winter)) break;
+    assert.deepEqual(states(), [1, 1, 1, 1], "his walk and the cast leave them standing");
+    assert.ok(f.world.time < last, "his first winter comes");
+  }
+  assert.deepEqual(states(), [0, 0, 0, 0], "opened, which shatters them");
+  // The ring falls and the winter ends: they stay broken.
+  const end = f.world.time + 75000;
+  while (f.world.time < end) { run(f.world, 1000, f.systems); assert.deepEqual(states(), [0, 0, 0, 0]); }
 });

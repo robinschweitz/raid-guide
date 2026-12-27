@@ -9,7 +9,7 @@ import { ground } from "./ground.ts";
 import { frozenTirion, intro, outro } from "./scene.ts";
 import { fronts,
   ADDS, burning, damageLands, defiling, died, elsewhere, engage, EVENT_DEFILE, EVENT_GHOULS, EVENT_HARVEST, EVENT_HORROR, EVENT_INFEST, EVENT_PLAGUE, EVENT_QUAKE, EVENT_REAPER, EVENT_TRAP, EVENT_VALKYR,
-  EVENT_VILE, footing, healFirst, hunts, rides, skies, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, arming, arrival, links,
+  EVENT_VILE, footing, healFirst, hunts, rides, skies, LICH_KING, lichKingAI, over, phaseOf, placed, plagued, plagueWaits, route, spared, spawnLichKing, swordOpen, terenasHealth, wardenHealth, ripping, valkyrsNear, winter, ringOf, ringUp, shardsStand, arming, arrival, links,
 } from "./script.ts";
 
 const S = LICH_KING.spells;
@@ -43,10 +43,11 @@ export const lichkingModule: BossModule = {
       { entry: 202189, display: 9286, pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringUp(world) ? 1 : 0) },
       { entry: 202188, display: 9260, pos: [503.62, -2124.66, 836.61], facing: Math.PI, state: (world) => (ringUp(world) ? 0 : 1) },
       { entry: 202190, display: 9287, pos: [503.62, -2124.66, 840.52], facing: Math.PI, state: (world) => (ringOf(world) === "breaking" ? 0 : 1) },
-      { entry: 202141, display: 9227, pos: [473.75, -2096.48, 840.86], facing: Math.PI },
-      { entry: 202142, display: 9227, pos: [473.75, -2152.83, 840.86], facing: -Math.PI / 2 },
-      { entry: 202143, display: 9227, pos: [533.56, -2152.83, 840.86], facing: 0 },
-      { entry: 202144, display: 9227, pos: [533.56, -2096.48, 840.86], facing: Math.PI / 2 },
+      // The four ice shards: shut until his first winter opens them, which shatters them (the model's Open, 5 s).
+      { entry: 202141, display: 9227, pos: [473.75, -2096.48, 840.86], facing: Math.PI, state: (world) => (shardsStand(world) ? 1 : 0) },
+      { entry: 202142, display: 9227, pos: [473.75, -2152.83, 840.86], facing: -Math.PI / 2, state: (world) => (shardsStand(world) ? 1 : 0) },
+      { entry: 202143, display: 9227, pos: [533.56, -2152.83, 840.86], facing: 0, state: (world) => (shardsStand(world) ? 1 : 0) },
+      { entry: 202144, display: 9227, pos: [533.56, -2096.48, 840.86], facing: Math.PI / 2, state: (world) => (shardsStand(world) ? 1 : 0) },
       // Bolvar in his chains above the throne.
       { entry: 202436, display: 9331, pos: [426.56, -2123.86, 864.89], facing: -3.12 },
       { entry: 202437, display: 9332, pos: [425.09, -2123.31, 858.67], facing: 0, size: 2.75 },
