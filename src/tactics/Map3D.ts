@@ -19,6 +19,7 @@ import { invert } from "../world3d/Matrix.ts";
 import type { Grip, MapMoment, MapPoint, MapSurface } from "./MapSurface.ts";
 import type { Icons } from "./Icons.ts";
 import type { WorldMap } from "./WorldMap.ts";
+import { drawnAt } from "./comings.ts";
 import { unitIn, unitsAt, type UnitAt } from "./frameUnits.ts";
 import { airborne } from "../training/unitObject.ts";
 import { dashedCircle, floorPoint } from "./picking.ts";
@@ -122,9 +123,9 @@ export class Map3D implements MapSurface {
     if (!this.#active || !moment.recording) return;
     const zero = moment.recording.summary.engaged;
     const module = bossOf(moment.recording.boss);
-    const units = unitsAt(moment.recording, moment.t).filter((u) => unitIn(module, moment.realm, u));
+    const units = drawnAt(moment.recording, moment.t).filter((u) => unitIn(module, moment.realm, u));
     this.#world.units.update(units, moment.playing, zero !== null && moment.t >= zero, module.units, moment.frame?.rides);
-    this.#world.visuals.show(units, this.#world.props, { difficulty: moment.recording.difficulty, events: moment.recording.events, t: moment.t, links: moment.frame?.links });
+    this.#world.visuals.show(units.filter((u) => u.goneFor === undefined), this.#world.props, { difficulty: moment.recording.difficulty, events: moment.recording.events, t: moment.t, links: moment.frame?.links });
     this.#world.marks = this.#marks(moment);
   }
 

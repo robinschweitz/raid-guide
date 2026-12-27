@@ -13,10 +13,10 @@ function world() {
   return w;
 }
 
-test("Marrowgar's units: creature_template entries, creature_template_model displays, who is fought", () => {
+test("Marrowgar's units: creature_template entries, creature_template_model displays, who is fought, how long the spike lies (boss_lord_marrowgar.cpp l.405)", () => {
   const units = bossOf("marrowgar").units;
   assert.deepEqual(units["boss"], { entry: 36612, display: 31119, attackable: true, staysDead: true });
-  assert.deepEqual(units["spike"], { entry: 36619, display: 31124, vehicle: 533, attackable: true, staysDead: false });
+  assert.deepEqual(units["spike"], { entry: 36619, display: 31124, vehicle: 533, attackable: true, staysDead: false, corpse: 0 });
   assert.deepEqual(units["coldflame"], { entry: 36672, attackable: false, staysDead: false });
 });
 

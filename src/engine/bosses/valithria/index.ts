@@ -64,7 +64,7 @@ export const valithriaModule: BossModule = {
   ],
   cap: 600,
   show: {
-    casts: [S.frostboltVolley, S.fireball, S.suppression, S.acidBurst, S.dreamSlip],
+    casts: [S.frostboltVolley, S.fireball, S.suppression, S.acidBurst, S.dreamSlip, S.dreamwalkersRage],
     swings: [],
     hud: [S.corruption, S.suppression, S.dreamPortal, DREAM_STATE, S.emeraldVigor, S.twistedNightmares, S.nightmares, S.frostboltVolley, S.manaVoid, S.manaBurn, S.columnOfFrost, S.columnHit, S.fireball, S.layWaste,
       S.layWasteHit, S.acidBurst, S.corrosion, S.gutSpray, S.fleshRot, S.rotWormSpawner, S.dreamwalkersRage],
@@ -109,7 +109,8 @@ export const valithriaModule: BossModule = {
   units: {
     // 70904 Corruption, the dark ritual about her (creature_template_addon).
     boss: { entry: VALITHRIA.entry, display: 30318, attackable: false, staysDead: true, auras: [70904] },
-    ...Object.fromEntries(ADD_KINDS.map((kind) => [kind, { entry: ADDS[kind].entry, display: DISPLAYS[kind], attackable: true, staysDead: false, controlled: true as const }])),
+    // A suppresser's corpse goes at once (boss_valithria_dreamwalker.cpp l.815: SetCorpseDelay(0)).
+    ...Object.fromEntries(ADD_KINDS.map((kind) => [kind, { entry: ADDS[kind].entry, display: DISPLAYS[kind], attackable: true, staysDead: false, controlled: true as const, ...(kind === "suppresser" ? { corpse: 0 } : {}) }])),
     // What stands where a portal is about to open (38186, an invisible one): nothing but its glow.
     portalSoon: { entry: 37945, display: 11686, attackable: false, staysDead: false, inert: true },
     portal: { entry: 37945, display: 30844, attackable: false, staysDead: false, inert: true },

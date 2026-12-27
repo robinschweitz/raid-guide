@@ -89,7 +89,8 @@ export const sindragosaModule: BossModule = {
   spells: SINDRAGOSA.spells,
   units: {
     boss: { entry: SINDRAGOSA.entry, display: 30362, attackable: true, staysDead: true, faction: 2068 },
-    tomb: { entry: SINDRAGOSA.tomb.entry, display: 30890, attackable: true, staysDead: false, faction: 14 },
+    // Lies 5 s (boss_sindragosa.cpp l.731).
+    tomb: { entry: SINDRAGOSA.tomb.entry, display: 30890, attackable: true, staysDead: false, corpse: 5000, faction: 14 },
   },
   timers: {
     cleave: EVENT_CLEAVE, tail: EVENT_TAIL_SMASH, breath: EVENT_FROST_BREATH, unchained: EVENT_UNCHAINED_MAGIC, grip: EVENT_ICY_GRIP, air: EVENT_AIR_PHASE, beacon: EVENT_ICE_TOMB,

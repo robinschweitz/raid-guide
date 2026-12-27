@@ -14,6 +14,7 @@
 // Not yet: worn items (their geosets, textures and attached models), mounts, game objects that are
 // WMOs, the game objects' rotation quaternion, and .anim files.
 
+import { BIRTH, FADE_OUT, fadeIn, fadeOut } from "./appearing.ts";
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
 import type { EffectSizes, ModelTables } from "../data/ModelTables.ts";
 import type { CharacterLook, CharacterModels, ItemModelKind, Worn } from "../data/CharacterModels.ts";
@@ -747,6 +748,9 @@ export class UnitRenderer {
         }
       }
       resize(state, object, now);
+      // Removed: drawn on while it fades (appearing.ts).
+      const left = object.leftAt === undefined ? undefined : now - object.leftAt;
+      if (left !== undefined && left >= FADE_OUT) continue;
       const model = this.#models.get(state.model.toLowerCase());
       if (!model || typeof model === "string") continue;
       const seat = this.seat(object);
@@ -792,7 +796,11 @@ export class UnitRenderer {
       let swingAt: number | undefined;
       // A held kit animation (an aura's state, a channel) plays over walking too: Bone Storm's whirl
       // goes on while the boss charges.
-      const kitNow = dead ? undefined : this.kitAnimation(object.guid);
+      // Made anew, it rises first (appearing.ts), whatever else it does.
+      const age = object.bornAt === undefined || dead ? undefined : now - object.bornAt;
+      const birth = age === undefined ? -1 : findSequence(model.skeleton, BIRTH);
+      const rising = birth >= 0 && age! < (model.skeleton.sequences[birth]?.duration ?? 0);
+      const kitNow = dead || rising ? undefined : this.kitAnimation(object.guid);
       const kit = kitNow && (wanted === ANIMATION.stand || kitNow.loop) ? kitNow : undefined;
       if (kit) {
         const kitSequence = findSequence(model.skeleton, kit.id);
@@ -800,7 +808,7 @@ export class UnitRenderer {
         if (kitSequence >= 0 && (kit.loop || now - kit.since < kitLength)) { wanted = kit.id; swingAt = kit.since; }
       }
       // A body held still (in ice, stone) neither swings nor flinches.
-      const rests = wanted === ANIMATION.stand, free = !dead && !goPose && swingAt === undefined && this.unitRate(object.guid) !== 0;
+      const rests = wanted === ANIMATION.stand, free = !dead && !rising && !goPose && swingAt === undefined && this.unitRate(object.guid) !== 0;
       this.#fight(object, state, model, now, rests, free);
       if (!dead && rests) {
         const kind = this.#weaponKind(object);
@@ -842,6 +850,7 @@ export class UnitRenderer {
       // A creature's animation tier (UNIT_FIELD_BYTES_1 byte 3: 3 in the air): the variant the table names, when the model has it.
       const tier = object.type === TYPE_ID.unit && !dead ? (object.fields.get(F.UNIT_FIELD_BYTES_1) ?? 0) >>> 24 : 0;
       if (tier !== 0) wanted = this.animationInTier(wanted, tier).find((id) => findSequence(model.skeleton, id) >= 0) ?? wanted;
+      if (rising) { wanted = BIRTH; swingAt = undefined; }
       let sequence = findSequence(model.skeleton, wanted);
       if (sequence < 0) sequence = findSequence(model.skeleton, ANIMATION.stand);
       // Keys in an .anim file: read it once; until then the unit stands.
@@ -855,7 +864,7 @@ export class UnitRenderer {
       state.seen = now;
       const length = model.skeleton.sequences[sequence]?.duration || 1;
       const elapsed = now - state.since;
-      let animationTime = goPose?.frozen ? 0 : goPose?.once ? Math.min(elapsed, length - 1) : dead ? Math.min(elapsed, length - 1) : elapsed % length;
+      let animationTime = goPose?.frozen ? 0 : goPose?.once ? Math.min(elapsed, length - 1) : dead ? Math.min(object.diedAt === undefined ? elapsed : now - object.diedAt, length - 1) : rising && sequence === birth ? Math.min(age!, length - 1) : elapsed % length;
       // A swing and what swings do play over a body at rest, and on the upper body of one that walks or is busy (0x7385c0, 0x7366b6).
       let over: Layer | undefined;
       const timeOf = (action: Action | undefined) => (action ? actionTime(action, model.skeleton.sequences[action.sequence]?.duration ?? 0, now) : undefined);
@@ -883,10 +892,11 @@ export class UnitRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(model.vao);
       this.drawn++;
-      this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale });
+      if (left === undefined) this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale });
       const geosets = state.geosets;
       const skins = state.skins;
-      const alpha = this.unitAlpha(object.guid) * (state.opacity ?? 1), tint = this.unitTint(object.guid);
+      const full = this.unitAlpha(object.guid) * (state.opacity ?? 1) * (age !== undefined && birth < 0 && object.type === TYPE_ID.unit ? fadeIn(age) : 1);
+      const alpha = left === undefined ? full : fadeOut(left, full), tint = this.unitTint(object.guid);
       this.#drawBatches(model, sequence, animationTime, (batch) => batch.texture ?? skins.get(batch.textureType), geosets && ((batch) => geosets(batch.geoset)), alpha, { bones, matrix: unitMatrix }, tint);
       this.#frames.set(object.guid, { model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, keep: geosets && ((batch) => geosets(batch.geoset)), alpha, solid: object.type === TYPE_ID.gameObject && gameObjectSolid(object), effects: state.effects });
       if (model.effects.emitters.length > 0) this.emitting.push({ owner: state, model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, alpha });

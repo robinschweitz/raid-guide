@@ -125,7 +125,8 @@ export const marrowgar: BossModule = {
   // creature_template_model displays (31119, 31124).
   units: {
     boss: { entry: 36612, display: 31119, attackable: true, staysDead: true },
-    spike: { entry: 36619, display: 31124, vehicle: 533, attackable: true, staysDead: false },
+    // Gone as soon as it is dead (boss_lord_marrowgar.cpp l.405, l.408-411).
+    spike: { entry: 36619, display: 31124, vehicle: 533, attackable: true, staysDead: false, corpse: 0 },
     coldflame: { entry: 36672, attackable: false, staysDead: false },
   },
   timers: { warnBoneStorm: EVENT_WARN_BONE_STORM },

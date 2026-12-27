@@ -20,8 +20,8 @@ export const MODULE_CASTS: readonly number[] = [
   71405, 71815, 71718, 72040, 72053, 72037, 72039,
   // Valithria's scourge: Frostbolt Volley, Fireball, Suppression, Acid Burst.
   70759, 70754, 70588, 70744,
-  // Valithria: Dreamslip.
-  71196,
+  // Valithria: Dreamslip, Dreamwalker's Rage.
+  71196, 71189,
   // Sindragosa: Frost Breath (both), Tail Smash, Blistering Cold.
   69649, 73061, 71077, 70123,
   // The Lich King: Infest, Remorseless Winter, Quake, Pain and Suffering, Defile, Vile Spirits; Soul Shriek, Shockwave, Enrage, Life Siphon, Soul Rip; Summon Drudge Ghouls, Summon Shambling Horror.

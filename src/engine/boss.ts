@@ -286,6 +286,8 @@ export interface UnitDef {
   helped?: true;
   /** Still drawn once dead (a boss lies dead; a spike is gone). */
   staysDead: boolean;
+  /** How long (ms) it lies dead before the server removes it, for the views, where the engine keeps it longer (absent: until it leaves the world). */
+  corpse?: number;
   /** It wears a player's look (a clone aura, SPELL_AURA_CLONE_CASTER): that player's id. */
   wears?: (unit: Unit) => number | undefined;
   /** Units of this kind that come in waves at fixed places: each place's words, in the order of their numbers (Unit.ai.place, from 1). */

@@ -90,7 +90,8 @@ export const halionModule: BossModule = {
     boss: { entry: HALION.entry, display: 31952, attackable: true, staysDead: true, faction: 14 },
     twilight: { entry: HALION.twilightEntry, display: 31952, attackable: true, staysDead: true, faction: 14 },
     inferno: { entry: ADDS.inferno.entry, display: 12129, attackable: true, staysDead: false, faction: 834 },
-    ember: { entry: ADDS.ember.entry, display: 1070, attackable: true, staysDead: false, faction: 834 },
+    // An ember lies 1 s (boss_halion.cpp l.244).
+    ember: { entry: ADDS.ember.entry, display: 1070, attackable: true, staysDead: false, corpse: 1000, faction: 834 },
     // npc_halion_controller 40146, a trigger: the pillar and the blast he comes with (scene.ts).
     controller: { entry: 40146, display: 11686, attackable: false, staysDead: false, inert: true },
     // The portals are game objects (202794–202796, display 1327; the first is 2.5 times as large, not built). `display` marks the unit as one to draw.

@@ -12,7 +12,8 @@ import { bossFor, burning, damageLands, died, engage, EVENT_BOARD, EVENT_MAGE, f
 
 const S = GUNSHIP.spells, C = GUNSHIP.crew;
 const hits = (...spells: number[]) => (world: World) => { const p = new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id)); return eventsOf(world.events, "damage").filter((e) => spells.includes(e.spell) && p.has(e.unit)).length; };
-const crew = { attackable: true, staysDead: false, faction: 83 } as const;
+// The crew lies 15 s (boss_icecrown_gunship_battle.cpp l.449: TEMPSUMMON_CORPSE_TIMED_DESPAWN, 15000).
+const crew = { attackable: true, staysDead: false, corpse: 15000, faction: 83 } as const;
 
 export const gunshipModule: BossModule = {
   id: "gunship",

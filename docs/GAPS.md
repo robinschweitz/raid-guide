@@ -3004,7 +3004,7 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
 - Players' pets, guardians and totems are drawn since the evening of 26 Dec 2026 (src/engine/companions.ts, src/training/companions.ts). Still open of them:
   - [I] The hunters' wolf is a Sinewy Wolf 31233 (mod-playerbots draws any tameable wolf). Of the four Risen Ghoul and three Ebon Gargoyle models the unit's number picks one, where the server draws at random.
   - The Ebon Gargoyle appears on the ground and leaves along it: the engine keeps no height for its flight down (15 yd) and away (40 yd up).
-  - Totems and pets have no birth or death animation: they appear and vanish.
+  - Totems and pets rise or fade in and fade out (27 Dec 2026, "Coming and going"); a totem that is destroyed does not play its Death.
 - White swings (src/world3d/MeleeAnimation.ts, src/training/swings.ts):
   - A swing, parry, dodge, block or flinch during a spell's animation is left out; the client lays some of them on the upper body.
   - A unit's flinch is that of a fight (9) if it swung in the last 5 s, else the standing one (8) [I]; the client asks for its attack target.
@@ -3086,5 +3086,19 @@ shapes (forms, sheep, the mutated professor), effects at the size the client giv
   Healing Stream 52042 totems; Summon Gargoyle's (49206) and Desolation's (66803) place on the ground; the Corruption's channel 70602; the gunship's burning pitch 69660. 70359 has a sound only; 71079, 71080, 71582 and 70983 have empty kits.
 - Putricide's bottles (creatures 38308, 38309) are not on his table. Festergut's room gas (69126, 69152, 69154) is not drawn thicker or thinner as he breathes.
 - The gunship's ending: AzerothCore repeats the explosions every 250 ms; here the fight ends with the first.
-- Adds appear and vanish without their birth and death animations; so does the Bone Spike, which should rise from the ground.
+- Adds and the Bone Spike rise or fade in and fade out (27 Dec 2026, "Coming and going").
 - The training page was looked at with Marrowgar (a mage, up to the Coldflame) and Sindragosa (up to the pull), not with the other bosses. In a window under about 1200 px the buffs cover the target's frame.
+
+## Coming and going (27 Dec 2026)
+
+Built (src/world3d/appearing.ts, with the addresses in Wow.exe; src/tactics/comings.ts; src/training/Adapter.ts): a creature made in the fight
+plays its model's Birth, or fades in over 1 s when it has none; one that leaves fades out over 2 s. In the editor the dead lie as long as in
+AzerothCore (UnitDef.corpse), where they vanished at once before.
+
+- **Which creatures come as made anew** is the server's word (UPDATETYPE_CREATE_OBJECT2). TrinityCore gives it to every creature added in sight,
+  AzerothCore (Object.cpp l.192-232) only to a player's own pet and some objects. We follow TrinityCore; Rising Gods was not checked. For the Lich King's
+  ghouls and horrors AzerothCore plays the same rise as an emote (boss_the_lich_king.cpp l.861).
+- **Corpses** without a time of their own in the script lie until the engine removes them. The blood beasts' 10 s are ours [I].
+- Game objects (Halion's portals) neither fade in nor out: whether the client does it for them was not read.
+- A creature that comes into sight without being new (a scene's actors at its start) is there at once; the client fades it in as well.
+- The gargoyle's flight down and away and a totem's Death are not built.

@@ -8440,3 +8440,32 @@ Owner: the bouncing balls at Professor Putricide do not show how they explode; l
 ## Gaps and not verified
 
 docs/GAPS.md, "Bursts, ground effects and shapes". No AzerothCore reference run.
+
+# Coming and going (27 Dec 2026)
+
+Owner: animate how adds, pets and Bone Spikes appear and vanish.
+
+## Built
+
+- **Appearing** (src/world3d/appearing.ts): a creature made in the fight plays its model's Birth (animation 127, Wow.exe 0x73fcc0, 0x716fd0): the Bone Spike, totems,
+  the Lich King's ghouls and horrors, the ice tomb. One whose model has none fades in over 1 s (0x744030).
+- **Vanishing:** one that leaves fades out over 2 s (0x782f20). A corpse lies as long as in AzerothCore (UnitDef.corpse, cited at each boss); in the editor
+  the dead were gone at once before.
+- **On the editor's timeline** a death runs from its real moment: after a jump a corpse lies there at once and does not fall again.
+- A cultist raised as another creature (UpdateEntry) is the same figure and does not appear anew.
+- **Fixed on the way:** a won Valithria fight broke off with an error at her final cast (Dreamwalker's Rage 71189 was not exported). A test now checks that every
+  spell a boss's script starts to cast is exported.
+
+## Checked
+
+- Looked at in the editor: Marrowgar 10N (the spike rises, lifts its victim, fades), the Lich King 10N (a ghoul rises), Deathwhisper 10N (a totem; a fanatic falls, lies
+  10 s, fades out). On the training page, stepped by hand because the pane was hidden: Marrowgar's spike rising and starting to fade.
+- Valithria 10N seeds 3 and 4, 25N seed 3: she reaches 100 % and the fight goes on for 8 s without an error.
+- Valithria on seeds 1 to 10 after the fix: 10N 10 of 10, 25N 7 of 10 (three losses, none by an error).
+- The 36 reference runs: identical.
+- The whole suite: 3897 pass, 3 skipped, 1 marked as open; one failed, which lists Marrowgar's units and did not know the spike's corpse time; brought in line, it
+  passes. After the last changes to the two views the tests that touch the changed files ran again: 436 pass, none fails.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Coming and going". The ice tomb, a fade-in of a cultist and pets were not seen in the browser. No AzerothCore reference run.

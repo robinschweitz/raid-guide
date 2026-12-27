@@ -2,6 +2,7 @@
 // UnitRenderer) draws them unchanged: update fields for display, health, looks and target; movement
 // as the client's own paths from the stream's move and stop events (walk and run animations included).
 
+import { FADE_OUT } from "../world3d/appearing.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { arriving } from "../engine/roomObjects.ts";
 import { scenePlace } from "../engine/scene.ts";
@@ -34,6 +35,9 @@ export class Adapter {
   /** The kind each unit was drawn as. */
   readonly #kinds = new Map<number, string>();
   #seen = 0;
+  /** Those that left, while they fade (world3d/appearing.ts), by unit id; and when a corpse is removed (the world's ms, UnitDef.corpse). */
+  readonly #leaving = new Map<number, WorldObject>();
+  readonly #corpses = new Map<number, number>();
   /** The floor height under a point (the view's ground), for the engine's flat positions. */
   ground: (x: number, y: number) => number = () => 42;
   /** The unit the player moves itself (the Mover draws it); its paths are not taken from the stream. */
@@ -44,6 +48,8 @@ export class Adapter {
     this.#world = world;
     const events = world.events;
     for (; this.#seen < events.length; this.#seen++) this.#apply(world, events[this.#seen]!, now);
+    for (const [id, until] of this.#corpses) if (world.time >= until) { this.#leave(id, now); this.#corpses.delete(id); }
+    for (const [id, object] of this.#leaving) if (now - object.leftAt! >= FADE_OUT) this.#leaving.delete(id);
     this.#rides = bossOf(world.boss!).rides?.(world) ?? {};
     for (const unit of inWorld(world)) {
       let object = this.#objects.get(unit.id);
@@ -122,7 +128,7 @@ export class Adapter {
 
   objects(): Iterable<WorldObject> {
     const units = this.#world?.units, sees = this.sees;
-    return [...this.#objects].filter(([id, object]) => object.position !== undefined && (!sees || !units || sees(units[id]!))).map(([, object]) => object);
+    return [...this.#objects, ...this.#leaving].filter(([id, object]) => object.position !== undefined && (!sees || !units || sees(units[id]!))).map(([, object]) => object);
   }
 
   object(id: number): WorldObject | undefined {
@@ -133,12 +139,17 @@ export class Adapter {
     switch (event.e) {
       case "spawn": {
         const unit = world.units[event.unit]!;
+        // A second one is the same creature as another kind (Creature::UpdateEntry).
+        const born = this.#kinds.has(unit.id) ? this.#objects.get(unit.id)?.bornAt : event.t > 0 && unit.kind !== "player" ? now : undefined;
         const object = this.#create(unit, world);
-        if (object) this.#objects.set(unit.id, object);
+        if (object) {
+          this.#objects.set(unit.id, object);
+          if (born !== undefined) object.bornAt = born;
+        }
         break;
       }
       case "despawn":
-        this.#objects.delete(event.unit);
+        this.#leave(event.unit, now);
         break;
       case "move": {
         const object = this.#objects.get(event.unit);
@@ -175,9 +186,20 @@ export class Adapter {
       case "death": {
         const object = this.#objects.get(event.unit);
         if (object) object.path = undefined;
+        const lies = unitDef(world, world.units[event.unit]!)?.corpse;
+        if (lies !== undefined) this.#corpses.set(event.unit, event.t + lies);
         break;
       }
     }
+  }
+
+  /** It is gone, and fades where it was. */
+  #leave(id: number, now: number): void {
+    const object = this.#objects.get(id);
+    if (!object) return;
+    this.#objects.delete(id);
+    object.leftAt = now;
+    this.#leaving.set(id, object);
   }
 
   #create(unit: Unit, world: World): WorldObject | undefined {

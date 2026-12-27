@@ -11,7 +11,7 @@ import { setShape, shapeOf } from "../training/shapes.ts";
 import { airborne, createUnitObject, GUID_BASE, setAirborne, setSize } from "../training/unitObject.ts";
 import { dress } from "../training/gestures.ts";
 import type { GearTier } from "../training/Gear.ts";
-import type { UnitAt } from "./frameUnits.ts";
+import type { DrawnUnit } from "./comings.ts";
 import type { UnitDef } from "../engine/boss.ts";
 
 /** UNIT_FLAG_IN_COMBAT. */
@@ -32,7 +32,8 @@ export class FrameObjects {
   ground: (x: number, y: number) => number = () => { throw new Error("FrameObjects.ground is set by WorldMap"); };
 
   /** Takes the units at a moment; `engaged` whether the fight has begun (weapons drawn); `defs` the boss's creatures; `rides` who rides whom. */
-  update(units: readonly UnitAt[], playing: boolean, engaged: boolean, defs: Readonly<Record<string, UnitDef>>, rides: Readonly<Record<number, number>> = {}): void {
+  update(units: readonly DrawnUnit[], playing: boolean, engaged: boolean, defs: Readonly<Record<string, UnitDef>>, rides: Readonly<Record<number, number>> = {}): void {
+    const now = performance.now();
     this.#shown.clear();
     this.#riders.clear();
     for (const u of units) {
@@ -64,6 +65,9 @@ export class FrameObjects {
       object.fields.set(F.UNIT_FIELD_HEALTH, u.alive ? Math.max(1, Math.round(u.hp)) : 0);
       object.fields.set(F.UNIT_FIELD_MAXHEALTH, Math.round(u.maxHp));
       object.fields.set(F.UNIT_FIELD_FLAGS, engaged && u.alive ? IN_COMBAT : 0);
+      if (u.age === undefined) delete object.bornAt; else object.bornAt = now - u.age;
+      if (u.goneFor === undefined) delete object.leftAt; else object.leftAt = now - u.goneFor;
+      if (u.deadFor === undefined) delete object.diedAt; else object.diedAt = now - u.deadFor;
       setSize(object, u.size, playing);
       dress(object, u.shows);
       setShape(object, u.alive ? shapeOf(u.id, u.auras, u.form, u.cls ? lookFor(u.name, u.cls).hairColor : 0) : undefined, u.alive ? u.form : 0);

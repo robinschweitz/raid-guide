@@ -75,6 +75,11 @@ export interface WorldObject {
   /** A player's movement flags from its last movement packet, and when it came (performance.now()). */
   moveFlags?: number;
   movedAt?: number;
+  /** When (performance.now()) it was made anew and when it was removed: it appears and fades (world3d/appearing.ts). */
+  bornAt?: number;
+  leftAt?: number;
+  /** When it died, where the view knows it (the editor's timeline): its Death animation runs from then, not from when it is first drawn dead. */
+  diedAt?: number;
   /** Its run speed (yards per second): the create block's, then SMSG_SPLINE_SET_RUN_SPEED's. */
   runSpeed?: number;
   /** On a vehicle or transport: its GUID, the offset on it and the seat (movement block, transport moves). */
