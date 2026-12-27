@@ -11,9 +11,11 @@ import { playGos } from "./gos.ts";
 import { playSwings } from "./swings.ts";
 import type { Gestures } from "./gestures.ts";
 import type { Swing } from "../world3d/MeleeAnimation.ts";
+import { withForm } from "./shapes.ts";
 import { looksLike } from "./spellLooks.ts";
 import { untinted } from "./creatureFlags.ts";
 import type { Unit, World } from "../engine/types.ts";
+import { KITS, specKeyOf } from "../engine/character/specs.ts";
 import { companionEntry, isCompanion } from "../engine/companions.ts";
 import { companionDef } from "./companions.ts";
 import type { StreamEvent } from "../engine/stream.ts";
@@ -38,6 +40,8 @@ export class Visuals {
   readonly #world: World;
   readonly #module: BossModule;
 
+  #ground: (x: number, y: number) => number = () => 0;
+
   constructor(world: World, module: BossModule, props: Props, read: (path: string) => Promise<Uint8Array | undefined>, fetchSpells: (ids: number[]) => Promise<SpellRecordLike[]>, log: (message: string, error?: unknown) => void, began?: (kit: ActiveKit) => void) {
     this.#world = world;
     this.#module = module;
@@ -60,11 +64,12 @@ export class Visuals {
       want,
       tables: () => this.#tables,
       auras: () => [
-        ...inWorld(world).filter((u) => u.alive).map((u) => [guid(u.id), [...(defOf(u)?.auras ?? []), ...u.auras.map((a) => a.spell)]] as [bigint, readonly number[]]).filter(([, auras]) => auras.length),
+        ...inWorld(world).filter((u) => u.alive).map((u) => [guid(u.id), [...(defOf(u)?.auras ?? []), ...withForm(u.auras.map((a) => a.spell), u.sheet?.form)]] as [bigint, readonly number[]]).filter(([, auras]) => auras.length),
         ...props.auras(),
       ],
       areas: () => [...props.areas()],
       links: () => linkGuids(linksOf(world)),
+      place: (g) => { const u = world.units[Number(g - GUID_BASE)]; return u && { x: u.pos.x, y: u.pos.y, z: u.z ?? this.#ground(u.pos.x, u.pos.y), facing: u.facing }; },
       ...(began ? { began } : {}),
       untinted: (g) => { const unit = world.units[Number(g - GUID_BASE)]; return unit !== undefined && untinted(module.units[unit.kind]?.entry); },
       log,
@@ -73,6 +78,7 @@ export class Visuals {
 
   /** Takes the stream's casts since the last call into the visual system, and its white swings to the view. */
   sync(ground: (x: number, y: number) => number, swing: (attacker: bigint, swing: Swing) => void, gestures: Gestures): void {
+    this.#ground = ground;
     const events = this.#world.events, from = this.#seen;
     // The gos first: a cast begun again in the same frame must not be released by the one before it.
     playGos(events, from, events.length, this.#bus, this.system, guid, ground);
@@ -83,9 +89,17 @@ export class Visuals {
     this.system.update();
   }
 
+  /** Tells the visual system which spells the attempt can show, so that their models are there when they are first cast. */
+  expect(spells: Iterable<number>): void { this.system.expect(spells); }
+
   #start(event: StreamEvent): void {
     // A channel's start (after its go) is no cast with a cast time: it shows as a link while it holds.
     const channel = event.e === "cast" && linksOf(this.#world).some((l) => l.kit === "channel" && l.from === event.unit && l.spell === event.spell);
     if (event.e === "cast" && event.ms > 0 && !channel) this.#bus.start(guid(event.unit), event.spell, event.ms);
   }
+}
+
+/** The spells a fight may show, for their models to load ahead: the boss's and every player's kit (a pet has a sheet, but no kit). */
+export function spellsAhead(world: World, boss: Readonly<Record<string, number>>): number[] {
+  return [...Object.values(boss), ...world.units.flatMap((u) => (u?.kind === "player" && u.cls && u.role ? KITS[specKeyOf(u)] ?? [] : []))];
 }

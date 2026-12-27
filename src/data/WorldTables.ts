@@ -399,7 +399,7 @@ export class WorldTables {
   }
 
   /**
-   * VehicleSeat.dbc (3.3.5a): 1 flags (0x800 the control seat, 0x20000000 the vehicle frame, 0x2000000 can
+   * VehicleSeat.dbc (3.3.5a): 1 flags (0x200 its passenger is hidden, 0x800 the control seat, 0x20000000 the vehicle frame, 0x2000000 can
    * leave, 0x2 the seat animates its rider; Wow.exe 0x748810 / 0x5fb560 / 0x747b20), 2 the vehicle's
    * attachment, 3-5 the offset on it, 15 and 16 the rider's ride animation (start, loop), 29-31 the
    * rider's yaw, pitch and roll, 32 the rider's own attachment point on the seat (0x7490f0 reads them

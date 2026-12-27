@@ -22,6 +22,10 @@ export interface EmitterDef {
   bone: number;
   /** The particle texture's path (from the model's textures), if a file texture. */
   texture: string | undefined;
+  /** The model each particle is, in place of a quad (0x18). */
+  model: string | undefined;
+  /** How such a model turns about its axes, in radians a second: the least and the most (0x188, 0x194). */
+  tumble: { least: [number, number, number]; most: [number, number, number] };
   /** 0 opaque, 1 alpha key, 2 alpha, 3/4 additive, 5/6 modulate (drawn as alpha). */
   blend: number;
   /** 1 plane, 2 sphere, 3 spline (spawned as a plane here). */
@@ -89,6 +93,13 @@ function lifeTrack(bytes: Uint8Array, view: DataView, at: number, components: nu
   return { times, values };
 }
 
+/** A model's file named in a model (the names still end in .mdx or .mdl). */
+function modelName(bytes: Uint8Array, view: DataView, at: number): string | undefined {
+  const length = view.getUint32(at, true), offset = view.getUint32(at + 4, true);
+  if (length < 2 || length > 260 || offset + length > bytes.byteLength) return undefined;
+  return String.fromCharCode(...bytes.subarray(offset, offset + length - 1)).replace(/\.md[xl]$/i, ".m2");
+}
+
 /**
  * The emitter records (benilla-formats particles.rs `parse_m2_particle_emitters`): flags 0x04,
  * position 0x08, bone u16 0x14, texture index u16 0x16, blend byte 0x28, shape byte 0x29, atlas
@@ -97,7 +108,8 @@ function lifeTrack(bytes: Uint8Array, view: DataView, at: number, components: nu
  * rate 0xb0, rate variance 0xc4, area length 0xc8 and width 0xdc, z source 0xf0; over-life colour
  * 0x104, alpha 0x114, scale 0x124, head cell 0x13c, tail cell 0x14c; size variance 0x134/0x138,
  * tail time 0x15c, drag 0x174, base spin 0x178 (and variance), spin 0x180 (and variance), enabled
- * (byte track) 0x1c8.
+ * (byte track) 0x1c8. After 0x833cf3 in Wow.exe: the particle's model 0x18 (a name), its tumble's
+ * least 0x188 and most 0x194.
  */
 function parseEmitters(bytes: Uint8Array, view: DataView, sequences: readonly Sequence[]): EmitterDef[] {
   const count = view.getUint32(0x128, true), base = view.getUint32(0x12c, true);
@@ -113,6 +125,8 @@ function parseEmitters(bytes: Uint8Array, view: DataView, sequences: readonly Se
       position: [f32(8), f32(12), f32(16)],
       bone: view.getUint16(e + 0x14, true),
       texture: textures[view.getUint16(e + 0x16, true)],
+      model: modelName(bytes, view, e + 0x18),
+      tumble: { least: [f32(0x188), f32(0x18c), f32(0x190)], most: [f32(0x194), f32(0x198), f32(0x19c)] },
       blend: bytes[e + 0x28]!,
       shape: bytes[e + 0x29]!,
       rows: power(view.getUint16(e + 0x30, true)),

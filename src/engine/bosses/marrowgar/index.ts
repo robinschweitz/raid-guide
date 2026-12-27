@@ -125,7 +125,7 @@ export const marrowgar: BossModule = {
   // creature_template_model displays (31119, 31124).
   units: {
     boss: { entry: 36612, display: 31119, attackable: true, staysDead: true },
-    spike: { entry: 36619, display: 31124, attackable: true, staysDead: false },
+    spike: { entry: 36619, display: 31124, vehicle: 533, attackable: true, staysDead: false },
     coldflame: { entry: 36672, attackable: false, staysDead: false },
   },
   timers: { warnBoneStorm: EVENT_WARN_BONE_STORM },
@@ -159,6 +159,8 @@ export const marrowgar: BossModule = {
     { id: "spikes", label: { enGB: "A {unit:36619} stands", deDE: "Ein {unit:36619} steht" }, when: { alive: "spike" } },
   ],
   zones,
+  // Whom a spike has impaled rides it (npc_bone_spike IsSummonedBy: SPELL_RIDE_VEHICLE 46598, boss_lord_marrowgar.cpp l.432).
+  rides: (world) => Object.fromEntries(inWorld(world).filter((u) => u.kind === "spike" && u.alive && world.units[u.ai.impaled as number]?.alive).map((u) => [u.ai.impaled as number, u.id])),
   marks,
   pursuits: (world) => {
     const boss = inWorld(world).find((u) => u.kind === "boss");

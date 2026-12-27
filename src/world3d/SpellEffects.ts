@@ -18,7 +18,7 @@ import { frustumPlanes, multiply, sphereVisible, type Mat4 } from "./Matrix.ts";
 import { ParticleEmitter, Vertices, type ParticleDraw, type ParticleRenderer } from "./Particles.ts";
 import type { EffectModel, UnitRenderer } from "./UnitRenderer.ts";
 import type { Furniture } from "./WmoRenderer.ts";
-import { WORLD_EFFECT, type KitEffect } from "../data/SpellVisualTables.ts";
+import { WORLD_EFFECT, drawnScale, type KitEffect } from "../data/SpellVisualTables.ts";
 import { motionOffset } from "../data/MissileMotion.ts";
 import type { ActiveBeam, ActiveKit, Missile } from "../world/SpellVisuals.ts";
 
@@ -30,7 +30,7 @@ const PENDING_TIMEOUT = 10_000;
 
 interface Instance {
   model: string;
-  scale: number;
+  effect: KitEffect;
   attachment: number;
   offset: KitEffect["offset"];
   /** A world effect's place, fixed at its first frame. */
@@ -42,6 +42,11 @@ interface Instance {
   /** The last frame the emitters were placed in (for the particles that outlive the model). */
   frame: Mat4[];
 }
+
+/** One shard about a ground effect: a model that plays its Stand once where it fell. */
+interface Shard { at: Mat4; start: number; emitters: ParticleEmitter[] | undefined; frame: Mat4[]; over: boolean }
+/** At most this much time counts for the shards of one frame, in s (0xa4209c). */
+const SHARD_STEP = 1 / 15;
 
 interface Flight { emitters: ParticleEmitter[] | undefined; frames: Mat4[]; ended: boolean }
 
@@ -63,6 +68,7 @@ export class SpellEffects {
   /** The particles' vertices, kept from frame to frame. */
   readonly #vertices = new Vertices();
   readonly #instances = new WeakMap<ActiveKit, Instance[]>();
+  readonly #shards = new WeakMap<ActiveKit, { due: number; falling: Shard[] }>();
   readonly #hops = new WeakMap<ActiveBeam, Hop[]>();
   readonly #flights = new WeakMap<Missile, Flight>();
   /** The emitters of each body and held item drawn (UnitRenderer.emitting). */
@@ -87,12 +93,20 @@ export class SpellEffects {
     vertices.clear();
     const draws: ParticleDraw[] = [];
     this.drawn = { models: 0, particles: 0 };
-    const emit = (emitters: ParticleEmitter[], frames: Mat4[], scale: number, alpha = 1) => {
+    const emit = (emitters: ParticleEmitter[], frames: Mat4[], alpha = 1) => {
       emitters.forEach((emitter, i) => {
         const frame = frames[i];
         if (!frame) return;
+        const own = emitter.def.model;
+        if (own) {
+          // Particles that are models: each plays its Stand from its birth.
+          const model = this.#units.effectModel(own);
+          if (!model) return;
+          const stand = Math.max(0, findSequence(model.skeleton, ANIMATION.stand)), span = model.skeleton.sequences[stand]?.duration || FALLBACK_SPAN;
+          emitter.models(frame, alpha, (matrix, color, opacity, age) => { this.#units.drawEffect(own, matrix, stand, age % span, undefined, { color, alpha: opacity }); });
+        }
         const first = vertices.quads;
-        emitter.quads(frame, view.right, view.up, scale, alpha, vertices);
+        emitter.quads(frame, view.right, view.up, alpha, vertices);
         const count = vertices.quads - first;
         if (count > 0) draws.push({ texture: emitter.def.texture, blend: emitter.def.blend, first, count });
         this.drawn.particles += emitter.particles.length;
@@ -105,14 +119,14 @@ export class SpellEffects {
       if (!emitters || emitters.length !== defs.length || emitters.some((emitter, i) => emitter.def !== defs[i])) this.#bodies.set(body.owner, (emitters = defs.map((def) => new ParticleEmitter(def))));
       const frames = defs.map((def) => def.bone < body.model.skeleton.bones.length ? multiply(body.matrix, body.bones.subarray(def.bone * 16, def.bone * 16 + 16)) : body.matrix);
       emitters.forEach((emitter, i) => emitter.update(dt, frames[i]!, body.sequence, body.time, body.model.skeleton.globalSequences, false));
-      emit(emitters, frames, body.scale, body.alpha);
+      emit(emitters, frames, body.alpha);
     }
     this.#furnish(furniture, view, now, dt, emit);
     for (const active of kits) {
       let instances = this.#instances.get(active);
       if (!instances) {
         instances = active.kit.effects.map((effect) => ({
-          model: effect.model, scale: effect.scale, attachment: effect.attachment, offset: effect.offset, planted: undefined, emitters: undefined, phase: "birth" as const, since: active.start, frame: [],
+          model: effect.model, effect, attachment: effect.attachment, offset: effect.offset, planted: undefined, emitters: undefined, phase: "birth" as const, since: active.start, frame: [],
         }));
         this.#instances.set(active, instances);
       }
@@ -120,6 +134,7 @@ export class SpellEffects {
       for (const instance of instances) {
         if (this.#instance(active, instance, now, dt, emit)) alive = true;
       }
+      if (active.kit.shards && active.point && this.#scatter(active, active.kit.shards, active.point, now, dt, emit)) alive = true;
       if (!alive && (active.ended !== undefined || active.stage === "oneShot" || instances.length === 0)) active.done = true;
     }
     for (const missile of missiles) this.#missile(missile, now, dt, emit);
@@ -129,7 +144,7 @@ export class SpellEffects {
     for (let i = this.#leftovers.length - 1; i >= 0; i--) {
       const left = this.#leftovers[i]!;
       for (const [k, emitter] of left.emitters.entries()) emitter.update(dt, left.frames[k]!, 0, 0, [], true);
-      emit(left.emitters, left.frames, 1);
+      emit(left.emitters, left.frames);
       if (left.emitters.every((emitter) => emitter.particles.length === 0)) this.#leftovers.splice(i, 1);
     }
     beforeParticles?.();
@@ -139,7 +154,7 @@ export class SpellEffects {
   readonly #fires = new WeakMap<Furniture, ParticleEmitter[]>();
 
   /** The furniture that moves or burns (braziers, fog, chains), as far as M2Renderer draws the still ones. */
-  #furnish(pieces: readonly Furniture[], view: EffectView, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[], scale: number) => void): void {
+  #furnish(pieces: readonly Furniture[], view: EffectView, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): void {
     if (pieces.length === 0) return;
     const planes = frustumPlanes(view.viewProjection);
     for (const piece of pieces) {
@@ -156,7 +171,7 @@ export class SpellEffects {
       if (!emitters) this.#fires.set(piece, (emitters = defs.map((def) => new ParticleEmitter(def))));
       const frames = defs.map((def) => def.bone < model.skeleton.bones.length ? multiply(piece.matrix, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : piece.matrix);
       emitters.forEach((emitter, i) => emitter.update(dt, frames[i]!, 0, time, model.skeleton.globalSequences, false));
-      emit(emitters, frames, piece.scale);
+      emit(emitters, frames);
     }
   }
 
@@ -201,11 +216,13 @@ export class SpellEffects {
   }
 
   /** One effect model of a kit for this frame; false once it has ended and its particles are gone. */
-  #instance(active: ActiveKit, instance: Instance, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[], scale: number) => void): boolean {
+  #instance(active: ActiveKit, instance: Instance, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): boolean {
     const model = this.#units.effectModel(instance.model);
     if (!model) return now - active.start < PENDING_TIMEOUT;
     // Where it is.
     let place: Mat4 | undefined;
+    // How large: at a place its own size; at a unit's feet as wide as the body asks for (0x6f8ae0); on a body the body's size times what its model says for effects (0x6f8c50).
+    let scale = drawnScale(instance.effect.scale, instance.effect);
     if (active.point) {
       const { x, y, z, facing } = active.point;
       place = rotationAt(x, y, z, facing);
@@ -213,18 +230,28 @@ export class SpellEffects {
       if (instance.attachment === WORLD_EFFECT) {
         if (!instance.planted) {
           const unit = this.#units.unitFrame(active.unit);
-          if (unit) instance.planted = unit.matrix;
+          const m = unit?.matrix;
+          if (m) instance.planted = multiply(rotationAt(m[12]!, m[13]!, m[14]!, Math.atan2(m[1]!, m[0]!)), scaling(drawnScale(unit.footprint * instance.effect.scale, instance.effect)));
         }
         place = instance.planted;
-      } else place = this.#units.attachmentMatrix(active.unit, instance.attachment);
+        scale = 1;
+      } else {
+        const sizes = this.#units.effectSizes(active.unit);
+        if (sizes?.bareHands && (instance.attachment === 1 || instance.attachment === 2)) return false;
+        place = this.#units.attachmentMatrix(active.unit, instance.attachment);
+        if (place) {
+          const body = Math.hypot(place[0]!, place[1]!, place[2]!), own = (sizes?.attached ?? 1) * instance.effect.scale;
+          scale = body > 0 ? drawnScale(own * body, instance.effect) / body : own;
+        }
+      }
     }
     if (!place) return now - active.start < PENDING_TIMEOUT && instance.phase !== "over";
     if (instance.offset) place = multiply(place, offsetMatrix(instance.offset));
-    const matrix = instance.scale !== 1 ? multiply(place, scaling(instance.scale)) : place;
+    const matrix = scale !== 1 ? multiply(place, scaling(scale)) : place;
     // Which part of its animation plays.
     const { sequence, time, over } = this.#pose(active, instance, model, now);
     if (!instance.emitters) instance.emitters = model.effects.emitters.map((def) => new ParticleEmitter(def));
-    const ending = over || instance.phase === "over";
+    const ending = over || instance.phase === "over" || (active.replaced === true && instance.attachment !== WORLD_EFFECT);
     let bones: Float32Array | undefined;
     if (!ending) {
       bones = this.#units.drawEffect(instance.model, matrix, sequence, time);
@@ -236,12 +263,48 @@ export class SpellEffects {
       return def.bone < model.skeleton.bones.length ? multiply(matrix, bones.subarray(b, b + 16)) : matrix;
     });
     instance.emitters.forEach((emitter, i) => emitter.update(dt, instance.frame[i]!, sequence, time, model.skeleton.globalSequences, ending));
-    emit(instance.emitters, instance.frame, instance.scale);
+    emit(instance.emitters, instance.frame);
     if (ending) {
       instance.phase = "over";
       return instance.emitters.some((emitter) => emitter.particles.length > 0);
     }
     return true;
+  }
+
+  /**
+   * The shards about a ground effect (Death and Decay's skulls, Volley's arrows, Blizzard's ice): `rate` a second while it lies there (0x7fc220),
+   * each on the floor somewhere within the radius, the middle likelier (a random direction times a random part of it), begun within the next half second
+   * and seen through once. False once it is over and the last has gone.
+   */
+  #scatter(active: ActiveKit, { model: path, rate }: { model: string; rate: number }, centre: { x: number; y: number; z: number }, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): boolean {
+    let all = this.#shards.get(active);
+    if (!all) this.#shards.set(active, (all = { due: 0, falling: [] }));
+    const model = this.#units.effectModel(path);
+    if (active.ended === undefined) {
+      for (all.due += Math.min(dt, SHARD_STEP) * rate; all.due > 1; all.due--) {
+        const angle = Math.random() * 2 * Math.PI, far = Math.random() * (active.radius ?? 0);
+        const x = centre.x + Math.cos(angle) * far, y = centre.y + Math.sin(angle) * far;
+        all.falling.push({ at: rotationAt(x, y, this.#units.floor(x, y, centre.z + SHARD_PROBE) ?? centre.z, 0), start: now + Math.floor(Math.random() * 256) * 2, emitters: undefined, frame: [], over: false });
+      }
+    }
+    if (model) {
+      const span = model.skeleton.sequences[Math.max(0, findSequence(model.skeleton, ANIMATION.stand))]?.duration || FALLBACK_SPAN;
+      for (const shard of all.falling) {
+        if (now < shard.start) continue;
+        const time = now - shard.start;
+        shard.over ||= time >= span;
+        shard.emitters ??= model.effects.emitters.map((def) => new ParticleEmitter(def));
+        if (!shard.over) {
+          const bones = this.#units.drawEffect(path, shard.at, Math.max(0, findSequence(model.skeleton, ANIMATION.stand)), time);
+          this.drawn.models++;
+          shard.frame = model.effects.emitters.map((def) => bones && def.bone < model.skeleton.bones.length ? multiply(shard.at, bones.subarray(def.bone * 16, def.bone * 16 + 16)) : shard.at);
+        }
+        shard.emitters.forEach((emitter, i) => emitter.update(dt, shard.frame[i] ?? shard.at, 0, time, model.skeleton.globalSequences, shard.over));
+        emit(shard.emitters, shard.frame);
+      }
+      all.falling = all.falling.filter((shard) => !shard.over || shard.emitters!.some((emitter) => emitter.particles.length > 0));
+    }
+    return all.falling.length > 0;
   }
 
   /** The sequence and time an effect model plays now, and whether it has ended. */
@@ -282,7 +345,7 @@ export class SpellEffects {
   }
 
   /** A missile for this frame: where it is now, its model turned along its flight, its trail. */
-  #missile(missile: Missile, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[], scale: number) => void): void {
+  #missile(missile: Missile, now: number, dt: number, emit: (emitters: ParticleEmitter[], frames: Mat4[]) => void): void {
     const point = (unit: bigint | undefined, attachment: number | undefined): [number, number, number] | undefined => {
       if (unit === undefined) return undefined;
       const at = attachment !== undefined ? this.#units.attachmentMatrix(unit, attachment, true) : undefined;
@@ -342,7 +405,7 @@ export class SpellEffects {
       return bones && def.bone < model.skeleton.bones.length ? multiply(matrix, bones.subarray(b, b + 16)) : matrix;
     });
     flight.emitters.forEach((emitter, i) => emitter.update(dt, flight.frames[i]!, stand, time, model.skeleton.globalSequences, false));
-    emit(flight.emitters, flight.frames, missile.scale);
+    emit(flight.emitters, flight.frames);
   }
 }
 
@@ -358,6 +421,9 @@ function turns(yaw: number, pitch: number, roll: number): Mat4 {
 function offsetMatrix([x, y, z, yaw, pitch, roll]: NonNullable<KitEffect["offset"]>): Mat4 {
   return multiply(Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1), turns(yaw, pitch, roll));
 }
+
+/** From how far above the ground effect a shard's floor is sought: the client looks along a line up from the middle, so not over a ceiling. */
+const SHARD_PROBE = 3;
 
 /** A place in the world turned about z by `facing`. */
 function rotationAt(x: number, y: number, z: number, facing: number): Mat4 {

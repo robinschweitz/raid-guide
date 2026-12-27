@@ -61,9 +61,9 @@ export function rollWeapon(rng: Rng, weapon: CreatureWeapon): number {
  * module's non-triggered cast (moduleCastRefusal: the school lock, the caster's stun, confuse, fear, silence and pacify). A module's cast-time
  * cast is not triggered.
  */
-export function startCast(world: World, unit: Unit, spell: number, ms: number, target: number | null): boolean {
+export function startCast(world: World, unit: Unit, spell: number, ms: number, target: number | null, at?: { x: number; y: number; z?: number }): boolean {
   if (moduleCastRefusal(world, unit, spell)) return false;
-  unit.cast = { spell, until: world.time + ms, target, started: world.time };
+  unit.cast = { spell, until: world.time + ms, target, started: world.time, ...(at ? { at } : {}) };
   emit(world, { e: "cast", unit: unit.id, spell, target, ms });
   return true;
 }
@@ -281,7 +281,7 @@ export function endCast(world: World, unit: Unit): { spell: number; target: numb
   const cast = unit.cast;
   if (!cast || cast.until > world.time) return null;
   unit.cast = null;
-  emit(world, { e: "spell", unit: unit.id, spell: cast.spell, target: cast.target });
+  emit(world, { e: "spell", unit: unit.id, spell: cast.spell, target: cast.target, ...(cast.at ? { at: { x: cast.at.x, y: cast.at.y }, ...(cast.at.z !== undefined ? { z: cast.at.z } : {}) } : {}) });
   return { spell: cast.spell, target: cast.target };
 }
 

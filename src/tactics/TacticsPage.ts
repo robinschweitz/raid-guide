@@ -852,7 +852,7 @@ export class TacticsPage implements Editor {
     this.#nameRealms(frame);
     const shown = frame && frameIn(module, realm, frame);
     if (this.#world) {
-      this.#world.showProps(module, shown?.marks ?? [], frame?.objects, realm, this.#playing);
+      this.#world.showProps(module, shown?.marks ?? [], frame?.objects, realm, this.#playing, frame?.grounds);
       if (this.#map === this.#map2d) this.#world.visuals.show([], this.#world.props);
     }
     this.#map.show({

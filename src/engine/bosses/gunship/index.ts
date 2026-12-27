@@ -8,7 +8,7 @@ import { eventsOf } from "../../stream.ts";
 import { intro } from "./scene.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground, HAMMER, shipAt, SKYBREAKER } from "./ground.ts";
-import { bossFor, burning, damageLands, died, engage, EVENT_BOARD, EVENT_MAGE, freezing, GUNSHIP, gunshipAI, links, over, pads, seats, skybreaker, spawnShips, use } from "./script.ts";
+import { bossFor, burning, damageLands, died, engage, EVENT_BOARD, EVENT_MAGE, freezing, GUNSHIP, gunshipAI, links, over, pads, rides, seats, skybreaker, spawnShips, use } from "./script.ts";
 
 const S = GUNSHIP.spells, C = GUNSHIP.crew;
 const hits = (...spells: number[]) => (world: World) => { const p = new Set(world.units.filter((u) => u.kind === "player").map((u) => u.id)); return eventsOf(world.events, "damage").filter((e) => spells.includes(e.spell) && p.has(e.unit)).length; };
@@ -59,7 +59,7 @@ export const gunshipModule: BossModule = {
     skybreaker: { entry: 37540, attackable: false, staysDead: true, inert: true },
     captain: { entry: GUNSHIP.captain.entry, display: 30416, attackable: true, staysDead: true, faction: 83 },
     muradin: { entry: 36948, display: 30508, attackable: false, staysDead: true },
-    cannon: { entry: 36838, display: 29488, attackable: false, staysDead: false },
+    cannon: { entry: 36838, display: 29488, vehicle: 554, attackable: false, staysDead: false },
     mage: { entry: C.mage.entry, display: 30741, ...crew },
     channeler: { entry: C.mage.entry, display: 30742, attackable: false, staysDead: false, inert: true },
     axe: { entry: C.axe.entry, display: 30739, ...crew },
@@ -87,6 +87,7 @@ export const gunshipModule: BossModule = {
     { id: "frozen", edge: true, label: { enGB: "{spell:69705}: the cannons are frozen", deDE: "{spell:69705}: die Kanonen sind eingefroren" }, when: { counter: "frozen", atLeast: 1 } },
   ],
   zones: (world) => burning(world).map((z) => ({ facing: 0, ...z })),
+  rides,
   marks: (world) => burning(world).map((z) => ({ kind: "zone" as const, id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell })),
   portals: {
     spell: S.rocketPack,

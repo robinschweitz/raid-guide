@@ -70,6 +70,7 @@ export const PUTRICIDE = {
     createConcoction: 71621,     // at the table, before phase 2
     guzzlePotions: 71893,        // at the table, before phase 3
     mutatedStrength: 71603,      // phase 3: +50 % damage and attack speed
+    mutatedLook: 71604,          // its linked look: the Mutated Professor Putricide 38216
     mutatedPlague: 72451,        // phase 3, on his victim: raid damage × 2.5 a stack
     mutatedPlagueHit: 72454,     // its tick on everyone
     oozeVariable: 74118,         // 25 heroic, as a phase ends: half the raid can only hurt the ooze …
@@ -83,6 +84,8 @@ export const PUTRICIDE = {
   },
   /** creature_text groups (ScriptTexts l.24–47). */
   texts: { aggro: 4, emoteExperiment: 5, heroicTransition: 6, transform1: 7, transform2: 8, emoteGoo: 9, emoteBomb: 10, kill: 11, berserk: 12, death: 13 },
+  /** The Tear Gas Target Stalker 38317 (creature.sql), at which the bottle flies (conditions of 71617). */
+  gasAt: { x: 4356.64, y: 3211.78, z: 389.483 },
   eruptionRadius: 10, gooRadius: 5, bombGasRadius: 3, bombRadius: 10, plagueRadius: 3, puddleRadius: 2.5,
   /** Eat Ooze: a puddle within 15 yd, 4 stacks and 4 energy a bite; Regurgitated Ooze costs 45 and reaches 50 yd. */
   eat: { range: 15, stacks: 4, energy: 4 }, slow: { energy: 45, range: 50 },
@@ -328,7 +331,7 @@ function changePhase(world: World, boss: Unit): void {
     if (heroic) { cancel(ai.timers, EVENT_UNBOUND_PLAGUE); schedule(ai.timers, rng, t, EVENT_UNBOUND_PLAGUE, RISING_GODS.plagueAfter); }
   }
   if (!heroic) {
-    startCast(world, boss, S.tearGas, 2500, null);
+    startCast(world, boss, S.tearGas, 2500, null, PUTRICIDE.gasAt);
     ai.change = { step: "tearGas", at: t + 2500 };
     return;
   }
@@ -348,6 +351,9 @@ function toTable(world: World, boss: Unit): void {
   his(boss).change = { step: "walk", at: world.time + (dist(boss.pos, PUTRICIDE.home) / PUTRICIDE.tableSpeed) * 1000 };
 }
 
+/** UNIT_STAND_STATE_KNEEL (l.592, l.599). */
+const KNEELS = 8;
+
 /** The steps of a change, one after the other; false once he fights again. */
 function changing(world: World, boss: Unit): boolean {
   const ai = his(boss), t = world.time, change = ai.change;
@@ -356,6 +362,12 @@ function changing(world: World, boss: Unit): boolean {
   if (done?.spell === S.tearGas) {
     // 71615 (200 yd): 20 s of stun for everyone, taken back by 71620 as he attacks again; 71618 holds his oozes meanwhile.
     for (const p of players(world)) addAura(world, p, S.tearGasAura, 20000, boss);
+  }
+  // Guzzle Potions 71893's aura ticks once, 8 s after the cast: 71603 with its look (the transform ends 14.75 s after the cast began, l.584, l.606).
+  if (ai.phase === 3 && change.step === "transform" && t >= change.at - 2750 && !hasAura(boss, S.mutatedStrength)) {
+    emit(world, { e: "spell", unit: boss.id, spell: S.mutatedStrength, target: boss.id });
+    addAura(world, boss, S.mutatedStrength, Infinity, boss);
+    addAura(world, boss, S.mutatedLook, Infinity, boss);
   }
   if (t < change.at) return true;
   switch (change.step) {
@@ -371,11 +383,14 @@ function changing(world: World, boss: Unit): boolean {
       break;
     case "drink": // EVENT_PHASE_TRANSITION (l.602–624)
       emit(world, { e: "say", unit: boss.id, text: ai.phase === 2 ? PUTRICIDE.texts.transform1 : PUTRICIDE.texts.transform2 });
-      if (ai.phase === 3) addAura(world, boss, S.mutatedStrength, Infinity, boss);
+      boss.facing = Math.atan2(PUTRICIDE.gasAt.y - boss.pos.y, PUTRICIDE.gasAt.x - boss.pos.x);
+      emit(world, { e: "face", unit: boss.id, facing: boss.facing });
+      boss.shows = { stand: KNEELS };
       ai.change = { step: "transform", at: t + (ai.phase === 2 ? 5500 : 8500) };
       break;
     case "transform": // EVENT_RESUME_ATTACK (l.625–637)
       ai.change = null;
+      delete boss.shows;
       boss.swingAt = t;
       for (const p of inWorld(world)) if (p.kind === "player") for (const spell of [S.tearGasAura, S.oozeVariable, S.gasVariable]) if (hasAura(p, spell)) removeAura(world, p, spell);
       if (ai.phase === 3) dismiss(world, boss);
@@ -411,6 +426,7 @@ function hazards(world: World, boss: Unit): void {
     for (const p of players(world)) if (dist(puddle, p.pos) <= puddleReach(puddle)) harm(world, boss, p, S.slimePuddleHit, roll(world, "puddle"));
   }
   for (const goo of ai.goos.filter((g) => t >= g.at)) {
+    emit(world, { e: "spell", unit: boss.id, spell: S.malleableGooHit, target: null, at: { x: goo.x, y: goo.y } }); // 70852's trigger 70853 where it lands, met or not
     for (const p of players(world)) {
       if (dist(goo, p.pos) > PUTRICIDE.gooRadius) continue;
       harm(world, boss, p, S.malleableGooHit, roll(world, "goo"));
@@ -421,10 +437,11 @@ function hazards(world: World, boss: Unit): void {
   for (const bomb of ai.bombs) {
     if (t >= bomb.next) {
       bomb.next += 1000;
+      if (t < bomb.at) emit(world, { e: "spell", unit: boss.id, spell: S.gasBombHit, target: null, from: { x: bomb.x, y: bomb.y } }); // the bomb casts it (71259)
       for (const p of players(world)) if (dist(bomb, p.pos) <= PUTRICIDE.bombGasRadius) harm(world, boss, p, S.gasBombHit, roll(world, "bombGas"));
     }
     if (t >= bomb.at) {
-      emit(world, { e: "spell", unit: boss.id, spell: S.gasBombBlast, target: null });
+      emit(world, { e: "spell", unit: boss.id, spell: S.gasBombBlast, target: null, from: { x: bomb.x, y: bomb.y } });
       for (const p of players(world)) {
         if (dist(bomb, p.pos) > PUTRICIDE.bombRadius) continue;
         harm(world, boss, p, S.gasBombBlast, roll(world, "bombBlast"));

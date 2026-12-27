@@ -58,6 +58,7 @@ export const SAURFANG = {
     runeLeech: 72409,
     boilingBlood: 72385,        // a random player not his victim, 5000 every 3 s for 15 s
     bloodNovaCast: 72378,       // 1 s cast
+    bloodNovaSplash: 72379,     // the one hit casts it (72378's FORCE_CAST): blood flies to everybody within 10 yd of him
     bloodNova: 72380,           // 7600–8400 to its target and everyone within 12 yd of it
     summonBloodBeast: 72172,    // two in 10-player (72172, 72173)
     frenzy: 72737,              // at 30 %: +30 % attack speed
@@ -379,6 +380,8 @@ function finishCast(world: World, boss: Unit, spell: number, targetId: number | 
   if (!target?.alive) return;
   if (spell === S.bloodNovaCast) {
     emit(world, { e: "spell", unit: boss.id, spell: S.bloodNova, target: target.id });
+    emit(world, { e: "spell", unit: target.id, spell: S.bloodNovaSplash, target: target.id });
+    for (const p of units(world)) if (p !== target && dist(p.pos, target.pos) <= 10 + p.combatReach) emit(world, { e: "spell", unit: target.id, spell: S.bloodNovaSplash, target: p.id });
     const amount = his_(boss, roll(world, "bloodNova"));
     // Physical (SchoolMask 1): through each one's armour.
     for (const p of units(world)) if (dist(p.pos, target.pos) <= 12) hit(world, boss, p, S.bloodNova, throughArmor(p, boss.level, amount), gains(world).bloodNova);

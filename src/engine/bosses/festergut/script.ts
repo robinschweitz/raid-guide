@@ -352,11 +352,13 @@ function hazards(world: World, boss: Unit): void {
     for (const other of players(world)) if (other !== p && dist(other.pos, p.pos) <= FESTERGUT.vileGasRadius) dealDamage(world, boss, other, S.vileGasSpew, roll(world, "vileGasSpew"));
   }
   ai.vile = ai.vile.filter((d) => d.left > 0 && world.units[d.target]!.alive);
-  for (const goo of ai.goos.filter((g) => t >= g.at))
+  for (const goo of ai.goos.filter((g) => t >= g.at)) {
+    emit(world, { e: "spell", unit: boss.id, spell: S.malleableGooHit, target: null, at: { x: goo.x, y: goo.y } }); // where it lands, met or not
     for (const p of players(world)) if (dist(p.pos, goo) <= FESTERGUT.gooRadius) {
       dealDamage(world, boss, p, S.malleableGooHit, roll(world, "malleableGoo"));
       if (p.alive) addAura(world, p, S.malleableGooHit, 20000, boss);
     }
+  }
   ai.goos = ai.goos.filter((g) => t < g.at);
 }
 

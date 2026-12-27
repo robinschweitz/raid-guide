@@ -15,7 +15,7 @@
 // WMOs, the game objects' rotation quaternion, and .anim files.
 
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
-import type { ModelTables } from "../data/ModelTables.ts";
+import type { EffectSizes, ModelTables } from "../data/ModelTables.ts";
 import type { CharacterLook, CharacterModels, ItemModelKind, Worn } from "../data/CharacterModels.ts";
 import { currentPosition, groundedZ, ownMovement, pathFacing, pathSpeed } from "../world/ObjectMovement.ts";
 import { TYPE_ID, type WorldObject } from "../world/WorldState.ts";
@@ -35,6 +35,14 @@ import { INDOOR_LIGHT_DIRECTION, type IndoorLight } from "./Wmo.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
 
 const GAMEOBJECT_DISPLAYID = 0x08;
+/** A player shown as something else (transformed or shapeshifted): a creature's display, without the body's own skin and clothes. */
+const shaped = (object: WorldObject): boolean => {
+  const native = object.fields.get(F.UNIT_FIELD_NATIVEDISPLAYID);
+  return native !== undefined && native !== object.fields.get(F.UNIT_FIELD_DISPLAYID);
+};
+/** The forms with SHAPESHIFT_FLAG_DONT_USE_WEAPON 0x10 (SpellShapeshiftForm.dbc flags; UnitDefines.h l.111): Cat, Tree of Life, Travel, Bear, Dire Bear, Ghost Wolf, Metamorphosis. */
+const BARE_HANDED: ReadonlySet<number> = new Set([1, 2, 3, 5, 8, 16, 22]);
+const bareHanded = (object: WorldObject): boolean => object.type === TYPE_ID.player && BARE_HANDED.has((object.fields.get(F.UNIT_FIELD_BYTES_2) ?? 0) >>> 24);
 /** GAMEOBJECT_BYTES_1: byte 0 the state (0 ACTIVE: open, 1 READY: closed, 2 destroyed). */
 const GAMEOBJECT_BYTES_1 = 0x11;
 /** A game object state's rest pose (AnimationData ids): Opened, Closed, Destroyed. */
@@ -194,6 +202,8 @@ interface GpuModel {
   /** The arrays its poses are written into, and how many this frame took (`#poseOf`). */
   poses: { frame: number; used: number; arrays: Float32Array<ArrayBuffer>[] };
   radius: number;
+  /** The shorter side of its box on the ground: how wide an effect at its feet is drawn (`footprint`). */
+  girth: number;
   /** The top of the model's mesh above its origin (unscaled, in its rest pose): the bounding box can reach far higher. */
   top: number;
   /** The mesh as the pick needs it (skinned on the CPU there), and its rest pose's reach from the origin. */
@@ -227,6 +237,7 @@ interface Frame {
   sequence: number; time: number; keep: ((batch: M2Batch) => boolean) | undefined; alpha: number;
   /** A game object: the camera meets its collision mesh (UnitRenderer.segment). */
   solid: boolean;
+  effects: EffectSizes | undefined;
 }
 
 interface Described {
@@ -238,6 +249,10 @@ interface Described {
   geosets: ((geoset: number) => boolean) | undefined;
   /** Weapons, shields, shoulders and helm on the body's attachment points. */
   held: Held[];
+  /** The display's own alpha; absent: opaque. */
+  opacity?: number;
+  /** How spell effects take their size from it; absent (a game object): as they are. */
+  effects?: EffectSizes;
 }
 
 interface UnitState extends Described {
@@ -282,6 +297,8 @@ export interface Seat {
   vehicle: bigint; attachment: number; offset: readonly [number, number, number];
   yaw: number; pitch: number; roll: number; passengerAttachment: number; facing: number;
   rideAnimation: readonly [number, number] | undefined;
+  /** The seat hides who sits in it. */
+  hidden?: boolean;
 }
 
 /** The vehicle model's attachment point by VehicleSeat.attachmentID (Wow.exe 0xa2d3f0, 22 entries). */
@@ -354,6 +371,7 @@ export class UnitRenderer {
 
   /** The item in a unit's main (0) or off hand (1), as the choice of a swing needs it. */
   #inHand(object: WorldObject, hand: 0 | 1): HeldKind | undefined {
+    if (bareHanded(object)) return undefined;
     const entry = object.type === TYPE_ID.player ? object.fields.get(VISIBLE_ITEM + (HELD_SLOTS[hand]! - 1) * 2) ?? 0 : object.fields.get(F.UNIT_VIRTUAL_ITEM_SLOT_ID + hand) ?? 0;
     const look = entry ? this.itemLook(entry) : undefined;
     return look?.itemClass === undefined || look.subclass === undefined ? undefined : { itemClass: look.itemClass, subclass: look.subclass };
@@ -411,6 +429,7 @@ export class UnitRenderer {
 
   /** What a unit holds in its main hand: 2 two-handed, 1 one-handed, 0 nothing (its attack and ready animations follow). */
   #weaponKind(object: WorldObject): 0 | 1 | 2 {
+    if (bareHanded(object)) return 0;
     const entry = object.type === TYPE_ID.player ? object.fields.get(VISIBLE_ITEM + (HELD_SLOTS[0]! - 1) * 2) ?? 0 : object.fields.get(F.UNIT_VIRTUAL_ITEM_SLOT_ID) ?? 0;
     const item = entry ? this.itemLook(entry) : undefined;
     if (!item) return 0;
@@ -456,7 +475,7 @@ export class UnitRenderer {
       let look: CharacterLook | undefined;
       const characters = this.#characters();
       let worn: Worn | undefined;
-      if (object.type === TYPE_ID.player) {
+      if (object.type === TYPE_ID.player && !shaped(object)) {
         if (!characters) return undefined;
         const display = (slot: number) => {
           const entry = object.fields.get(VISIBLE_ITEM + slot * 2) ?? 0;
@@ -491,7 +510,7 @@ export class UnitRenderer {
           skins.set(1, key);
         }
       }
-      return { model: creature.model, skins, scale: creature.scale * size, geosets: look && characters?.geosets(look, worn), held: this.#held(object, look, creature.extra) };
+      return { model: creature.model, skins, scale: creature.scale * size, geosets: look && characters?.geosets(look, worn), held: this.#held(object, look, creature.extra), effects: creature.effects, ...(creature.opacity < 1 ? { opacity: creature.opacity } : {}) };
     }
     if (object.type === TYPE_ID.corpse) return this.#describeCorpse(object, tables, size);
     if (object.type === TYPE_ID.gameObject) {
@@ -543,11 +562,11 @@ export class UnitRenderer {
     const characters = this.#characters();
     if (!characters) return [];
     const held: Held[] = [];
-    const player = object.type === TYPE_ID.player;
+    const player = object.type === TYPE_ID.player, body = player && !shaped(object);
     const unitSheath = this.#sheathOf(object);
     const entryAt = (slot: number) => object.fields.get(player ? VISIBLE_ITEM + (slot - 1) * 2 : F.UNIT_VIRTUAL_ITEM_SLOT_ID + HELD_SLOTS.indexOf(slot)) ?? 0;
     HELD_SLOTS.forEach((slot, index) => {
-      const entry = entryAt(slot);
+      const entry = bareHanded(object) ? 0 : entryAt(slot);
       const item = entry ? this.itemLook(entry) : undefined;
       if (!item?.display) return;
       const attach = heldAttachment(index as 0 | 1 | 2, item.inventoryType, item.sheath, unitSheath);
@@ -556,7 +575,7 @@ export class UnitRenderer {
     });
     // Shoulders (5 right, 6 left) and the helm (11): a player's worn items, an NPC's from its extra display.
     let helm = 0, shoulder = 0;
-    if (player) {
+    if (body) {
       const head = object.fields.get(VISIBLE_ITEM + (HEAD_SLOT - 1) * 2) ?? 0;
       const shoulders = object.fields.get(VISIBLE_ITEM + (SHOULDER_SLOT - 1) * 2) ?? 0;
       // A hidden helm (PLAYER_FLAGS 0x400, ShowHelm) is not drawn.
@@ -622,8 +641,11 @@ export class UnitRenderer {
       const [ax, ay, az, bx, by, bz] = model.bounds;
       const batches = [...model.batches].sort((a, b) => Number(a.blendMode >= 2) - Number(b.blendMode >= 2));
       const effects = parseM2Effects(bytes, skeleton.sequences);
-      for (const emitter of effects.emitters) if (emitter.texture) this.#textures.request(emitter.texture, false);
-      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, faces: facesCamera(skeleton), poses: { frame: 0, used: 0, arrays: [] }, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
+      for (const emitter of effects.emitters) {
+        if (emitter.model) this.#load(emitter.model);
+        else if (emitter.texture) this.#textures.request(emitter.texture, false);
+      }
+      this.#models.set(key, { path, bytes, animFiles: new Set(), swings: parseSwingTimes(bytes, skeleton), upper: upperBody(skeleton), vao, buffers, batches, skeleton, faces: facesCamera(skeleton), poses: { frame: 0, used: 0, arrays: [] }, radius: Math.max(1, Math.hypot(bx - ax, by - ay, bz - az) / 2), girth: Math.min(bx - ax, by - ay), top: meshTop(model.positions), mesh: { positions: model.positions, boneIndices: model.boneIndices, boneWeights: model.boneWeights, indices: model.indices, reach: meshReach(model.positions) }, attachments, effects, camera: parsePortraitCamera(bytes) });
     }).catch((error: unknown) => {
       this.#models.set(key, "failed");
       this.log(`model ${path}`, error);
@@ -732,7 +754,7 @@ export class UnitRenderer {
       const at = seated ? { x: seated[12]!, y: seated[13]!, z: seated[14]! } : currentPosition(object, now);
       if (!at) continue;
       const radius = model.radius * state.scale;
-      if (Math.hypot(at.x - eye[0]!, at.y - eye[1]!) - radius > lighting.fog[1] || !sphereVisible(planes, at.x, at.y, at.z + radius / 2, radius)) {
+      if (Math.hypot(at.x - eye[0]!, at.y - eye[1]!) - radius > lighting.fog[1] || !sphereVisible(planes, at.x, at.y, at.z + radius / 2, radius) || (seated && seat?.hidden)) {
         this.#unseen.set(object.guid, { model, matrix: seated ?? turned(at, object.position?.facing ?? 0, state.scale), scale: state.scale, sequence: Math.max(0, findSequence(model.skeleton, ANIMATION.stand)) });
         continue;
       }
@@ -864,9 +886,9 @@ export class UnitRenderer {
       this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale });
       const geosets = state.geosets;
       const skins = state.skins;
-      const alpha = this.unitAlpha(object.guid), tint = this.unitTint(object.guid);
+      const alpha = this.unitAlpha(object.guid) * (state.opacity ?? 1), tint = this.unitTint(object.guid);
       this.#drawBatches(model, sequence, animationTime, (batch) => batch.texture ?? skins.get(batch.textureType), geosets && ((batch) => geosets(batch.geoset)), alpha, { bones, matrix: unitMatrix }, tint);
-      this.#frames.set(object.guid, { model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, keep: geosets && ((batch) => geosets(batch.geoset)), alpha, solid: object.type === TYPE_ID.gameObject && gameObjectSolid(object) });
+      this.#frames.set(object.guid, { model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, keep: geosets && ((batch) => geosets(batch.geoset)), alpha, solid: object.type === TYPE_ID.gameObject && gameObjectSolid(object), effects: state.effects });
       if (model.effects.emitters.length > 0) this.emitting.push({ owner: state, model, bones, matrix: unitMatrix, scale: state.scale, sequence, time: animationTime, alpha });
       if (state.held.length > 0) this.#drawHeld(state.held, model, bones, unitMatrix, now, alpha, tint);
       const marker = this.marker(object.guid);
@@ -1268,10 +1290,19 @@ export class UnitRenderer {
     return multiply(multiply(frame.matrix, bone), Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, px, py, pz, 1));
   }
 
-  /** A unit's place, facing and scale as drawn this frame, and the top of its model above its feet. */
-  unitFrame(guid: bigint, unseen = false): { matrix: Mat4; scale: number; top: number } | undefined {
+  /**
+   * A unit's place, facing and scale as drawn this frame, the top of its model above its feet, and
+   * `footprint`: the size of an effect planted there, three tenths of the model's shorter side and at
+   * least 1, times the body's size (0x6f7950, factor 0.3 at 0xa32b2c).
+   */
+  unitFrame(guid: bigint, unseen = false): { matrix: Mat4; scale: number; top: number; footprint: number } | undefined {
     const frame = this.#frames.get(guid) ?? (unseen ? this.#unseenFrame(guid) : undefined);
-    return frame && { matrix: frame.matrix, scale: frame.scale, top: frame.model.top * frame.scale };
+    return frame && { matrix: frame.matrix, scale: frame.scale, top: frame.model.top * frame.scale, footprint: Math.max(1, 0.3 * frame.model.girth) * (this.effectSizes(guid)?.world ?? 1) * frame.scale };
+  }
+
+  /** How spell effects take their size from a unit drawn this frame. */
+  effectSizes(guid: bigint): EffectSizes | undefined {
+    return this.#frames.get(guid)?.effects;
   }
 
   /**
@@ -1334,9 +1365,9 @@ export class UnitRenderer {
 
   /**
    * Draws an effect model at `matrix`, posed at `time` of sequence `sequence` (with this frame's
-   * light, after `render`); its bones, for its emitters, or undefined while it loads.
+   * light, after `render`), in `tint` if it is a particle; its bones, for its emitters, or undefined while it loads.
    */
-  drawEffect(path: string, matrix: Mat4, sequence: number, time: number, indoor?: IndoorLight): Float32Array | undefined {
+  drawEffect(path: string, matrix: Mat4, sequence: number, time: number, indoor?: IndoorLight, tint?: { color: readonly [number, number, number]; alpha: number }): Float32Array | undefined {
     const model = this.#models.get(path.toLowerCase());
     if (!model || typeof model === "string") return undefined;
     const gl = this.#gl;
@@ -1352,7 +1383,7 @@ export class UnitRenderer {
     gl.uniformMatrix4fv(this.#u["uModel"]!, false, matrix);
     gl.bindVertexArray(model.vao);
     gl.disable(gl.CULL_FACE);
-    if (model.batches.length > 0) this.#drawBatches(model, sequence, time, (batch) => batch.texture, undefined, 1, { bones, matrix });
+    if (model.batches.length > 0) this.#drawBatches(model, sequence, time, (batch) => batch.texture, undefined, tint?.alpha ?? 1, { bones, matrix }, tint?.color);
     if (indoor) this.#shine(this.#light = world);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
@@ -1367,7 +1398,7 @@ export class UnitRenderer {
   #signature(object: WorldObject): string {
     const parts = [object.fields.get(F.UNIT_FIELD_DISPLAYID) ?? 0, this.#tables() ? 1 : 0, this.#characters() ? 1 : 0];
     // What the held items depend on: the sheath state and the held entries (and whether their looks are loaded).
-    parts.push(this.#sheathOf(object));
+    parts.push(this.#sheathOf(object), bareHanded(object) ? 1 : 0);
     for (let i = 0; i < 3; i++) {
       const entry = object.type === TYPE_ID.player ? object.fields.get(VISIBLE_ITEM + (HELD_SLOTS[i]! - 1) * 2) ?? 0 : object.fields.get(F.UNIT_VIRTUAL_ITEM_SLOT_ID + i) ?? 0;
       parts.push(entry, entry ? this.itemLook(entry)?.display ?? -1 : 0);

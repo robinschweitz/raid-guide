@@ -304,7 +304,7 @@ function hazards(world: World, boss: Unit): void {
   }
   ai.puddles = ai.puddles.filter((p) => t < p.until);
   for (const blast of ai.blasts.filter((b) => t >= b.at)) {
-    emit(world, { e: "spell", unit: boss.id, spell: S.unstableExplosionHit, target: null });
+    emit(world, { e: "spell", unit: boss.id, spell: S.unstableExplosionHit, target: null, at: { x: blast.x, y: blast.y } });
     for (const p of players(world)) if (dist(p.pos, blast) <= ROTFACE.explosionRadius)
       dealDamage(world, boss, p, S.unstableExplosionHit, roll(world, "explosion") * (risingGods(world) ? RISING_GODS.explosionFactor : 1));
   }

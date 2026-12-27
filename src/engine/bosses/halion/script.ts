@@ -371,7 +371,7 @@ function meteorStep(world: World, boss: Unit): void {
   if (ai.meteor && t >= ai.meteor.at) {
     const at = ai.meteor.pos;
     ai.meteor = null;
-    emit(world, { e: "spell", unit: boss.id, spell: S.meteorHit, target: null, at: { ...at } });
+    emit(world, { e: "spell", unit: boss.id, spell: S.meteorHit, target: null, from: { ...at } }); // the meteor's mark casts it itself (l.836)
     for (const u of units(world, false)) if (dist(u.pos, at) <= 12 + u.combatReach) dealDamage(world, boss, u, S.meteorHit, roll(world, "meteor"));
     const facing = next(world.rng) * 2 * Math.PI;
     lightFire(world, boss, at, 0, true);
@@ -431,7 +431,10 @@ function orbStep(world: World, boss: Unit): void {
   if (t < ai.shot.from) return;
   if (t >= ai.shot.pulse) {
     ai.shot.pulse += 500;
-    for (const o of orbs(world, boss)) for (const u of units(world, true)) if (dist(u.pos, o) <= ORBIT.pulseRadius) dealDamage(world, source, u, S.pulse, roll(world, "orb"));
+    for (const o of orbs(world, boss)) {
+      emit(world, { e: "spell", unit: source.id, spell: S.pulse, target: null, from: { ...o, z: ORB_Z } });
+      for (const u of units(world, true)) if (dist(u.pos, o) <= ORBIT.pulseRadius) dealDamage(world, source, u, S.pulse, roll(world, "orb"));
+    }
   }
   if (t < ai.shot.next) return;
   ai.shot.next += ORBIT.every;

@@ -6,6 +6,7 @@
 import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark } from "../../boss.ts";
 import type { World } from "../../types.ts";
+import { inWorld } from "../../world.ts";
 import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
@@ -108,7 +109,7 @@ export const putricide: BossModule = {
     boss: { entry: 36678, display: 30881, attackable: true, staysDead: true },
     volatileOoze: { entry: 37697, display: 30491, attackable: true, staysDead: false },
     gasCloud: { entry: 37562, display: 30707, auras: [70215], attackable: true, staysDead: false },
-    abomination: { entry: 37672, display: 31008, attackable: false, staysDead: false, power: "energy" },
+    abomination: { entry: 37672, display: 31008, vehicle: 591, attackable: false, staysDead: false, power: "energy" },
   },
   timers: {
     puddle: EVENT_SLIME_PUDDLE, experiment: EVENT_UNSTABLE_EXPERIMENT, unboundPlague: EVENT_UNBOUND_PLAGUE, goo: EVENT_MALLEABLE_GOO, bomb: EVENT_CHOKING_GAS_BOMB,
@@ -143,6 +144,8 @@ export const putricide: BossModule = {
     { id: "phase-two", edge: true, label: { enGB: "Phase 2", deDE: "Phase 2" }, when: { counter: "phase", atLeast: 2 } },
   ],
   zones: burning,
+  // The driver sits in the abomination, unseen (70308; its seat hides him).
+  rides: (world) => Object.fromEntries(inWorld(world).filter((u) => u.kind === "abomination" && u.alive && u.summoner !== undefined).map((u) => [u.summoner!, u.id])),
   leadsClear: true,
   links,
   marks: (world) => burning(world).map((z): Mark => ({ kind: "zone", id: z.id, x: z.pos.x, y: z.pos.y, radius: z.radius, spell: z.spell })),

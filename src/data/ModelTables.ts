@@ -21,6 +21,19 @@ export interface CreatureModel {
   skins: [string | undefined, string | undefined, string | undefined];
   /** CreatureDisplayInfoExtra id of a composed humanoid, or 0. */
   extra: number;
+  /** CreatureDisplayInfo.dbc CreatureModelAlpha over 255: 1 opaque (a Ghost Wolf 0.4). */
+  opacity: number;
+  /** How spell effects take their size from the body (CreatureModelData.dbc). */
+  effects: EffectSizes;
+}
+
+export interface EffectSizes {
+  /** Field 24: the size of an effect on one of its attachment points (Festergut and Rotface 0.3; Wow.exe 0x6f8c50, record + 0x60). */
+  attached: number;
+  /** Field 23: the size of one planted at its feet (Sindragosa 0.4; 0x6f7950, record + 0x5c). */
+  world: number;
+  /** Field 1, flag 0x10 (the druids' bear): nothing shows on its hands, points 1 and 2 (0x6f8c50). */
+  bareHands: boolean;
 }
 
 export const MODEL_TABLE_FILES = ["CreatureDisplayInfo.dbc", "CreatureModelData.dbc", "GameObjectDisplayInfo.dbc"] as const;
@@ -57,7 +70,8 @@ export class ModelTables {
       return name ? `${folder}${name}.blp` : undefined;
     };
     const scale = this.#models.f32(modelRow, 4) * this.#display.f32(row, 4);
-    return { model, scale: scale > 0 ? scale : 1, skins: [skin(6), skin(7), skin(8)], extra: this.#display.u32(row, 3) };
+    return { model, scale: scale > 0 ? scale : 1, skins: [skin(6), skin(7), skin(8)], extra: this.#display.u32(row, 3), opacity: this.#display.u32(row, 5) / 255,
+      effects: { attached: this.#models.f32(modelRow, 24), world: this.#models.f32(modelRow, 23), bareHands: (this.#models.u32(modelRow, 1) & 0x10) !== 0 } };
   }
 
   /** A display's model box (CreatureModelData GeoBox), or undefined for an unknown display. */

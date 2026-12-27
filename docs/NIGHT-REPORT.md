@@ -8411,3 +8411,32 @@ Owner: the Council's Kinetic Bombs lie in the floor, the empowered flame does no
 ## Gaps and not verified
 
 docs/GAPS.md, "Sizes, heights and the start after the talk". No AzerothCore reference run. Saurfang's growth was read from the data (twice his size at the end), his picture was hidden behind a wall in the view tried. The sizes at Putricide, the Lich King, the gunship and Lana'thel were not looked at.
+
+# Bursts, ground effects, shapes and seats (27 Dec 2026)
+
+Owner: the bouncing balls at Professor Putricide do not show how they explode; look for whatever else is wrong, at every boss and in general.
+
+## Built
+
+- **Every spell of the thirteen fights was compared with what the client's tables show for it.** Shown now: Malleable Goo's burst where it lands, met or not; bursts a helper creature casts, at its place instead of the boss's (Sindragosa's Frost
+  Bomb, the Lich King's Shadow Trap and the bombs in Frostmourne, Halion's Meteor); the players' own ground effects (src/engine/grounds.ts); shards that fall about Death and Decay, Blizzard and Volley.
+- **Particles that are models** (stones, bones, ice: src/world3d/Particles.ts); effects at the size the client gives them (SpellVisualEffectName, CreatureModelData), also those hung on a body.
+- **Shapes** (src/training/shapes.ts): druids in their forms, sheep, frogs, the mutated professor, Deathbringer's Will's taunka, vrykul and iron dwarf.
+- **Seats:** whom a Bone Spike impales hangs on it; the gunship's gunners and the abomination's driver are inside, unseen, as their seats have it.
+- **Loading ahead:** the models of a fight's spells load before they are due. A spell's first cast showed nothing before. A jump on the timeline shows what is under way at that moment, missiles too.
+- **Sindragosa's Tail Smash** strikes within 20 yd of the point 20 yd behind her (Spell.cpp l.1818-1852), not of herself. This changes the fight: with the old places the raid was struck
+  21 to 33 times a fight in 10N, on Rising Gods 1 to 3 times. In the playbook the melee, ranged, hunters and healers now stand level with her flank on the ground, 9 to 11 yd further north [I].
+- **The training page:** the hints and the controls stood behind the action bar when it had three rows or the window was narrow; they stand above it now.
+
+## Checked
+
+- Looked at in the editor: all thirteen fights, each at the moments of its bursts and grounds, with both of Halion's realms, Valithria's dream and the inside of Frostmourne. On the training page: Marrowgar 10N as a mage up to the Coldflame, Sindragosa 10N up to the pull. There the new loading ahead had stopped the page from starting; mended, with a test over every boss.
+- The 36 reference runs: without the frames' new fields (form, grounds, rides) all equal the stored ones. Rewritten.
+- New tests: boss-looks, shapes; more in spell-visuals and gos.
+- Sindragosa on seeds 1 to 24: before 23 (10N) and 21 (25N) won; with the new area and the old places 19 and 21; with the new places 22 and 23. Her tail still strikes 7 to 16 times a fight in 10N, most in the last phase.
+- Seeds 1 to 8, each: Putricide 10N and 25N, Lana'thel 25H, the Council 25H 8 of 8; Halion 10N 7; the Lich King 10N 5. Not measured before on these seeds, except where an earlier report names them.
+- The whole suite before the last change of Sindragosa's places: 3893 pass, 3 skipped, 1 marked as open; one failed, which lists Marrowgar's units and did not know the spike's vehicle; brought in line, it passes. After it the tests that use her playbook.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Bursts, ground effects and shapes". No AzerothCore reference run.

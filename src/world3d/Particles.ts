@@ -14,13 +14,18 @@
 // lie in the emitter's xy plane under flag 0x1000, and a tail particle (flag 0x40000) is a streak
 // |v| · tail time long behind its motion.
 //
-// Not yet: spline emitters (spawned as planes), twinkle, model particles (geometry and recursion
+// A particle may be a model of its own instead of a quad (the whirlwind's streaks, skulls, the bones of
+// Bone Armor: the client's model particles, 0x9799c0 born, 0x97bdb0 turned, 0x97a670 placed): it is
+// born with its emitter's turn, tumbles about its own axes, is as large as its quad would be, and
+// takes the particle's colour and opacity.
+//
+// Not yet: spline emitters (spawned as planes), twinkle, particles that emit themselves (recursion
 // models), ground snapping, motion inheritance, the emission distance LOD, ribbons.
 
 import { LIFE, scalarAt, sampleLifeComponent, seekLife, type EmitterDef } from "./M2Effects.ts";
 import { link } from "./TerrainRenderer.ts";
 import type { WorldTextures } from "./WorldTextures.ts";
-import type { Mat4 } from "./Matrix.ts";
+import { multiply, type Mat4 } from "./Matrix.ts";
 
 const MAX_PARTICLES = 1500;
 const S11 = () => Math.random() * 2 - 1;
@@ -32,6 +37,8 @@ interface Particle {
   sizeX: number; sizeY: number;
   rotation: number; spin: number;
   cell: number;
+  /** A model particle's turn (a quaternion x, y, z, w) and how it tumbles (radians a second about its axes). */
+  turn?: { q: [number, number, number, number]; spin: [number, number, number] };
 }
 
 /** What a birth reads of the emitter's tracks (at the instance's animation time). */
@@ -61,6 +68,7 @@ export class ParticleEmitter {
       const p = this.particles[i]!;
       p.age += dt;
       if (p.age >= p.life) { this.particles[i] = this.particles[this.particles.length - 1]!; this.particles.pop(); continue; }
+      if (p.turn) tumble(p.turn, dt);
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt - 0.5 * g * dt * dt;
       p.vz -= g * dt;
       if (drag) { p.vx -= p.vx * drag; p.vy -= p.vy * drag; p.vz -= p.vz * drag; }
@@ -125,18 +133,48 @@ export class ParticleEmitter {
       x: px, y: py, z: pz, vx, vy, vz, age: 0, life: Math.max(now.lifespan + S11() * def.lifespanVary, 0.001),
       sizeX, sizeY, rotation: def.baseSpin + S11() * def.baseSpinVary, spin: def.spin + S11() * def.spinVary,
       cell: def.flags & 0x10000 && cells > 1 ? Math.floor(Math.random() * cells) : 0,
+      ...(def.model ? { turn: { q: local ? [0, 0, 0, 1] : turnOf(frame), spin: this.#tumble() } } : {}),
     };
+  }
+
+  /**
+   * How a model particle tumbles: about x between its least and most; about y and z once to twice what lies between them
+   * (0x979abb-0x979b05: the client's arithmetic, not its least); either way round under flag 0x200 (0x979b08).
+   */
+  #tumble(): [number, number, number] {
+    const { least, most } = this.def.tumble;
+    const spin: [number, number, number] = [least[0] + Math.random() * (most[0] - least[0]), (1 + Math.random()) * (most[1] - least[1]), (1 + Math.random()) * (most[2] - least[2])];
+    if (this.def.flags & 0x200) for (let i = 0; i < 3; i++) if (Math.random() < 0.5) spin[i] = -spin[i]!;
+    return spin;
+  }
+
+  /** The particles that are models (0x97a670): `draw` gets each one's place in the world, colour (0..1), opacity and age in ms. */
+  models(frame: Mat4, alphaScale: number, draw: (matrix: Mat4, color: [number, number, number], alpha: number, age: number) => void): void {
+    const def = this.def;
+    const local = (def.flags & 0x10) !== 0;
+    const sizeScale = !local && def.flags & 0x20 ? Math.hypot(frame[0]!, frame[1]!, frame[2]!) : 1;
+    for (const p of this.particles) {
+      if (!p.turn) continue;
+      const u = p.age / p.life;
+      const alpha = Math.min(1, sampleLifeComponent(def.alpha, u, 0, 1)) * alphaScale;
+      if (alpha <= 0.002) continue;
+      const color = [0, 1, 2].map((i) => sampleLifeComponent(def.color, u, i, 255) / 255) as [number, number, number];
+      const sx = sampleLifeComponent(def.scale, u, 0, 1) * p.sizeX * sizeScale, sy = sampleLifeComponent(def.scale, u, 1, 1) * p.sizeY * sizeScale;
+      const place = placed(p.turn.q, [sx, sy, (sx + sy) / 2], [p.x, p.y, p.z]);
+      draw(local ? multiply(frame, place) : place, color, alpha, p.age * 1000);
+    }
   }
 
   /**
    * The emitter's quads, four corners each (x, y, z, u, v, r, g, b, a per vertex), appended to `out`;
    * `frame` places particles that live in the emitter's frame, `right`/`up` are the camera's axes,
-   * `scale` the instance's size for an emitter that scales with it (flag 0x20).
+   * whose size an emitter under flag 0x20 takes too (the length of its bone's matrix in the world, 0x97ac20).
    */
-  quads(frame: Mat4, right: readonly number[], up: readonly number[], scale: number, alphaScale: number, out: Vertices): void {
+  quads(frame: Mat4, right: readonly number[], up: readonly number[], alphaScale: number, out: Vertices): void {
     const def = this.def;
+    if (def.model) return;
     const local = (def.flags & 0x10) !== 0;
-    const sizeScale = def.flags & 0x20 ? scale : 1;
+    const sizeScale = def.flags & 0x20 ? Math.hypot(frame[0]!, frame[1]!, frame[2]!) : 1;
     const m = frame;
     const head = (def.flags & 0x20000) !== 0 || (def.flags & 0x40000) === 0;
     const tail = (def.flags & 0x40000) !== 0;
@@ -208,6 +246,40 @@ export class ParticleEmitter {
       }
     }
   }
+}
+
+/** The turn of a frame, its size left out, as a quaternion (0x9828b0). */
+function turnOf(m: Mat4): [number, number, number, number] {
+  const k = Math.hypot(m[0]!, m[1]!, m[2]!) || 1;
+  const r = (row: number, column: number) => m[column * 4 + row]! / k;
+  const trace = r(0, 0) + r(1, 1) + r(2, 2);
+  if (trace > 0) {
+    const s = Math.sqrt(trace + 1) * 2;
+    return [(r(2, 1) - r(1, 2)) / s, (r(0, 2) - r(2, 0)) / s, (r(1, 0) - r(0, 1)) / s, s / 4];
+  }
+  const i = r(0, 0) > r(1, 1) && r(0, 0) > r(2, 2) ? 0 : r(1, 1) > r(2, 2) ? 1 : 2, j = (i + 1) % 3, l = (i + 2) % 3;
+  const s = Math.sqrt(1 + r(i, i) - r(j, j) - r(l, l)) * 2;
+  const q: [number, number, number, number] = [0, 0, 0, (r(l, j) - r(j, l)) / s];
+  q[i] = s / 4; q[j] = (r(j, i) + r(i, j)) / s; q[l] = (r(l, i) + r(i, l)) / s;
+  return q;
+}
+
+/** Turns a model particle on by its tumble, about its own axes (0x97bdb0). */
+function tumble(turn: NonNullable<Particle["turn"]>, dt: number): void {
+  const [x, y, z] = turn.spin, rate = Math.hypot(x, y, z);
+  if (rate < 1e-6) return;
+  const s = Math.sin(rate * dt / 2) / rate, [bx, by, bz, bw] = [x * s, y * s, z * s, Math.cos(rate * dt / 2)];
+  const [ax, ay, az, aw] = turn.q;
+  turn.q = [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+}
+
+/** A place: sized, turned, moved. */
+function placed([x, y, z, w]: readonly [number, number, number, number], [sx, sy, sz]: readonly [number, number, number], [px, py, pz]: readonly [number, number, number]): Mat4 {
+  return Float32Array.of(
+    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+    px, py, pz, 1);
 }
 
 /** Floats a vertex: x, y, z, u, v, r, g, b, a. */

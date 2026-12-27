@@ -6,6 +6,7 @@
 //   spell effects from FrameVisuals and the ground marks the 3D view gives it, drawn every animation frame.
 // One draw loop; a mode switch draws the other picture at once.
 
+import type { Ground } from "../engine/grounds.ts";
 import { WorldTables } from "../data/WorldTables.ts";
 import { WorldView, type ScreenDef } from "../world3d/WorldView.ts";
 import type { GroundMark } from "../world3d/GroundMarks.ts";
@@ -199,9 +200,9 @@ export class WorldMap {
   showTop(view: MapView): void { this.#top = view; }
 
   /** What stands about at this moment (training/props.ts). */
-  showProps(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, realm: RealmDef | undefined, playing: boolean): void {
+  showProps(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, realm: RealmDef | undefined, playing: boolean, grounds: readonly Ground[] = []): void {
     const before = this.props.buildings();
-    this.props.update(module, marks, states, this.units.ground, realm, playing);
+    this.props.update(module, marks, states, this.units.ground, realm, playing, grounds);
     if (this.props.buildings() !== before) this.view.setBuildings(this.props.buildings());
   }
 

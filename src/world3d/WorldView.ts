@@ -52,7 +52,7 @@ export interface WorldViewHost {
   /** The server's time of day in half minutes after midnight (Light.dbc's unit), once it is known. */
   halfMinutes(): number | undefined;
   /** What spells show now: the kits playing and the missiles in flight. */
-  spellVisuals?(): { kits: readonly ActiveKit[]; missiles: readonly Missile[]; beams: readonly ActiveBeam[] } | undefined;
+  spellVisuals?(): { kits: readonly ActiveKit[]; missiles: readonly Missile[]; beams: readonly ActiveBeam[]; nextModel?(): string | undefined } | undefined;
   /** Whether the player is a released ghost (the ghost's light and grey world). */
   ghost?(): boolean;
   /** The screen effect on the player: its light (LightTables.at) and the fog at the edges of the picture. */
@@ -83,6 +83,9 @@ const FLIGHT_ROOM = 60;
 
 /** How far off the sky's model is brought (the camera sees 1000 yd). */
 const SKY_REACH = 900;
+
+/** How many models of the spells to come load at a time. */
+const LOADING_AHEAD = 4;
 
 export class WorldView {
   readonly camera = new Camera();
@@ -472,6 +475,7 @@ export class WorldView {
       time("blended");
     };
     const visuals = this.#host.spellVisuals?.();
+    this.#loadAhead(visuals?.nextModel?.bind(visuals));
     if (visuals || this.#lively.length > 0) {
       const clip = this.clipAbove;
       this.#effects.render(visuals?.kits ?? [], visuals?.missiles ?? [], visuals?.beams ?? [], {
@@ -580,6 +584,21 @@ export class WorldView {
       // placementMatrix turns by the file's rotation plus 180°.
       model: b.model, position: [...b.pos], rotation: [0, (b.facing * 180) / Math.PI - 180, 0], uniqueId: -1 - i, scale: 1, flags: 0, doodadSet: 0,
     })));
+  }
+
+  /** The effect models of the spells to come that are loading now. */
+  #coming: string[] = [];
+
+  /** Loads the models of what will be cast, a few at a time, so that the first of each is seen. */
+  #loadAhead(next: (() => string | undefined) | undefined): void {
+    if (!next) return;
+    this.#coming = this.#coming.filter((model) => this.#units.lively(model) === undefined);
+    while (this.#coming.length < LOADING_AHEAD) {
+      const model = next();
+      if (model === undefined) return;
+      this.#units.effectModel(model);
+      this.#coming.push(model);
+    }
   }
 
   /** Buildings the fight may put there later (the broken platform): loaded ahead. */

@@ -56,13 +56,14 @@ export const LICH_KING = {
     ragingSpirit: 69200,
     lifeSiphonHeal: 73489,
     soulShriek: 69242,
-    icePulse: 69099, iceBurst: 69108,
+    icePulse: 69099, icePulseFlies: 69092, iceBurst: 69108,
     defile: 72762, defileHit: 72754,
     soulReaper: 69409, soulReaperHaste: 69410,
     valkyr: 69037, carry: 68985, lifeSiphon: 73488,
-    vileSpirits: 70498, spiritBurst: 70503,
+    vileSpirits: 70498, vileSpiritFlies: 70497, spiritBurst: 70503,
     ghouls: 70358, horror: 70372, // what he casts to raise them (l.1051, l.1056)
     harvestSoul: 68980, harvestSouls: 73654, harvestedSoul: 72679,
+    harvestFlies: 71440,        // its soul flies to him (71372's trigger)
     harvestVisual: 71372,       // as the sword takes someone in (l.3025)
     inSword: 72546,             // on whoever is inside (l.3030); heroic: 73655 (l.3032)
     inSwordHeroic: 73655,
@@ -332,6 +333,7 @@ function dotStep(world: World, boss: Unit): void {
     if (!p.alive) continue;
     if (hasAura(p, S.soulReaper)) removeAura(world, p, S.soulReaper);
     hurt(world, boss, p, S.soulReaper, REAPER[world.difficulty], true);
+    emit(world, { e: "spell", unit: p.id, spell: S.soulReaperHaste, target: boss.id });
     // Its end hastes him (spell_the_lich_king_soul_reaper, l.2379): +100 % for 5 s.
     addAura(world, boss, S.soulReaperHaste, 5000, boss);
   }
@@ -389,7 +391,7 @@ function floorStep(world: World, boss: Unit): void {
     // 73525's search: whoever stands within 3 yd sets it off, and it throws everybody within 10 yd (400/10 along, 300/10 up).
     if (!units(world).some((p) => dist(p.pos, trap.pos) <= 3 + p.combatReach)) continue;
     trap.gone = t;
-    emit(world, { e: "spell", unit: boss.id, spell: S.shadowTrapHit, target: null, at: trap.pos });
+    emit(world, { e: "spell", unit: boss.id, spell: S.shadowTrapHit, target: null, from: { ...trap.pos } }); // the trap casts it itself (l.2077)
     for (const p of units(world)) if (dist(p.pos, trap.pos) <= 10 + p.combatReach) {
       hurt(world, boss, p, S.shadowTrapHit, roll(world, "shadowTrap"));
       if (p.alive && p.kind === "player" && !carried(world, p)) throwFrom(world, p, trap.pos, 40, 30);
@@ -783,6 +785,7 @@ function hazards(world: World, boss: Unit): void {
     if (!is25(world) && (tick - 1) % 5 === 0) continue;
     const at = clear(offset(boss.pos, next(world.rng) * 2 * Math.PI, 5 + next(world.rng) * 8)), u = spawnAdd(world, boss, "vileSpirit", at, 0, 15000, LICH_KING.z + 13);
     u.fly = true;
+    emit(world, { e: "spell", unit: boss.id, spell: S.vileSpiritFlies, target: null, at: { ...at }, z: u.z! });
   }
   if (ai.harvest) {
     const h = ai.harvest, p = world.units[h.target]!;
@@ -801,6 +804,7 @@ function hazards(world: World, boss: Unit): void {
 /** A soul Frostmourne keeps (normal): his damage and size, 15 s. */
 function feed(world: World, boss: Unit): void {
   say(world, boss, LICH_KING.texts.fed);
+  if (!isHeroic(world)) emit(world, { e: "spell", unit: boss.id, spell: S.harvestedSoul, target: boss.id });
   if (!isHeroic(world)) addStack(world, boss, S.harvestedSoul, 15000, boss, 99);
 }
 
@@ -876,6 +880,9 @@ function sphereStep(world: World, unit: Unit): void {
   chase(unit, prey);
   if (t >= ai.pulse!) {
     ai.pulse! += 3000;
+    // 69091's tick: 69092 flies from her to him, 69099 bursts around him.
+    emit(world, { e: "spell", unit: unit.id, spell: S.icePulseFlies, target: prey.id });
+    emit(world, { e: "spell", unit: unit.id, spell: S.icePulse, target: null, at: { ...prey.pos }, z: prey.z ?? floor(prey.pos) });
     for (const p of units(world)) if (dist(p.pos, prey.pos) <= 5 + p.combatReach) hurtBy(world, unit, p, S.icePulse, roll(world, "icePulse"));
   }
   if (!units(world).some((p) => between(p, unit) <= 1)) return;
@@ -1022,7 +1029,9 @@ function enterSword(world: World, boss: Unit, who: Unit[]): void {
     for (const spell of [S.harvestSoul, S.harvestSouls]) if (hasAura(p, spell)) removeAura(world, p, spell);
     const at = heroic ? offset(SWORD.middle, next(rng) * 2 * Math.PI, 2 + next(rng) * 18) : SWORD.arrive;
     emit(world, { e: "spell", unit: p.id, spell: S.harvestVisual, target: null });
+    emit(world, { e: "spell", unit: p.id, spell: S.harvestFlies, target: boss.id });
     for (const u of withPets(world, p)) cross(world, u, true, at);
+    emit(world, { e: "spell", unit: p.id, spell: heroic ? S.inSwordHeroic : S.inSword, target: p.id, at: { ...at }, z: SWORD.floor });
     addAura(world, p, heroic ? S.inSwordHeroic : S.inSword, Infinity, p);
   }
   ai.sword = state;
@@ -1094,7 +1103,7 @@ function swordStep(world: World, boss: Unit, s: SwordState): void {
     if (t >= s.bombNext) { s.bombNext += 1000; bomb(offset(SWORD.middle, next(world.rng) * 2 * Math.PI, next(world.rng) * 25)); }
     if (t >= s.aimedNext) { s.aimedNext += 2000; bomb({ ...pick(world.rng, alive).pos }); }
     for (const b of s.bombs.filter((x) => t >= x.at)) {
-      emit(world, { e: "spell", unit: boss.id, spell: S.explosion, target: null, at: { x: b.x, y: b.y } });
+      emit(world, { e: "spell", unit: boss.id, spell: S.explosion, target: null, from: { x: b.x, y: b.y, z: SWORD.floor } }); // the bomb casts it itself (l.3452)
       for (const p of alive) if (dist(p.pos, b) <= SWORD.bombRadius) hurt(world, boss, p, S.explosion, roll(world, "explosion"));
     }
     s.bombs = s.bombs.filter((x) => t < x.at);

@@ -17,6 +17,7 @@ import { companionEntry, isCompanion } from "./companions.ts";
 import { casterState } from "./spells/state.ts";
 import { POWER } from "./spells/data.ts";
 import { trapMarks } from "./bots.ts";
+import { groundsOf, type Ground } from "./grounds.ts";
 import { arriving, roomStates } from "./roomObjects.ts";
 import { sizeOf } from "./size.ts";
 
@@ -52,6 +53,8 @@ export interface FrameUnit {
   auras: number[];
   /** When each of them runs out (ms of the run, as `auras`); null for one without an end. */
   auraEnds: (number | null)[];
+  /** A player's shapeshift form (Sheet.form), only when it has one: it is of the sheet, no aura of the fight. */
+  form?: number;
   /** How a scene has it look (Unit.shows), only then. */
   shows?: NonNullable<Unit["shows"]>;
 }
@@ -74,6 +77,8 @@ export interface Frame {
   orders: Record<number, FrameOrder | null>;
   /** What the boss module marks at this moment (BossModule.marks): burning zones, a charge's line. */
   marks: Mark[];
+  /** The players' ground effects (grounds.ts); only when there is one. */
+  grounds?: Ground[];
   /** The state of each of the room's objects (RoomDef.objects, roomObjects.ts roomStates); only in a room that has some. */
   objects?: number[];
   /** The channels and beams that hold (links.ts); only when there is one. */
@@ -157,7 +162,7 @@ function framePowerType(world: World, u: Unit): NonNullable<FrameUnit["powerType
 
 function frameUnit(world: World, u: Unit, slot: string | null, wears: number | undefined): FrameUnit {
   const size = sizeOf(u, unitDef(world, u)?.auras);
-  return { id: u.id, kind: u.kind, ...(u.shows ? { shows: u.shows } : {}), ...(wears !== undefined ? { wears } : {}), ...(size !== 1 ? { size } : {}), name: u.name, slot, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined && !isCompanion(u) ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) };
+  return { id: u.id, kind: u.kind, ...(u.shows ? { shows: u.shows } : {}), ...(wears !== undefined ? { wears } : {}), ...(size !== 1 ? { size } : {}), ...(u.sheet?.form ? { form: u.sheet.form } : {}), name: u.name, slot, cls: u.cls, x: u.pos.x, y: u.pos.y, ...(u.z !== undefined ? { z: u.z } : {}), ...((u.phase ?? 1) !== 1 ? { phase: u.phase! } : {}), facing: u.facing, hp: u.hp, maxHp: u.maxHp, ...(u.power !== undefined && !isCompanion(u) ? { power: u.power, maxPower: u.maxPower ?? u.power, powerType: framePowerType(world, u) } : {}), alive: u.alive, auras: u.auras.map((a) => a.spell), auraEnds: u.auras.map((a) => (Number.isFinite(a.until) ? a.until : null)) };
 }
 
 export function frameOf(world: World): Frame {
@@ -175,9 +180,9 @@ export function frameOf(world: World): Frame {
   const module = bossOf(world.boss!), objects = module.room.objects;
   const way = arriving(module, world, boss), shown = units.find((u) => u.id === boss.id);
   if (way && shown) Object.assign(shown, { x: way.pos.x, y: way.pos.y, z: way.z, facing: way.facing });
-  const links = linksOf(world), rides = module.rides?.(world) ?? {};
+  const grounds = groundsOf(world), links = linksOf(world), rides = module.rides?.(world) ?? {};
   for (const [id, order] of Object.entries(run.orders)) orders[Number(id)] = order ? { x: order.spot.x, y: order.spot.y, leash: order.leash, mode: order.mode, why: order.why } : null;
-  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}), ...(links.length ? { links } : {}), ...(Object.keys(rides).length ? { rides } : {}), ...(companions.length ? { companions } : {}) };
+  return { t: world.time, stage: run.stage, bossFrame: bossFrame(world, boss), focus: boss.id, units, orders, marks: [...module.marks(world), ...trapMarks(world)], ...(objects ? { objects: roomStates(objects, world) } : {}), ...(grounds.length ? { grounds } : {}), ...(links.length ? { links } : {}), ...(Object.keys(rides).length ? { rides } : {}), ...(companions.length ? { companions } : {}) };
 }
 
 /** The checks of one run (the batch simulator's summary). `bossAt`: his place 10 s after the pull. */

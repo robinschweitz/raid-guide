@@ -213,7 +213,7 @@ export class ModelScene {
       const place = def.bone < skeleton.bones.length ? bones.subarray(b, b + 16) : IDENTITY;
       emitter.update(dt, place, sequence, time, skeleton.globalSequences, false);
       const first = vertices.quads;
-      emitter.quads(place, right, viewUp, 1, 1, vertices);
+      emitter.quads(place, right, viewUp, 1, vertices);
       const count = vertices.quads - first;
       if (count > 0) draws.push({ texture: def.texture, blend: def.blend, first, count });
     });

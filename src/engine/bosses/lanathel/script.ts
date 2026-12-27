@@ -57,7 +57,10 @@ export const LANATHEL = {
     pact: 71340,                // Pact of the Darkfallen: its bearers hurt all near them until they stand together
     pactDamage: 71341,
     swarmingShadows: 71264,     // 2 s on a player, then
+    swarmingMark: 72985,        // what marks him meanwhile (71264's trigger)
     swarmingTrail: 71265,       // 6 s: a burning patch where he is, each half second
+    swarmingLaid: 71266,        // his own cast that leaves a patch
+    pactPulse: 71390,           // the pact's tick from each bearer to the others
     swarmingPatch: 71268,
     twilightBolt: 71818,
     twilightSplash: 71447,      // 6 yd around whom a bolt hits
@@ -216,6 +219,7 @@ export function bite(world: World, biter: Unit, target: Unit): boolean {
   const boss = queen(world);
   if (!boss?.alive || !biter.alive || !thirsts(biter) || !bitable(world, biter, target) || !inBiteRange(biter, target)) return false;
   emit(world, { e: "spell", unit: biter.id, spell: S.vampiricBite, target: target.id });
+  emit(world, { e: "spell", unit: biter.id, spell: S.essence, target: target.id });
   removeAura(world, biter, S.bloodthirst);
   essence(world, boss, biter, S.essenceBiter);
   dealDamage(world, boss, target, S.vampiricBite, throughArmor(target, biter.level, roll(world, "bite"))); // physical; the logs: plate 3500–4000, a mage 7500–7900
@@ -505,6 +509,7 @@ function pact(world: World, boss: Unit): void {
     ai.pact = null;
     return;
   }
+  for (const u of bearers) for (const other of bearers) emit(world, { e: "spell", unit: u.id, spell: S.pactPulse, target: other.id });
   const rg = risingGods(world);
   if (!rg && ai.pact.ticks % 2 === 0) return;
   const amount = rg ? RISING_GODS.pactDamage[size(world)] : 5000 * (0.5 + (isHeroic(world) ? 0.2 : 0) + 0.1 * Math.floor(ai.pact.ticks / 10));
@@ -521,11 +526,15 @@ function swarm(world: World, boss: Unit): void {
   if (s) {
     const p = world.units[s.target]!;
     if (!p.alive) ai.swarm = null;
-    else if (t >= s.hits && !hasAura(p, S.swarmingShadows)) addAura(world, p, S.swarmingShadows, s.left * 500 + 2000, boss);
+    else if (t >= s.hits && !hasAura(p, S.swarmingShadows)) {
+      addAura(world, p, S.swarmingShadows, s.left * 500 + 2000, boss);
+      addAura(world, p, S.swarmingMark, s.left * 500 + 2000, boss);
+    }
     if (ai.swarm && t >= s.next) {
+      emit(world, { e: "spell", unit: p.id, spell: S.swarmingLaid, target: null });
       ai.patches.push({ id: 1_000_000 + ai.laid++, x: p.pos.x, y: p.pos.y, from: t, until: t + LANATHEL.patchLife, next: t + 1000 });
       s.next += 500;
-      if (--s.left === 0) { ai.swarm = null; removeAura(world, p, S.swarmingShadows); }
+      if (--s.left === 0) { ai.swarm = null; for (const spell of [S.swarmingShadows, S.swarmingMark]) if (hasAura(p, spell)) removeAura(world, p, spell); }
     }
   }
   ai.patches = ai.patches.filter((x) => t < x.until);
@@ -555,7 +564,7 @@ export function died(world: World, unit: Unit): void {
   emit(world, { e: "say", unit: unit.id, text: LANATHEL.texts.death });
   for (const p of inWorld(world)) {
     if (p.kind !== "player") continue;
-    for (const spell of [S.essence, S.essenceBiter, S.bloodthirst, S.frenzy, S.bloodMirror, S.mirrorVisual, S.bloodMirrorDamage, S.deliriousSlash, S.pact, S.swarmingShadows]) if (hasAura(p, spell)) removeAura(world, p, spell);
+    for (const spell of [S.essence, S.essenceBiter, S.bloodthirst, S.frenzy, S.bloodMirror, S.mirrorVisual, S.bloodMirrorDamage, S.deliriousSlash, S.pact, S.swarmingShadows, S.swarmingMark]) if (hasAura(p, spell)) removeAura(world, p, spell);
   }
   Object.assign(her(unit), { pact: null, swarm: null, patches: [], bolts: [], whirl: null, bleed: null, mirror: null });
 }
@@ -590,8 +599,11 @@ export const lanathelAI: System = (world) => {
 export const pactBearers = (world: World): Unit[] => players(world).filter((u) => hasAura(u, S.pact));
 export const facingOf = (from: Vec, to: Vec): number => angleTo(from, to);
 
-/** The Blood Mirror's red band between the tank and his mirror (70821's state kit is a beam). */
+/** The Blood Mirror's red band between the tank and his mirror (70821's state kit is a beam), and Bloodbolt Whirl's channel while she throws. */
 export function links(world: World): Link[] {
-  const mirror = inWorld(world).filter((u) => u.kind === "lanathel" && u.alive).map((u) => her(u).mirror)[0];
-  return mirror ? [{ from: mirror.other, to: [mirror.tank], spell: S.bloodMirrorDamage, kit: "state" }] : [];
+  const found = queen(world), boss = found?.alive ? found : undefined, mirror = boss && her(boss).mirror;
+  return [
+    ...(mirror ? [{ from: mirror.other, to: [mirror.tank], spell: S.bloodMirrorDamage, kit: "state" as const }] : []),
+    ...(boss && her(boss).whirl ? [{ from: boss.id, to: [], spell: S.bloodboltWhirl, kit: "channel" as const }] : []),
+  ];
 }

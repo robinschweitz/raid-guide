@@ -11,7 +11,7 @@ import { due, schedule, type Timer } from "../../timers.ts";
 import { pick, range, unitRng } from "../../rng.ts";
 import { angleTo, dist, offset, type Vec } from "../../geometry.ts";
 import {
-  addAura, addAuraFrom, addStack, addThreat, aggroRange, armorReduction, dealDamage, ENGAGE, hasAura, isUnattackable, meleeRange, removeAura, strikeHit, type DamageExtra,
+  addAura, addAuraFrom, addStack, addThreat, aggroRange, armorReduction, dealDamage, ENGAGE, hasAura, isUnattackable, kill, meleeRange, removeAura, strikeHit, type DamageExtra,
 } from "../../combat.ts";
 import { creatureAttackPower, endCast, melee, moduleCastRefusal, rollWeapon, startCast, updateVictim } from "../../creature.ts";
 import { chase, stopMoving, throwFrom } from "../../movement.ts";
@@ -366,14 +366,18 @@ export const valithriaAI: System = (world) => {
   if (ai.doneAt !== null) {
     // EVENT_DREAM_SLIP, 3.5 s after her thanks (l.338, l.447).
     if (!ai.slipped && t >= ai.doneAt + 3500) { ai.slipped = true; startCast(world, boss, S.dreamSlip, 3000, boss.id); }
-    endCast(world, boss);
+    // Dreamwalker's Rage ends its 3 s: ten million on every add (71189).
+    if (endCast(world, boss)?.spell === S.dreamwalkersRage) for (const u of inWorld(world)) if (isAdd(u) && u.alive) {
+      emit(world, { e: "spell", unit: boss.id, spell: S.dreamwalkersRage, target: u.id });
+      kill(world, u);
+    }
     return;
   }
   if (boss.hp >= boss.maxHp) {
     ai.doneAt = t;
     emit(world, { e: "say", unit: boss.id, text: VALITHRIA.texts.success });
-    emit(world, { e: "spell", unit: boss.id, spell: S.dreamwalkersRage, target: null });
-    for (const u of inWorld(world)) if (isAdd(u) || u.kind === "portal" || u.kind === "portalSoon") despawn(world, u);
+    startCast(world, boss, S.dreamwalkersRage, 3000, null); // l.339
+    for (const u of inWorld(world)) if (u.kind === "portal" || u.kind === "portalSoon") despawn(world, u);
     return;
   }
   if (!ai.high && boss.hp >= boss.maxHp * 0.75) { ai.high = true; emit(world, { e: "say", unit: boss.id, text: VALITHRIA.texts.high }); }
@@ -394,8 +398,9 @@ export const valithriaAI: System = (world) => {
   if (isHeroic(world) && t >= ai.nightmareAt) {
     ai.nightmareAt += 3000;
     // 71970: each nightmare cloud that is there hurts her.
-    const there = CLOUDS.filter((c, i) => c.heroic && ai.clouds[i]!.back === 0).length;
-    boss.hp = Math.max(1, boss.hp - there * roll(world, "nightmareCloud"));
+    const there = CLOUDS.filter((c, i) => c.heroic && ai.clouds[i]!.back === 0);
+    for (const c of there) emit(world, { e: "spell", unit: boss.id, spell: S.nightmareCloud, target: boss.id, from: { x: c.x, y: c.y, z: c.z } });
+    boss.hp = Math.max(1, boss.hp - there.length * roll(world, "nightmareCloud"));
   }
   for (const w of ai.worms) while (w.left > 0 && t >= w.next) { w.next += 500; w.left--; attackSomeone(world, spawnAdd(world, boss, "rotWorm", near(world, w.pos, 3))); }
   ai.worms = ai.worms.filter((w) => w.left > 0);

@@ -239,7 +239,7 @@ export interface Unit {
    */
   shows?: { holds?: number; emote?: number; stand?: number; lies?: boolean };
   /** Its cast: the spell, when it goes off, at whom, and when it began. */
-  cast: { spell: number; until: number; target: number | null; started?: number } | null;
+  cast: { spell: number; until: number; target: number | null; started?: number; at?: { x: number; y: number; z?: number } } | null;
   /** Creature::m_ProhibitSchoolTime by school index (0 physical … 6 arcane): the ms until which a school is locked (CR l.2970–2979); absent: none. */
   prohibited?: number[];
   /**

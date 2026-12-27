@@ -184,12 +184,12 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .sound { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 8px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 6px; pointer-events: auto; cursor: pointer; }
 #hud .errors { position: absolute; left: 50%; top: 122px; transform: translateX(-50%); width: 512px; max-width: 90vw; text-align: center; display: flex; flex-direction: column; }
 #hud .errors div { font-size: 16px; font-weight: 600; color: rgb(255,26,26); text-shadow: 0 0 4px #000, 0 1px 2px #000; transition: opacity .6s; }
-#hud .order { position: absolute; left: 50%; bottom: 136px; transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
+#hud .order { position: absolute; left: 50%; bottom: calc(26px + var(--bar, 110px)); transform: translateX(-50%); background: rgba(10,30,14,.78); border: 1px solid #3c8a46; border-radius: 6px; padding: 5px 12px; font-size: 13px; max-width: 640px; text-align: center; }
 #hud .action.advised { box-shadow: 0 0 0 2px #3cf06e, 0 0 12px #3cf06e; }
 #hud .action.advised-now { animation: advise-pulse .6s ease-in-out infinite alternate; }
 @keyframes advise-pulse { from { box-shadow: 0 0 0 2px rgba(60,240,110,.3); } to { box-shadow: 0 0 0 3px #3cf06e, 0 0 14px #3cf06e; } }
 #hud .member.advised, #hud .frame.advised { box-shadow: 0 0 0 2px #3cf06e, 0 0 10px rgba(60,240,110,.7); }
-#hud .hint { position: absolute; left: 50%; bottom: 166px; transform: translateX(-50%); background: rgba(10,26,16,.82); border: 1px solid #3cf06e; border-radius: 6px; padding: 4px 12px; font-size: 13px; max-width: 720px; text-align: center; }
+#hud .hint { position: absolute; left: 50%; bottom: calc(60px + var(--bar, 110px)); transform: translateX(-50%); background: rgba(10,26,16,.82); border: 1px solid #3cf06e; border-radius: 6px; padding: 4px 12px; font-size: 13px; max-width: 720px; text-align: center; }
 /* The player's buffs and debuffs (BuffFrame.xml: BuffFrame at UIParent TOPRIGHT −205, −13, our boss frame standing where the minimap is;
    AuraButtonTemplate 30 × 30, the count at BOTTOMRIGHT −2, 2 in NumberFontNormal, the duration under it in GameFontNormalSmall; BUFFS_PER_ROW 8, 5 px
    apart, BUFF_ROW_SPACING 15 with durations shown). */
@@ -215,6 +215,12 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .auratip > b { display: block; color: #fff; font-size: 14px; }
 #hud .auratip > div { color: rgb(255,209,0); font-size: 12px; margin-top: 2px; }
 #hud .assist { position: absolute; right: 14px; bottom: 46px; display: flex; gap: 4px; pointer-events: auto; }
+/* A window too narrow for the bar and the controls beside it: they stand above the bar. */
+@media (max-width: 1180px) {
+  #hud .soundrow { bottom: calc(26px + var(--bar, 110px)); }
+  #hud .assist { bottom: calc(58px + var(--bar, 110px)); }
+  #hud .skip { bottom: calc(124px + var(--bar, 110px)); }
+}
 #hud .assist button { font: 12px system-ui, sans-serif; padding: 3px 8px; background: rgba(10,12,16,.7); color: #ccc; border: 1px solid #3a3f4a; border-radius: 5px; cursor: pointer; }
 #hud .assist button[aria-pressed="true"] { color: #3cf06e; border-color: #3cf06e; }
 /* The player's and the pet's frames in one column (PetFrame.xml: the pet frame under the player frame). */
@@ -440,6 +446,8 @@ export class Hud {
       (i < BAR_KEYS.length ? keyed : clickedRow(Math.floor((i - BAR_KEYS.length) / BAR_KEYS.length))).append(button);
       this.#actions.push(button);
     });
+    // The bar's height, for what stands above it (--bar): it has one to four rows by class and pet.
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => bar.parentElement?.style.setProperty("--bar", `${bar.offsetHeight}px`)).observe(bar);
     const runes = this.#els.player.querySelector(".runes")!;
     for (let i = 0; i < 6; i++) { const r = document.createElement("div"); r.className = "rune"; r.innerHTML = "<i></i>"; runes.append(r); }
   }

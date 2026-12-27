@@ -28,6 +28,10 @@
 // Not yet: the caster and target impact kits of ranged weapons (the weapon's own visual merged in),
 // missile arcs of SpellMissile.dbc, weapon trails, the missiles' own sounds and camera shakes.
 //
+// A view that knows a fight's spells tells them (`expect`): their models load ahead (`nextModel`), or a spell's first cast would show
+// nothing. A timeline that jumps plays what is still under way (`jump`) and can stand still (`hold`). The same effect at the same place
+// of a body replaces the one before it (0x6f8a60).
+//
 // A kit's beams (CharProc 0 and 12, Wow.exe 0x7265c0 on to 0x7fc5f0) run from the caster over the units its go hit, or from a channel's
 // caster to its object for as long as it lasts. The training's views tell the lasting ones as states (`links`), which a timeline can scrub;
 // so are channels without a beam.
@@ -58,6 +62,11 @@ export interface ActiveKit {
   /** The spell it belongs to and who cast it, where known (its sound's volume goes by them). */
   spell?: number;
   caster?: bigint;
+  /**
+   * A ground effect's radius, within which its shards fall (0x704f60). Its model keeps its own size: the client brings it to the radius
+   * only for a dynamic object whose first byte is not 1 (0x704e2c), and a spell's area has 1 (AzerothCore DynamicObject.cpp l.115–120).
+   */
+  radius?: number;
   /** The kit held while its spell is being cast. */
   casting?: boolean;
   /** Its colour does not show on this unit (a harmful spell on an `untinted` one). */
@@ -66,6 +75,8 @@ export interface ActiveKit {
   ended: number | undefined;
   /** The renderer is finished with it. */
   done: boolean;
+  /** The same spell's same kit began on the unit again: its models on the body go at once, their particles play out (0x6f8a60, 0x6f87c0). */
+  replaced?: boolean;
 }
 
 /** A missile: its model flies from the caster to a unit or a point at the spell's speed. */
@@ -120,6 +131,8 @@ export interface VisualSpell {
   targets?: number;
   implicitTargets?: readonly number[];
   implicitTargetsB?: readonly number[];
+  /** Its effects (Effect, 0 for none), whose implicit targets count. */
+  text?: { effects: readonly { effect: number }[] };
 }
 
 /** The implicit targets that make a spell harmful, and the target masks before them: an ally's (0x100) never is, an enemy's (0x80) is. */
@@ -141,28 +154,56 @@ export interface SpellVisualsHost {
   /** Each unit's auras' spells. */
   auras(): Iterable<[bigint, Iterable<number>]>;
   /** The dynamic objects in view: their spell and place. */
-  areas(): Iterable<{ guid: bigint; spellId: number; position: Point | undefined }>;
+  areas(): Iterable<{ guid: bigint; spellId: number; position: Point | undefined; radius?: number; caster?: bigint }>;
   /** The channels and beams that hold now (absent: channels come as packets). */
   links?(): Iterable<Link>;
   /** Whether a harmful spell's colour or flash leaves this unit's body alone (creature_template.type_flags 0x40: Wow.exe 0x7265c0). */
   untinted?(guid: bigint): boolean;
   /** A kit began (its sound). */
   began?(kit: ActiveKit): void;
+  /**
+   * Where a unit stands. Given by the training's views, whose casts name only whom they were aimed at: the rest of what the server's
+   * SMSG_SPELL_GO carries is told from the spell's implicit targets (serverTargets).
+   */
+  place?(unit: bigint): Point | undefined;
   log(message: string, error?: unknown): void;
 }
 
 const UNIT_OR_OBJECT = 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800 | 0x8000 | 0x10000 | 0x100000;
 const SPELL_MISS_REFLECT = 11;
 
-interface Targets { unit: bigint | undefined; destination: Point | undefined }
+/** `source`: where a cast without a caster began (the training's helper creatures that are no unit of the fight). */
+interface Targets { unit: bigint | undefined; source: Point | undefined; destination: Point | undefined }
+
+/** TARGET_UNIT_CASTER; TARGET_DEST_CASTER and _36; TARGET_DEST_TARGET_ENEMY and _ANY (SharedDefines.h l.1417–1471). */
+const UNIT_CASTER = 1, DEST_CASTER: ReadonlySet<number> = new Set([18, 36]), DEST_TARGET: ReadonlySet<number> = new Set([53, 63]);
+
+/**
+ * What the server adds to a go by the spell's implicit targets before it sends it (Spell::SelectSpellTargets): the caster among the hits
+ * (SelectImplicitCasterObjectTargets), and the destination at the caster (SelectImplicitCasterDestTargets l.1438–1440) or at the target
+ * (SelectImplicitTargetDestTargets l.1789–1791), which SetDst flags for the packet (l.449–471). A destination a script or a random radius
+ * moves has to come with the cast. The caster joins the hits of a spell without a missile only: his hit needs no flight.
+ */
+function serverTargets(record: VisualSpell, caster: bigint, hits: bigint[], targets: Targets, place: (unit: bigint) => Point | undefined): void {
+  const active = (list: readonly number[] | undefined) => (list ?? []).filter((_, i) => (record.text?.effects[i]?.effect ?? 1) !== 0);
+  const a = active(record.implicitTargets), all = [...a, ...active(record.implicitTargetsB)];
+  if (!targets.destination) {
+    if (hits.length > 0 && all.some((t) => DEST_TARGET.has(t))) targets.destination = place(hits[0]!);
+    else if (all.some((t) => DEST_CASTER.has(t))) targets.destination = targets.source ?? place(caster);
+  }
+  if (caster !== 0n && a.includes(UNIT_CASTER) && !hits.includes(caster) && (record.speed <= 0 || (hits.length === 0 && !targets.destination))) hits.push(caster);
+}
 
 function readTargets(reader: PacketReader): Targets {
-  const targets: Targets = { unit: undefined, destination: undefined };
+  const targets: Targets = { unit: undefined, source: undefined, destination: undefined };
   if (reader.remaining < 4) return targets;
   const mask = reader.u32();
   if (mask & UNIT_OR_OBJECT && reader.remaining >= 1) targets.unit = readPackedGuid(reader);
   if (mask & (0x10 | 0x1000) && reader.remaining >= 1) readPackedGuid(reader);
-  if (mask & 0x20 && reader.remaining >= 1) { readPackedGuid(reader); reader.f32(); reader.f32(); reader.f32(); }
+  if (mask & 0x20 && reader.remaining >= 1) {
+    readPackedGuid(reader);
+    if (reader.remaining >= 12) targets.source = { x: reader.f32(), y: reader.f32(), z: reader.f32(), facing: 0 };
+  }
   if (mask & 0x40 && reader.remaining >= 1) {
     readPackedGuid(reader);
     if (reader.remaining >= 12) targets.destination = { x: reader.f32(), y: reader.f32(), z: reader.f32(), facing: 0 };
@@ -174,6 +215,8 @@ export class SpellVisuals {
   readonly #host: SpellVisualsHost;
   readonly kits: ActiveKit[] = [];
   readonly missiles: Missile[] = [];
+  /** While gos of the past are given again (jump): when the one being read was. */
+  #since: number | undefined;
   readonly beams: ActiveBeam[] = [];
   /** The links that hold, by what they are. */
   readonly #links = new Map<string, { link: Link; beams: ActiveBeam[] }>();
@@ -193,6 +236,35 @@ export class SpellVisuals {
   readonly #animations = new Map<bigint, { id: number; since: number; loop: boolean; hold: string | undefined }>();
 
   readonly #unsubscribe: (() => void)[] = [];
+
+  /** The spells that will be seen (expect): those told of, those whose models are still to be named, and the models named. */
+  readonly #expected = new Set<number>();
+  #coming: number[] = [];
+  readonly #named = new Set<string>();
+  readonly #ahead: string[] = [];
+
+  /** Spells the fight will show: their effect models are to be there before the first is cast (a burst is over before its model has loaded). */
+  expect(spells: Iterable<number>): void {
+    const fresh = [...new Set(spells)].filter((spell) => !this.#expected.has(spell));
+    if (!fresh.length) return;
+    for (const spell of fresh) this.#expected.add(spell);
+    this.#coming.push(...fresh);
+    void this.#host.want(fresh).catch((error: unknown) => this.#host.log("the spells to come", error));
+  }
+
+  /** The next model to load ahead, if a spell's is known by now. */
+  nextModel(): string | undefined {
+    const tables = this.#host.tables();
+    if (tables && !this.#ahead.length && this.#coming.length) {
+      this.#coming = this.#coming.filter((spell) => {
+        const record = this.#host.spell(spell);
+        if (!record) return true;
+        for (const model of tables.models(record.visual)) if (!this.#named.has(model)) { this.#named.add(model); this.#ahead.push(model); }
+        return false;
+      });
+    }
+    return this.#ahead.shift();
+  }
 
   constructor(host: SpellVisualsHost) {
     this.#host = host;
@@ -226,7 +298,8 @@ export class SpellVisuals {
       }
       const targets = readTargets(reader);
       this.#release(caster, "precast", spellId);
-      this.#withSpell(spellId, (visual, speed) => this.#go(caster, spellId, visual, speed, hits, misses, targets));
+      const since = this.#since;
+      this.#withSpell(spellId, (visual, speed) => this.#go(caster, spellId, visual, speed, hits, misses, targets, since));
     });
     const failed = (packet: { payload: Uint8Array }) => {
       const reader = new PacketReader(packet.payload);
@@ -274,6 +347,8 @@ export class SpellVisuals {
     const plain = (kit.flash ?? kit.tint) !== undefined && unit !== undefined && record !== undefined && harmful(record) && (this.#host.untinted?.(unit) ?? false);
     const active: ActiveKit = { plain, kit, unit, point, start: this.#host.now(), stage, ended: undefined, done: false, casting,
       ...(spellId === undefined ? {} : { spell: spellId }), ...(caster === undefined ? {} : { caster }) };
+    // One of a kind at each point: twenty poisoned blades' splashes do not add up.
+    if (stage === "oneShot" && unit !== undefined && spellId !== undefined) for (const each of this.kits) if (each.unit === unit && each.spell === spellId && each.kit === kit && each.stage === "oneShot") each.replaced = true;
     this.kits.push(active);
     this.#host.began?.(active);
     if (kit.flash && unit !== undefined && !plain) this.#flashes.set(unit, { colour: kit.flash.colour, until: active.start + kit.flash.stay, fade: kit.flash.fade });
@@ -306,37 +381,67 @@ export class SpellVisuals {
     if (animation?.hold === `${caster}`) this.#animations.delete(caster);
   }
 
-  #go(caster: bigint, spell: number, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, speed: number, hits: bigint[], misses: bigint[], targets: Targets): void {
-    const cast = this.#play(visual.cast, caster, undefined, "oneShot", spell, caster);
+  #go(caster: bigint, spell: number, visual: NonNullable<ReturnType<SpellVisualTables["visual"]>>, speed: number, hits: bigint[], misses: bigint[], targets: Targets, since: number | undefined): void {
+    const record = this.#host.spell(spell);
+    if (record && this.#host.place) serverTargets(record, caster, hits, targets, (unit) => this.#host.place!(unit));
+    const helper = caster === 0n ? targets.source : undefined;
+    const cast = since !== undefined ? undefined : helper ? this.#play(visual.cast, undefined, helper, "oneShot", spell) : this.#play(visual.cast, caster, undefined, "oneShot", spell, caster);
     if (cast) this.#beam(cast.kit, visual, [caster, ...hits.filter((each) => each !== caster)]);
     const tables = this.#host.tables();
     const missileModel = tables?.effect(visual.missileModel);
     const flies = speed > 0 && missileModel !== undefined;
-    const impact = (unit: bigint | undefined, point: Point | undefined) => {
-      if (unit !== undefined) this.#play(visual.impact, unit, undefined, "oneShot", spell, caster);
-      else if (point) this.#play(visual.impactArea || visual.impact, undefined, point, "oneShot", spell, caster);
-    };
-    const launch = (target: bigint | undefined, to: Point | undefined, hit: boolean) => {
-      if (!flies || !missileModel) { if (hit) impact(target, to); return; }
-      const motion = tables?.motion(visual.missileMotion), start = this.#host.now();
+    const from = helper ? undefined : caster;
+    // A hit's kit (0x801f10; at a missile's landing 0x800d00), and the area kit where it comes down (0x80ef76, 0x700e20).
+    const impact = (unit: bigint) => this.#play((unit === caster ? visual.casterImpact : visual.targetImpact) || visual.impact, unit, undefined, "oneShot", spell, from);
+    const area = (point: Point | undefined) => { if (point && visual.impactArea) this.#play(visual.impactArea, undefined, point, "oneShot", spell, from); };
+    const launch = (target: bigint | undefined, to: Point | undefined, land: () => void) => {
+      if (!missileModel) return;
+      const motion = tables?.motion(visual.missileMotion), start = since ?? this.#host.now();
+      if (since !== undefined) { // a flight under way: not one that is over
+        const a = helper ?? this.#host.place?.(caster), b = target === undefined ? to : this.#host.place?.(target);
+        if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / speed * 1000 <= this.#host.now() - since) return;
+      }
       for (let index = 0; index < (motion?.count ?? 1); index++) this.missiles.push({
         model: missileModel.model, scale: missileModel.scale, source: caster, sourceAttachment: visual.missileSource,
-        target, targetAttachment: visual.missileDestination, to, start, speed, from: undefined, at: undefined, arrived: false,
+        target, targetAttachment: visual.missileDestination, to, start, speed,
+        from: helper && [helper.x, helper.y, helper.z], at: undefined, arrived: false,
         motion: motion && { run: motion.run, index, count: motion.count, rand: [Math.random(), Math.random(), Math.random()], spell }, travelled: 0, last: start,
-        onArrive: () => { if (hit && index === 0) impact(target, to); },
+        onArrive: () => { if (index === 0) land(); },
       });
     };
-    for (const unit of hits) launch(unit, undefined, true);
-    for (const unit of misses) launch(unit, undefined, false);
-    if (targets.destination) {
-      if (visual.instantArea) this.#play(visual.instantArea, undefined, targets.destination, "oneShot", spell, caster);
-      if (hits.length === 0 && misses.length === 0) launch(undefined, targets.destination, true);
+    // Wow.exe 0x80e1b0: at a destination the instant area kit at once and, without a flight, the impact area kit with it.
+    const to = targets.destination;
+    if (since !== undefined && !flies) return;
+    if (since === undefined && to && visual.instantArea) this.#play(visual.instantArea, undefined, to, "oneShot", spell, from);
+    if (!flies) { area(to); for (const unit of hits) impact(unit); return; }
+    // 0x7fffb0: a missile to each unit, or a single one to the destination, whose landing meets them all (0x700e20).
+    if (to && !(hits.length > 0 && visual.flags & 0x1)) {
+      if (hits.length > 0 || !(visual.flags & 0x100)) launch(undefined, to, () => { area(to); for (const unit of hits) impact(unit); });
+      return;
     }
+    for (const unit of hits) launch(unit, undefined, () => { area(to ?? this.#host.place?.(unit)); impact(unit); });
+    for (const unit of misses) launch(unit, undefined, () => undefined);
+  }
+
+  /**
+   * The moment shown is another (a timeline that jumped): what flew and what played once is gone, and `replay` gives the gos before it again,
+   * of which only the missiles still in the air are taken; `ago(ms)` is called before each.
+   */
+  jump(replay: (ago: (ms: number) => void) => void): void {
+    this.missiles.length = 0;
+    for (const active of this.kits) if (active.stage === "oneShot") active.done = true;
+    for (const beam of this.beams) if (![...this.#links.values()].some((link) => link.beams.includes(beam))) beam.done = true;
+    try { replay((ms) => { this.#since = this.#host.now() - ms; }); } finally { this.#since = undefined; }
+  }
+
+  /** The missiles fly by a clock that ran `ms` less than ours since the last frame (a timeline that stands still: all of it). */
+  hold(ms: number): void {
+    for (const missile of this.missiles) { missile.start += ms; missile.last += ms; }
   }
 
   /** A spell met a unit without a go of its own in what we are fed (training/gos.ts): its impact kit on the unit. */
   impact(unit: bigint, spellId: number): void {
-    this.#withSpell(spellId, (visual) => { if (visual.impact) this.#play(visual.impact, unit, undefined, "oneShot", spellId); });
+    this.#withSpell(spellId, (visual) => { const kit = visual.targetImpact || visual.impact; if (kit) this.#play(kit, unit, undefined, "oneShot", spellId); });
   }
 
   /** A kit's beams over these units, if it has any and there is someone to reach. */
@@ -468,8 +573,8 @@ export class SpellVisuals {
       if (!record) { void this.#host.want([area.spellId]).catch((error: unknown) => this.#host.log(`spell ${area.spellId} for its area`, error)); continue; }
       const kit = tables?.kit(tables.visual(record.visual)?.persistentArea ?? 0);
       const effect = kit?.effects.find((each) => each.attachment === WORLD_EFFECT) ?? kit?.effects.find((each) => each.attachment === BASE_SLOT);
-      if (!kit || !effect) { this.#areas.set(area.guid, undefined); continue; }
-      const active: ActiveKit = { kit: { startAnimation: undefined, animation: undefined, effects: [effect], ...(kit.sound ? { sound: kit.sound } : {}) }, unit: undefined, point: area.position, spell: area.spellId, start: now, stage: "hold", ended: undefined, done: false };
+      if (!kit || (!effect && !kit.shards)) { this.#areas.set(area.guid, undefined); continue; }
+      const active: ActiveKit = { kit: { startAnimation: undefined, animation: undefined, effects: effect ? [effect] : [], ...(kit.shards ? { shards: kit.shards } : {}), ...(kit.sound ? { sound: kit.sound } : {}) }, unit: undefined, point: area.position, spell: area.spellId, ...(area.caster === undefined ? {} : { caster: area.caster }), ...(area.radius === undefined ? {} : { radius: area.radius }), start: now, stage: "hold", ended: undefined, done: false };
       this.kits.push(active);
       this.#host.began?.(active);
       this.#areas.set(area.guid, active);

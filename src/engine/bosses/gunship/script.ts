@@ -35,6 +35,7 @@ export const GUNSHIP = {
   shipHealth: hp(HP83, by(49.4801, 98.96, 56.9, 113.8)),
   z: 467,
   spells: {
+    wipeBlast: 70443, victoryBlast: 70444, // the ticks of 72134 and 72137, each quarter of a second; the fight ends with the first of them
     ride: 46598, blast: 69399, blastHit: 69400, incinerate: 69401, incinerateHit: 69402, overheat: 69487, belowZero: 69705,
     axe: 70161, rocket: 69679, rocketMark: 71371, explosion: 69680,
     wound: 69651, bladestorm: 69652, bladestormHit: 69653, resolve: 69647,
@@ -72,6 +73,11 @@ const MAGE = [13.585, 0.387] as const, SPAWN = [60.73, 0] as const, CAPTAIN = [3
 const CHANNELERS = [[47.29, -4.31], [47.35, 4.03]] as const;
 const CANNONS = [[-6.16, -25.24], [-33.64, -24.07], [-24.66, -24.53], [-15.35, -24.9]] as const;
 /** [I] Where the bots leap off and land, at the rails' nearest points; a player's own rocket pack (68645) reaches any place within 40 yd. */
+/** The hull stalkers 37547 aboard the ships' maps 672 and 673 (acore_world creature 133935–133961). */
+const HULLS = {
+  skybreaker: [[-50.1652, 9.71624, 23.5871], [-34.2702, -26.1897, 21.3748], [-41.4456, -7.6475, 20.4975], [-11.6446, -19.8518, 20.8843], [-19.8822, -6.57876, 20.5744], [0.554884, -1.2329, 20.5371], [19.7229, -2.19379, 33.0698], [8.5994, -28.5585, 24.7992], [11.4584, 16.3662, 20.5419], [38.9434, -33.808, 25.3962]],
+  hammer: [[53.1563, 29.0877, 44.7302], [-58.1547, 0.748094, 41.8766], [-39.4953, 16.6872, 34.3943], [-27.097, 27.9929, 34.3631], [-15.0316, 12.0216, 33.8629], [9.46182, 16.1523, 35.1091], [27.6276, 27.103, 36.8003], [4.7803, -29.0523, 35.0963], [23.4778, -7.53715, 35.8162], [-5.60755, -6.35065, 34.0036]],
+} as const;
 const PADS = { skybreaker: aboard(SKYBREAKER, 2, -23), hammer: aboard(HAMMER, 11, 21) } as const;
 
 /** BattleExperienceEvent (l.200): Experienced 100 s after he stands at his place, Veteran 70 s later, Elite 60 s, in heroic Berserk 90 s; what each adds to his damage and his speed (71188, 71193, 71195, 72525). */
@@ -193,6 +199,8 @@ function dismount(world: World, cannon: Unit): void {
   if (who && hasAura(who, S.ride)) removeAura(world, who, S.ride);
 }
 const seated = (world: World, who: Unit): Unit | undefined => of(world, "cannon").find((c) => gun(c).driver === who.id);
+/** Who sits in which cannon, for the views (BossModule.rides). */
+export const rides = (world: World): Record<number, number> => Object.fromEntries(of(world, "cannon").flatMap((c) => { const { driver } = gun(c); return driver === null ? [] : [[driver, c.id]]; }));
 /** The free and the own cannon's places for the rule "man"; none while they are frozen. */
 export const seats = (world: World): { unit: Unit; driver: number | null }[] => (freezing(world) ? [] : of(world, "cannon").map((unit) => ({ unit, driver: gun(unit).driver })));
 
@@ -304,7 +312,7 @@ function crewStep(world: World, boss: Unit, unit: Unit): void {
     if (ai.storm) {
       if (t >= ai.storm.until) ai.storm = null;
       else {
-        if (t >= ai.storm.next) { ai.storm.next += 1000; for (const p of there) if (dist(p.pos, unit.pos) <= STORM + p.combatReach) strike(world, unit, p, hit(0.5), S.bladestormHit); }
+        if (t >= ai.storm.next) { ai.storm.next += 1000; emit(world, { e: "spell", unit: unit.id, spell: S.bladestormHit, target: null }); for (const p of there) if (dist(p.pos, unit.pos) <= STORM + p.combatReach) strike(world, unit, p, hit(0.5), S.bladestormHit); }
         melee(world, unit, target, Infinity);
         return;
       }
@@ -485,6 +493,12 @@ export function died(world: World, unit: Unit): void {
   say(world, of(world, "muradin")[0], won ? GUNSHIP.muradinTexts.victory : GUNSHIP.muradinTexts.wipe);
   say(world, captain(world), won ? GUNSHIP.texts.victory : GUNSHIP.texts.wipe);
   for (const c of of(world, "cannon")) dismount(world, c);
+  // l.603–613: every hull stalker (37547) of the ship that is lost blows up.
+  const ship = won ? HAMMER : SKYBREAKER;
+  for (const [x, y, z] of won ? HULLS.hammer : HULLS.skybreaker) {
+    const spot = at(ship, [x, y]), from = { ...spot, z: ship.pos[2] + z };
+    emit(world, { e: "spell", unit: unit.id, spell: won ? S.victoryBlast : S.wipeBlast, target: null, at: spot, z: from.z, from });
+  }
   Object.assign(his(boss), { shots: [], rockets: [], coming: [], flying: [] });
   for (const u of of(world, ...Object.keys(GUNSHIP.crew), "channeler")) despawn(world, u);
 }

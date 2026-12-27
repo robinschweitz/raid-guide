@@ -212,12 +212,17 @@ function cleave(world: World, boss: Unit, target: Unit): void {
   }
 }
 
+/** Where Tail Smash falls (MovePositionToFirstCollision's walls left out). */
+const tailPoint = (boss: Unit, facing: number): Vec => offset(boss.pos, facing + Math.PI, SINDRAGOSA.tailRadius);
+
 function finishCast(world: World, boss: Unit, spell: number): void {
   const ai = her(boss);
   if (spell === S.tailSmash) {
-    // TARGET_UNIT_CONE_BACK: a quarter circle behind her [I], thrown back.
+    // Targets 79 and 16 (TARGET_DEST_DEST_BACK, TARGET_UNIT_DEST_AREA_ENEMY; radius 20): who stands within 20 yd of the point 20 yd behind her
+    // (Spell::SelectImplicitDestDestTargets, Spell.cpp l.1818–1852), thrown back.
+    const tail = tailPoint(boss, ai.castFacing);
     for (const p of players(world)) {
-      if (!inArc(boss, ai.castFacing + Math.PI, p, Math.PI / 4) || dist(p.pos, boss.pos) > SINDRAGOSA.tailRadius + p.combatReach) continue;
+      if (dist(p.pos, tail) > SINDRAGOSA.tailRadius + p.combatReach) continue;
       dealDamage(world, boss, p, S.tailSmash, throughArmor(p, boss.level, roll(world, "tailSmash"))); // physical (Unit.cpp l.2210)
       const to = offset(p.pos, angleTo(boss.pos, p.pos), 12);
       if (p.alive && ground(to.x, to.y, SINDRAGOSA.z) !== undefined) moveJump(world, p, to, 12);
@@ -335,7 +340,7 @@ function ice(world: World, boss: Unit): void {
     dealDamage(world, boss, p, S.asphyxiation, p.maxHp * 0.08, { tick: true });
   }
   for (const bomb of ai.bombs.filter((x) => t >= x.at)) {
-    emit(world, { e: "spell", unit: boss.id, spell: S.frostBomb, target: null, at: { x: bomb.x, y: bomb.y } });
+    emit(world, { e: "spell", unit: boss.id, spell: S.frostBomb, target: null, from: { x: bomb.x, y: bomb.y } }); // the bomb casts it (l.199)
     const ices = covers(world);
     for (const p of players(world)) if (!hidden(bomb, p.pos, ices)) hurt(world, boss, p, S.frostBomb, roll(world, "frostBomb"));
   }
@@ -375,7 +380,7 @@ function execute(world: World, boss: Unit, event: number): void {
     case EVENT_TAIL_SMASH:
       ai.castFacing = boss.facing;
       stopMoving(world, boss);
-      startCast(world, boss, S.tailSmash, 1000, null);
+      startCast(world, boss, S.tailSmash, 1000, null, tailPoint(boss, boss.facing));
       schedule(ai.timers, rng, t, EVENT_TAIL_SMASH, 22000, 27000);
       break;
     case EVENT_FROST_BREATH:
@@ -390,11 +395,13 @@ function execute(world: World, boss: Unit, event: number): void {
       schedule(ai.timers, rng, t, EVENT_UNCHAINED_MAGIC, 30000, 35000);
       break;
     case EVENT_ICY_GRIP: { // l.560–566; spell_sindragosa_icy_grip (l.960–985)
-      emit(world, { e: "spell", unit: boss.id, spell: S.icyGrip, target: null });
       const ices = covers(world);
       // Rising Gods: a breath that would fall between the grip and the burst comes 3 s after it (measured in three of the kills).
       if (rg && left(EVENT_FROST_BREATH) < 7500) { cancel(ai.timers, EVENT_FROST_BREATH); schedule(ai.timers, rng, t, EVENT_FROST_BREATH, 7500, 9000); }
-      for (const p of players(world)) if ((ai.marked[p.id] ?? -Infinity) <= t && !hidden(boss.pos, p.pos, ices)) moveJump(world, p, { ...boss.pos }, Math.max(1, dist(p.pos, boss.pos)));
+      for (const p of players(world)) if ((ai.marked[p.id] ?? -Infinity) <= t && !hidden(boss.pos, p.pos, ices)) {
+        emit(world, { e: "spell", unit: boss.id, spell: S.icyGrip, target: p.id });
+        moveJump(world, p, { ...boss.pos }, Math.max(1, dist(p.pos, boss.pos)));
+      }
       ai.cold = true;
       schedule(ai.timers, rng, t, EVENT_BLISTERING_COLD, 1000);
       if (left(EVENT_ICE_TOMB) < 7000) { cancel(ai.timers, EVENT_ICE_TOMB); schedule(ai.timers, rng, t, EVENT_ICE_TOMB, 7000); }
@@ -501,8 +508,9 @@ function hazards(world: World, boss: Unit): void {
   ice(world, boss);
   if (ai.lastPhase === "yes" && t >= ai.nextBuffet) {
     ai.nextBuffet += 6000;
-    const ices = covers(world);
-    for (const p of players(world)) if (!hidden(boss.pos, p.pos, ices)) addStack(world, p, S.buffetStack, 8000, boss, 99);
+    const ices = covers(world), open = players(world).filter((p) => !hidden(boss.pos, p.pos, ices));
+    emit(world, { e: "spell", unit: boss.id, spell: S.buffetStack, target: null });
+    for (const p of open) { emit(world, { e: "spell", unit: boss.id, spell: S.buffetStack, target: p.id }); addStack(world, p, S.buffetStack, 8000, boss, 99); }
   }
 }
 

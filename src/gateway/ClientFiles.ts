@@ -22,6 +22,8 @@ const ROOTS: readonly [root: string, extensions: ReadonlySet<string>][] = [
   ["creature\\", new Set([".m2", ".skin", ".anim", ".blp"])],
   ["item\\", new Set([".m2", ".skin", ".anim", ".blp"])],
   ["spells\\", new Set([".m2", ".skin", ".anim", ".blp"])],
+  // One effect lies there (SpellVisualEffectName.dbc: spell\sonicboom_impactdd_uber_chest).
+  ["spell\\", new Set([".m2", ".skin"])],
   // Particle and effect textures and models (Particles\Green_Glow3.blp, the teleport's Particles\LoginFX.m2).
   ["particles\\", new Set([".m2", ".skin", ".anim", ".blp"])],
   ["environments\\", new Set([".m2", ".skin", ".anim", ".blp"])],

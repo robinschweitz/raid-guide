@@ -9,6 +9,7 @@ import type { BossModule, RealmDef, UnitDef } from "../engine/boss.ts";
 import type { Frame } from "../engine/recording.ts";
 import { inRealm } from "../training/props.ts";
 import { untinted } from "../training/creatureFlags.ts";
+import { withForm } from "../training/shapes.ts";
 import { companionDef, wearsOwner } from "../training/companions.ts";
 
 export interface UnitAt {
@@ -27,6 +28,8 @@ export interface UnitAt {
   z?: number;
   /** How large it is (engine/size.ts); 1: as its display. */
   size: number;
+  /** Its shapeshift form, when it has one. */
+  form?: number;
   /** The phases it is in, when not the ordinary one. */
   phase?: number;
   facing: number;
@@ -87,7 +90,7 @@ export function unitsAt(recording: Recording, t: number): UnitAt[] {
       ...(now.phase !== undefined ? { phase: now.phase } : {}),
       facing: turn(u.facing, v.facing, f), size: now.size ?? 1,
       speed: b === a ? 0 : moved / ((b.t - a.t) / 1000),
-      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: def?.auras ? [...def.auras, ...now.auras] : now.auras, auraEnds: now.auraEnds,
+      hp: now.hp, maxHp: now.maxHp, alive: now.alive, auras: def?.auras ? [...def.auras, ...now.auras] : withForm(now.auras, now.form), ...(now.form ? { form: now.form } : {}), auraEnds: now.auraEnds,
       untinted: untinted(def?.entry), ...(now.shows ? { shows: now.shows } : {}),
       shown: u.kind === "player" || def?.staysDead === true ? true : now.alive,
     };

@@ -350,8 +350,8 @@
         "melee": {
           "mode": "fixed",
           "at": [
-            4432,
-            2486.7
+            4428.2,
+            2494.9
           ],
           "notes": {
             "enGB": "At her side, neither before nor behind her.",
@@ -361,29 +361,29 @@
         "ranged": {
           "mode": "fixed",
           "at": [
-            4441.6,
-            2484.5
+            4437,
+            2494.5
           ]
         },
         "healers": {
           "mode": "fixed",
           "at": [
-            4441.6,
-            2487
+            4437,
+            2497
           ]
         },
         "hunters": {
           "mode": "fixed",
           "at": [
-            4443,
-            2482
+            4438.4,
+            2492
           ]
         },
         "tank-healer": {
           "mode": "fixed",
           "at": [
-            4438,
-            2492
+            4435.7,
+            2497
           ]
         }
       }

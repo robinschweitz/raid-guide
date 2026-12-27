@@ -1,10 +1,11 @@
 // What the views draw besides the fight's own units, for the tactics editor (its frames) and the training page (its live world):
 // - what stands where a spell burns (BossModule.stands): the helper creature whose auras draw the effect; a zone whose spell has none is the
-//   spell's own ground effect (its area kit), as before;
+//   spell's own ground effect (its area kit), as the players' areas are (engine/grounds.ts);
 // - the room's objects (RoomDef.objects) in their state: game objects, creatures that look on, buildings.
 // They are the client's world objects under GUIDs of their own, so the 3D renderer and the spell visuals treat them as any other.
 
 import type { BossModule, Link, Mark, RealmDef, RoomDef } from "../engine/boss.ts";
+import type { Ground } from "../engine/grounds.ts";
 import type { Link as VisualLink } from "../world/SpellVisuals.ts";
 import type { WorldObject } from "../world/WorldState.ts";
 import { TYPE_ID } from "../world/WorldState.ts";
@@ -13,7 +14,7 @@ import { airborne, GUID_BASE, GAMEOBJECT_BYTES_1, GAMEOBJECT_DISPLAYID, setAirbo
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
 
 /** The zones' ground effects, the props and the room's objects, each apart from the units (GUID_BASE 0x1000). */
-const AREA_BASE = 0x8000_0000n, PROP_BASE = 0x9000_0000n, ROOM_BASE = 0xa000_0000n;
+const AREA_BASE = 0x8000_0000n, PROP_BASE = 0x9000_0000n, ROOM_BASE = 0xa000_0000n, GROUND_BASE = 0x100_0000_0000n;
 
 /** The engine's links with the views' GUIDs for their ends: units, or what stands at zone marks. */
 export const linkGuids = (links: readonly Link[]): VisualLink[] => links.map((link) => {
@@ -21,6 +22,8 @@ export const linkGuids = (links: readonly Link[]): VisualLink[] => links.map((li
   return { from: guid(link.from), to: link.to.map(guid), spellId: link.spell, kit: link.kit };
 });
 
+/** What lies on the floor: a spell's own ground effect. */
+type PropAreas = readonly { guid: bigint; spellId: number; position: { x: number; y: number; z: number; facing: number }; radius: number; caster?: bigint }[];
 type ZoneMark = Extract<Mark, { kind: "zone" }>;
 type Building = NonNullable<RoomDef["buildings"]>[number];
 
@@ -40,7 +43,7 @@ export class Props {
   readonly #kept = new Map<bigint, WorldObject>();
   #shown: WorldObject[] = [];
   #auras: [bigint, readonly number[]][] = [];
-  #areas: { guid: bigint; spellId: number; position: { x: number; y: number; z: number; facing: number } }[] = [];
+  #areas: { guid: bigint; spellId: number; position: { x: number; y: number; z: number; facing: number }; radius: number; caster?: bigint }[] = [];
   #buildings: readonly Building[] = [];
   #buildingsKey = "";
 
@@ -48,12 +51,15 @@ export class Props {
   #smooth = true;
 
   /** Takes the moment: the marks, the objects' states (the frame's or the live world's), and the floor's height under a point. */
-  update(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, ground: (x: number, y: number) => number, realm?: RealmDef, smooth = true): void {
+  update(module: BossModule, marks: readonly Mark[], states: readonly number[] | undefined, ground: (x: number, y: number) => number, realm?: RealmDef, smooth = true, grounds: readonly Ground[] = []): void {
     this.#smooth = smooth;
     this.#shown = [];
     this.#auras = [];
     this.#areas = [];
     for (const z of marks) if (z.kind === "zone" && inRealm(realm, module.realms, z.phase, z.x, z.y)) this.#zone(module, z, ground);
+    // The players' own ground effects (their dynamic objects).
+    for (const g of grounds) if (inRealm(realm, module.realms, g.phase, g.x, g.y))
+      this.#areas.push({ guid: GROUND_BASE + BigInt(g.id), spellId: g.spell, position: { x: g.x, y: g.y, z: g.z ?? ground(g.x, g.y), facing: 0 }, radius: g.radius, caster: GUID_BASE + BigInt(g.caster) });
     const buildings: Building[] = [...(module.room.buildings ?? [])];
     let key = "";
     module.room.objects?.forEach((o, i) => {
@@ -76,14 +82,14 @@ export class Props {
 
   objects(): readonly WorldObject[] { return this.#shown; }
   auras(): readonly [bigint, readonly number[]][] { return this.#auras; }
-  areas(): readonly { guid: bigint; spellId: number; position: { x: number; y: number; z: number; facing: number } }[] { return this.#areas; }
+  areas(): PropAreas { return this.#areas; }
   /** The buildings that stand now; the same array until one comes or goes. */
   buildings(): readonly Building[] { return this.#buildings; }
 
   #zone(module: BossModule, z: ZoneMark, ground: (x: number, y: number) => number): void {
     const position = { x: z.x, y: z.y, z: z.z ?? ground(z.x, z.y), facing: 0 };
     const stand = module.stands?.[z.spell];
-    if (!stand) { this.#areas.push({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position }); return; }
+    if (!stand) { this.#areas.push({ guid: AREA_BASE + BigInt(z.id), spellId: z.spell, position, radius: z.radius }); return; }
     const object = this.#object(PROP_BASE + BigInt(z.id), TYPE_ID.unit, stand.entry, stand.display, position, stand.size?.(z.radius) ?? 1);
     if (stand.aloft) setAirborne(object, true);
     if (stand.auras.length) this.#auras.push([object.guid, stand.auras]);

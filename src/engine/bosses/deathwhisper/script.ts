@@ -64,6 +64,8 @@ export const DEATHWHISPER = {
     darkTransformation: 70900,    // 2.5 s cast, +100 % damage, +50 % size
     frostFever: 67767,          // 15 s, 1388–1612 every 3 s
     deathchillBolt: 70594,      // 2 s cast, 6938–8062
+    deathchillFrostBolt: 70599,  // the frost half each of the two triggers: a missile of its own (its damage is in the first's)
+    deathchillFrostBlast: 70905,
     deathchillBlast: 70906,     // 2 s cast, 9250–10750 within 10 yd (empowered)
     curseOfTorpor: 71237,       // 1 s cast, 15 s (its cooldown increase [I] not modelled)
     shroud: 70768,              // absorbs 50000
@@ -583,7 +585,6 @@ function execute(world: World, boss: Unit, event: number): void {
       const candidates = players(world).filter((p) => p.id !== boss.target && !isUnattackable(p));
       const count = world.difficulty === "25n" ? 2 : world.difficulty === "25h" ? 3 : 1;
       for (const target of shuffle(rng, candidates).slice(0, count)) {
-        emit(world, { e: "spell", unit: boss.id, spell: S.summonShade, target: target.id });
         summonSpirit(world, boss, target);
       }
       schedule(ai.timers, rng, t, EVENT_SUMMON_SHADE, 12000);
@@ -624,6 +625,7 @@ function summonSpirit(world: World, boss: Unit, at: Unit): void {
     if (clear) break;
   }
   const pos = point(reach);
+  emit(world, { e: "spell", unit: boss.id, spell: S.summonShade, target: at.id, at: { ...pos } });
   const away = Math.max(5, dist(boss.pos, at.pos) - boss.combatReach - at.combatReach);
   (her(boss).spirits ??= []).push({ at: world.time + Math.floor((away / SPIRIT.speed) * 1000), x: pos.x, y: pos.y, z: floor(pos.x, pos.y, z) });
 }
@@ -844,8 +846,10 @@ function finishCultistCast(world: World, unit: Unit, spell: number, target: numb
     becomes(world, unit, "empoweredAdherent");
     ai.passive = false;
   } else if (spell === S.deathchillBolt && victimUnit?.alive) {
+    emit(world, { e: "spell", unit: unit.id, spell: S.deathchillFrostBolt, target: victimUnit.id });
     dealDamage(world, unit, victimUnit, spell, roll(world, spell));
   } else if (spell === S.deathchillBlast && victimUnit) {
+    emit(world, { e: "spell", unit: unit.id, spell: S.deathchillFrostBlast, target: victimUnit.id });
     const amount = roll(world, spell);
     for (const p of units(world)) if (dist(p.pos, victimUnit.pos) <= 10) dealDamage(world, unit, p, spell, amount);
   } else if (spell === S.curseOfTorpor && victimUnit?.alive) {

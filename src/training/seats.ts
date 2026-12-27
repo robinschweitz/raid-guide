@@ -13,5 +13,7 @@ export function firstSeat(tables: Pick<WorldTables, "vehicle" | "vehicleSeat">, 
   return {
     vehicle: GUID_BASE + BigInt(on), attachment: row.attachment, offset: row.offset, yaw: row.yaw, pitch: row.pitch, roll: row.roll,
     passengerAttachment: row.passengerAttachment, facing: 0, rideAnimation: (row.flags & 0x2) !== 0 ? row.rideAnimation : undefined,
+    // VEHICLE_SEAT_FLAG_HIDE_PASSENGER (AzerothCore DBCEnums.h l.453): a gunship's cannon, the abomination.
+    hidden: (row.flags & 0x200) !== 0,
   };
 }

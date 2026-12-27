@@ -2931,7 +2931,8 @@ A few fights per mode so far: 10N won 3 of 4, 25N 2 of 4 (seed 3, the code chang
 
 - **Heroic is lost**: tanks in the second ground phase, Backlash beside the raid, bombs on whoever has just been freed; not tuned yet (the owner, 24 Dec 2026: implement first).
 - **Our own figures [I]:** a tomb's cover of 3 yd, the places of the marked and of Unchained Magic's bearers, which tombs the raid keeps for the bombs (the place of the last one
-  frozen) and for how long in the last phase, Tail Smash's cone.
+  frozen) and for how long in the last phase, the raid's places at her flank.
+- Tail Smash strikes the raid 7 to 16 times a fight in 10N, on Rising Gods 1 to 3: in the last phase whoever runs from Blistering Cold runs behind her.
 - **Not built:** Frost Breath's −50 % attack speed on the tank (only its slow), Rimefang, Spinestalker and her flight in.
 - The tombs have no threat list, so the bots do not count them as enemies for their area spells.
 - Not verified: the test suite and golden not run since; the boss lists of the tests lack her; not looked at in the browser; no AzerothCore reference run.
@@ -2985,10 +2986,10 @@ Built from AzerothCore's boss_icecrown_gunship_battle.cpp, the Alliance's side o
 Built: ground effects by the helper creatures that carry them, the rooms' objects by their state (ice, doors, the Lich King's platform, Tirion in the ice), the places of a fight (realms, the dream, Frostmourne), the ways in of the
 Lich King and Sindragosa, missiles by their motion scripts. src/training/props.ts, src/engine/roomObjects.ts, src/data/MissileMotion.ts.
 
-- Halion's first portal does not have its own size.
-- A Val'kyr's passenger hangs on her seat (Vehicle.dbc 532, VehicleSeat.dbc 6186; src/training/seats.ts); let go over the platform he stands on it at once: the 4 to 5 yd down are not timed [I]. The gunship's cannons and other seats are not wired to it.
-- Missing: the talks before the fights; only the Lich King and Sindragosa come in.
-- A missile shows only while the fight plays, not after a jump into its flight. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
+- Halion's first portal does not have its own size (2.5 times as large).
+- Passengers hang on their seats (src/training/seats.ts): a Val'kyr's (Vehicle.dbc 532), whom a Bone Spike impales (533); the gunship's gunners (554) and the abomination's driver (591) are hidden by theirs. Let go by a Val'kyr
+  over the platform he stands on it at once: the 4 to 5 yd down are not timed [I].
+- After a jump on the timeline a missile in flight starts at its caster's place of that moment, not of its throw. Some lightning and lava missiles wait a while for their target's place (cause not looked for).
 - Missing: the arcs of SpellMissile.dbc (those of SpellMissileMotion.dbc are there).
 - The client files answered 404 are the clothes' texture variants (`_U` before `_M`/`_F`) that the client tries in turn too.
 - [I] The height from which a unit counts as in the air (2 yd), the cut of the top view over the gunships (18 yd), the waits before a failed file is asked for again (0.3, 1 and 3 s).
@@ -3011,7 +3012,7 @@ Lich King's Raging Spirits, and about twenty spells the scripts cast only for sh
   - The model bots' damage each second carries spell 0 as a creature's swing at a creature does, and would show as a swing; no raid of ours has a model bot.
   - Not built: the victim's kit flags that hold back a parry (0x71f560, 0x722180), feigned death at a dodge.
   - Not seen in the browser: the Imp, the Water Elemental, the Spirit Wolves.
-- CharProc 6, 7 (feign death), 8 (weapon trails), 9 (shards) and 15 (fade) are not built, nor are models' ribbons.
+- CharProc 6, 7 (feign death), 8 (weapon trails) and 15 (fade) are not built, nor are models' ribbons. CharProc 9 (shards) is, since 27 Dec 2026.
 - A building's furniture moves now; the doodads outside (trees, on the terrain) still stand in their rest pose, without animation, particles or bones that face the camera.
 - Of the indoor light not built: the wall batches between inside and outside, the wall materials' flags 0x1, 0x10 and 0x20, the shining and metal wall shaders, a figure's light fading as it walks, half the sun in the terrain's shadow.
 - [I] The direction of the light on furniture is the figures' (0xaeedf0). Furniture is not solid: the camera and bodies pass through it.
@@ -3071,5 +3072,19 @@ Sounds (src/world/Sounds.ts, src/training/soundscape.ts), the talks before the f
 - **The aggro range before the pull** (src/tactics/aggro.ts, scenario.ts pulledEarly): 23 yd for every boss (level 83 against 80). Bots never pull early. [I] Whoever stands where the playbook has him wait does not pull, although Lord
   Marrowgar's tanks wait 14 yd from him.
 - After their talk the Council, Halion, Marrowgar and Lady Deathwhisper stand and wait for the pull; the Lich King and Saurfang attack of themselves (boss_the_lich_king.cpp l.1466, boss_deathbringer_saurfang.cpp l.1156).
-- Moonfire's impact covers a large boss's whole surroundings in white light: SpellVisualEffectName 1885 allows a size up to 100, so it is the client's as far as its tables say. Not compared with the native client.
 - Still silent in the stream: 70751 at Valithria was not checked.
+
+## Bursts, ground effects and shapes (27 Dec 2026)
+
+Every spell the thirteen fights cast was compared with the client's visual tables, and every boss looked at in the editor. Built: particles that are models of their own, the shards about ground effects, players' own ground effects,
+shapes (forms, sheep, the mutated professor), effects at the size the client gives them, bursts cast by a helper creature at its place, seats, and the loading of a fight's effects before they are due. Still open:
+
+- **Particles that emit particles** (M2 emitter +0x20, Wow.exe 0x97aeb0): 19 emitters of the client's effects, not built.
+- Glows and smoke are cut off hard where they meet the floor. The client draws particles with the same depth test (0x821040, 0x81fe90), so it is left as it is.
+- **Cast but not seen in the runs looked at:** Dark Transformation and Dark Martyrdom's ranks at Lady Deathwhisper (71193, 71195, 72525), the Lich King's Life Siphon (73488, 73489), Festergut's Gastric Explosion, the bombs in Frostmourne in heroic mode.
+- **Not shown:** the states of auras on a player's sheet (a Death Knight's presence, a Warlock's armour) except Shadowform; the drawing-in of Healing Touch and Flash Heal cast before the pull; the states of the Mana Tide 39609 and
+  Healing Stream 52042 totems; Summon Gargoyle's (49206) and Desolation's (66803) place on the ground; the Corruption's channel 70602; the gunship's burning pitch 69660. 70359 has a sound only; 71079, 71080, 71582 and 70983 have empty kits.
+- Putricide's bottles (creatures 38308, 38309) are not on his table. Festergut's room gas (69126, 69152, 69154) is not drawn thicker or thinner as he breathes.
+- The gunship's ending: AzerothCore repeats the explosions every 250 ms; here the fight ends with the first.
+- Adds appear and vanish without their birth and death animations; so does the Bone Spike, which should rise from the ground.
+- The training page was looked at with Marrowgar (a mage, up to the Coldflame) and Sindragosa (up to the pull), not with the other bosses. In a window under about 1200 px the buffs cover the target's frame.

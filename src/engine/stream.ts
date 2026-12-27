@@ -24,7 +24,8 @@ export type StreamEvent =
   | { t: number; e: "face"; unit: number; facing: number }
   | { t: number; e: "cast"; unit: number; spell: number; target: number | null; ms: number }
   // `at`: a spell cast at a destination names its point, `z` its height in a room with a floor (castable.ts planCast).
-  | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec; z?: number }
+  // `from`: a helper creature that is no unit of the fight cast it, standing there (a bomb, an orb); `unit` is whose it is.
+  | { t: number; e: "spell"; unit: number; spell: number; target: number | null; at?: Vec; z?: number; from?: { x: number; y: number; z?: number } }
   | { t: number; e: "aura"; unit: number; spell: number; on: boolean; source: number; stacks?: number }
   /** A unit's received buff came or went (S5a3, character/received.ts setReceived): its spell, its provider (null: a fixed set). */
   | { t: number; e: "received"; unit: number; spell: number; from: number | null; on: boolean }

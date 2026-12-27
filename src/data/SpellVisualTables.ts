@@ -18,7 +18,8 @@
 //   multiplied with (parameter 0, 0xRRGGBB) while the spell is on it, 11 how fast the body's animation runs (0: it stands still, an Ice
 //   Tomb), 13 a flash of a colour (parameter 1 how long it stays, 2 how long it fades, in s). Not built: 7 (feign death), 8 (weapon trails),
 //   9 (shards), 15 (a fade out and back).
-// - SpellVisualEffectName.dbc (7 fields): 2 model path (.mdx: the file is the .m2), 4 scale.
+// - SpellVisualEffectName.dbc (7 fields): 2 model path (.mdx: the file is the .m2), 4 scale, 5 and 6 the
+//   least and the most it is drawn at (0x6f8ae0, 0x6f8c50).
 // - SpellVisualKitModelAttach.dbc (10 fields): further effect models of a kit: 1 the kit, 2 the effect name, 3 the attachment id (-1: none; taken
 //   for the world effect [I]), 4–6 an offset from it, 7–9 its yaw, pitch and roll. Defile, the ooze puddles, the portals and most other ground
 //   effects of Icecrown have their model only here.
@@ -28,7 +29,7 @@ import { readChainEffects, type ChainEffect } from "./ChainEffects.ts";
 import { Dbc } from "./Dbc.ts";
 import { compileMotion, type Motion } from "./MissileMotion.ts";
 
-export const SPELL_VISUAL_FILES = ["SpellVisual.dbc", "SpellVisualKit.dbc", "SpellVisualEffectName.dbc", "SpellVisualKitModelAttach.dbc", "SpellMissileMotion.dbc", "SpellChainEffects.dbc"] as const;
+export const SPELL_VISUAL_FILES = ["SpellVisual.dbc", "SpellVisualKit.dbc", "SpellVisualEffectName.dbc", "SpellVisualKitModelAttach.dbc", "SpellMissileMotion.dbc", "SpellChainEffects.dbc", "SpellVisualKitAreaModel.dbc"] as const;
 
 /** The kit columns of the attached effect slots and each slot's M2 attachment (the client's slot walk, 0x745230). */
 const KIT_SLOT_COLUMNS = [3, 4, 5, 6, 7, 8, 11, 12, 13];
@@ -52,7 +53,10 @@ export interface SpellVisual {
   targetOffset: readonly [number, number, number];
   /** The missile's motion (SpellMissileMotion id), 0 for the straight way. */
   missileMotion: number;
+  /** The impact kits of a hit that is the caster and of any other (0: the common one, `impact`; 0x800d00). */
   casterImpact: number; targetImpact: number;
+  /** Column 13: 0x1 a spell with a destination still sends a missile to each unit, 0x100 none to a destination nobody was hit at (0x7fffb0). */
+  flags: number;
   instantArea: number; impactArea: number; persistentArea: number;
 }
 
@@ -60,8 +64,15 @@ export interface KitEffect {
   attachment: number;
   model: string;
   scale: number;
+  /** The least and the most it is drawn at in the world (`drawnScale`). */
+  least: number; most: number;
   /** Off the attachment: x, y, z in its own axes, then yaw, pitch and roll (SpellVisualKitModelAttach). */
   offset?: readonly [number, number, number, number, number, number];
+}
+
+/** An effect's size in the world, kept between its least and most (0x6f8ae0, 0x6f8c50; one of nothing is left alone). */
+export function drawnScale(size: number, { least, most }: { least: number; most: number }): number {
+  return size <= 1e-6 ? size : size > most ? most : size < least ? least : size;
 }
 
 export interface SpellVisualKit {
@@ -80,6 +91,8 @@ export interface SpellVisualKit {
   rate?: number;
   /** CharProc 13: a colour the body flashes in, how long it stays and how long it fades (ms). */
   flash?: { colour: Colour; stay: number; fade: number };
+  /** CharProc 9: what falls about a ground effect, and how many of them a second (Wow.exe 0x704f60 on to 0x7fbd70). */
+  shards?: { model: string; rate: number };
   /** CharProc 0 and 12: its beams, each one row of SpellChainEffects and those drawn with it. */
   beams?: readonly BeamDef[];
 }
@@ -93,8 +106,10 @@ export interface BeamDef {
   fromCaster: boolean;
 }
 
-const CHAR_PROC = { beam: 0, tint: 1, rate: 11, beamToo: 12, flash: 13, alpha: 14 } as const;
+const CHAR_PROC = { beam: 0, tint: 1, shards: 9, rate: 11, beamToo: 12, flash: 13, alpha: 14 } as const;
 const colour = (packed: number): Colour => [((packed >>> 16) & 0xff) / 255, ((packed >>> 8) & 0xff) / 255, (packed & 0xff) / 255];
+
+const m2Path = (path: string): string => path.replace(/\.(mdx|mdl)$/i, ".m2");
 
 export class SpellVisualTables {
   readonly #visuals: Dbc;
@@ -104,10 +119,13 @@ export class SpellVisualTables {
   readonly #motions: Dbc;
   readonly #motionCache = new Map<number, { run: Motion; count: number } | undefined>();
   readonly #chains: ReadonlyMap<number, ChainEffect>;
+  readonly #areaModels: readonly string[];
   readonly #kitCache = new Map<number, SpellVisualKit | undefined>();
 
-  constructor(visuals: Dbc, kits: Dbc, names: Dbc, attach: Dbc, motions: Dbc, chains: ReadonlyMap<number, ChainEffect>) {
+  constructor(visuals: Dbc, kits: Dbc, names: Dbc, attach: Dbc, motions: Dbc, chains: ReadonlyMap<number, ChainEffect>, areaModels: Dbc) {
     this.#chains = chains;
+    // The shards' parameter is the row's place in the file, not its id; one outside it takes the first (0x7fbd70).
+    this.#areaModels = Array.from({ length: areaModels.recordCount }, (_, row) => m2Path(areaModels.string(row, 1)));
     const expect = (dbc: Dbc, fields: number) => {
       if (dbc.fieldCount !== fields) throw new Error(`${dbc.name} has ${dbc.fieldCount} fields, not ${fields}`);
     };
@@ -141,13 +159,13 @@ export class SpellVisualTables {
   }
 
   static async load(read: (path: string) => Promise<Uint8Array | undefined>): Promise<SpellVisualTables> {
-    const [visuals, kits, names, attach, motions, chains] = await Promise.all(SPELL_VISUAL_FILES.map(async (file) => {
+    const [visuals, kits, names, attach, motions, chains, areaModels] = await Promise.all(SPELL_VISUAL_FILES.map(async (file) => {
       const bytes = await read(`DBFilesClient\\${file}`);
       if (!bytes) throw new Error(`The client has no DBFilesClient\\${file}`);
       return bytes;
     }));
     const dbc = (bytes: Uint8Array | undefined, i: number) => new Dbc(bytes!, SPELL_VISUAL_FILES[i]!);
-    return new SpellVisualTables(dbc(visuals, 0), dbc(kits, 1), dbc(names, 2), dbc(attach, 3), dbc(motions, 4), readChainEffects(chains!));
+    return new SpellVisualTables(dbc(visuals, 0), dbc(kits, 1), dbc(names, 2), dbc(attach, 3), dbc(motions, 4), readChainEffects(chains!), dbc(areaModels, 6));
   }
 
   visual(id: number): SpellVisual | undefined {
@@ -166,18 +184,27 @@ export class SpellVisualTables {
       sourceOffset: [f(26), -f(27), f(28)], targetOffset: [f(29), -f(30), f(31)],
       precast: v(1), cast: v(2), impact: v(3), state: v(4), stateDone: v(5), channel: v(6),
       missileModel: v(8), missileDestination: attachment(10), missileSource: attachment(16),
-      missileMotion: v(21),
+      missileMotion: v(21), flags,
       casterImpact: v(14), targetImpact: v(15), instantArea: v(23), impactArea: v(24), persistentArea: v(25),
     };
   }
 
-  /** An effect name's model (the .m2) and scale. */
-  effect(id: number): { model: string; scale: number } | undefined {
+  /** Every effect model a visual can show, in any of its stages. */
+  models(id: number): string[] {
+    const v = this.visual(id);
+    if (!v) return [];
+    const kits = [v.precast, v.cast, v.channel, v.instantArea, v.persistentArea, v.impact, v.impactArea, v.targetImpact, v.casterImpact, v.state, v.stateDone].map((kit) => this.kit(kit));
+    const missile = this.effect(v.missileModel);
+    return [...new Set([...(missile ? [missile.model] : []), ...kits.flatMap((kit) => kit ? [...kit.effects.map((effect) => effect.model), ...(kit.shards ? [kit.shards.model] : [])] : [])])];
+  }
+
+  /** An effect name's model (the .m2), its scale and the sizes it keeps between in the world. */
+  effect(id: number): { model: string; scale: number; least: number; most: number } | undefined {
     const row = id > 0 && id !== 0xffffffff ? this.#names.row(id) : undefined;
     if (row === undefined) return undefined;
     const path = this.#names.string(row, 2);
     if (!path) return undefined;
-    return { model: path.replace(/\.(mdx|mdl)$/i, ".m2"), scale: this.#names.f32(row, 4) || 1 };
+    return { model: m2Path(path), scale: this.#names.f32(row, 4) || 1, least: this.#names.f32(row, 5), most: this.#names.f32(row, 6) };
   }
 
   kit(id: number): SpellVisualKit | undefined {
@@ -204,6 +231,7 @@ export class SpellVisualTables {
         if (type === CHAR_PROC.alpha) kit.alpha ??= { factor: p(0), fadeMs: Math.trunc(p(2)) || 1000 };
         else if (type === CHAR_PROC.tint) kit.tint = colour(Math.round(p(0)));
         else if (type === CHAR_PROC.rate) kit.rate = p(0);
+        else if (type === CHAR_PROC.shards) kit.shards ??= { model: this.#areaModels[Math.round(p(0))] ?? this.#areaModels[0]!, rate: p(1) };
         else if (type === CHAR_PROC.flash) kit.flash = { colour: colour(Math.round(p(0))), stay: p(1) * 1000, fade: p(2) * 1000 };
         else if (type === CHAR_PROC.beam || type === CHAR_PROC.beamToo) {
           const root = this.#chains.get(Math.trunc(p(0)));

@@ -2,7 +2,10 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstAfter, gosIn } from "../src/training/gos.ts";
+import { OPCODES } from "../src/generated/protocol.ts";
+import { PacketBus } from "../src/training/castPackets.ts";
+import { firstAfter, gosIn, playGos } from "../src/training/gos.ts";
+import type { SpellVisuals } from "../src/world/SpellVisuals.ts";
 import type { StreamEvent } from "../src/engine/stream.ts";
 
 const spell = (t: number, target: number | null, at?: { x: number; y: number }): StreamEvent => ({ t, e: "spell", unit: 1, spell: 50, target, ...(at ? { at } : {}) });
@@ -33,4 +36,24 @@ test("a go to a place stays one of its own, and takes whom it met there", () => 
   const { gos } = all([spell(100, null, { x: 1, y: 2 }), spell(100, null, { x: 3, y: 4 }), damage(100, 7)]);
   assert.equal(gos.length, 2);
   assert.deepEqual(gos.map((go) => go.targets.length).sort(), [0, 1]);
+});
+
+test("a cast from a helper creature's place is a go of its own; a heal is a hit; a tick that is a cast is one too", () => {
+  const from = (x: number): StreamEvent => ({ t: 100, e: "spell", unit: 1, spell: 50, target: 1, from: { x, y: 0 } });
+  assert.deepEqual(all([from(1), from(2)]).gos.map((go) => [go.from, go.targets]), [[{ x: 1, y: 0 }, [1]], [{ x: 2, y: 0 }, [1]]], "each puddle's own");
+  assert.deepEqual(all([{ t: 100, e: "heal", source: 1, unit: 7, spell: 50, amount: 5 } as StreamEvent]).hits, [{ unit: 7, spell: 50 }]);
+  const coldflame = { ...damage(100, 7, 69146), tick: true } as StreamEvent;
+  assert.deepEqual(all([coldflame]).hits, [{ unit: 7, spell: 69146 }], "Coldflame's aura triggers a cast each time");
+});
+
+test("of a moment that is past only the gos are given, for the missiles still in the air", () => {
+  const impacts: number[] = [], bus = new PacketBus();
+  let gos = 0;
+  bus.on(OPCODES.SMSG_SPELL_GO, () => { gos++; });
+  const system = { impact: (_: bigint, id: number) => { impacts.push(id); } } as unknown as SpellVisuals;
+  const events = [spell(100, 7), damage(100, 9, 51)], play = (past: boolean) => playGos(events, 0, 2, bus, system, BigInt, () => 0, past);
+  play(true);
+  assert.deepEqual([gos, impacts], [1, []]);
+  play(false);
+  assert.deepEqual([gos, impacts], [2, [51]]);
 });

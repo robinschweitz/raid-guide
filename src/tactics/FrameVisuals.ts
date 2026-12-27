@@ -8,6 +8,8 @@
 //   cast (SMSG_SPELL_START), and released when it leaves it without the go (SMSG_SPELL_FAILED_OTHER).
 // A go (the cast and impact kits, SMSG_SPELL_GO) belongs to a moment, not a state: it plays when the
 // timeline runs over it, playing or dragged forward in small steps (up to GO_STEP), not after a jump.
+// - a missile in the air is a state again: after a jump those are there that are under way at the moment, and they fly by the timeline,
+//   so they hang in the air while it stands still.
 // The kits play on wall time, so a whirl keeps turning while the timeline is paused.
 
 import { SpellVisuals, type ActiveKit } from "../world/SpellVisuals.ts";
@@ -15,7 +17,7 @@ import type { SpellRecordLike } from "../training/Visuals.ts";
 import { SpellVisualTables } from "../data/SpellVisualTables.ts";
 import type { StreamEvent } from "../engine/stream.ts";
 import { PacketBus } from "../training/castPackets.ts";
-import { firstAfter, playGos } from "../training/gos.ts";
+import { FLIGHT, firstAfter, playGos } from "../training/gos.ts";
 import { playSwings } from "../training/swings.ts";
 import type { Swing } from "../world3d/MeleeAnimation.ts";
 import { looksLike } from "../training/spellLooks.ts";
@@ -49,6 +51,8 @@ export class FrameVisuals {
   readonly #held = new Map<bigint, number>();
   /** The moment last shown (null: none, or the view was off). */
   #lastT: number | null = null;
+  /** The wall clock and the moment at the last drawn frame. */
+  #drawn: { at: number; t: number } | undefined;
   /** Takes a white swing the timeline ran over (set by WorldMap: the view animates it). */
   swing: (attacker: bigint, swing: Swing) => void = () => undefined;
   /** Takes the gestures among the events the timeline ran over (set by WorldMap). */
@@ -86,6 +90,7 @@ export class FrameVisuals {
       ],
       areas: () => [...(this.#props?.areas() ?? [])],
       links: () => linkGuids(this.#links),
+      place: (g) => { const u = this.#units.find((each) => guid(each.id) === g); return u && { x: u.x, y: u.y, z: u.z ?? this.ground(u.x, u.y), facing: u.facing }; },
       began: (kit) => this.began(kit),
       untinted: (g) => this.#units.some((u) => u.untinted && guid(u.id) === g),
       log,
@@ -101,6 +106,7 @@ export class FrameVisuals {
     this.#props = props;
     this.#links = run?.links ?? [];
     this.#difficulty = run?.difficulty;
+    if (run) this.#expect(run.events);
     this.#casts(run);
     const spells = new Set<number>();
     for (const u of units) for (const spell of u.auras) spells.add(spell);
@@ -110,6 +116,22 @@ export class FrameVisuals {
     this.want([...spells]);
   }
 
+  /** The run whose spells have been told of, and how many of its events. */
+  #told: { events: readonly StreamEvent[]; count: number } | undefined;
+
+  /** Tells the visual system which spells the run shows, so that their models are there when their moment comes. */
+  #expect(events: readonly StreamEvent[]): void {
+    const from = this.#told?.events === events ? this.#told.count : 0;
+    if (from >= events.length) return;
+    const spells = new Set<number>();
+    for (let i = from; i < events.length; i++) {
+      const event = events[i]!;
+      if (event.e === "spell" || event.e === "cast" || event.e === "damage" || event.e === "heal" || (event.e === "aura" && event.on)) spells.add(event.spell);
+    }
+    this.#told = { events, count: events.length };
+    this.system.expect(spells);
+  }
+
   /** Whether a unit's cast is a channel by now, which its own kit shows (a link), not the one of a cast with a cast time. */
   #channels(unit: number, spell: number): boolean { return this.#links.some((l) => l.kit === "channel" && l.from === unit && l.spell === spell); }
 
@@ -117,6 +139,7 @@ export class FrameVisuals {
   #casts(run: FrameRun | undefined): void {
     const last = this.#lastT;
     this.#lastT = run ? run.t : null;
+    if (run && (last === null || run.t < last || run.t - last > GO_STEP)) this.#fly(run);
     if (run && last !== null && run.t > last && run.t - last <= GO_STEP) {
       const from = firstAfter(run.events, last), to = firstAfter(run.events, run.t);
       const gos = playGos(run.events, from, to, this.#bus, this.system, guid, this.ground);
@@ -125,14 +148,14 @@ export class FrameVisuals {
       // A go ends its caster's cast (SpellVisuals releases the precast kit).
       for (const go of gos) if (this.#held.get(guid(go.unit)) === go.spell) this.#held.delete(guid(go.unit));
     } else if (run && last !== null && run.t !== last) this.jumped(run.events, firstAfter(run.events, run.t));
-    const now = new Map<bigint, number>();
-    if (run) for (const cast of castsAt(run.events, run.t, () => true, [])) if (cast.ms > 0 && !this.#channels(cast.unit, cast.spell)) now.set(guid(cast.unit), cast.spell);
+    const casts = new Map<bigint, number>();
+    if (run) for (const cast of castsAt(run.events, run.t, () => true, [])) if (cast.ms > 0 && !this.#channels(cast.unit, cast.spell)) casts.set(guid(cast.unit), cast.spell);
     for (const [caster, spell] of this.#held) {
-      if (now.get(caster) === spell) continue;
+      if (casts.get(caster) === spell) continue;
       this.#bus.failed(caster, spell);
       this.#held.delete(caster);
     }
-    for (const [caster, spell] of now) {
+    for (const [caster, spell] of casts) {
       if (this.#held.get(caster) === spell) continue;
       this.want([spell]);
       this.#bus.start(caster, spell, 1);
@@ -140,6 +163,25 @@ export class FrameVisuals {
     }
   }
 
+  /** The missiles in the air at a moment the timeline jumped to. */
+  #fly({ events, t }: FrameRun): void {
+    this.#drawn = { at: performance.now(), t };
+    this.system.jump((ago) => {
+      for (let i = firstAfter(events, t - FLIGHT), next; i < events.length && events[i]!.t <= t; i = next) {
+        next = firstAfter(events, events[i]!.t);
+        ago(t - events[i]!.t);
+        playGos(events, i, next, this.#bus, this.system, guid, this.ground, true);
+      }
+    });
+  }
+
   /** Once a frame, before the world is drawn. */
-  update(): void { this.system.update(); }
+  update(): void {
+    const at = performance.now(), t = this.#lastT;
+    if (t !== null) {
+      if (this.#drawn) this.system.hold(at - this.#drawn.at - (t - this.#drawn.t));
+      this.#drawn = { at, t };
+    }
+    this.system.update();
+  }
 }

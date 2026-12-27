@@ -16,7 +16,7 @@ function world() {
 test("Marrowgar's units: creature_template entries, creature_template_model displays, who is fought", () => {
   const units = bossOf("marrowgar").units;
   assert.deepEqual(units["boss"], { entry: 36612, display: 31119, attackable: true, staysDead: true });
-  assert.deepEqual(units["spike"], { entry: 36619, display: 31124, attackable: true, staysDead: false });
+  assert.deepEqual(units["spike"], { entry: 36619, display: 31124, vehicle: 533, attackable: true, staysDead: false });
   assert.deepEqual(units["coldflame"], { entry: 36672, attackable: false, staysDead: false });
 });
 

@@ -381,6 +381,7 @@ function hazards(world: World, boss: Unit): void {
   prison(world, boss);
   for (const v of ai.vortices) while (t >= v.next && v.next <= v.until) {
     v.next += COUNCIL.vortex.every;
+    emit(world, { e: "spell", unit: boss.id, spell: S.shockVortexHit, target: null, from: { x: v.x, y: v.y } }); // the vortex casts it (71945)
     for (const p of players(world)) if (dist(p.pos, v) <= COUNCIL.vortex.radius) {
       dealDamage(world, boss, p, S.shockVortexHit, roll(world, "shockVortex"));
       if (p.alive) throwFrom(world, p, v, 35, 10);

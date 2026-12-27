@@ -6,6 +6,7 @@
 
 import { Props, realmOf } from "./props.ts";
 import { fileReader, spellReader } from "./readFile.ts";
+import { groundsOf } from "../engine/grounds.ts";
 import { roomStates } from "../engine/roomObjects.ts";
 import { trapMarks } from "../engine/bots.ts";
 import { DREAM_SPEED } from "../engine/dream.ts";
@@ -68,7 +69,7 @@ function requireMapName(name: string | undefined, map: number): string {
   if (!name) throw new Error(`Map.dbc has no name for map ${map}`);
   return name;
 }
-import { Visuals, type SpellRecordLike } from "./Visuals.ts";
+import { Visuals, type SpellRecordLike, spellsAhead } from "./Visuals.ts";
 import petNames from "./pet-names.json" with { type: "json" };
 import { creatureName, encounterName } from "../engine/names.ts";
 import { unitDef } from "../engine/units.ts";
@@ -224,7 +225,7 @@ async function boot(): Promise<void> {
   const setProps = (): void => {
     const before = props.buildings();
     const ground = (x: number, y: number): number => view.groundAt(x, y, module.room.probe) ?? module.room.floor;
-    props.update(module, [...module.marks(world), ...trapMarks(world)], module.room.objects && roomStates(module.room.objects, world), ground, realmOf(module, me));
+    props.update(module, [...module.marks(world), ...trapMarks(world)], module.room.objects && roomStates(module.room.objects, world), ground, realmOf(module, me), true, groundsOf(world));
     if (props.buildings() !== before) view.setBuildings(props.buildings());
   };
   if (module.realms) {
@@ -236,6 +237,7 @@ async function boot(): Promise<void> {
     if (!response.ok) throw new Error(`gateway answered ${response.status} for spell records`);
     return (await response.json()) as SpellRecordLike[];
   }, log, (kit) => sounds?.kit(kit));
+  visuals.expect(spellsAhead(world, module.spells));
   // Set once its tables are read (below).
   let sounds: Sounds | undefined;
 

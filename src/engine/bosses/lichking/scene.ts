@@ -2,6 +2,7 @@
 // (l.1304–1330, l.1398–1468), the ending ACTION_OUTRO (l.1324–1346) and EVENT_OUTRO_* (l.1476–1640); the places l.307–313.
 
 import { hasAura, kill, removeAura } from "../../combat.ts";
+import { shuffle } from "../../rng.ts";
 import { reviveUnit } from "../../spells/selfRes.ts";
 import { despawn, emit, inWorld } from "../../world.ts";
 import { isCompanion } from "../../companions.ts";
@@ -10,6 +11,8 @@ import type { Unit, World } from "../../types.ts";
 
 const FURY = 72350, RAISE = 71769, BLESSING = 71797, JUMP = 71809, BARRAGE = 72305, ICE = 71614, SIT = 73220, SHOUT = 73213, QUESTION = 73330;
 const BREAK = 74081, BREAK_CAST = 72406, SUMMON_BROKEN = 73017, BROKEN = 72398, KNOCK = 72405, SUMMON_TERENAS = 72420, MASS_RESURRECTION = 72429;
+/** The ticks of 71769 on everybody lying there (each half second), of 71797 on Tirion (each 5 s), and the blow of 71809. */
+const RAISES = 72376, BLESSED = 71773, STRIKES = 71811;
 /** EMOTE_ONESHOT_TALK_NO_SHEATHE, EMOTE_ONESHOT_POINT_NO_SHEATHE, EMOTE_STATE_READY2H; EMOTE_ONESHOT_ATTACK2HTIGHT. */
 const TALK = 396, POINT = 397, READY2H = 375, ATTACK2H = 38;
 const ASHBRINGER = 13262, ASHBRINGER_GLOWING = 50442, FROSTMOURNE_BROKEN = 50840;
@@ -89,8 +92,14 @@ function raiseAll(world: World): void {
   for (const p of players(world)) {
     if (p.alive || (p.z !== undefined && p.z < CENTRE[2] - 20)) continue;
     reviveUnit(p, p.maxHp, p.maxPower ?? 0);
+    if (terenas) emit(world, { e: "spell", unit: terenas.id, spell: MASS_RESURRECTION, target: p.id });
     emit(world, { e: "resurrect", unit: p.id, spell: MASS_RESURRECTION, source: terenas?.id ?? p.id });
   }
+}
+
+/** 71769's tick: four of the dead glow (72376, MaxAffectedTargets 4: SpellInfoCorrections.cpp l.3132–3136). */
+function raises(world: World, boss: Unit): void {
+  for (const p of shuffle(world.rng, players(world).filter((u) => !u.alive)).slice(0, 4)) emit(world, { e: "spell", unit: boss.id, spell: RAISES, target: p.id });
 }
 
 /** A line he says only while he stands. */
@@ -137,11 +146,14 @@ export const outro = (_world: World, start: SceneStart): SceneDef => {
       { at: 54000, who: "boss", emote: TALK },
       { at: C, who: "boss", say: 17 },
       { at: C + 1000, who: "boss", spell: RAISE }, { at: C + 1000, who: "boss", aura: RAISE, on: true }, { at: C + 1000, music: MUSIC.final },
+      ...Array.from({ length: Math.floor((J - C - 1000) / 500) }, (_, i) => ({ at: C + 1500 + i * 500, act: raises })),
       { at: five, who: "boss", say: 18 },
       { at: five + 7000, who: "tirion", say: 2 },
       { at: five + 18000, who: "tirion", spell: BLESSING }, { at: five + 18000, who: "tirion", aura: BLESSING, on: true },
       { at: five + 23000, who: "tirion", aura: ICE, on: false }, { at: five + 23000, who: "tirion", shows: { holds: ASHBRINGER_GLOWING } },
+      ...Array.from({ length: Math.floor((J + 5500 - five - 18000) / 5000) }, (_, i) => ({ at: five + 23000 + i * 5000, who: "tirion", spell: BLESSED, target: "tirion" })),
       { at: leaps, who: "tirion", spell: JUMP, target: "boss" },
+      { at: J, who: "tirion", spell: STRIKES, target: "boss" },
       { at: J, who: "boss", aura: RAISE, on: false }, { at: J, who: "boss", shows: { holds: FROSTMOURNE_BROKEN } },
       { at: J, who: "boss", spell: BREAK }, { at: J, who: "boss", cast: BREAK_CAST, ms: 2500 },
       { at: J + 2500, who: "boss", say: 19 }, { at: J + 2500, who: "boss", shows: { holds: 0 } }, { at: J + 2500, who: "boss", spell: SUMMON_BROKEN },
@@ -153,8 +165,8 @@ export const outro = (_world: World, start: SceneStart): SceneDef => {
       { at: father + 2000, who: "father", say: 0 },
       { at: rise, who: "father", say: 1 }, { at: rise, who: "father", cast: MASS_RESURRECTION, ms: 3000 }, { at: rise, who: "tirion", shows: { emote: 0 } },
       { at: up, act: raiseAll },
-      ...[...Array.from({ length: 60 }, (_, i) => ({ at: attack + i * 2000, who: "tirion", emote: ATTACK2H })), says(rise + 7000, 20), says(rise + 17000, 21)].sort((a, b) => a.at - b.at),
-    ],
+      ...[...Array.from({ length: 60 }, (_, i) => ({ at: attack + i * 2000, who: "tirion", emote: ATTACK2H })), says(rise + 7000, 20), says(rise + 17000, 21)],
+    ].sort((a, b) => a.at - b.at),
   };
 };
 

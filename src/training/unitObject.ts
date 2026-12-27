@@ -54,7 +54,10 @@ export function createUnitObject(unit: UnitLike, def: UnitDef | undefined): Worl
       fields.set(GAMEOBJECT_DISPLAYID, def.object.display);
       fields.set(GAMEOBJECT_BYTES_1, 1);
       fields.set(O.OBJECT_FIELD_SCALE_X, new Uint32Array(Float32Array.of(def.object.size).buffer)[0]!);
-    } else fields.set(F.UNIT_FIELD_DISPLAYID, def.display);
+    } else {
+      fields.set(F.UNIT_FIELD_DISPLAYID, def.display);
+      fields.set(F.UNIT_FIELD_NATIVEDISPLAYID, def.display);
+    }
   } else if (unit.kind === "player") {
     if (!unit.cls || !unit.role) return undefined;
     const look = lookFor(unit.name, unit.cls);
