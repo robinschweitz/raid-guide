@@ -17,7 +17,9 @@ import { eventsOf } from "../engine/stream.ts";
 import { casterView, type CasterView } from "../engine/spells/view.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { RUNE_BASE_COOLDOWN, type RuneType } from "../engine/spells/runes.ts";
-import { BAR_KEYS, buttonStates, errorText, serverError, type ActionBar, type ButtonState } from "./actionBar.ts";
+import { buttonStates, errorText, serverError, type ActionBar } from "./actionBar.ts";
+import { Bars, type BarsHost } from "./Bars.ts";
+import { DEFAULT_KEYS, keysOf, shortKey, slotCommand } from "./keys.ts";
 import { raidAuras, type RaidAuraView } from "./raidFrames.ts";
 import { BUFF_DURATION_WARNING_TIME, BUFF_MAX_DISPLAY, BUFF_WARNING_TIME, BUFFS_PER_ROW, buffFlashAlpha, clientFormat, debuffColor, DEBUFF_MAX_DISPLAY,
   MAX_TARGET_BUFFS, MAX_TARGET_DEBUFFS, ownDispels, raidDebuffs, timeAbbrev, unitAuras, type ClientSpell, type ShownAura, type UnitAuras } from "./auraFrames.ts";
@@ -28,7 +30,7 @@ import { POWER } from "../engine/spells/data.ts";
 import { dist } from "../engine/geometry.ts";
 import { CLASS_COLOR } from "./Looks.ts";
 import type { BossText } from "../engine/boss.ts";
-import { unitDef } from "../engine/units.ts";
+import { isAttackable, unitDef } from "../engine/units.ts";
 import { bossOf } from "../engine/bosses/index.ts";
 import { biting, drivenBy, portalAhead, usable } from "./inputs.ts";
 import { skippable } from "../engine/scene.ts";
@@ -38,6 +40,7 @@ import { fillNames } from "../engine/names.ts";
 import type { Advice } from "../engine/advice.ts";
 import type { ResolvedRotation } from "../engine/rotation.ts";
 import type { Words } from "../engine/playbook.ts";
+import type { ButtonState } from "./actionBar.ts";
 import { PET_NAME_KEY, PET_TEXTURE_KEY, petBarOf, petButtonStates, petFrameOf, type PetButton } from "./petBar.ts";
 
 /** Our own labels (decision 9: enGB and deDE, listed in docs/BROWSER-TEXT.md). */
@@ -64,10 +67,14 @@ export interface HudOptions {
   entryOf(unit: Unit): number | undefined;
   /** A yell's voice (SoundEntries id), when sound is on. */
   voice?(sound: number): void;
+  /** The button of the setup window (SetupWindow.ts). */
+  setup?: { label: string; open(): void };
   /** The sound switch (labelled ENABLE_SOUND, GlobalStrings): its state and a change. */
   sound?: { on: boolean; set(on: boolean): void; mixer: { label: string; open(): void } };
   /** The human's bar (actionBar.ts barOf): its buttons, and the order of his HoTs on the raid frames; null for a watcher. */
   bar: ActionBar | null;
+  /** The player's own setup of his bars, keys and macros, and the moment a macro's button is read at. Required with a bar. */
+  play?: Pick<BarsHost, "setup" | "book" | "moment">;
   /**
    * The client's cursor while a spell waits for a unit (targeting mode), as a CSS image URL: 0x80cce0 sets cursor 0x1c at 0x80d7fc
    * (0x616800), which the client's cursor table (0xad2808, read by 0x6163f0 into "Interface\Cursor\%s.blp") names UnableCast.
@@ -110,6 +117,10 @@ const ASSIST_KEY = "wotlk-training.assist";
 const storedAssist = (): Assist => { try { const v = localStorage.getItem(ASSIST_KEY); return v === "hints" || v === "none" ? v : "full"; } catch { return "full"; } };
 
 const CSS = `
+#hud .over { position: absolute; right: 14px; bottom: 156px; padding: 5px 10px; border-radius: 6px; background: rgba(10,12,16,.82); border: 1px solid #3a3f4a; color: #8fe08f; font-weight: 600; white-space: pre; }
+#hud .over.foe { color: #ff6a5a; }
+#hud .frame.small { width: 140px; padding: 4px 6px; cursor: pointer; pointer-events: auto; } #hud .frame.small .name { font-size: 12px; margin-bottom: 2px; }
+#hud .frame.small[hidden] { display: none; }
 #hud .frame { position: absolute; background: rgba(10,12,16,.78); border: 1px solid #3a3f4a; border-radius: 6px; padding: 6px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 #hud .name { font-weight: 600; font-size: 13px; margin-bottom: 4px; text-shadow: 0 1px 2px #000; display: flex; justify-content: space-between; gap: 8px; }
 #hud .bar { position: relative; height: 18px; background: #1b1e24; border-radius: 3px; overflow: hidden; margin-top: 3px; }
@@ -137,6 +148,10 @@ const CSS = `
 #hud .rune.ready { box-shadow: 0 0 6px currentColor; }
 #hud .actions { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(10,12,16,.7); border: 1px solid #3a3f4a; border-radius: 8px; }
 #hud .actions .row { display: flex; gap: 6px; }
+#hud .actions .bars { display: flex; flex-direction: column; gap: 6px; }
+#hud .action.empty { background: rgba(20,24,30,.55); cursor: default; }
+#hud .action .macro { position: absolute; bottom: 0; left: 1px; right: 1px; font-size: 9px; text-align: center; white-space: nowrap; overflow: hidden; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
+#hud .bars.editing .action { cursor: grab; } #hud .bars.editing .action:hover { outline: 2px solid #8fd0ff; } #hud .bars.editing .action.over { outline: 3px solid #3cf06e; }
 #hud .action { position: relative; width: 46px; height: 46px; border-radius: 5px; border: 1px solid #555; background: #222 center/cover no-repeat; overflow: hidden; cursor: pointer; }
 #hud .action.lit { outline: 2px solid #fff6a0; box-shadow: 0 0 8px #fff6a0; }
 #hud .action .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--cd, 0deg), transparent 0); }
@@ -217,10 +232,11 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .auratip > div { color: rgb(255,209,0); font-size: 12px; margin-top: 2px; }
 #hud .assist { position: absolute; right: 14px; bottom: 46px; display: flex; gap: 4px; pointer-events: auto; }
 /* A window too narrow for the bar and the controls beside it: they stand above the bar. */
-@media (max-width: 1180px) {
+@media (max-width: 1420px) {
   #hud .soundrow { bottom: calc(26px + var(--bar, 110px)); }
   #hud .assist { bottom: calc(58px + var(--bar, 110px)); }
   #hud .skip { bottom: calc(124px + var(--bar, 110px)); }
+  #hud .over { bottom: calc(168px + var(--bar, 110px)); }
   #hud:has(.actions.driving) .attempt-end { bottom: 40px; }
 }
 #hud .assist button { font: 12px system-ui, sans-serif; padding: 3px 8px; background: rgba(10,12,16,.7); color: #ccc; border: 1px solid #3a3f4a; border-radius: 5px; cursor: pointer; }
@@ -237,7 +253,7 @@ body.targeting, body.targeting * { cursor: var(--targeting-cursor) !important; }
 #hud .petpower.energypet > i { background: linear-gradient(#ffff50, #b8b800); }
 /* The pet bar (PetActionBarFrame.xml l.4–6: 30 × 30 buttons, 8 apart). */
 #hud .actions .petrow { gap: 8px; }
-#hud .actions.driving .row:not(.vehiclerow) { display: none !important; }
+#hud .actions.driving .bars, #hud .actions.driving .row:not(.vehiclerow) { display: none !important; }
 #hud .action.petaction { width: 30px; height: 30px; border-radius: 4px; }
 #hud .action.petaction.checked { box-shadow: inset 0 0 0 2px #ffe36a; }
 #hud .action.petaction.flashing { animation: pet-flash 1s step-end infinite; }
@@ -252,13 +268,16 @@ export class Hud {
   readonly #labels: Record<string, string>;
   readonly #spells: Map<number, SpellInfo>;
   readonly #els: Record<string, HTMLElement> = {};
-  readonly #actions: HTMLElement[] = [];
+  /** The player's bars. */
+  bars: Bars | undefined;
   #lastWarning = 0;
   #warningUntil = 0;
   #flash = new Map<number, number>();
   #errors: { el: HTMLElement; until: number }[] = [];
   /** A button clicked (1-based, as its key's number): main.ts's press (the controls are visual, not keys only). */
   onAction: ((n: number) => void) | undefined;
+  /** A button of the bars pressed with the mouse: its slot, and the mouse button (1 left, 2 right). */
+  onSlot: ((slot: number, button: number) => void) | undefined;
   /** A raid row clicked: its member's unit (main.ts's input "target"). */
   onMember: ((unit: number) => void) | undefined;
   /** The answer to a resurrection clicked (main.ts's input "resurrect"). */
@@ -295,7 +314,7 @@ export class Hud {
   #assist: Assist = storedAssist();
 
   constructor(root: HTMLElement, options: HudOptions) {
-    const { locale, spells, iconUrl } = options;
+    const { locale, spells } = options;
     this.#options = options;
     this.#labels = LABELS[locale];
     this.#spells = spells;
@@ -316,8 +335,18 @@ export class Hud {
     this.#els.pet.hidden = true;
     this.#els.pet.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); if (this.#petUnit !== null) this.onMember?.(this.#petUnit); });
     leftcol.append(this.#els.pet);
-    this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="auras"></div>`);
+    this.#els.target = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="bar cast" style="height:14px;visibility:hidden"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.target.style, { left: "262px", top: "14px", width: "230px" });
+    // The target's target (TargetofTargetFrame) and the focus (FocusFrame), each clicked to select its unit.
+    const small = (left: string, top: string, cast: string): HTMLElement => {
+      const frame = el("frame small", `<div class="name"></div><div class="bar enemy" style="height:12px"><i></i><span></span></div>${cast}`);
+      Object.assign(frame.style, { left, top });
+      frame.hidden = true;
+      frame.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); if (frame.dataset.unit) this.onMember?.(Number(frame.dataset.unit)); });
+      return frame;
+    };
+    this.#els.tot = small("504px", "14px", "");
+    this.#els.focus = small("504px", "70px", `<div class="bar cast" style="height:12px;visibility:hidden"><i></i><span></span></div>`);
     this.#els.boss = el("frame", `<div class="name"></div><div class="bar enemy"><i></i><span></span></div><div class="bar mana" style="height:8px"><i></i><span></span></div><div class="bar cast" style="height:14px"><i></i><span></span></div><div class="auras"></div>`);
     Object.assign(this.#els.boss.style, { right: "14px", top: "14px", width: "280px" });
     // The raid rows take clicks (and show the HoTs) only for a human with a bar; a watcher's clicks go to the 3D view.
@@ -331,9 +360,22 @@ export class Hud {
     this.#els.buffs = el("bufframe", `<div class="fb"></div><div class="fd"></div>`);
     this.#els.tip = el("auratip");
     this.#els.tip.hidden = true;
+    this.#els.over = el("over");
+    this.#els.over.hidden = true;
     this.#els.big = el("big");
     this.#els.warn = el("warn");
     this.#els.chat = el("chat");
+    const corner = el("soundrow");
+    const opener = (label: string, open: () => void): void => {
+      const button = document.createElement("button");
+      button.className = "levels";
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+      button.addEventListener("click", () => { open(); button.blur(); });
+      corner.append(button);
+    };
+    if (options.setup) opener(options.setup.label, options.setup.open);
     if (options.sound) {
       const sound = options.sound;
       const label = document.createElement("label");
@@ -345,14 +387,8 @@ export class Hud {
       // Keys typed while the box has focus belong to the game, not the box.
       box.addEventListener("keydown", (event) => event.preventDefault());
       label.append(box, options.strings.get("ENABLE_SOUND") ?? "ENABLE_SOUND");
-      const levels = document.createElement("button");
-      levels.className = "levels";
-      levels.type = "button";
-      levels.textContent = sound.mixer.label;
-      levels.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
-      levels.addEventListener("click", () => { sound.mixer.open(); levels.blur(); });
-      const row = el("soundrow");
-      row.append(levels, label);
+      opener(sound.mixer.label, sound.mixer.open);
+      corner.append(label);
     }
     const order = this.#els.order = el("order");
     // Its height (one or two lines), for the hint above it.
@@ -426,9 +462,9 @@ export class Hud {
     // The bar (actionBar.ts): the clicked rows above the keyed first, as the client's bottom bars sit over its main bar; twelve buttons a row,
     // as the main bar's, each further row above the last (17 Dec 2026: the full warrior and paladin kits fill two or three).
     const bar = el("actions interactive");
-    const keyed = document.createElement("div");
-    keyed.className = "row";
-    bar.append(keyed);
+    const rows = document.createElement("div");
+    rows.className = "bars";
+    bar.append(rows);
     // The pet bar's row, above the others (PetActionBarFrame sits over the main bar), filled while a pet lives (#petBar).
     const petRow = document.createElement("div");
     petRow.className = "row petrow";
@@ -442,27 +478,59 @@ export class Hud {
     vehicleRow.style.display = "none";
     bar.append(vehicleRow);
     this.#els.vehicleRow = vehicleRow;
-    const clickedRows: HTMLDivElement[] = [];
-    const clickedRow = (n: number): HTMLDivElement => {
-      while (clickedRows.length <= n) { const row = document.createElement("div"); row.className = "row"; petRow.after(row); clickedRows.push(row); }
-      return clickedRows[n]!;
-    };
-    (options.bar?.spells ?? []).forEach((spell, i) => {
-      const button = document.createElement("div");
-      button.className = "action";
-      button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]?.label ?? ""}</div><div class="count"></div><div class="left"></div>`;
-      const record = spells.get(spell);
-      if (!record) throw new Error(`the action bar's spell ${spell} has no Spell.dbc record`);
-      button.title = record.name;
-      if (record.icon) void iconUrl(record.icon).then((url) => { if (url) button.style.backgroundImage = `url(${url})`; });
-      button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onAction?.(i + 1); });
-      (i < BAR_KEYS.length ? keyed : clickedRow(Math.floor((i - BAR_KEYS.length) / BAR_KEYS.length))).append(button);
-      this.#actions.push(button);
-    });
+    for (const spell of options.bar?.spells ?? []) if (!spells.get(spell)) throw new Error(`the action bar's spell ${spell} has no Spell.dbc record`);
+    if (options.bar) {
+      if (!options.play) throw new Error("the HUD with a bar needs the player's setup (HudOptions.play)");
+      this.bars = new Bars(rows, {
+        ...options.play, name: (spell) => spells.get(spell)?.name ?? "", icon: (button, spell) => this.#setIcon(button, spell),
+        tip: (anchor, spell) => { if (spell === null) this.#els.tip!.hidden = true; else this.#showTip(anchor, spell, true); },
+      });
+      this.bars.onPress = (slot, button) => this.onSlot?.(slot, button);
+    }
     // The bar's height, for what stands above it (--bar): it has one to four rows by class and pet.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => bar.parentElement?.style.setProperty("--bar", `${bar.offsetHeight}px`)).observe(bar);
     const runes = this.#els.player.querySelector(".runes")!;
     for (let i = 0; i < 6; i++) { const r = document.createElement("div"); r.className = "rune"; r.innerHTML = "<i></i>"; runes.append(r); }
+  }
+
+  /** The player's focus (a macro's, or the FOCUSTARGET key's). */
+  focus: (() => number | null) | undefined;
+
+  /** A unit's cast on a frame's `.cast` bar: a creature's, or a player's (or a pet's) own. */
+  #castOf(world: World, frame: HTMLElement, unit: Unit): void {
+    const own = casterState(unit)?.casting, bar = frame.querySelector(".cast") as HTMLElement;
+    const now = unit.cast ? { spell: unit.cast.spell, from: unit.cast.started ?? eventsOf(world.events, "cast").findLast((e) => e.unit === unit.id)?.t ?? world.time, to: unit.cast.until }
+      : own && own.ends > world.time && own.ends > own.started ? { spell: own.spell, from: own.started, to: own.ends } : null;
+    bar.style.visibility = now ? "visible" : "hidden";
+    if (!now) return;
+    (bar.querySelector("i") as HTMLElement).style.width = `${Math.max(0, Math.min(100, ((world.time - now.from) / Math.max(1, now.to - now.from)) * 100))}%`;
+    this.#load([now.spell]);
+    bar.querySelector("span")!.textContent = this.#spells.get(now.spell)?.name ?? "";
+  }
+
+  /** The small frames beside the target's: his target, and the player's focus. */
+  #small(world: World, me: Unit | undefined, frame: HTMLElement, id: number | null): void {
+    const unit = id === null ? undefined : world.units[id];
+    frame.hidden = !unit || !me;
+    if (!unit || !me) return;
+    frame.dataset.unit = String(unit.id);
+    const name = this.#options.nameOf(unit), text = frame.querySelector(".name")!, health = frame.querySelector(".bar") as HTMLElement, friendly = isValidAssistTarget(world, me, unit);
+    if (text.textContent !== name) text.textContent = name;
+    health.classList.toggle("hp", friendly);
+    health.classList.toggle("enemy", !friendly);
+    (health.querySelector("i") as HTMLElement).style.width = `${(unit.hp / unit.maxHp) * 100}%`;
+    health.querySelector("span")!.textContent = `${((unit.hp / unit.maxHp) * 100).toFixed(0)} %`;
+    if (frame.querySelector(".cast")) this.#castOf(world, frame, unit);
+  }
+
+  /** The unit under the pointer in the world, named in the corner as the client's tooltip does. */
+  hover(world: World, unit: Unit | undefined): void {
+    const el = this.#els.over!;
+    el.hidden = !unit;
+    if (!unit) return;
+    const text = `${this.#options.nameOf(unit)}${unit.alive ? `  ${((unit.hp / unit.maxHp) * 100).toFixed(0)} %` : ""}`;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle("foe", isAttackable(world, unit));
   }
 
   /** The client's error line (UIErrorsFrame): the text of a GlobalStrings key, the newest on top; a missing key is an error. */
@@ -518,6 +586,11 @@ export class Hud {
     }, (error: unknown) => { for (const id of want) this.#loading.delete(id); console.warn("[training] spell records", error); });
   }
 
+  #buttons: ButtonState[] | null = null;
+  /** One of the player's spells as its button showed it last, for the WeakAuras; null for a spell he does not have. */
+  buttonOf(spell: number): ButtonState | null { const i = this.#bar?.spells.indexOf(spell) ?? -1; return i < 0 ? null : this.#buttons?.[i] ?? null; }
+  /** A unit's auras as the client shows them, for the WeakAuras. */
+  aurasOf(unit: Unit): UnitAuras { return this.#unitAuras(unit); }
   #unitAuras(unit: Unit): UnitAuras { return unitAuras(unit, (spell) => this.#record(spell)); }
 
   /**
@@ -543,14 +616,15 @@ export class Hud {
 
   #trim(box: HTMLElement, n: number): void { while (box.childElementCount > n) box.lastElementChild!.remove(); }
 
-  #showTip(anchor: HTMLElement, spell: number): void {
+  /** The tooltip of an aura, or of a spell on the bars (`ability`: its own description, over the button). */
+  #showTip(anchor: HTMLElement, spell: number, ability = false): void {
     const record = this.#record(spell);
     const tip = this.#els.tip!;
     if (!record) { tip.hidden = true; return; }
     const strings = this.#options.strings;
     const me = this.#me;
     const gender = me?.cls ? (lookFor(me.name, me.cls).female ? 1 : 0) : 0;
-    const text = spellDescription({ ...record, text: { ...record.text, description: record.text.auraDescription ?? "" } }, {
+    const text = spellDescription(ability ? record : { ...record, text: { ...record.text, description: record.text.auraDescription ?? "" } }, {
       spell: (id) => { const r = this.#record(id); return r ?? undefined; },
       text: (name) => strings.get(name),
       format: (pattern, ...args) => clientFormat(pattern, ...args),
@@ -566,8 +640,8 @@ export class Hud {
     // ANCHOR_BOTTOMLEFT (AuraButtonTemplate's OnEnter): the tooltip's top right at the button's bottom left, kept on the screen.
     const r = anchor.getBoundingClientRect();
     const w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, r.left - w))}px`;
-    tip.style.top = `${Math.max(4, Math.min(window.innerHeight - h - 4, r.bottom))}px`;
+    tip.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, ability ? r.right : r.left - w))}px`;
+    tip.style.top = `${Math.max(4, Math.min(window.innerHeight - h - 4, ability ? r.top - h - 4 : r.bottom))}px`;
   }
 
   #me: Unit | undefined;
@@ -667,6 +741,8 @@ export class Hud {
 
   /** The button lights up when pressed (also when the press was refused). */
   pressed(n: number, now: number): void { this.#flash.set(n, now + 150); }
+  /** The key of the main bar's button (0-based), as the vehicle's bar shows it. */
+  #keyOfButton(i: number): string { const key = keysOf(this.#options.play?.setup.keys ?? DEFAULT_KEYS, slotCommand(i))[0]; return key ? shortKey(key) : ""; }
 
   update(world: World, me: Unit | undefined, now: number): void {
     const boss = (me && bossFor(world, me)) ?? bossUnit(world)!;
@@ -747,7 +823,8 @@ export class Hud {
       }
       const view = state ? casterView(world, me, me.target, world.time, []) : null;
       this.#power(player, view, bar);
-      this.#buttons(state && this.#bar ? buttonStates(world, me, this.#bar, world.time) : null, state?.client.targeting ?? null, now);
+      this.#buttons = state && this.#bar ? buttonStates(world, me, this.#bar, world.time) : null;
+      this.bars?.update(me, this.#buttons, state?.client.targeting ?? null, now);
       document.body.classList.toggle("targeting", (state?.client.targeting ?? null) !== null);
       // The player's order from the plan: where to stand, and the owner's note.
       const order = world.run?.orders[me.id];
@@ -766,6 +843,12 @@ export class Hud {
     }
 
     this.#pet(world, me, now);
+    if (me) player.dataset.unit = String(me.id);
+    const pet = this.#els.pet!;
+    if (this.#petUnit === null) delete pet.dataset.unit; else pet.dataset.unit = String(this.#petUnit);
+    this.#small(world, me, this.#els.focus!, this.focus?.() ?? null);
+    const aim = me && me.target !== null ? world.units[me.target] : undefined;
+    this.#small(world, me, this.#els.tot!, aim?.target ?? null);
 
     // The target.
     const targetUnit = me && me.target !== null ? world.units[me.target] : undefined;
@@ -781,6 +864,8 @@ export class Hud {
       health.classList.toggle("enemy", !friendly);
       bar(target, ".bar", targetUnit.hp, targetUnit.maxHp, `${((targetUnit.hp / targetUnit.maxHp) * 100).toFixed(0)} %`);
       mana(target, targetUnit);
+      target.dataset.unit = String(targetUnit.id);
+      this.#castOf(world, target, targetUnit);
     }
 
     // The boss and his cast.
@@ -886,10 +971,7 @@ export class Hud {
     const advice = this.#assist === "none" || !options ? null : (me.ai.advice as Advice | null | undefined) ?? null;
     const shown = advice ? shownDecision(advice) : null;
     const offGcd = advice?.locked && advice.now?.intent ? advice.now : null;
-    (this.#bar?.spells ?? []).forEach((spell, i) => {
-      this.#actions[i]!.classList.toggle("advised", shown?.intent?.spell === spell);
-      this.#actions[i]!.classList.toggle("advised-now", offGcd?.intent?.spell === spell);
-    });
+    this.bars?.advise(shown?.intent?.spell, offGcd?.intent?.spell);
     const kind = shown?.entry ? options!.rotation.entries.find((e) => e.id === shown.entry)?.target ?? null : null;
     const target = shown?.intent?.target ?? null;
     const unit = target === null ? undefined : world.units[target];
@@ -928,7 +1010,7 @@ export class Hud {
       drive.spells.forEach((spell, i) => {
         const button = document.createElement("div");
         button.className = "action";
-        button.innerHTML = `<div class="cd"></div><div class="key">${BAR_KEYS[i]!.label}</div><div class="left"></div>`;
+        button.innerHTML = `<div class="cd"></div><div class="key">${this.#keyOfButton(i)}</div><div class="left"></div>`;
         button.title = this.#spells.get(spell)?.name ?? "";
         this.#setIcon(button, spell);
         button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); this.onAction?.(i + 1); });
@@ -1114,24 +1196,6 @@ export class Hud {
       el.style.color = RUNE_COLOR[rune.type];
       el.classList.toggle("ready", rune.remains === 0);
       (el.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, 1 - rune.remains / RUNE_BASE_COOLDOWN)) * 100}%`;
-    });
-  }
-
-  /**
-   * The bar's buttons (actionBar.ts buttonStates): the sweep, the seconds of a cooldown past the GCD, dim, far, lit. The spell waiting
-   * for a unit (targeting mode, `targeting`) is lit [Owner, 30 Nov 2026].
-   */
-  #buttons(states: ButtonState[] | null, targeting: number | null, now: number): void {
-    (this.#bar?.spells ?? []).forEach((spell, i) => {
-      const button = this.#actions[i]!;
-      const state = states?.[i] ?? { left: 0, total: 0, unusable: true, far: false, lit: false };
-      (button.querySelector(".cd") as HTMLElement).style.setProperty("--cd", `${state.left > 0 ? (state.left / state.total) * 360 : 0}deg`);
-      (button.querySelector(".left") as HTMLElement).textContent = state.left > 1500 ? `${Math.ceil(state.left / 1000)}` : "";
-      (button.querySelector(".count") as HTMLElement).textContent = state.count === undefined ? "" : String(state.count);
-      button.classList.toggle("unusable", state.unusable);
-      button.classList.toggle("far", state.far);
-      button.classList.toggle("lit", state.lit || targeting === spell);
-      button.classList.toggle("flash", (this.#flash.get(i + 1) ?? 0) > now);
     });
   }
 }

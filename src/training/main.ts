@@ -40,7 +40,16 @@ import { Adapter } from "./Adapter.ts";
 import { Overlay } from "./Overlay.ts";
 import { Hud, type SpellInfo } from "./Hud.ts";
 import type { ClientSpell } from "./auraFrames.ts";
-import { installControls } from "./Controls.ts";
+import { Play } from "./Play.ts";
+import { PlayerSetup } from "./playerSetup.ts";
+import { SetupWindow } from "./SetupWindow.ts";
+import { AuraLayer } from "./auras/AuraLayer.ts";
+import { AuraStore } from "./auras/auraStore.ts";
+import { auraPage } from "./auras/auraPage.ts";
+import { Fired } from "./auras/state.ts";
+import { castItemOf } from "../engine/spells/items.ts";
+import { SETUP_LABELS } from "./setupLabels.ts";
+import { slashCommands, type MacroBook } from "./macros.ts";
 import { DEFAULT_SPEEDS, Mover } from "../world3d/Mover.ts";
 import { decodeBlp } from "../render/Blp.ts";
 import { allGearEntries } from "./Gear.ts";
@@ -50,7 +59,7 @@ import { rotationNotes } from "./adviceWords.ts";
 import { advisorOf } from "../engine/advice.ts";
 import { casterState } from "../engine/spells/state.ts";
 import { clientGroundDecal, clientGroundTargeting } from "../engine/clientInput.ts";
-import { applyInputs, drivenBy, movedBy, type Input } from "./inputs.ts";
+import { applyInputs, clientSide, drivenBy, movedBy, type Input } from "./inputs.ts";
 import { firstSeat } from "./seats.ts";
 import { mayComeBack } from "../engine/ownRules.ts";
 import { attemptSpan, reviewOf, type Review } from "../engine/review.ts";
@@ -317,7 +326,29 @@ async function boot(): Promise<void> {
     if (!name) throw new Error(`CreatureFamily.dbc has no name for family ${id} (the pet frame)`);
     return { name, icon: tables.creatureFamilyIcon(id) };
   };
+  // The player's own setup (playerSetup.ts), and the words his macros are read with: the slash commands, and his spells by their names in both
+  // languages, since a macro may have been written in the other one.
+  const setup = bar && spec !== null ? new PlayerSetup(spec, bar, localStorage) : undefined;
+  const macroNames = new Map<string, number>(), auraNames = new Map<number, string[]>();
+  const nameSpells = (list: Iterable<{ id: number; name: string }>): void => {
+    for (const { id, name } of list) {
+      const lower = name.toLowerCase();
+      if (bar?.spells.includes(id) && !macroNames.has(lower)) macroNames.set(lower, id);
+      auraNames.set(id, [...(auraNames.get(id) ?? []), lower]);
+    }
+  };
+  const book: MacroBook = { commands: slashCommands(strings), spells: macroNames, names: (id) => [...(auraNames.get(id) ?? []), ...(spells.get(id) ? [spells.get(id)!.name.toLowerCase()] : [])] };
+  if (setup) {
+    nameSpells(records);
+    void spellReader<ClientSpell>(gateway, locale === "deDE" ? "enGB" : "deDE")(spellIds).then(nameSpells, (error: unknown) => log("the other language's spell names", error));
+    window.addEventListener("storage", (event) => { if (event.key === null || event.key.startsWith("wotlk-training.")) setup.reread(); });
+  }
+  const side = clientSide(book);
+  let play: Play | undefined;
+  let setupWindow: SetupWindow | undefined;
+  let auraLayer: AuraLayer | undefined;
   const hud = new Hud(document.getElementById("hud")!, {
+    ...(setup ? { play: { setup, book, moment: () => play?.moment() ?? { world, me: me!, side, mods: { shift: false, ctrl: false, alt: false }, button: 1, mouseover: null } }, setup: { label: SETUP_LABELS[locale].open, open: () => setupWindow?.toggle() } } : {}),
     locale, spells, iconUrl, strings, texts: module.texts.yells, bar, fetchSpells, ...(targetingCursor ? { targetingCursor } : {}),
     ...(petTextures ? { pet: { textures: petTextures, family: petFamily } } : {}),
     advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
@@ -426,14 +457,12 @@ async function boot(): Promise<void> {
       // A character without a bar has no presses, targets or Escape of the client's built (they need its runner state).
       const step = inputs.splice(0);
       if (!bar) { if (step.length) throw new Error(`${me.name} plays without a runner state (no kit): his inputs (${step[0]!.kind}) are not built`); return; }
-      for (const key of applyInputs(w, me, bar, step, module.charms)) {
+      for (const key of applyInputs(w, me, bar, step, module.charms, side)) {
         hud.error(key, performance.now());
         // The review's count of the client's own refusals (T2), from the pull on.
         if (!w.run!.counting) clientRefusals.set(key, (clientRefusals.get(key) ?? 0) + 1);
       }
     };
-    const action = (n: number) => { inputs.push({ kind: "action", n }); hud.pressed(n, performance.now()); };
-    hud.onAction = action;
     // A raid frame's click (SecureTemplates.lua SECURE_ACTIONS.target): the member as an input of the step (inputs.ts).
     hud.onMember = (unit) => { inputs.push({ kind: "target", unit }); };
     // The death dialog's Use Soulstone (CMSG_SELF_RES; inputs.ts, spells/selfRes.ts).
@@ -446,23 +475,46 @@ async function boot(): Promise<void> {
     hud.onPetAutocast = (spell) => { inputs.push({ kind: "petAutocast", spell }); };
     // A buff right-clicked (BuffButton_OnClick's CancelUnitBuff; inputs.ts cancelAura).
     hud.onCancelAura = (spell) => { inputs.push({ kind: "cancelAura", spell }); };
-    // Ground targeting (clientInput.ts clientTargetGround, clientGroundDecal; 18 Dec 2026): while a ground spell waits, the left button on
-    // the 3D view places it at the camera's ray on the floor (0x527360 → 0x80c340), the right button drops it (SpellStopTargeting; the
-    // client's right-click path is not traced [Owner's request]). Both are taken before the camera's own handling (Controls.ts).
-    window.addEventListener("mousedown", (event) => {
-      if (event.target !== canvas || clientGroundTargeting(me) === null || (event.button !== 0 && event.button !== 2)) return;
-      event.stopImmediatePropagation();
-      event.preventDefault();
-      if (event.button === 2) { inputs.push({ kind: "stopTargeting" }); return; }
-      const point = groundUnder(event.clientX, event.clientY);
-      if (point) inputs.push({ kind: "ground", x: point[0], y: point[1] });
-    }, { capture: true });
-    installControls({
-      mover: m, camera: view.camera, canvas, action,
-      tab: () => inputs.push({ kind: "tab" }),
-      escape: () => inputs.push({ kind: "escape" }),
-      use: () => inputs.push({ kind: "portal" }),
-    });
+    if (setup) {
+      play = new Play({
+        world, me, view, canvas, mover: m, hud, setup, side, push: (input) => { inputs.push(input); }, ground: groundUnder, cursorUrl: (file) => iconUrl(file.replace(/\.blp$/i, "")),
+        closeWindow: () => { if (!setupWindow?.open) return false; setupWindow.close(); return true; },
+      });
+      hud.focus = () => side.focus;
+      // The fight stands while the window is open; what paused it before (the review) still does after.
+      let stood = false;
+      // The WeakAuras (auras/): they name spells the page did not load, and a unit's auras in either language.
+      const auras = new AuraStore(localStorage), asked = new Set(spellIds);
+      let asking: number[] = [];
+      const ask = (ids: readonly number[]): void => {
+        const fresh = ids.filter((id) => !asked.has(id));
+        if (!fresh.length) return;
+        for (const id of fresh) asked.add(id);
+        if (!asking.length) setTimeout(() => {
+          const now = asking;
+          asking = [];
+          for (const each of ["enGB", "deDE"] as const) void spellReader<ClientSpell>(gateway, each)(now).then((list) => {
+            nameSpells(list);
+            if (each === locale) for (const record of list) if (!spells.get(record.id)?.record) spells.set(record.id, { name: record.name, icon: record.icon || undefined, record });
+          }, (error: unknown) => log("the WeakAuras' spells", error));
+        }, 50);
+        asking.push(...fresh);
+      };
+      const items = new Map(bar!.spells.flatMap((id) => { const item = castItemOf(id); return item === null ? [] : [[item, id] as const]; }));
+      auraLayer = new AuraLayer({
+        store: auras, fired: new Fired(), iconUrl, want: ask, spell: (id) => spells.get(id),
+        moment: () => ({
+          moment: play!.moment(), book, names: (id) => { ask([id]); return book.names(id); }, button: (id) => hud.buttonOf(id), itemSpell: (item) => items.get(item),
+          auras: (unit) => { const { buffs, debuffs } = hud.aurasOf(unit); return [...buffs, ...debuffs]; },
+        }),
+      });
+      window.addEventListener("storage", (event) => { if (event.key === null || event.key === "wotlk-training.auras") auras.reread(); });
+      setupWindow = new SetupWindow({
+        pages: [auraPage(locale, auras, auraLayer)],
+        locale, strings, setup, book, bars: hud.bars!, iconUrl, spell: (id) => { const s = spells.get(id); return s && { name: s.name, icon: s.icon }; },
+        face: (body) => play!.face(body, book), opened: (open) => { if (open) { stood = driver.paused; driver.paused = true; } else driver.paused = stood; },
+      });
+    }
     me.target = 0;
   }
   // The pointer over the view, for the ground decal (0x4f66c0 takes the world frame's hit under the cursor each frame).
@@ -493,7 +545,7 @@ async function boot(): Promise<void> {
     view.camera.yaw -= event.movementX * 0.006;
     view.camera.pitch = Math.max(-1.2, Math.min(1.45, view.camera.pitch + event.movementY * 0.006));
   });
-  canvas.addEventListener("wheel", (event) => {
+  if (!me) canvas.addEventListener("wheel", (event) => {
     event.preventDefault();
     view.camera.distance = Math.max(4, Math.min(90, view.camera.distance * (event.deltaY > 0 ? 1.1 : 1 / 1.1)));
   }, { passive: false });
@@ -518,8 +570,8 @@ async function boot(): Promise<void> {
       const facing = mover.position.facing;
       // The Mover takes seconds; a long frame (a hidden tab) is capped as the client's frame loop does.
       mover.update(Math.min(0.25, elapsed / 1000));
-      view.camera.yaw += mover.position.facing - facing;
-    }
+      play?.frame(elapsed / 1000, mover.position.facing - facing, now);
+    } else play?.frame(elapsed / 1000, 0, now);
     if (skipAsked) { skipAsked = false; skipScene(world, module, startOf(module, start).countdown); }
     driver.advance(elapsed, now);
     // The attempt ends by itself when the fight is over or the human died and cannot come back (T2; ownRules.ts mayComeBack, 23 Dec 2026); the end button only between the pull and its end.
@@ -545,9 +597,12 @@ async function boot(): Promise<void> {
       view.place({ map: module.room.map, x: spot.x, y: spot.y, z, facing: view.camera.yaw });
     }
     overlay.update();
+    const selected = play?.selection();
+    if (selected) view.marks = [...view.marks, selected];
     groundDecal();
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
+    auraLayer?.update(world);
     frameTimes.push(performance.now() - work);
     if (frameTimes.length > 600) frameTimes.shift();
     requestAnimationFrame(frame);
@@ -564,8 +619,9 @@ async function boot(): Promise<void> {
     overlay.update();
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
+    auraLayer?.update(world);
   };
-  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, sounds, endAttempt, attempt: () => attempt } });
+  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, sounds, play, setup, side, auraLayer, endAttempt, attempt: () => attempt } });
 }
 
 /** The viewer's sound switch from the browser's store; on when unset or unreadable. */

@@ -22,6 +22,9 @@ import { ATTACK_BUTTON, clientError, type ActionBar } from "./actionBar.ts";
 import { recordOf, spellInfo, type SpellInfo } from "../engine/spells/data.ts";
 import { isChanneled } from "../engine/spells/cast.ts";
 import { POSITIVITY_CHECKED } from "../engine/spells/procs.ts";
+import { clientCancel, clientClearTarget, clientStopAttack, clientToggleHeld } from "../engine/clientInput.ts";
+import { TabTargeting } from "../world/TabTarget.ts";
+import { macroLines, macroStep, sequenceDone, type MacroBook, type MacroMods, type MacroMoment, type MacroSide } from "./macros.ts";
 import { STANCE_SPELLS } from "../engine/character/specs.ts";
 
 /**
@@ -32,7 +35,17 @@ import { STANCE_SPELLS } from "../engine/character/specs.ts";
  * naming the button, not its slot, so a run's inputs read the same whatever the bar held. Or a buff right-clicked in the buff frame
  * (BuffButton_OnClick's CancelUnitBuff, BuffFrame.lua; cancelAura below).
  */
-export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number } | { kind: "tab" } | { kind: "escape" } | { kind: "selfRes" } | { kind: "resurrect"; accept: boolean }
+export type Input = { kind: "action"; n: number } | { kind: "target"; unit: number }
+  /** TargetNearestEnemy: `reverse` Shift-Tab's; `seen` the units on the screen (0x77f0b0: a unit behind the camera is not taken), every one without it. */
+  | { kind: "tab"; reverse?: boolean; seen?: readonly number[] }
+  /** A spell of the bars pressed: at the selection, or with `self` at the player (Alt, SELFCAST). `n` is the main bar's button (1-based), which a driven creature's bar takes. */
+  | { kind: "use"; spell: number; self?: boolean; n?: number }
+  /** A macro's button pressed: its lines, the modifiers held, the mouse button and the unit under the mouse at that moment. */
+  | { kind: "macro"; body: string; mods: MacroMods; button: number; mouseover: number | null; n?: number }
+  /** A left click on nothing in the world (deselectOnClick), a right click on a unit. */
+  | { kind: "clear" } | { kind: "interact"; unit: number }
+  | { kind: "focus" } | { kind: "targetFocus" } | { kind: "lastTarget" } | { kind: "assist" } | { kind: "attack" } | { kind: "stopAttack" } | { kind: "stopCasting" }
+  | { kind: "escape" } | { kind: "selfRes" } | { kind: "resurrect"; accept: boolean }
   | { kind: "pet"; button: PetButton } | { kind: "petAutocast"; spell: number } | { kind: "cancelAura"; spell: number }
   /** A click on the ground in targeting mode (clientTargetGround, 0x527360 → 0x80c340): the camera's ray on the floor, in the plane. */
   | { kind: "ground"; x: number; y: number }
@@ -93,7 +106,7 @@ export function movedBy(me: Unit, charms: readonly number[], holds: readonly num
  * - Targeting mode (a press waiting for a unit) shows no error.
  * - At the controls of a creature (BossModule.drive) the bar is its own (CMSG_PET_CAST_SPELL): his spells, his pet and the portals are out of reach.
  */
-export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: readonly Input[], charms: readonly number[]): string[] {
+export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: readonly Input[], charms: readonly number[], side: ClientSide = clientSide()): string[] {
   if (charms.some((spell) => me.auras.some((a) => a.spell === spell))) return [];
   const errors: string[] = [];
   // Under such an aura of the fight his cast ends (a stun's CastStop, Unit::_EnterVehicle's InterruptNonMeleeSpells) and no new one begins but
@@ -101,19 +114,58 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
   const stuck = incapacitated(world, me) && !drivenBy(world, me), rides = stuck && bossOf(world.boss!).rides?.(world)[me.id] !== undefined;
   if (stuck && casterState(me)?.casting) cancelCast(world, me, world.time);
   const shown = (result: PressResult | null) => { if (result && !result.sent && "refused" in result) errors.push(clientError(result.refused)); };
+  const target = (unit: number): void => { clientTargetUnit(world, me, unit, world.time); };
+  const nearest = (reverse: boolean, seen?: readonly number[]): void => {
+    const next = nextEnemy(world, me, side, reverse, seen);
+    if (next !== undefined) clientTarget(world, me, next, world.time);
+  };
+  const attack = (unit: Unit | undefined): void => { if (unit?.alive && isAttackable(world, unit)) clientAttack(world, me, unit.id, world.time); };
+  /** A spell of the bars pressed: at the selection, or at the unit named. */
+  const cast = (spell: number, unit?: number): void => {
+    if (stuck && (rides || !allowedWhileStunned(spell))) { errors.push(rides ? "SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW" : "SPELL_FAILED_STUNNED"); return; }
+    if (bar.pet?.includes(spell)) { petAction(world, me, spell, world.time); return; }
+    // Attack (ActionBar.attack): StartAttack at the selection, an attackable living unit; else nothing.
+    if (bar.attack && spell === ATTACK_BUTTON) { attack(world.units[unit ?? me.target ?? -1]); return; }
+    shown(clientPress(world, me, { spell, ...(unit === undefined ? {} : { target: unit }) }, world.time));
+  };
+  const macro = (input: Extract<Input, { kind: "macro" }>): void => {
+    const { book } = side;
+    if (!book) throw new Error("a macro without the player's words (ClientSide.book)");
+    const moment: MacroMoment = { world, me, side, mods: input.mods, button: input.button, mouseover: input.mouseover };
+    for (const line of macroLines(input.body)) {
+      const step = macroStep(line, moment, book);
+      if (step === "stop") return;
+      if (step) macroDo(world, me, step, moment, side, { cast, target, nearest, attack, errors });
+    }
+  };
+  let selected = me.target;
   for (const input of inputs) {
+    // TargetLastTarget's unit: the selection before the present one.
+    if (me.target !== selected) { if (selected !== null) side.last = selected; selected = me.target; }
     const vehicle = drivenBy(world, me);
-    if (vehicle && (input.kind === "action" || input.kind === "pet" || input.kind === "petAutocast" || input.kind === "portal")) {
-      const { spells, press } = bossOf(world.boss!).drive!, spell = input.kind === "action" ? spells[input.n - 1] : undefined;
+    if (vehicle && (input.kind === "action" || input.kind === "use" || input.kind === "macro" || input.kind === "pet" || input.kind === "petAutocast" || input.kind === "portal")) {
+      const { spells, press } = bossOf(world.boss!).drive!, spell = "n" in input && input.n !== undefined ? spells[input.n - 1] : undefined;
       const refused = spell === undefined ? null : press(world, vehicle, spell);
       if (refused !== null) errors.push(refused);
       continue;
     }
     if (input.kind === "tab") {
-      const next = nearestEnemy(world, me);
-      if (next) clientTarget(world, me, next.id, world.time);
+      nearest(input.reverse === true, input.seen);
       continue;
     }
+    if (input.kind === "macro") { macro(input); continue; }
+    // The click in the world (0x4f7880): the left button on a unit is the raid frame's click below; on nothing it clears the selection
+    // (0x527360, deselectOnClick "1" at 0x51d9cf) unless a spell waits for its unit; the right button selects the unit (0x5277b0 → 0x524bf0) and
+    // runs its right click (vtable +0xb0), which attacks what the player can attack.
+    if (input.kind === "clear") { if (casterState(me)?.client.targeting == null) clientClearTarget(me); continue; }
+    if (input.kind === "interact") { target(input.unit); attack(world.units[input.unit]); continue; }
+    if (input.kind === "focus") { side.focus = me.target; continue; }
+    if (input.kind === "targetFocus") { if (side.focus !== null) target(side.focus); continue; }
+    if (input.kind === "lastTarget") { if (side.last !== null) target(side.last); continue; }
+    if (input.kind === "assist") { const whose = me.target === null ? null : world.units[me.target]?.target ?? null; if (whose !== null) target(whose); continue; }
+    if (input.kind === "attack") { attack(me.target === null ? undefined : world.units[me.target]); continue; }
+    if (input.kind === "stopAttack") { clientStopAttack(world, me, world.time); continue; }
+    if (input.kind === "stopCasting") { clientCancel(world, me, world.time); continue; }
     if (input.kind === "escape") { clientEscape(world, me, world.time); continue; }
     if (input.kind === "selfRes") { useSelfRes(world, me); continue; }
     if (input.kind === "resurrect") { answerResurrect(world, me, input.accept); continue; }
@@ -132,24 +184,62 @@ export function applyInputs(world: World, me: Unit, bar: ActionBar, inputs: read
     }
     // Under a thirst that has to bite somebody (BossModule.bites: Frenzied Bloodthirst, whose aura 293 lays an override bar with the bite over the
     // client's own) the first button is the bite at the selected player.
-    if (input.n === 1 && biting(world, me)) {
+    if ((input.kind === "action" || input.kind === "use") && input.n === 1 && biting(world, me)) {
       const refused = biteSelected(world, me);
       if (refused) errors.push(refused);
       continue;
     }
+    if (input.kind === "use") { cast(input.spell, input.self ? me.id : undefined); continue; }
     const spell = bar.spells[input.n - 1];
     if (spell === undefined) throw new Error(`the action bar has no button ${input.n}`);
-    if (stuck && (rides || !allowedWhileStunned(spell))) { errors.push(rides ? "SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW" : "SPELL_FAILED_STUNNED"); continue; }
-    if (bar.pet?.includes(spell)) { petAction(world, me, spell, world.time); continue; }
-    // Attack (ActionBar.attack): StartAttack at the selection, an attackable living unit; else nothing.
-    if (bar.attack && spell === ATTACK_BUTTON) {
-      const target = me.target == null ? undefined : world.units[me.target];
-      if (target?.alive && isAttackable(world, target)) clientAttack(world, me, target.id, world.time);
-      continue;
-    }
-    shown(clientPress(world, me, { spell }, world.time));
+    cast(spell);
   }
+  if (me.target !== selected && selected !== null) side.last = selected;
   return errors;
+}
+
+/** What the player's client keeps between two inputs: his focus, his last target, Tab's list, where his sequences stand, and the words of his macros. */
+export interface ClientSide extends MacroSide { tab: TabTargeting; book: MacroBook | null }
+export const clientSide = (book: MacroBook | null = null): ClientSide => ({ focus: null, last: null, sequences: new Map(), tab: new TabTargeting(), book });
+
+/** One step of a macro (macros.ts), by the same ways as the keys and buttons. */
+function macroDo(world: World, me: Unit, step: Exclude<ReturnType<typeof macroStep>, "stop" | null>, moment: MacroMoment, side: ClientSide, by: {
+  cast(spell: number, unit?: number): void; target(unit: number): void; nearest(reverse: boolean): void; attack(unit: Unit | undefined): void; errors: string[];
+}): void {
+  const pet = (order: "follow" | "stay"): void => { const mine = petOf(world, me); if (mine && petTakesOrders(mine)) petCommand(world, me, order, world.time); };
+  const react = (state: "passive" | "defensive" | "aggressive"): void => { const mine = petOf(world, me); if (mine && petReactBuilt(mine, state)) petSetReact(world, me, state); };
+  switch (step.do) {
+    case "cast": {
+      if (step.onlyOn && recordOf(step.spell)?.cast && clientToggleHeld(me, spellInfo(step.spell))) return;
+      const refused = by.errors.length;
+      by.cast(step.spell, step.unit?.id);
+      if (step.sequence && by.errors.length === refused) sequenceDone(moment, step.sequence, step);
+      return;
+    }
+    case "target": by.target(step.unit.id); return;
+    case "assist": if (step.unit.target !== null) by.target(step.unit.target); return;
+    case "focus": side.focus = step.unit.id; return;
+    case "clearfocus": side.focus = null; return;
+    case "startattack": by.attack(step.unit); return;
+    case "stopattack": clientStopAttack(world, me, world.time); return;
+    case "stopcasting": clientCancel(world, me, world.time); return;
+    case "cleartarget": clientClearTarget(me); return;
+    case "targetlasttarget": if (side.last !== null) by.target(side.last); return;
+    case "targetenemy": by.nearest(step.reverse); return;
+    case "cancelaura": case "cancelform": {
+      const held = [...me.auras.map((a) => a.spell), ...(me.sheet?.auras ?? [])];
+      const spell = held.find((id) => (step.do === "cancelform" ? STANCE_SPELLS.has(id) : step.do === "cancelaura" && side.book!.names(id).includes(step.name)));
+      const info = spell === undefined ? null : cancellable(me, spell);
+      if (info) clientCancelAura(world, me, info, world.time);
+      return;
+    }
+    case "petattack": { const mine = petOf(world, me); if (mine && petTakesOrders(mine) && step.unit.alive && isAttackable(world, step.unit) && step.unit.id === me.target) petCommand(world, me, "attack", world.time); return; }
+    case "petfollow": pet("follow"); return;
+    case "petstay": pet("stay"); return;
+    case "petpassive": react("passive"); return;
+    case "petdefensive": react("defensive"); return;
+    case "petaggressive": react("aggressive"); return;
+  }
 }
 
 /** SPELL_ATTR5_ALLOW_WHILE_STUNNED (Hand of Freedom, Barkskin; neither Divine Shield nor Ice Block). */
@@ -218,11 +308,16 @@ function petAutocastPress(world: World, me: Unit, spell: number): void {
   petToggleAutocast(world, me, spell);
 }
 
-/**
- * Tab (TARGETNEARESTENEMY, WTF\defaultbindings.wtf l.81): the nearest living enemy that is not the current target, else the
- * current one. Our own simplification of the client's (its cone and its cycle are not traced from Wow.exe).
- */
-function nearestEnemy(world: World, me: Unit): Unit | undefined {
-  const enemies = inWorld(world).filter((u) => u.alive && isAttackable(world, u)).sort((a, b) => dist(a.pos, me.pos) - dist(b.pos, me.pos) || a.id - b.id);
-  return enemies.find((u) => u.id !== me.target) ?? enemies[0];
+/** Tab and Shift-Tab (TARGETNEARESTENEMY, TARGETPREVIOUSENEMY; WTF\defaultbindings.wtf l.81): the client's cycle (world/TabTarget.ts, 0x524fc0 with mode 1), over the units of his phase. */
+function nextEnemy(world: World, me: Unit, side: ClientSide, reverse: boolean, seen?: readonly number[]): number | undefined {
+  const passes = (unit: Unit | undefined): boolean => unit !== undefined && unit.alive && isAttackable(world, unit) && samePhase(unit, me);
+  const next = side.tab.press({
+    now: world.time + 1, mode: 1, reverse, current: me.target === null ? undefined : BigInt(me.target),
+    collect: () => ({
+      mover: { x: me.pos.x, y: me.pos.y, z: me.z ?? 0, facing: me.facing },
+      units: inWorld(world).filter((u) => passes(u) && (!seen || seen.includes(u.id))).map((u) => ({ guid: BigInt(u.id), x: u.pos.x, y: u.pos.y, z: u.z ?? me.z ?? 0 })),
+    }),
+    passes: (guid) => passes(world.units[Number(guid)]),
+  });
+  return next === undefined ? undefined : Number(next);
 }

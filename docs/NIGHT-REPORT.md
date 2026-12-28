@@ -8678,3 +8678,36 @@ Owner: the big ice spikes on the platform are still there after phase 1; they sh
 - The whole suite: 3957 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
 - **Other bosses:** their objects without a state were checked against the scripts: none is opened, closed or broken during its boss's fight.
 - **Gap:** the shards break without their sound (docs/GAPS.md, "What the views show").
+
+# The training page plays like the client: clicks, keys, bars, macros, WeakAuras (28 Dec 2026)
+
+Owner: enemies cannot be clicked to change the target, it does not feel quite like the real client, and his WeakAuras, macros and key bindings are missing.
+
+## The decision [I]
+
+- Bindings, macros and WeakAuras are read from the files the client keeps (bindings-cache.wtf, macros-cache.txt, WeakAuras.lua) or from an export string, and stay in the browser. **No Lua runs** (AGENTS.md: no Lua VM in the
+  product): a WeakAura is read as data, and one that needs Lua of its own is listed with that reason.
+- Which spell lies on which button is kept by the game server, not in the client's files: a player lays his bars once here.
+
+## Built
+
+- **Mouse** (src/training/pointer.ts, Controls.ts, Play.ts), read from Wow.exe with the addresses in the comments: left click selects, on nothing clears; right click selects and attacks; what is a click and what a drag;
+  the unit under the mouse with its cursor and tooltip; mouse look, the wheel's glide, the camera's way back behind a moving character, both buttons run. The selection's ring under the target; a focus frame.
+- **Keys** (keys.ts): every command can be bound, with Shift, Ctrl and Alt, mouse buttons and the wheel; the client's defaults; import with Bartender's and ElvUI's button names.
+- **Bars** (Bars.ts, playerSetup.ts): six bars of twelve, spells and macros laid by dragging or by click; kept for each spec.
+- **Macros** (macros.ts): the client's commands in English and German, conditions, units (@mouseover, @focus, names), /castsequence, /stopmacro, #showtooltip; a line that cannot work says so.
+- **WeakAuras** (auras/): icons, bars, texts, groups and dynamic groups; auras, cooldowns, casts, health, power, combat log and more; conditions, swipes, texts, glow; a page to import, switch, size, drag and remove them.
+- One window for all of it, "Keys & bars", which can be moved.
+- No playbook and no rotation was edited.
+
+## Checked
+
+- Training page, Lady Deathwhisper 10N as a mage: clicks on her, on an add and on a player, right click, Tab, nothing; the ring and frames; keys bound and imported; macros by button; the invented example auras in a fight
+  (cooldown, a debuff's time, glow, cast bar), dragged, sized, switched and removed. A real file of 145 displays: 118 can show here, no error; drawing all of them takes about 2 ms a step of the fight and nothing between.
+- Watching only (no bars, no settings), and Putricide's potion (F) and the abomination's own bar in place of the new ones.
+- Tests: tests/training-controls.test.ts and tests/training-auras.test.ts (25).
+- The whole suite: 3982 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "The player's own controls and WeakAuras".

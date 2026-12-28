@@ -3134,3 +3134,16 @@ skies, cannon shots in an arc, creatures with several looks. The addresses stand
 - An own order's place is still one ring for the group; places as numbered rings exist for the ready-made gather and stand rules only.
 - Saving a playbook with own groups through the page was not tried; the save route keeps every field of the file (vite.config.ts).
 - The places' coordinates in the panel are the game's own; they are meant to be dragged, not typed.
+
+## The player's own controls and WeakAuras (28 Dec 2026, src/training/pointer.ts, keys.ts, macros.ts, auras/)
+
+- **Camera:** its pitch does not come back by itself; the model under the mouse is not brightened. The mouse's way is taken in pixels, the wheel turned the other way starts its glide anew [I].
+- **Macros:** [@cursor], /use with an equipment slot (13, 14), chat, emotes and /script do nothing; the macro's window says so. /castrandom picks by the clock, so that a macro does not change what the seed gives the fight [I].
+  Alt on a key without a binding of its own casts at oneself [I].
+- **WeakAuras that cannot show:** those with a trigger, an untrigger or a region made by Lua; models and stop motion; load conditions for an encounter, a zone, a name or worn items; triggers besides those in auras/model.ts
+  (`EVENTS`). They are listed with the reason.
+- **WeakAuras that show with less:** the addon's own pictures are the spell's icon or a glow; its fonts are the page's; no animations, sounds, chat messages or group borders; GRID and some text formats are simplified; an icon number
+  the 3.3.5a client does not know is the spell's icon.
+- **WeakAuras' rules** were read from the addon's source (5.20.2); none of its code was taken.
+- **Not tried:** the bite's button with the new bars, full screen, an export string from the addon itself (a string written by the test after the addon's own format is read).
+- Everything lies in the browser's own storage: another browser or computer starts without it.

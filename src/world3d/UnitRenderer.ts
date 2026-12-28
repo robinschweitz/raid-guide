@@ -14,6 +14,7 @@
 // Not yet: worn items (their geosets, textures and attached models), mounts, game objects that are
 // WMOs, the game objects' rotation quaternion, and .anim files.
 
+import { SELECTION_DEFAULT, selectionRadius } from "./Selection.ts";
 import { throughBox } from "./ClearView.ts";
 import { BIRTH, FADE_OUT, fadeIn, fadeOut } from "./appearing.ts";
 import { OBJECT_FIELDS as O, UNIT_FIELDS as F } from "../generated/protocol.ts";
@@ -323,7 +324,8 @@ const SEAT_ATTACHMENTS = [20, 34, 19, 21, 22, 17, 23, 24, 25, 15, 16, 37, 38, 39
 /** A directional light (the way it travels, its colour) and the ambient colour. */
 type FigureLight = Pick<Lighting, "ambient"> & { sunDir: readonly [number, number, number]; sunColor: readonly [number, number, number] };
 
-export interface Placed { x: number; y: number; z: number; radius: number; top: number }
+/** `circle`: the radius of the selection circle under it (Selection.ts), by its display's GeoBox. */
+export interface Placed { x: number; y: number; z: number; radius: number; top: number; circle: number }
 
 export class UnitRenderer {
   readonly #gl: WebGL2RenderingContext;
@@ -917,7 +919,10 @@ export class UnitRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(model.vao);
       this.drawn++;
-      if (left === undefined) this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale });
+      if (left === undefined) {
+        const box = this.#tables()?.geoBox(object.fields.get(F.UNIT_FIELD_DISPLAYID) ?? 0);
+        this.#placed.set(object, { x: at.x, y: at.y, z: at.z, radius, top: at.z + model.top * state.scale, circle: box ? selectionRadius(box, state.scale) : SELECTION_DEFAULT });
+      }
       const geosets = state.geosets;
       const skins = state.skins;
       const full = this.unitAlpha(object.guid) * (state.opacity ?? 1) * (age !== undefined && (birth < 0 || object.type === TYPE_ID.gameObject) ? fadeIn(age) : 1);
