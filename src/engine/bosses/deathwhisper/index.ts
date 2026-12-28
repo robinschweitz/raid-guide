@@ -11,6 +11,7 @@ import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { intro } from "./scene.ts";
+import { alerts } from "./alerts.ts";
 import { ADHERENTS, DEATHWHISPER, EVENT_SUMMON_WAVE_P1, FANATICS, burning, cleaving, cultistsAI, damageTaken, deathwhisperAI, died, deathwhisperGround, engage, shadePursuits, shadesAI, shadesIn, spawnDeathwhisper, waveAgo, waveIn } from "./script.ts";
 
 const S = DEATHWHISPER.spells;
@@ -44,6 +45,7 @@ export const deathwhisper: BossModule = {
   },
   // Her Berserk at 10 min (l.284): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 700,
+  alerts,
   show: {
     casts: [S.shadowBolt, S.frostbolt, S.darkMartyrdomFanatic, S.darkMartyrdomAdherent, S.darkTransformation, S.darkEmpowerment, S.deathchillBolt, S.deathchillBlast, S.curseOfTorpor],
     swings: [],

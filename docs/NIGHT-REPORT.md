@@ -8711,3 +8711,32 @@ Owner: enemies cannot be clicked to change the target, it does not feel quite li
 ## Gaps and not verified
 
 docs/GAPS.md, "The player's own controls and WeakAuras".
+
+# Boss timers as DBM shows them, threat as Omen shows it (28 Dec 2026)
+
+Owner: "please also see to it that one can display dbm and also omne" (read as Omen, the threat meter).
+
+## The decision [I]
+
+- No Lua runs in the product, so the addons are not loaded: the page shows the same things itself. What to show and when was read in the owner's client folder (reading only); code, pictures and sounds are not theirs.
+- Each boss's timers and warnings are data in his own folder (bosses/*/alerts.ts); the reader (engine/alerts.ts) follows the fight's stream and knows no boss.
+
+## Built
+
+- **Timers:** bars for all 13 bosses that move to the middle and grow when they run out, the pull's countdown, berserk; warnings; alarms for the player himself; the list of who stands too near. They stand while the fight stands.
+- **Roles:** what does not concern the player's role is off at first, as in DBM. Every single bar, warning and alarm can be switched, for each boss.
+- **Threat:** who has how much threat on the target (or on what one's friend attacks), a second's threat, the line at which one pulls (110 % near, 130 % far), a warning at 90 %.
+- **Settings:** two pages in "Keys & bars": show, sounds, size, rows; every part is dragged to its place while its page is open. Kept in the browser. The mixer has a slider for the alarms.
+- **Names:** pets, guardians and totems had English names on the German page (target frame, boss's target); now they have AzerothCore's names in both languages (engine/companions.ts).
+- No playbook and no rotation was edited.
+
+## Checked
+
+- Training page: every boss once in a fight, in German, one also in English and one only watched; both settings pages; dragging, switching off, reloading.
+- Bars against the fight (when a bar ends and when the spell comes): all bosses in several modes, as tank, healer and damage dealer.
+- Tests: tests/training-bossmod.test.ts.
+- The whole suite: 3991 pass, none fails, 3 skipped, 1 marked as open; after the last corrections (the companions' names, two first timers) only the tests of those parts ran again. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, "Boss timers and the threat meter".

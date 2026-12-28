@@ -8,6 +8,7 @@ import type { BossModule, Mark } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { inWorld } from "../../world.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
   EVENT_CHOKING_GAS_BOMB, EVENT_MALLEABLE_GOO, EVENT_MUTATED_PLAGUE, EVENT_SLIME_PUDDLE, EVENT_UNBOUND_PLAGUE, EVENT_UNSTABLE_EXPERIMENT, PUTRICIDE, abominationAI, burning,
@@ -57,6 +58,7 @@ export const putricide: BossModule = {
   },
   // Berserk after 10 minutes.
   cap: 640,
+  alerts,
   show: {
     casts: [S.unstableExperiment, S.adhesive, S.bloat, S.tearGas, S.createConcoction, S.guzzlePotions],
     swings: [],

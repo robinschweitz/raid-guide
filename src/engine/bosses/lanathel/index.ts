@@ -5,6 +5,7 @@ import { passage, roomDoor } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
@@ -40,6 +41,7 @@ export const lanathelModule: BossModule = {
   stands: { [S.swarmingPatch]: { entry: 38163, display: 11686, auras: [71267] } },
   // Berserk after 5:30.
   cap: 400,
+  alerts,
   show: {
     casts: [],
     swings: [S.deliriousSlash],

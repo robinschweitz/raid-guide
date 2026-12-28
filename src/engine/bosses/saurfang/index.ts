@@ -13,6 +13,7 @@ import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { intro, outro, rides } from "./scene.ts";
+import { alerts } from "./alerts.ts";
 import { EVENT_RUNE_OF_BLOOD, EVENT_SUMMON_BLOOD_BEAST, SAURFANG, beastPursuits, beastsAI, damageTaken, died, engage, saurfangAI, spawnSaurfang } from "./script.ts";
 
 const S = SAURFANG.spells;
@@ -40,6 +41,7 @@ export const saurfang: BossModule = {
   },
   // His Berserk at 8 min (10N, l.377): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 560,
+  alerts,
   show: {
     casts: [S.bloodNovaCast, S.markOfTheFallenChampion],
     swings: [],

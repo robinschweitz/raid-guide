@@ -8,6 +8,7 @@ import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { inWorld } from "../../world.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { intro } from "./scene.ts";
@@ -49,6 +50,7 @@ export const councilModule: BossModule = {
   stands: { [S.shockVortexHit]: { entry: 38422, display: 23258, auras: [72633] } },
   // Berserk after 10 minutes.
   cap: 640,
+  alerts,
   show: {
     casts: [S.shadowLance, S.empoweredShadowLance, S.conjureFlame, S.conjureEmpoweredFlame, S.kineticBombTarget, S.shockVortex, S.empoweredShockVortex],
     swings: [],

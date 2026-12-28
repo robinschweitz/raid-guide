@@ -8,6 +8,7 @@ import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule, Mark } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import {
   EVENT_MUTATED_INFECTION, EVENT_ROTFACE_OOZE_FLOOD, EVENT_ROTFACE_VILE_GAS, EVENT_SLIME_SPRAY, ROTFACE, burning, burnsNext, cureWaits, died, engage, oozePursuits, oozesAI, rotfaceAI,
@@ -54,6 +55,7 @@ export const rotface: BossModule = {
   },
   // He has no Berserk: a fight this long is lost.
   cap: 480,
+  alerts,
   show: {
     casts: [S.slimeSpray, S.unstableExplosion, S.stickyOoze],
     swings: [],

@@ -2,12 +2,12 @@
 // client's own loudness (Sounds.ts). Our own setting: the client has only its channels' (Sound_MasterVolume, SFX, music, ambience).
 
 /** The kinds of sounds; those from `casting` on are also set by whose they are. */
-export const KINDS = ["music", "ambience", "speech", "scenes", "casting", "spells", "lasting", "swings", "hits", "cries", "steps", "deaths"] as const;
+export const KINDS = ["music", "ambience", "speech", "scenes", "alarms", "casting", "spells", "lasting", "swings", "hits", "cries", "steps", "deaths"] as const;
 export type Kind = (typeof KINDS)[number];
 /** The viewer's own character, the rest of the raid with its pets, and the boss with all that is not the raid's. */
 export const SIDES = ["own", "raid", "foe"] as const;
 export type Side = (typeof SIDES)[number];
-const UNSIDED: ReadonlySet<Kind> = new Set(["music", "ambience", "speech", "scenes"]);
+const UNSIDED: ReadonlySet<Kind> = new Set(["music", "ambience", "speech", "scenes", "alarms"]);
 
 /** The loudest a slider goes (%). */
 export const LOUDEST = 200;

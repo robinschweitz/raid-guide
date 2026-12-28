@@ -10,7 +10,7 @@ import { groundsOf } from "../engine/grounds.ts";
 import { roomStates } from "../engine/roomObjects.ts";
 import { trapMarks } from "../engine/bots.ts";
 import { DREAM_SPEED } from "../engine/dream.ts";
-import { fightOver, inWorld } from "../engine/world.ts";
+import { bossFor, bossUnit, fightOver, inWorld } from "../engine/world.ts";
 import { isClientLocale, requireClientLocale, type ClientLocale } from "../locale/ClientLocale.ts";
 import { CharacterTables } from "../data/CharacterTables.ts";
 import { loadGlobalStrings, parseGlobalStrings } from "./GlobalStrings.ts";
@@ -43,6 +43,9 @@ import type { ClientSpell } from "./auraFrames.ts";
 import { Play } from "./Play.ts";
 import { PlayerSetup } from "./playerSetup.ts";
 import { SetupWindow } from "./SetupWindow.ts";
+import { ModLayer, MOD_SOUNDS } from "./bossmod/ModLayer.ts";
+import { modPages } from "./bossmod/modPages.ts";
+import { MOD_KEY, ModStore } from "./bossmod/modStore.ts";
 import { AuraLayer } from "./auras/AuraLayer.ts";
 import { AuraStore } from "./auras/auraStore.ts";
 import { auraPage } from "./auras/auraPage.ts";
@@ -82,6 +85,8 @@ import { Visuals, type SpellRecordLike, spellsAhead } from "./Visuals.ts";
 import petNames from "./pet-names.json" with { type: "json" };
 import { creatureName, encounterName } from "../engine/names.ts";
 import { unitDef } from "../engine/units.ts";
+import { companionName, isCompanion } from "../engine/companions.ts";
+import type { Unit } from "../engine/types.ts";
 import type { BossModule } from "../engine/boss.ts";
 
 const params = new URL(location.href).searchParams;
@@ -347,18 +352,38 @@ async function boot(): Promise<void> {
   let play: Play | undefined;
   let setupWindow: SetupWindow | undefined;
   let auraLayer: AuraLayer | undefined;
+  const modStore = new ModStore(localStorage);
+  const nameOf = (unit: Unit): string => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : isCompanion(unit) ? companionName(unit, locale) : unit.name; };
   const hud = new Hud(document.getElementById("hud")!, {
+    castWarnings: () => !modStore.settings.timers || !module.alerts,
     ...(setup ? { play: { setup, book, moment: () => play?.moment() ?? { world, me: me!, side, mods: { shift: false, ctrl: false, alt: false }, button: 1, mouseover: null } }, setup: { label: SETUP_LABELS[locale].open, open: () => setupWindow?.toggle() } } : {}),
     locale, spells, iconUrl, strings, texts: module.texts.yells, bar, fetchSpells, ...(targetingCursor ? { targetingCursor } : {}),
     ...(petTextures ? { pet: { textures: petTextures, family: petFamily } } : {}),
     advice: me && spec !== null && advisorOf(me) ? { rotation: advisorOf(me)!.rotation, notes: rotationNotes(spec) } : null,
     entryOf: (unit) => unitDef(world, unit)?.entry,
-    nameOf: (unit) => { const def = unitDef(world, unit); return def ? creatureName(module, def.entry, locale) : unit.name; },
+    nameOf,
     ...(sounds ? {
       voice: (sound: number) => { sounds!.play(sound, undefined, "speech"); },
       sound: { on: sounds.enabled, mixer: { label: mixer!.label, open: () => mixer!.toggle() }, set: (on: boolean) => { sounds!.enabled = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch { /* a blocked store keeps the default */ } } },
     } : {}),
   });
+
+  // The boss timers and the threat meter (bossmod/), for a watcher too.
+  const modAsked = new Set<number>();
+  const modLayer = new ModLayer({
+    locale, world, me, boss: module.id, alerts: module.alerts, store: modStore, iconUrl, spell: (id) => spells.get(id),
+    creature: (entry) => creatureName(module, entry, locale),
+    target: () => (me && bossFor(world, me)) ?? bossUnit(world), name: nameOf,
+    want: (ids) => {
+      const fresh = ids.filter((id) => !spells.get(id) && !modAsked.has(id));
+      for (const id of fresh) modAsked.add(id);
+      if (fresh.length) void fetchSpells(fresh).then((list) => { for (const record of list) spells.set(record.id, { name: record.name, icon: record.icon || undefined, record }); }, (error: unknown) => log("the boss timers' spells", error));
+    },
+    play: (sound) => { sounds?.play(sound, undefined, "effect", 1, { kind: "alarms" }); },
+    over: () => fightOver(world) !== null,
+  });
+  sounds?.prepare(Object.values(MOD_SOUNDS));
+  window.addEventListener("storage", (event) => { if (event.key === null || event.key === MOD_KEY) modStore.reread(); });
 
   // The combo trainer's review (T2): an attempt runs from the pull (review.ts attemptSpan) until the fight is over, the human dies for good, or he
   // ends it by the button; the world then pauses, the review opens, and the bot's run on the same seed (baseline.ts) is computed in a Web
@@ -510,7 +535,7 @@ async function boot(): Promise<void> {
       });
       window.addEventListener("storage", (event) => { if (event.key === null || event.key === "wotlk-training.auras") auras.reread(); });
       setupWindow = new SetupWindow({
-        pages: [auraPage(locale, auras, auraLayer)],
+        pages: [...modPages({ locale, boss: module.id, alerts: module.alerts, store: modStore, layer: modLayer }), auraPage(locale, auras, auraLayer)],
         locale, strings, setup, book, bars: hud.bars!, iconUrl, spell: (id) => { const s = spells.get(id); return s && { name: s.name, icon: s.icon }; },
         face: (body) => play!.face(body, book), opened: (open) => { if (open) { stood = driver.paused; driver.paused = true; } else driver.paused = stood; },
       });
@@ -603,6 +628,7 @@ async function boot(): Promise<void> {
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
     auraLayer?.update(world);
+    modLayer.update(driver.paused ? 0 : driver.ahead);
     frameTimes.push(performance.now() - work);
     if (frameTimes.length > 600) frameTimes.shift();
     requestAnimationFrame(frame);
@@ -620,8 +646,9 @@ async function boot(): Promise<void> {
     view.render(canvas.width, canvas.height);
     hud.update(world, me, now);
     auraLayer?.update(world);
+    modLayer.update();
   };
-  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, sounds, play, setup, side, auraLayer, endAttempt, attempt: () => attempt } });
+  Object.assign(window, { training: { world, driver, adapter, view, frameTimes, seed, renderNow, mover, visuals, sounds, play, setup, side, auraLayer, modLayer, modStore, endAttempt, attempt: () => attempt } });
 }
 
 /** The viewer's sound switch from the browser's store; on when unset or unreadable. */

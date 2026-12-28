@@ -17,6 +17,7 @@ import { eventsOf } from "../../stream.ts";
 import texts from "./texts.json" with { type: "json" };
 import { inWorld } from "../../world.ts";
 import { intro } from "./scene.ts";
+import { alerts } from "./alerts.ts";
 import { EVENT_WARN_BONE_STORM, MARROWGAR, chargeTarget, died, engage, marrowgarAI, marrowgarHazards, spawnMarrowgar, stormCharges } from "./script.ts";
 
 /** His burning ground: the Coldflame patches (69146, 3 yd). */
@@ -67,6 +68,7 @@ export const marrowgar: BossModule = {
   // His Berserk at 10 min (l.110, EVENT_ENRAGE 600000; +500 % damage): a fight still going then ends
   // within a minute; the pull start adds its countdown.
   cap: 700,
+  alerts,
   // His casts with cast bars; Bone Slice is his melee swing, every swing, not a cast the raid reacts to
   // (l.259–268); the HUD names his casts and the auras it shows (Impaled, Berserk); the timeline marks
   // Bone Storm's cast as a red bar and the spikes' cast with Impale's icon (the spell that raises a spike).

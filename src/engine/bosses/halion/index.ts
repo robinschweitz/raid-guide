@@ -4,6 +4,7 @@
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { FIRST_TREES, intro, SECOND_TREES } from "./scene.ts";
@@ -66,6 +67,7 @@ export const halionModule: BossModule = {
   ],
   // Berserk after 8 minutes.
   cap: 540,
+  alerts,
   show: {
     casts: [S.flameBreath, S.darkBreath, S.phasing, S.division],
     swings: [S.cleave],

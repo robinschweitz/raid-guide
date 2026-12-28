@@ -1918,7 +1918,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
     — not built. No focus frame: the engine has no focus.
   - The player frame's own aura row (the bar's auras) is gone: BuffFrame shows them, as in 3.3.5.
 - **The tactics editor's boss frames show only the module's auras, not the raid's debuffs** — not modelled — NR S5a4.
-- **Mouseover casting, the Alt self-cast modifier** — not modelled [Owner: later, with DBM] — clientInput.ts — RT S3c2;
+- **Mouseover casting, the Alt self-cast modifier** — built 28 Dec 2026 (macros.ts, keys.ts) — clientInput.ts — RT S3c2;
   spec S3.
 - **An options page for autoSelfCast and stopAutoAttackOnTargetChange** — not modelled (defaults only) — RT S3c2.
 - **Ground targeting (18 Dec 2026)** — built (clientInput.ts clientCastTarget, clientTargetGround, clientGroundDecal; training/main.ts,
@@ -1958,7 +1958,7 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
 - **The German condition words in the editor** — owner decision pending (the planner's words) — NR S1d.
 - **`…_U.blp` armour textures 404 on the training page (DK and paladin T10)** — not checked (not investigated) — NR S1c.
 - **The world ran slower than the wall clock in the browser pane** — not checked (probably throttled) — NR "S2c2 end".
-- **DBM (its timers; a DBM-compatible pull countdown)** — not modelled [Owner: later] — HUD — spec S3 "Not in S3".
+- **DBM (its timers; a DBM-compatible pull countdown)** — built 28 Dec 2026 ("Boss timers and the threat meter"); the countdown is the page's own, a raid's shared one comes with multiplayer — HUD.
 
 ### Boss modules and scope
 
@@ -3147,3 +3147,18 @@ skies, cannon shots in an arc, creatures with several looks. The addresses stand
 - **WeakAuras' rules** were read from the addon's source (5.20.2); none of its code was taken.
 - **Not tried:** the bite's button with the new bars, full screen, an export string from the addon itself (a string written by the test after the addon's own format is read).
 - Everything lies in the browser's own storage: another browser or computer starts without it.
+
+## Boss timers and the threat meter (28 Dec 2026, src/engine/alerts.ts, bosses/*/alerts.ts, src/training/bossmod/)
+
+- **Not the addons:** no Lua runs here (AGENTS.md), so DBM and Omen themselves are not loaded. Their rules and times were read from the files of DBM (DBM-Icecrown, DBM-ChamberOfAspects) and Omen 3.0.9; no code, picture or sound
+  of theirs was taken (DBM's licence is non-commercial and share-alike). The sounds are the client's own.
+- **Times:** DBM's where they fit our fight, else the fight's own (Rising Gods' logs, AzerothCore); each boss's file says so. A bar whose spell comes at a random time shows the earliest: the spell may come up to some seconds later
+  (the Meteor's landing, Rotface's gas and the first pact at Lana'thel by the most).
+- **Not built of DBM:** the arrow, raid icons, the boss health frame, the chat's lines and whispers, the special warning's flash of the screen, the pull and break timers sent by a player, statistics.
+- **Not built of Omen:** its skins, columns, the title's menu, the test mode; a target's threat is listed for players and their pets that are on it.
+- The bars count the fight as it happens: they show on the training page only, not in the tactics editor.
+- With the timers on, the page's own warnings of a boss's cast are off, so that nothing is said twice.
+- **Not heard:** the four alarms were checked by their sound entries' names alone. **Not seen:** the alarms that no run looked at brought up (each boss's keys were run through for their words; which came is printed by a run).
+- A companion's name: the Treant 1964 has no German row in AzerothCore's world database, its English name stands [I].
+- **Found, not part of this:** a fight that runs on for about an hour after the raid is dead ends in an error (Halion 25N seed 3, Sindragosa 25H): src/engine/combat.ts cleanupTriggered, aura 53758 triggers 53902, which the
+  export of the characters' spells does not hold.

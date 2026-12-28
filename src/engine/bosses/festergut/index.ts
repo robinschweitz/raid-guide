@@ -8,6 +8,7 @@ import type { BossModule, Mark, Zone } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import { stacksOf } from "../../combat.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { PROFESSOR, professorAI } from "../professor.ts";
 import {
@@ -46,6 +47,7 @@ export const festergut: BossModule = {
   },
   // His Berserk at 5 min (l.125): a fight still going then ends within a minute; the pull adds its countdown.
   cap: 380,
+  alerts,
   show: {
     casts: [S.inhaleBlight, S.pungentBlight],
     swings: [],

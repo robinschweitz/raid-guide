@@ -67,6 +67,8 @@ export interface HudOptions {
   entryOf(unit: Unit): number | undefined;
   /** A yell's voice (SoundEntries id), when sound is on. */
   voice?(sound: number): void;
+  /** Whether the boss's casts show as the page's own warnings: not while the boss timers do it (bossmod/). */
+  castWarnings?(): boolean;
   /** The button of the setup window (SetupWindow.ts). */
   setup?: { label: string; open(): void };
   /** The sound switch (labelled ENABLE_SOUND, GlobalStrings): its state and a change. */
@@ -870,7 +872,7 @@ export class Hud {
 
     // The boss and his cast.
     const bossFrame = this.#els.boss!;
-    const bossTarget = boss.target === null ? "" : world.units[boss.target]?.name ?? "";
+    const victim = boss.target === null ? undefined : world.units[boss.target], bossTarget = victim ? this.#options.nameOf(victim) : "";
     (bossFrame.querySelector(".name") as HTMLElement).innerHTML = `<span>${this.#options.nameOf(boss)}</span><span style="opacity:.8">${bossTarget}</span>`;
     this.#targetAuras(world, bossFrame, boss, me, false);
     bar(bossFrame, ".enemy", boss.hp, boss.maxHp, `${((boss.hp / boss.maxHp) * 100).toFixed(1)} %`);
@@ -923,7 +925,7 @@ export class Hud {
     big.textContent = run?.counting && run.announced > 0 ? String(run.announced) : "";
     const casts = eventsOf(world.events, "cast");
     const latest = casts.at(-1);
-    if (latest && latest.t !== this.#lastWarning && latest.unit === boss.id) {
+    if (latest && latest.t !== this.#lastWarning && latest.unit === boss.id && this.#options.castWarnings?.() !== false) {
       this.#lastWarning = latest.t;
       this.#els.warn!.textContent = this.#spells.get(latest.spell)?.name ?? "";
       this.#warningUntil = now + 3000;

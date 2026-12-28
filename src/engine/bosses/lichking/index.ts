@@ -4,6 +4,7 @@
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import { frozenTirion, intro, outro } from "./scene.ts";
@@ -72,6 +73,7 @@ export const lichkingModule: BossModule = {
   ],
   // Berserk after 15 minutes.
   cap: 960,
+  alerts,
   show: {
     casts: [S.ghouls, S.horror, S.infest, S.winter, S.quake, S.pain, S.defile, S.vileSpirits, S.soulShriek, S.shockwave, S.enrage, S.lifeSiphon, S.soulRip],
     swings: [S.soulReaper],

@@ -3,6 +3,7 @@
 // so the world stays plain data. It holds what the scenario and the director need; the reflexes,
 // units, room and texts follow in plans B and C.
 
+import type { AlertSet } from "./alerts.ts";
 import type { SceneDef, SceneStart } from "./scene.ts";
 import type { RoomObject } from "./roomObjects.ts";
 import type { Cover, Shelter } from "./shelter.ts";
@@ -549,6 +550,8 @@ export interface BossModule {
   units: Readonly<Record<string, UnitDef>>;
   /** The AI's timer ids by name (boss.ai.timers), for `timer` conditions. */
   timers: Readonly<Record<string, number>>;
+  /** The bars and warnings a boss mod shows of his fight (alerts.ts); absent for a lab target. */
+  alerts?: AlertSet;
   /** Counts his script keeps, by name, for `counter` conditions. */
   counters: Readonly<Record<string, (world: World, boss: Unit) => number>>;
   /** The editor's words for each timer and counter, by name ("{spell:N}" takes the game's name). */

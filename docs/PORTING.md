@@ -23,6 +23,7 @@ only after the review in [SPEC-M1.md §6](SPEC-M1.md). Every part that did is li
 
 | `src/world3d/Beam.ts`, `src/data/ChainEffects.ts` | Onixaz/benilla-wotlk `entities/chain_beam/lightning.rs`, `benilla-formats` `spell_visual/chain_effects.rs` | Order of the functions and names of the fields after it, written anew and read against Wow.exe 0x9a8ec0–0x9ab3b0 and 0x7fc5f0. |
 | `faceCamera`, `parentFor` in `src/world3d/M2Animation.ts` | Onixaz/benilla-wotlk `crates/benilla-world/src/billboard.rs` | The same rules, written anew after Wow.exe 0x82f0f0. |
+| `src/engine/bosses/*/alerts.ts`, `src/training/bossmod/` | DBM (DBM-Core, DBM-Icecrown, DBM-ChamberOfAspects), Omen 3.0.9 | Not ported: which spells they announce, their times and rules were read; code, words, pictures and sounds are our own or the client's. |
 
 ## Reviewed and not taken
 

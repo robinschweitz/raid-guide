@@ -8,6 +8,7 @@ import { eventsOf } from "../../stream.ts";
 import { intro } from "./scene.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground, HAMMER, shipAt, SKYBREAKER } from "./ground.ts";
+import { alerts } from "./alerts.ts";
 import { bossFor, burning, damageLands, died, engage, EVENT_BOARD, EVENT_MAGE, freezing, GUNSHIP, gunshipAI, links, over, pads, rides, seats, skybreaker, spawnShips, use } from "./script.ts";
 
 const S = GUNSHIP.spells, C = GUNSHIP.crew;
@@ -34,6 +35,7 @@ export const gunshipModule: BossModule = {
   },
   // [I] No berserk of its own: the crew's ranks end it.
   cap: 600,
+  alerts,
   show: {
     casts: [S.axe, S.rocket, S.belowZero],
     swings: [S.cleave, S.wound],

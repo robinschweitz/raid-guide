@@ -5,6 +5,7 @@ import { roomDoor } from "../../roomObjects.ts";
 import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
@@ -44,6 +45,7 @@ export const sindragosaModule: BossModule = {
   stands: { [S.frostBomb]: { entry: 37186, display: 15880, auras: [70022] } },
   // Berserk after 10 minutes.
   cap: 660,
+  alerts,
   show: {
     casts: [S.frostBreath, S.frostBreath2, S.tailSmash, S.blisteringCold],
     swings: [S.cleave],

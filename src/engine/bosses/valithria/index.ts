@@ -8,6 +8,7 @@ import type { BossModule } from "../../boss.ts";
 import type { World } from "../../types.ts";
 import { eventsOf } from "../../stream.ts";
 import { DREAM_STATE, dreaming } from "../../dream.ts";
+import { alerts } from "./alerts.ts";
 import texts from "./texts.json" with { type: "json" };
 import { ground } from "./ground.ts";
 import {
@@ -63,6 +64,7 @@ export const valithriaModule: BossModule = {
     { id: "dream", label: { enGB: "Emerald Dream", deDE: "Smaragdgrüner Traum" }, phase: 16, up: 20 },
   ],
   cap: 600,
+  alerts,
   show: {
     casts: [S.frostboltVolley, S.fireball, S.suppression, S.acidBurst, S.dreamSlip, S.dreamwalkersRage],
     swings: [],
