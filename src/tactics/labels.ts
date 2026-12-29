@@ -18,7 +18,7 @@ const enGB = {
   inspector: "Order",
   noOrder: "No order in this stage.",
   mode: "Where",
-  modes: { fixed: "A fixed spot", boss: "Relative to the boss", spread: "Spread out", each: "Each player on their own spot", stay: "Stay where it stands", same: "Same as another slot", "same-phase": "As in another stage", pull: "Just outside the boss's aggro range" },
+  modes: { fixed: "A fixed spot", boss: "Relative to the boss", spread: "Spread out", each: "Each player on their own spot", stay: "Stay where it stands", same: "Same as another slot", "same-phase": "As in another stage", pull: "Waits outside the aggro range and pulls" },
   distance: "Distance (yd)",
   angle: "Angle (°, 0 = in front of the boss, 180 = behind)",
   radius: "Radius (yd)",
@@ -119,7 +119,8 @@ const enGB = {
   whyFixed: "fixed spot x {x} · y {y}",
   whyBoss: "{distance} {yd} from the boss at {angle}°",
   whySpread: "spread {radius} {yd}, place {place} of {of}",
-  whyPull: "just outside the boss's aggro range",
+  whyPull: "just outside the boss's aggro range", whyPullRuns: "runs into the boss's aggro range",
+  runIn: "Waits this far outside the aggro range and runs in for the pull",
   whyStay: "stays where it stood",
   whyZone: "{zone} by the spot",
   whyRule: "rule “{rule}” sends it there ({unit})",
@@ -549,7 +550,7 @@ const deDE: Labels = {
   inspector: "Anweisung",
   noOrder: "In dieser Phase keine Anweisung.",
   mode: "Wohin",
-  modes: { fixed: "Ein fester Platz", boss: "Relativ zum Boss", spread: "Verteilen", each: "Jeder Spieler auf eigenem Platz", stay: "Stehen bleiben", same: "Wie eine andere Gruppe", "same-phase": "Wie in einer anderen Phase", pull: "Knapp außerhalb der Aggroreichweite des Bosses" },
+  modes: { fixed: "Ein fester Platz", boss: "Relativ zum Boss", spread: "Verteilen", each: "Jeder Spieler auf eigenem Platz", stay: "Stehen bleiben", same: "Wie eine andere Gruppe", "same-phase": "Wie in einer anderen Phase", pull: "Wartet vor der Aggroreichweite und pullt" },
   distance: "Abstand (m)",
   angle: "Winkel (°, 0 = vor dem Boss, 180 = hinter dem Boss)",
   radius: "Radius (m)",
@@ -647,7 +648,8 @@ const deDE: Labels = {
   whyFixed: "fester Platz x {x} · y {y}",
   whyBoss: "{distance} {yd} vom Boss bei {angle}°",
   whySpread: "verteilt auf {radius} {yd}, Platz {place} von {of}",
-  whyPull: "knapp außerhalb der Aggroreichweite des Bosses",
+  whyPull: "knapp außerhalb der Aggroreichweite des Bosses", whyPullRuns: "läuft in die Aggroreichweite des Bosses",
+  runIn: "Wartet so weit vor der Aggroreichweite und läuft zum Pull hinein",
   whyStay: "bleibt, wo sie stand",
   whyZone: "{zone} am Platz",
   whyRule: "Regel „{rule}“ schickt ihn dorthin ({unit})",
@@ -1069,7 +1071,7 @@ export function whyText(l: Labels, why: Why, names: { rule(id: string): string; 
     : why.kind === "boss" ? fill(l.whyBoss, { distance: n(why.distance), angle: n(why.angle), yd: l.yd })
     : why.kind === "spread" ? fill(l.whySpread, { radius: n(why.radius), place: String(why.place), of: String(why.of), yd: l.yd })
     : why.kind === "rule" ? fill(l.whyRule, { unit: names.unit(why.unit), rule: names.rule(why.rule) })
-    : why.kind === "pull" ? l.whyPull
+    : why.kind === "pull" ? (why.runs ? l.whyPullRuns : l.whyPull)
     : l.whyStay;
   return why.zone !== undefined ? `${text}, ${fill(l.whyZone, { zone: names.spell(why.zone) })}` : text;
 }

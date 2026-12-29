@@ -8803,3 +8803,27 @@ Owner: "the bone storm feels too slow, Marrowgar moves rather slowly. Besides, i
 - Whom he charges is read from damage, not from places; that he takes the farthest of all is the simplest rule that fits [I].
 - No AzerothCore reference run for the pace.
 - The win rates against the old state on the same seeds.
+
+# The editor always from the pull, and the tanks run in (29 Dec 2026)
+
+Owner: "take Pull, Bone Storm and so on away, they are not needed here; starting the training from those points is still good, but the tactics viewer should always be from the pull. Also make the start of the fight better: the tanks should run into the boss's aggro range too and not stand at the right place at once. Exceptions are bosses like Marrowgar and the Lich King, where a scripted event has to be triggered for the fight to begin".
+
+## Built
+
+- **Tactics editor:** the start buttons are gone, every fight is shown from the pull; an old link's `start=` is ignored. The training page keeps its start points.
+- **The pull:** a place of mode "pull" may have a `distance`: how far outside the aggro range the slot waits. The tanks run in side by side so that they are in his range as the timer ends, and he goes for the main tank then (scenario.ts starter, director.ts placeSpot). Before, the main tank stood at the edge through the whole timer and taunted from there. A player who tanks pulls as he comes into the range, early too.
+- **Playbooks** (the countdown places of the tanks): Lady Deathwhisper 5 yd, the council 6, Putricide 8 (his off tank still runs to the table), Marrowgar, Festergut, Rotface, Lana'thel and Halion 12. More than 12 is too far: the Death Knight's Army of the Dead ends 2 s before the pull.
+- **As before**, since an event begins the fight: the Lich King, Saurfang (they attack by themselves after the talk), the Gunship, Valithria, Sindragosa (she enters combat as she lands, boss_sindragosa.cpp l.426). Marrowgar was left out at first (the owner's "lord" read as him) and changed when the owner asked why his tank stood there.
+- Fixed with it: Lana'thel's tank waited 52 yd from her and taunted from there, because the place hung on the playbook's middle and not on where she stands.
+
+## Checked
+
+- All eight in all four modes: pulled at 0, the tank 0 to 1 yd inside the range (tests/engine-run-in.test.ts for 10N and 25H).
+- In the editor: Festergut 10N (waiting, running in, the first second of the fight) and Marrowgar 25N with an old link.
+- Wins, new against old on the same seeds, Rising Gods profile: Marrowgar 20 of 20 against 19 (five seeds in each mode); the other seven 33 of 36 against 32 (cut short, few fights a boss, so only a check that nothing broke).
+- The whole suite: 4 tests failed, each on an expectation that hung on the old pull (the place measured from the room's middle; a Prayer of Mending jumping from the tank; the first interrupt of a seed, now a Feign Death). Corrected, their files pass. All 36 reference runs identical.
+
+## Gaps and not verified
+
+- The waiting distances are ours [I].
+- On the training page only the start of Festergut's countdown was seen, not the run-in.

@@ -7,7 +7,6 @@
 import { gearTierOf } from "../training/Gear.ts";
 import { CLIENT_LOCALES, type ClientLocale } from "../locale/ClientLocale.ts";
 import { entranceOf, type OwnRule, type Phase, type Placement, type Playbook, type TargetOrder, type Words } from "../engine/playbook.ts";
-import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import { type Frame, type Recording, type Summary, checkValue } from "../engine/recording.ts";
 import { bossOf, hasScenes } from "../engine/bosses/index.ts";
@@ -52,7 +51,7 @@ const ROOM_KEY = "wotlk-tactics.room";
 const SCENES_KEY = "wotlk-tactics.scenes";
 const SOUND_KEY = "wotlk-tactics.sound";
 const AURAS_KEY = "wotlk-tactics.auras-over-heads";
-/** The lengths of the whole fights seen, by boss, mode and start: the timeline's length while one plays. */
+/** The lengths of the whole fights seen, by boss and mode: the timeline's length while one plays. */
 const SPAN_KEY = "wotlk-tactics.spans";
 /** A spot being dragged is sent to the simulator at most this often (ms). */
 const DRAG_EVERY = 40;
@@ -79,7 +78,6 @@ export class TacticsPage implements Editor {
   readonly #problems: Record<string, RotationProblem | null> = {};
   readonly #used: Record<string, ResolvedRotation> = {};
   #difficulty: World["difficulty"];
-  #start: Start;
   #seed: number;
   #scenes = false;
   #sound = true;
@@ -158,7 +156,6 @@ export class TacticsPage implements Editor {
       if (this.#problems[spec]) throw new Error(`the rotation file ${file} is not valid: ${JSON.stringify(this.#problems[spec])}`);
     }
     this.#difficulty = data.initial.difficulty;
-    this.#start = data.initial.start;
     this.#seed = data.initial.seed;
     this.#stage = this.#book.phases.find((p) => p.when === "normal")?.id ?? this.#book.phases[0]!.id;
     this.#slot = this.#book.slots[0]!.id;
@@ -334,7 +331,6 @@ export class TacticsPage implements Editor {
   get runAsked(): boolean { return this.#runAsked; }
   get playing(): boolean { return this.#playing; }
   get difficulty(): World["difficulty"] { return this.#difficulty; }
-  get start(): Start { return this.#start; }
   get seed(): number { return this.#seed; }
   get scenes(): boolean { return this.#scenes; }
   get mixerLabel(): string { return this.#mixer.label; }
@@ -444,7 +440,7 @@ export class TacticsPage implements Editor {
     this.#style.remove();
   }
 
-  setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number; scenes: boolean }>): void {
+  setRun(change: Partial<{ difficulty: World["difficulty"]; seed: number; scenes: boolean }>): void {
     // Another fight: its outcome is not compared with this one's.
     this.#before = this.#outcome = null;
     if (change.difficulty) {
@@ -452,7 +448,6 @@ export class TacticsPage implements Editor {
       if (sizeOf(change.difficulty) !== sizeOf(this.#difficulty)) this.#member = null;
       this.#difficulty = change.difficulty;
     }
-    if (change.start && change.start !== this.#start) { this.#start = change.start; this.#t = 0; }
     if (change.seed !== undefined) this.#seed = change.seed;
     if (change.scenes !== undefined && change.scenes !== this.#scenes) {
       this.#scenes = change.scenes;
@@ -468,17 +463,11 @@ export class TacticsPage implements Editor {
     this.#stagePicked = true;
     this.#stage = id;
     this.#clear();
-    // The timeline goes to the moment nearest now at which the stage holds (stageEntry). The pull's
-    // stages hold only in a run that starts with the pull, so a later start switches to it.
+    // The timeline goes to the moment nearest now at which the stage holds (stageEntry).
     const at = this.#entry(id);
     this.#wanted = null;
     if (at !== null) this.#t = at;
-    else if ((phase.when === "countdown" || phase.when === "pull") && this.#start !== "pull") {
-      this.#start = "pull";
-      this.#t = 0;
-      this.#simulate();
-      this.#wanted = id;
-    } else if (this.#playedTo !== null) this.#wanted = id;
+    else if (this.#playedTo !== null) this.#wanted = id;
     this.#runs.look(this.#t);
     this.#render();
   }
@@ -635,9 +624,9 @@ export class TacticsPage implements Editor {
   }
 
   playInTraining(): void {
-    // The training page: the same start, difficulty and seed, the selected group played by the owner
+    // The training page: the pull, the same difficulty and seed, the selected group played by the owner
     // (training/main.ts reads `slot`; without `watch` it is played, not watched).
-    const q = new URLSearchParams({ locale: this.locale, boss: this.#book.boss, start: this.#start, mode: this.#difficulty, seed: String(this.#seed), slot: this.#slot });
+    const q = new URLSearchParams({ locale: this.locale, boss: this.#book.boss, start: "pull", mode: this.#difficulty, seed: String(this.#seed), slot: this.#slot });
     window.open(`/training.html?${q.toString()}`, "_blank");
   }
 
@@ -859,11 +848,11 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
-  /** All that makes the run: the plan, the rotations, and the mode, the seed, the start and the scenes. */
+  /** All that makes the run: the plan, the rotations, and the mode, the seed and the scenes. */
   #asks(): string { return JSON.stringify([this.#options(this.#difficulty), this.#rotations]); }
 
   #options(difficulty: World["difficulty"]): RunOptions {
-    return { profile: "rising-gods", consumables: true, playbook: planOf(this.#book), seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, ...(this.#scenes && this.#start === "pull" && hasScenes(this.#book.boss) ? { scenes: true } : {}) };
+    return { profile: "rising-gods", consumables: true, playbook: planOf(this.#book), seed: this.#seed, start: "pull", difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, ...(this.#scenes && hasScenes(this.#book.boss) ? { scenes: true } : {}) };
   }
 
   /** Asks for the run of the plan as it stands; it comes in parts (#arrived). */
@@ -913,7 +902,7 @@ export class TacticsPage implements Editor {
     if (news.summary) this.#inspector.runChecks();
   }
 
-  #spanName(): string { return `${this.#book.boss}:${this.#difficulty}:${this.#start}`; }
+  #spanName(): string { return `${this.#book.boss}:${this.#difficulty}`; }
   #spans(): Record<string, number> {
     try { return JSON.parse(localStorage.getItem(SPAN_KEY) ?? "{}") as Record<string, number>; } catch { return {}; }
   }

@@ -184,7 +184,7 @@ export function showStartPage(root: HTMLElement, data: StartPageData): Promise<S
       const tactics = document.createElement("button");
       tactics.className = "secondary";
       tactics.textContent = own.tactics!;
-      tactics.addEventListener("click", () => { location.href = `/tactics.html?locale=${data.locale}&boss=${choice.boss}&start=${choice.start}&mode=${choice.difficulty}`; });
+      tactics.addEventListener("click", () => { location.href = `/tactics.html?locale=${data.locale}&boss=${choice.boss}&mode=${choice.difficulty}`; });
       const buttons = document.createElement("div");
       buttons.style.display = "flex"; buttons.style.gap = "10px";
       buttons.append(tactics, startButton);

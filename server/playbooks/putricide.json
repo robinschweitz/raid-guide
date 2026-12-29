@@ -203,14 +203,11 @@
       },
       "places": {
         "mt": {
-          "mode": "fixed",
-          "at": [
-            4356.2,
-            3238.5
-          ],
+          "mode": "pull",
+          "distance": 8,
           "notes": {
-            "enGB": "Just outside his aggro range; run in at 0.",
-            "deDE": "Knapp außerhalb seiner Aggro-Reichweite; lauf bei 0 hinein."
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
           }
         },
         "ot": {
@@ -332,11 +329,12 @@
           }
         },
         "tt": {
-          "mode": "fixed",
-          "at": [
-            4362,
-            3236
-          ]
+          "mode": "pull",
+          "distance": 8,
+          "notes": {
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
+          }
         }
       }
     },

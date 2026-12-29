@@ -38,7 +38,9 @@ test("the controlled Valdris is a runner caster without a rotation; nothing cast
   assert.equal(me.ai.rotation, undefined);
   run(world, 20000, systems);
   assert.equal(eventsOf(world.events, "decision").filter((d) => d.unit === me.id).length, 0);
-  assert.equal(eventsOf(world.events, "spell").filter((e) => e.unit === me.id).length, 0, "no spell of his without a press");
+  // The healers' Prayer of Mending jumps on from whoever holds it, in his name: no cast of his.
+  const mending = new Set([41637, 48111, 33110]);
+  assert.equal(eventsOf(world.events, "spell").filter((e) => e.unit === me.id && !mending.has(e.spell)).length, 0, "no spell of his without a press");
   assert.equal(casterState(me)!.melee.target, null, "nor a swing");
 });
 

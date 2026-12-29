@@ -158,17 +158,19 @@
       "places": {
         "mt": {
           "mode": "pull",
+          "distance": 12,
           "notes": {
-            "enGB": "Walk to just outside his aggro range and taunt him at 0.",
-            "deDE": "Geh knapp außerhalb seiner Aggroreichweite und spotte ihn bei 0."
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
           }
         },
         "ot": {
-          "mode": "fixed",
-          "at": [
-            -386.5,
-            2211
-          ]
+          "mode": "pull",
+          "distance": 12,
+          "notes": {
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
+          }
         },
         "bait1": {
           "mode": "fixed",

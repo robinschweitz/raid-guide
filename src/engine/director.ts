@@ -12,6 +12,7 @@ import { entranceOf, type Placement, type Playbook, type Phase } from "./playboo
 import { angleTo, dist, offset, type Vec } from "./geometry.ts";
 import { aggroRange, hasAura } from "./combat.ts";
 import { inReach, reach } from "./models.ts";
+import { pace } from "./movement.ts";
 import { leadClear } from "./leadClear.ts";
 import { acrossOrder, crossOrder, manOrder, portalOrder } from "./portals.ts";
 import { outwardSpot, wheelSpot } from "./wheel.ts";
@@ -35,6 +36,10 @@ import { biteSpot, biteTarget, meetSpot, trailSpot } from "./blood.ts";
 import { nearHunted, outrunSpot, passSpot, shareSpot } from "./oozes.ts";
 
 const TICK = 200;
+/** How far the tanks who run in go past the edge of his aggro range (they are in it when the timer is up), and how far apart they run (yd) [I]. */
+const RUN_PAST = 4, SIDE_BY_SIDE = 3;
+/** What a place kept after the run-in is stored under (RunState.stayAt). */
+const PULLED = "pulled";
 /** The engine's triggers that switch at once (the countdown, the pull); a boss's say so in their definition. */
 const ENGINE_EDGE = new Set(["countdown", "pull"]);
 
@@ -166,6 +171,22 @@ export function placeSpot(world: World, run: RunState, book: Playbook, b: Unit, 
     const own = place.spots?.[Math.max(0, members.indexOf(unit.id))] ?? place.spots?.[place.spots.length - 1];
     spot = own ? { x: own[0], y: own[1] } : middle; leash = 2;
     why = { kind: "fixed", x: spot.x, y: spot.y };
+  } else if (place.mode === "pull" && place.distance !== undefined) {
+    // The tanks wait with the raid and run in together: over the edge of his aggro range as the timer ends (scenario.ts starter pulls then).
+    const range = aggroRange(b, unit), way = angleTo(b.pos, entranceOf(book, module.room));
+    const begins = run.countdownEnd - ((place.distance + 0.5) / (unit.runSpeed * pace(unit))) * 1000;
+    const engaged = world.combatStart !== null, runs = engaged || world.time >= begins;
+    // The orders are renewed at the moment the run begins, not at the next tick.
+    if (!runs) run.nextTick = Math.min(run.nextTick, begins);
+    const others = world.units.filter((u) => u.kind === "player" && u.role === "tank" && u.id !== run.mainTank).map((u) => u.id);
+    const nth = others.indexOf(unit.id), side = nth < 0 ? 0 : (nth % 2 ? -1 : 1) * SIDE_BY_SIDE * (1 + (nth >> 1));
+    spot = offset(offset(b.pos, way, runs ? range - RUN_PAST : range + place.distance), way + Math.PI / 2, side); leash = 1;
+    // Once he is pulled, a stage that keeps this place has them stand where they are: he comes to them.
+    if (engaged) {
+      if (run.stayAt[unit.id]?.stage !== PULLED) run.stayAt[unit.id] = { stage: PULLED, pos: { ...unit.pos } };
+      spot = run.stayAt[unit.id]!.pos;
+    }
+    why = runs ? { kind: "pull", runs: true } : { kind: "pull" };
   } else if (place.mode === "pull") {
     // Just outside his aggro range on the line from his spot to the entrance (the module's "pull" mode).
     spot = offset(middle, angleTo(middle, entranceOf(book, module.room)), aggroRange(b, unit) + 0.5); leash = 1;

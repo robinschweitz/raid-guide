@@ -293,7 +293,8 @@ export type Why = (
   | { kind: "fixed"; x: number; y: number }
   | { kind: "boss"; distance: number; angle: number }
   | { kind: "spread"; radius: number; place: number; of: number }
-  | { kind: "pull" }
+  /** By the boss's aggro range before the pull; `runs`: on the way into it. */
+  | { kind: "pull"; runs?: true }
   | { kind: "stay" }
   /** A mechanic rule moved it: into reach of a unit of this kind it cannot hit from its stage spot. */
   | { kind: "rule"; rule: string; unit: string }

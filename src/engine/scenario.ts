@@ -96,7 +96,8 @@ function pulledEarly(world: World, run: NonNullable<World["run"]>): boolean {
   if (run.start !== "pull" || module.arrival || typeof module.intro === "object" && module.intro.attacks || run.scene && !run.scene.over && sceneOf(world, module, run.scene).untouchable) return false;
   const human = inWorld(world).find((u) => u.kind === "player" && u.ai.controlled === true);
   if (!human?.alive || isUnattackable(human)) return false;
-  const spot = run.orders[human.id]?.spot;
+  // On the way in (placeSpot, "pull") his spot is where he pulls, not where he waits.
+  const order = run.orders[human.id], spot = order?.why.kind === "pull" && order.why.runs ? undefined : order?.spot;
   return inWorld(world).some((u) => isLord(module, u.kind) && u.alive && !u.raidUnit
     && (u.threat[human.id] !== undefined || dist(human.pos, u.pos) <= aggroRange(u, human) && !(spot && dist(spot, u.pos) <= aggroRange(u, human))));
 }
@@ -112,7 +113,10 @@ const starter: System = (world) => {
   const puller = run.puller === null ? null : world.units[run.puller]!;
   // The taunt waits for a puller still a step short of its spot, for up to 3 s (BeginWhenReady).
   const order = puller ? run.orders[puller.id] : null;
-  if (run.start === "pull" && puller && !puller.ai.controlled && order && dist(puller.pos, order.spot) > 2 && run.waited < 3000) { run.waited += world.step; return; }
+  // One who runs in pulls as he comes into the aggro range of one of the bosses (Creature::GetAggroRange).
+  const runsIn = order?.why.kind === "pull" && order.why.runs === true;
+  const there = !puller || !order || (runsIn ? inWorld(world).some((u) => isLord(bossOf(world.boss!), u.kind) && u.alive && !u.raidUnit && dist(puller.pos, u.pos) <= aggroRange(u, puller)) : dist(puller.pos, order.spot) <= 2);
+  if (run.start === "pull" && puller && !puller.ai.controlled && !there && run.waited < 3000) { run.waited += world.step; return; }
   run.counting = false;
   if (world.time < run.countdownEnd) return; // the bosses' own checks find who it was
   // A human puller pulls himself: he attacks, taunts, or walks into the aggro range (marrowgarAI).
@@ -268,6 +272,8 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
     // before the timer: decided 22 Nov 2026); a slot with no spot of its own there ("stay", none)
     // keeps its place in the rows.
     run.stage = null;
+    // The timer first: where the tanks who run in wait hangs on how long it still runs (director.ts placeSpot, "pull").
+    run.countdownEnd = world.time + startDef.countdown;
     directorOnce(world);
     for (const p of players) {
       const order = run.orders[p.id];
@@ -275,7 +281,6 @@ export function buildScenario(options: ScenarioOptions): { world: World; systems
       p.pos = { ...order.spot };
       p.facing = angleTo(p.pos, b.pos);
     }
-    run.countdownEnd = world.time + startDef.countdown;
   } else {
     // A later start: he faces his tanks' spot, everyone stands where that moment has them.
     const tankPlace = book.phases.find((p) => p.when === "normal")?.places[tankSlot?.id ?? ""];

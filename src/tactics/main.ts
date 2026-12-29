@@ -1,5 +1,5 @@
 // The tactics editor page (docs/TRAINING-DESIGN.md §4.2):
-//   /tactics.html?locale=deDE&boss=<id>[&start=<start>][&mode=10n|25n|10h|25h][&seed=7]
+//   /tactics.html?locale=deDE&boss=<id>[&mode=10n|25n|10h|25h][&seed=7]
 // The locale is required (an unset or unknown one is an error, never a fallback). The playbook comes
 // from the dev server's store, which the training page and the bots read too.
 
@@ -17,7 +17,6 @@ import { Icons } from "./Icons.ts";
 import { ModelTables } from "../data/ModelTables.ts";
 import { selectionRadius } from "../world3d/Selection.ts";
 import { BOSSES, bossOf } from "../engine/bosses/index.ts";
-import { startOf } from "../engine/boss.ts";
 import { LABELS } from "./labels.ts";
 import { castIconKey } from "./castBar.ts";
 import { creatureName, encounterName } from "../engine/names.ts";
@@ -135,8 +134,6 @@ async function boot(params: URLSearchParams): Promise<boolean> {
       },
     },
     initial: {
-      // A start the boss does not have is an error (startOf throws), never another start.
-      start: startOf(module, params.get("start") ?? module.starts[0]?.id ?? "pull").id,
       difficulty: (params.get("mode") as World["difficulty"] | null) ?? "10n",
       seed: Number(params.get("seed") ?? 7),
     },

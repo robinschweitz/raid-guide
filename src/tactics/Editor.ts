@@ -3,7 +3,6 @@
 
 import type { ClientLocale } from "../locale/ClientLocale.ts";
 import type { OwnRule, Phase, Placement, Playbook, TargetOrder } from "../engine/playbook.ts";
-import type { Start } from "../engine/scenario.ts";
 import type { World } from "../engine/types.ts";
 import type { Frame, Recording } from "../engine/recording.ts";
 import type { HabitKey } from "./builtins.ts";
@@ -45,7 +44,7 @@ export interface PageData {
   /** The rotations (S1d) by KITS key, as their files hold them (the dev server's /__rotation/<file>). */
   rotations: readonly { spec: string; file: string; raw: Rotation }[];
   saveRotation(file: string, rotation: Rotation): Promise<void>;
-  initial: { difficulty: World["difficulty"]; start: Start; seed: number };
+  initial: { difficulty: World["difficulty"]; seed: number };
   /** The simulators, kept from boss to boss. */
   runs: Runs;
   /** Opens another boss in this page's place (main.ts). */
@@ -87,7 +86,6 @@ export interface Editor {
   readonly t: number;
   readonly playing: boolean;
   readonly difficulty: World["difficulty"];
-  readonly start: Start;
   readonly seed: number;
   readonly stage: string;
   readonly slot: string;
@@ -136,7 +134,7 @@ export interface Editor {
   readonly bosses: readonly { id: string; name: string }[];
   /** Opens another boss's page, in the same mode. */
   openBoss(id: string): void;
-  setRun(change: Partial<{ difficulty: World["difficulty"]; start: Start; seed: number; scenes: boolean }>): void;
+  setRun(change: Partial<{ difficulty: World["difficulty"]; seed: number; scenes: boolean }>): void;
   /** Whether the run has the talk before the fight and the ending after it (engine/scene.ts). */
   readonly scenes: boolean;
   /** Whether the 3D view is heard while it plays. */

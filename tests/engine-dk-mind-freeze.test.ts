@@ -116,9 +116,10 @@ const book = JSON.parse(readFileSync("server/playbooks/deathwhisper.json", "utf8
 test("the bots' table interrupt locks her school for its spell's duration (EffectInterruptCast SE l.3961–3964)", () => {
   const { world, systems } = buildScenario({ profile: "azerothcore", playbook: book, seed: 1, start: "pull", difficulty: "10n" });
   const her = world.units.find((u) => u.kind === "boss")!;
-  while (world.time < 600_000 && !eventsOf(world.events, "interrupt").length) step(world, systems);
-  const cut = eventsOf(world.events, "interrupt")[0]!;
-  assert.equal(cut.spell, FROSTBOLT);
+  // A hunter's Feign Death ends a Shadow Bolt at him too, which locks nothing.
+  const cutBolt = () => eventsOf(world.events, "interrupt").find((e) => e.spell === FROSTBOLT);
+  while (world.time < 600_000 && !cutBolt()) step(world, systems);
+  const cut = cutBolt()!;
   const lock = INTERRUPT[world.units[cut.by]!.cls!]!.lock;
   assert.ok(lock !== null && lock > 0);
   assert.ok(isSpellProhibited(her, FROST, cut.t + lock!) && !isSpellProhibited(her, FROST, cut.t + lock! + 1));

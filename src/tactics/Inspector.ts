@@ -317,6 +317,7 @@ export class Inspector {
       if (place?.notes) next.notes = place.notes;
       if (v === "fixed") next.at = whereNow(e, [e.slot]);
       if (v === "boss") { next.distance = 5; next.angle = 180; }
+      if (v === "pull") next.distance = 12;
       if (v === "same") next.as = e.book.slots.find((s) => s.id !== e.slot)?.id ?? e.slot;
       if (v === "same-phase") next.phase = e.book.phases.find((p) => p.id !== phase.id)?.id ?? phase.id;
       if (v === "spread") { next.center = "boss"; next.distance = 0; next.angle = 0; next.radius = 8; }
@@ -356,6 +357,7 @@ export class Inspector {
       field(l.distance, number(place.distance, (v) => { place.distance = v ?? 0; }));
       field(l.angle, number(place.angle, (v) => { place.angle = v ?? 0; }, 1));
     }
+    if (place.mode === "pull") this.#field(box, `${l.runIn} (${l.yd})`, number(place.distance, (v) => { if (v === undefined) delete place.distance; else place.distance = Math.max(0, v); }, 1));
     if (place.mode === "same") this.#field(box, l.as, select(e.book.slots.filter((s) => s.id !== e.slot).map((s): [string, string] => [s.id, e.slotLabel(s.id)]), place.as ?? "", (v) => { place.as = v; }));
     if (place.mode === "same-phase") this.#field(box, l.phase, select(e.book.phases.filter((p) => p.id !== phase.id).map((p): [string, string] => [p.id, e.stageLabel(p.id)]), place.phase ?? "", (v) => { place.phase = v; }));
     if (place.mode !== "same" && place.mode !== "same-phase") field(l.tolerance, number(place.tolerance, (v) => { if (!v) delete place.tolerance; else place.tolerance = v; }));
@@ -797,7 +799,7 @@ export class Inspector {
     const heroic = e.difficulty.endsWith("h");
     // The boss module's checks (BossModule.checks), then the engine's own.
     for (const check of bossOf(e.book.boss).checks) {
-      if (check.only?.start !== undefined && check.only.start !== e.start) continue;
+      if (check.only?.start !== undefined && check.only.start !== "pull") continue;
       if (check.only?.heroic !== undefined && check.only.heroic !== heroic) continue;
       const value = checkValue(s, check.id) ?? null;
       const text = value === null ? l.none
@@ -805,7 +807,7 @@ export class Inspector {
         : value.length ? value.slice(0, 4).map((c) => `${c.name} (${slot(c.slot)})`).join(" → ") : l.none;
       row(fillNames(check.label[e.locale], e.names), text, typeof value === "number" && check.bad !== undefined && value > check.bad);
     }
-    if (e.start === "pull") row(l.bossOff, `${e.num(s.bossOff, 1, true)} ${l.yd}`, s.bossOff > 12);
+    row(l.bossOff, `${e.num(s.bossOff, 1, true)} ${l.yd}`, s.bossOff > 12);
     row(l.deaths, s.deaths.length ? s.deaths.join(", ") : l.none, s.deaths.length > 0);
     row(l.bossHp, `${e.num(s.bossHp, 0)} %`);
     const batch = document.createElement("button");

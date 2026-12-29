@@ -41,11 +41,12 @@ test("a pull start: everyone starts on their pull-timer spot; the main tank on h
     const order = run.frames[1]!.orders[u.id]!;
     assert.ok(Math.hypot(u.x - order.x, u.y - order.y) < 0.5, `${u.name} (${u.slot}) at ${u.x}, ${u.y}, order ${order.x}, ${order.y}`);
   }
-  // The main tank's pull spot lies on the line from his spot towards the new entrance.
+  // The main tank's pull spot lies on the line from where he stands towards the new entrance (the tanks run in from there, 29 Dec 2026).
   const mt = first.units.find((u) => u.slot === "mt")!;
   const spot = run.frames[1]!.orders[mt.id]!;
-  const towards = Math.atan2(2190 - moved.middle[1], -340 - moved.middle[0]);
-  assert.ok(Math.abs(Math.atan2(spot.y - moved.middle[1], spot.x - moved.middle[0]) - towards) < 0.01);
+  const his = first.units.find((u) => u.kind === "boss")!;
+  const towards = Math.atan2(2190 - his.y, -340 - his.x);
+  assert.ok(Math.abs(Math.atan2(spot.y - his.y, spot.x - his.x) - towards) < 0.01);
   // He keeps his spawn's facing (acore_world.creature guid 200992, orientation 0).
   assert.equal(first.bossFrame, 0);
 });

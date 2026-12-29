@@ -132,17 +132,19 @@
       "places": {
         "mt": {
           "mode": "pull",
+          "distance": 5,
           "notes": {
-            "enGB": "Pull her from just outside her aggro range.",
-            "deDE": "Pulle sie von knapp außerhalb ihrer Aggroreichweite."
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
           }
         },
         "ot": {
-          "mode": "fixed",
-          "at": [
-            -609,
-            2207
-          ]
+          "mode": "pull",
+          "distance": 5,
+          "notes": {
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
+          }
         },
         "melee": {
           "mode": "fixed",
@@ -179,11 +181,12 @@
           "as": "healers"
         },
         "tt": {
-          "mode": "fixed",
-          "at": [
-            -609,
-            2207
-          ]
+          "mode": "pull",
+          "distance": 5,
+          "notes": {
+            "enGB": "Wait with the raid and run in with the other tank: you are in the aggro range at 0.",
+            "deDE": "Warte beim Raid und lauf mit dem anderen Tank hinein: Bei 0 bist du in der Aggro-Reichweite."
+          }
         }
       }
     },

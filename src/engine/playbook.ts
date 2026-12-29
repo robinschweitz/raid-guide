@@ -36,6 +36,10 @@ export interface Placement {
   at?: [number, number];
   /** each: every member of the slot on its own fixed spot, in the slot's member order (one past the list takes the last). */
   spots?: [number, number][];
+  /**
+   * boss, spread: yards from him. pull: how far outside his aggro range the slot waits; it runs in so that it is in his range at the end of the pull
+   * timer, which is the pull; 12 yd is what a Death Knight runs after his Army of the Dead (rotations/blood-dk.json: up 2 s before it). Absent with pull: it waits at the edge of his range and pulls from there (a boss whose fight an event begins).
+   */
   distance?: number;
   angle?: number;
   radius?: number;

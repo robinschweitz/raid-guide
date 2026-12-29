@@ -74,7 +74,9 @@ test("the table's Silencing Shot no longer cuts her Frostbolt: the shot is cast,
   assert.ok(found, "a hunter shoots at her");
   const { world } = found;
   const hunters = new Set(world.units.filter((u) => u.cls === "hunter").map((u) => u.id));
-  assert.equal(eventsOf(world.events, "interrupt").filter((e) => hunters.has(e.by)).length, 0);
+  // His Feign Death may end a cast at him; a shot never does.
+  const shots = eventsOf(world.events, "spell").filter((e) => e.spell === SILENCING_SHOT);
+  assert.equal(eventsOf(world.events, "interrupt").filter((e) => hunters.has(e.by) && shots.some((s) => s.unit === e.by && e.t >= s.t && e.t <= s.t + 1000)).length, 0);
   assert.ok(eventsOf(world.events, "interrupt").length > 0, "the others still interrupt");
   // A partial immunity logs no immune miss (the target is hit, S l.2414–2416, O l.3755–3772).
   assert.equal(eventsOf(world.events, "miss").filter((e) => e.spell === SILENCING_SHOT).length, 0);
