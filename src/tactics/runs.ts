@@ -3,6 +3,7 @@
 
 import type { Frame, Recording, SimulateOptions, Summary } from "../engine/recording.ts";
 import type { StreamEvent } from "../engine/stream.ts";
+import { getSummary, runKey } from "./runCache.ts";
 import type { FromWorker, RunOptions, ToWorker } from "./runMessages.ts";
 
 /** The parts of a run as they come in: the page's half of LiveRun, without the worker, for the tests. */
@@ -62,7 +63,7 @@ export interface RunNews { recording: Recording; at: number; done: boolean; ms: 
 export const newSimulator = (): Worker => new Worker(new URL("./simWorker.ts", import.meta.url), { type: "module" });
 
 export class Runs {
-  readonly #version: string | null;
+  readonly #versions: Readonly<Record<string, string>>;
   readonly #worker: Worker;
   /** Workers for whole fights beside the run: the ten seeds, the other modes. */
   readonly #helpers: { worker: Worker; rotations: string; busy: number }[] = [];
@@ -77,9 +78,9 @@ export class Runs {
   #news: (news: RunNews) => void = () => {};
   #trouble: (message: string) => void = () => {};
 
-  /** `version`: the engine's (vite.config.ts), or null: finished runs are not kept. */
-  constructor(simulator: Worker, version: string | null) {
-    this.#version = version;
+  /** `versions`: what each boss's runs depend on, as a hash (tools/run-versions.ts); a boss without one: his finished runs are not kept. */
+  constructor(simulator: Worker, versions: Readonly<Record<string, string>>) {
+    this.#versions = versions;
     this.#worker = simulator;
     this.#worker.addEventListener("message", (event: MessageEvent<FromWorker>) => {
       const m = event.data;
@@ -98,6 +99,8 @@ export class Runs {
     this.#worker.addEventListener("error", (event) => this.#trouble(event.message || "the simulator did not start"));
   }
 
+  #version({ playbook: { boss } }: RunOptions): string | null { const hash = this.#versions[boss]; return hash === undefined ? null : `${boss}:${hash}`; }
+
   /** Who hears of the run: the page of the boss open now (main.ts keeps the simulators from boss to boss). */
   hear(news: (news: RunNews) => void, trouble: (message: string) => void): void { this.#news = news; this.#trouble = trouble; }
 
@@ -107,15 +110,20 @@ export class Runs {
     if (fight !== this.#fight) { this.#fight = fight; this.#since = id; this.#fresh = new Assembly(playbook.boss, rest.difficulty); }
     const text = JSON.stringify(rotations), changed = text !== this.#rotations;
     this.#rotations = text;
-    this.#post(this.#worker, { type: "run", id, options, t, version: this.#version, ...(changed ? { rotations } : {}) });
+    this.#post(this.#worker, { type: "run", id, options, t, version: this.#version(options), ...(changed ? { rotations } : {}) });
   }
 
   look(t: number): void { this.#post(this.#worker, { type: "look", t }); }
 
-  /** A whole fight's summary, by a helper. */
-  async summary(options: RunOptions, rotations: NonNullable<SimulateOptions["rotations"]>): Promise<Summary> { return (await this.#help("summary", options, rotations))!; }
+  /** A whole fight's summary, by a helper; kept, so the same fight is not played twice. */
+  async summary(options: RunOptions, rotations: NonNullable<SimulateOptions["rotations"]>): Promise<Summary> {
+    // Looked for here: the helpers may be in the middle of a fight.
+    const version = this.#version(options);
+    const known = version === null ? null : await runKey(version, options, rotations).then(getSummary).catch((error: unknown) => { console.warn("the store of finished runs", error); return null; });
+    return known ?? (await this.#help("summary", options, rotations))!;
+  }
   /** Plays a fight into the store, by a helper, for when it is asked for. */
-  async store(options: RunOptions, rotations: NonNullable<SimulateOptions["rotations"]>): Promise<void> { if (this.#version !== null) await this.#help("store", options, rotations); }
+  async store(options: RunOptions, rotations: NonNullable<SimulateOptions["rotations"]>): Promise<void> { if (this.#version(options) !== null) await this.#help("store", options, rotations); }
 
   /** How many fights go side by side: the page, the run and the rest of the computer keep their cores [I]. */
   static readonly HELPERS = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2) - 1));
@@ -138,7 +146,7 @@ export class Runs {
     h.rotations = text;
     return new Promise((resolve, reject) => {
       this.#waiting.set(id, { resolve, reject, done: () => { h.busy--; } });
-      this.#post(h.worker, { type, id, options, version: this.#version, ...(changed ? { rotations } : {}) });
+      this.#post(h.worker, { type, id, options, version: this.#version(options), ...(changed ? { rotations } : {}) });
     });
   }
 

@@ -4,9 +4,10 @@
 
 import { LiveRun, others, type Approach, type Preview, type PutAway } from "../engine/liveRun.ts";
 import { simulate, type SimulateOptions } from "../engine/recording.ts";
-import { getRun, hasRun, putRun, runKey } from "./runCache.ts";
+import { getRun, hasRun, putRun, putSummary, runKey } from "./runCache.ts";
 import type { FromWorker, RunOptions, ToWorker } from "./runMessages.ts";
 
+/** A run asked for, always with the rotations it was asked with: a finished one is put away long after others have come. */
 type RunRequest = Extract<ToWorker, { type: "run" }>;
 
 /** A preview begins this long before the moment looked at: the bots have to walk to the spot [I]. */
@@ -14,7 +15,7 @@ const LEAD = 4000;
 /** And goes on this long after it, for the playback. */
 const AFTER = 2000;
 /** How long one slice plays, how often the page hears of the run and of its summary, and how long nothing is asked before a run is put away (ms). */
-const SLICE = 20, SEND = 120, SUMMARY = 1000, IDLE = 1500;
+const SLICE = 20, SEND = 120, SUMMARY = 1000, IDLE = 400;
 
 const send = (message: FromWorker): void => { postMessage(message); };
 const problem = (id: number, error: unknown): void => { console.error(error); send({ type: "error", id, message: String(error instanceof Error ? error.message : error) }); };
@@ -26,8 +27,9 @@ let breathed: (() => void) | null = null;
 channel.port1.onmessage = () => { const go = breathed; breathed = null; go?.(); };
 const breathe = (): Promise<void> => new Promise((resolve) => { breathed = resolve; channel.port2.postMessage(null); });
 
+/** The rotations the page sent last: it sends them only when they change. */
 let rotations: SimulateOptions["rotations"];
-const whole = (options: RunOptions): SimulateOptions => ({ ...options, ...(rotations ? { rotations } : {}) });
+const whole = (r: Pick<RunRequest, "options" | "rotations">): SimulateOptions => ({ ...r.options, ...(r.rotations ? { rotations: r.rotations } : {}) });
 
 let run: LiveRun | null = null;
 /** The newest request not looked at yet, the one whose preview plays, and the one the run plays. */
@@ -37,16 +39,16 @@ let preview: Preview | null = null, approach: Approach | null = null;
 let look = 0, ready = false;
 let playing = false, sentAt = 0, summaryAt = 0, began = 0;
 /** Finished runs on their way into the store: they are written when nothing is asked. */
-const left: { away: PutAway; request: RunRequest; rotations: SimulateOptions["rotations"] }[] = [];
+const left: { away: PutAway; request: RunRequest }[] = [];
 /** The run, once finished, is kept as it is before another takes its place or a change goes into it (undo finds it in the store). */
 function leave(): void {
   if (!run?.done || !request || request.version === null) return;
   const away = run.putAway();
-  if (away) left.push({ away, request, rotations });
+  if (away) left.push({ away, request });
 }
 /** The finished run of these options that is not written yet (a copy: a run goes on changing its lists). */
 function leftOf(r: RunRequest): PutAway | null {
-  const text = JSON.stringify(r.options), one = left.find((l) => l.rotations === rotations && l.request.version === r.version && JSON.stringify(l.request.options) === text);
+  const text = JSON.stringify(r.options), one = left.find((l) => l.request.rotations === r.rotations && l.request.version === r.version && JSON.stringify(l.request.options) === text);
   return one ? { ...one.away, frames: one.away.frames.slice(), events: one.away.events.slice(), kept: one.away.kept.slice() } : null;
 }
 let wake: (() => void) | null = null;
@@ -68,25 +70,27 @@ async function open(r: RunRequest): Promise<void> {
     let frames = 0, events = 0;
     const here = leftOf(r);
     if (here) {
-      run = new LiveRun(whole(r.options), here);
+      run = new LiveRun(whole(r), here);
       send({ type: "slice", id: r.id, firstFrame: 0, frames: here.frames, firstEvent: 0, events: here.events, at: run.at, summary: here.summary, done: true, ms: null });
       return;
     }
-    const away = await getRun(await runKey(r.version, r.options, rotations), (piece, rest) => {
+    const away = await getRun(await runKey(r.version, r.options, r.rotations), (piece, rest) => {
       if (waiting) return;
       send({ type: "slice", id: r.id, firstFrame: frames, frames: piece.frames, firstEvent: events, events: piece.events, at: piece.frames.at(-1)!.t, summary: rest.summary, done: false, ms: null });
       frames += piece.frames.length;
       events += piece.events.length;
     }).catch((error: unknown) => { storeTrouble(error); return null; });
     if (away) {
-      run = new LiveRun(whole(r.options), away);
       // A request that came while it was read finds the page without a part of it.
       const again = waiting !== null;
-      send({ type: "slice", id: r.id, firstFrame: again ? 0 : away.frames.length, frames: again ? away.frames : [], firstEvent: again ? 0 : away.events.length, events: again ? away.events : [], at: run.at, summary: away.summary, done: true, ms: null });
+      send({ type: "slice", id: r.id, firstFrame: again ? 0 : away.frames.length, frames: again ? away.frames : [], firstEvent: again ? 0 : away.events.length, events: again ? away.events : [], at: away.frames.at(-1)!.t, summary: away.summary, done: true, ms: null });
+      // The page has all it shows. To play on after a change the run needs its worlds, unless another fight is asked for meanwhile.
+      const all = await away.whole(() => waiting !== null && !sameFight(waiting.options, r.options)).catch((error: unknown) => { storeTrouble(error); return null; });
+      if (all) run = new LiveRun(whole(r), all);
       return;
     }
   }
-  run = new LiveRun(whole(r.options));
+  run = new LiveRun(whole(r));
   playing = true;
   report(true);
 }
@@ -116,12 +120,12 @@ async function go(r: RunRequest): Promise<void> {
   next = null;
   ready = false;
   began = performance.now();
-  if (r.version !== null && run!.differsFrom(r.options.playbook) !== Infinity) {
+  if (r.version !== null && (r.rotations !== request!.rotations || run!.differsFrom(r.options.playbook) !== Infinity)) {
     await writing;
-    if (leftOf(r) || await hasRun(await runKey(r.version, r.options, rotations)).catch((error: unknown) => { storeTrouble(error); return false; })) { playing = false; await open(r); return; }
+    if (leftOf(r) || await hasRun(await runKey(r.version, r.options, r.rotations)).catch((error: unknown) => { storeTrouble(error); return false; })) { playing = false; await open(r); return; }
   }
   leave();
-  run!.change(whole(r.options));
+  run!.change(whole(r));
   request = r;
   playing = !run!.done;
   report(true);
@@ -132,7 +136,7 @@ async function store(): Promise<void> {
   for (;;) {
     const one = left.shift();
     if (!one) return;
-    const key = await runKey(one.request.version!, one.request.options, one.rotations);
+    const key = await runKey(one.request.version!, one.request.options, one.request.rotations);
     if (!(await hasRun(key))) await putRun(key, one.request.version!, one.away);
   }
 }
@@ -169,7 +173,13 @@ async function step(): Promise<void> {
 /** The errands of the page's helpers: whole fights, one after the other. */
 async function errand(message: Extract<ToWorker, { type: "summary" | "store" }>, own: SimulateOptions["rotations"]): Promise<void> {
   const options = { ...message.options, ...(own ? { rotations: own } : {}) };
-  if (message.type === "summary") { send({ type: "summary", id: message.id, summary: simulate(options).summary }); return; }
+  if (message.type === "summary") {
+    // Whether it is known already the page has looked (runs.ts summary).
+    const { summary } = simulate(options), { version } = message;
+    send({ type: "summary", id: message.id, summary });
+    if (version !== null) await putSummary(await runKey(version, message.options, own), version, summary).catch(storeTrouble);
+    return;
+  }
   if (message.version !== null) {
     const key = await runKey(message.version, message.options, own);
     if (!(await hasRun(key))) {
@@ -190,7 +200,7 @@ addEventListener("message", (event: MessageEvent<ToWorker>) => {
     errands = errands.then(() => errand(message, own)).catch((error: unknown) => problem(message.id, error));
     return;
   }
-  if (message.type === "look") { if (message.t !== look) { look = message.t; ready = false; approach = null; } } else { waiting = message; approach = null; }
+  if (message.type === "look") { if (message.t !== look) { look = message.t; ready = false; approach = null; } } else { waiting = { ...message, ...(rotations ? { rotations } : {}) }; approach = null; }
   const go = wake;
   wake = null;
   go?.();

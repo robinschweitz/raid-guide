@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { requireWords, type Playbook } from "./src/engine/playbook.ts";
 import { heightField, type HeightFieldData } from "./src/engine/heightField.ts";
 import { rotationFile, rotationPost } from "./src/engine/rotationStore.ts";
-import { defineConfig, normalizePath, type Plugin } from "vite";
+import { RunVersions } from "./tools/run-versions.ts";
+import { defineConfig, normalizePath, transformWithEsbuild, type Plugin } from "vite";
 
 /**
  * The tactics editor's store (src/browser/PlaybookEditor.ts), dev server only: GET and POST
@@ -114,32 +114,25 @@ function grounds(): Plugin {
   };
 }
 
-/**
- * GET /__engine-version, dev server only: a hash over the code and data a run depends on, for the tactics editor's store of finished runs
- * (src/tactics/runCache.ts), in the header x-engine-version. The playbook and the rotations are in a run's own key. The folders are those the
- * engine imports from, whole: rather a run too many played again than an old one shown.
- */
-function engineVersion(): Plugin {
-  const source = resolve(import.meta.dirname, "src");
-  const folders = ["engine", "generated", "training", "locale", "tactics/runCache.ts"];
+/** GET /__run-versions, dev server only: what a run of each boss depends on, as a hash by boss (tools/run-versions.ts), for the tactics editor's store of finished runs. */
+function runVersions(): Plugin {
+  const versions = new RunVersions(resolve(import.meta.dirname, "src"), async (code, file) =>
+    (await transformWithEsbuild(code, file, { loader: "ts", minifyWhitespace: true, legalComments: "none", sourcemap: false, target: "esnext", tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } } })).code);
   return {
-    name: "wotlk-web-engine-version",
+    name: "wotlk-web-run-versions",
     configureServer(server) {
-      server.middlewares.use("/__engine-version", (_request, response) => {
-        void (async () => {
-          const files = (await Promise.all(folders.map(async (f) => (f.endsWith(".ts") ? [f] : (await readdir(resolve(source, f), { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => normalizePath(resolve(e.parentPath, e.name))))))).flat().sort();
-          const hash = createHash("sha256");
-          for (const file of files) hash.update(normalizePath(file)).update(await readFile(resolve(source, file)));
-          response.setHeader("x-engine-version", hash.digest("hex"));
-          response.end("ok");
-        })().catch((error: unknown) => { response.statusCode = 500; response.end(String(error)); });
+      server.middlewares.use("/__run-versions", (_request, response) => {
+        versions.versions().then((found) => {
+          response.setHeader("content-type", "application/json");
+          response.end(JSON.stringify(found));
+        }).catch((error: unknown) => { response.statusCode = 500; response.end(String(error)); });
       });
     },
   };
 }
 
 export default defineConfig({
-  plugins: [playbooks(), rotations(), grounds(), engineVersion()],
+  plugins: [playbooks(), rotations(), grounds(), runVersions()],
   // The simulator's workers are module workers (runs.ts).
   worker: { format: "es" },
   // The watcher leaves out the agents' worktrees (.claude/worktrees, each with its own .pb-build junction to the AzerothCore source),

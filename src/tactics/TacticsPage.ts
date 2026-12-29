@@ -842,14 +842,14 @@ export class TacticsPage implements Editor {
     this.#newChange = true;
     if (this.#history.length > 200) this.#history.shift();
   }
-  /** The plan of the run asked for last, and whether a change since #remember has not been played yet. */
+  /** The run asked for last (#asks), and whether a change since #remember has not been played yet. */
   #played = "";
   #newChange = false;
 
   /** The plan has changed: the run of it is asked for at once, or while a spot is dragged (`now` false) every DRAG_EVERY ms. */
   #changed(now = false): void {
     // Only the list's order has changed: the run stands.
-    if (now && this.#resimTimer === undefined && this.#plan() === this.#played) { this.#render(); return; }
+    if (now && this.#resimTimer === undefined && this.#asks() === this.#played) { this.#render(); return; }
     if (this.#newChange) { this.#newChange = false; if (this.#outcome) { this.#before = this.#outcome; this.#outcome = null; } }
     if (now) {
       window.clearTimeout(this.#resimTimer);
@@ -859,7 +859,8 @@ export class TacticsPage implements Editor {
     this.#render();
   }
 
-  #plan(): string { return JSON.stringify([planOf(this.#book), this.#rotations]); }
+  /** All that makes the run: the plan, the rotations, and the mode, the seed, the start and the scenes. */
+  #asks(): string { return JSON.stringify([this.#options(this.#difficulty), this.#rotations]); }
 
   #options(difficulty: World["difficulty"]): RunOptions {
     return { profile: "rising-gods", consumables: true, playbook: planOf(this.#book), seed: this.#seed, start: this.#start, difficulty, seconds: bossOf(this.#book.boss).cap, toEnd: true, ...(this.#scenes && this.#start === "pull" && hasScenes(this.#book.boss) ? { scenes: true } : {}) };
@@ -867,7 +868,7 @@ export class TacticsPage implements Editor {
 
   /** Asks for the run of the plan as it stands; it comes in parts (#arrived). */
   #simulate(): void {
-    this.#played = this.#plan();
+    this.#played = this.#asks();
     this.#runs.play(this.#options(this.#difficulty), this.#used, this.#t);
     this.#batch = null;
     this.#runError = null;

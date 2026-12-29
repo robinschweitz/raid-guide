@@ -8740,3 +8740,35 @@ Owner: "please also see to it that one can display dbm and also omne" (read as O
 ## Gaps and not verified
 
 docs/GAPS.md, "Boss timers and the threat meter".
+
+# Fights once seen open without waiting (29 Dec 2026)
+
+Owner: "when nothing is changed can we cache existing seeds? so you will have to wait no time at all".
+
+## Why he waited, though finished runs were kept already
+
+- **A switch of mode, seed or start asked for nothing:** since 2698c3e (28 Dec) the page compared only the plan with the one played last, so the old fight stayed on the screen. It now compares all that makes the run.
+- **The store stood still while a helper played ahead:** a helper looked something up and then computed a whole fight without a pause; its transaction stayed open for that long and held up every other access (24.9 s measured). Each access is now over before anything else goes on (runCache.ts `access`).
+- **Every change to the code threw away every run,** even one to the HUD. Each boss has his own version now, over the files his fight really imports, without comments and types (tools/run-versions.ts, GET /__run-versions).
+- The ten seeds were played anew each time, and a change of a rotation never looked in the store.
+
+## A wrong fight could come from the store
+
+A finished run was put away under the rotations that came after it, so the changed rotation could later show the fight of the old one. Each run now keeps the rotations it was asked with. tests/sim-worker.test.ts runs the real simulator for this; with the old behaviour it fails.
+
+## Built
+
+- The store: by size (1.5 GB) in place of 60 runs, the least recently used go first [I]; the ten seeds' summaries (3000) [I]; written 0.4 s after the end [I]; the frames are shown before the worlds for playing on are read.
+- A new name for the store: a page still open with the old one would have held it up. The old one is deleted.
+
+## Checked
+
+- Tactics editor, German, in the browser: Saurfang, Lady Deathwhisper, Marrowgar, Festergut; seeds, modes, bosses, a rotation changed and undone, reloads.
+  - Another seed or mode seen before: 0.1 to 0.8 s (played: 6 to 17 s). Another boss seen before: 0.4 to 1.3 s to the first picture. After a reload: about 3 s, nearly all of it the page itself. The ten seeds a second time: 13 ms (first: over 24 s).
+  - The same number of frames and events from the store as when played.
+- Tests: tests/run-versions.test.ts, tests/sim-worker.test.ts, tests/engine-live-run.test.ts.
+- The whole suite: 3996 pass, none fails, 3 skipped, 1 marked as open. The 36 reference runs (Marrowgar): identical.
+
+## Gaps and not verified
+
+docs/GAPS.md, where it says that finished runs are kept.

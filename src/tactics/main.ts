@@ -72,8 +72,8 @@ async function boot(params: URLSearchParams): Promise<boolean> {
   if (!kept) {
     const simulator = newSimulator();
     kept = {
-      // Only the dev server knows the engine's version (vite.config.ts); without one no finished run is kept.
-      runs: fetch("/__engine-version").then((r) => new Runs(simulator, (r.ok && r.headers.get("x-engine-version")) || null)),
+      // Only the dev server knows what a run depends on (vite.config.ts); without it no finished run is kept.
+      runs: fetch("/__run-versions").then(async (r) => new Runs(simulator, r.ok && r.headers.get("content-type") === "application/json" ? (await r.json()) as Record<string, string> : {})),
       strings: loadGlobalStrings(readBytes),
       // The classes' names for the raid setup (ChrClasses.dbc).
       tables: CharacterTables.load(locale, readBytes),

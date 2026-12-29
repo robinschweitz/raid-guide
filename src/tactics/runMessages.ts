@@ -11,7 +11,7 @@ interface Ask {
   options: RunOptions;
   /** Kept by the worker for the next requests too. */
   rotations?: SimulateOptions["rotations"];
-  /** The engine's version (vite.config.ts), for the store of finished runs (runCache.ts); null: no store. */
+  /** The version of what this boss's runs depend on (`<boss>:<hash>`, tools/run-versions.ts), for the store of finished runs (runCache.ts); null: no store. */
   version: string | null;
 }
 

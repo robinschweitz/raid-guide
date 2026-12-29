@@ -1951,7 +1951,11 @@ plays as a stand-in (raid.ts withStandIn) in runs of its own. Nothing below is t
   - A preview is not the final run: it starts from the old run's world 4 s before the moment shown, so what the change does earlier is not in it until the run has come there. Its events (timeline marks) are the
     old run's until then.
   - A change that matters from the pull on (most places) plays the whole fight again: 20 to 35 s in 25H, in the background.
-  - Finished runs are kept only with the dev server, which knows the engine's version; a built page plays each fight anew.
+  - Finished runs are kept only with the dev server, which knows what each boss's runs depend on (tools/run-versions.ts); a built page plays each fight anew.
+  - The first time a fight is seen it is played: 4 to 6 s with 10 players, 17 to 40 s with 25. Only the open boss's other modes are played ahead, not other bosses and not other seeds.
+  - A change to the engine's own code plays every boss anew, one in a boss's folder only his; a run left before its end is not kept.
+  - The store is the browser's own: another browser, or cleared site data, begins empty. What it does in a real IndexedDB was checked in the browser only (tests/sim-worker.test.ts has a stand-in).
+  - That a changed mode, seed or start asks for another fight (TacticsPage.ts #asks) has no test of its own: the page needs a DOM.
   - Opening another boss with unsaved changes loads the page anew, so that the browser asks first; that question was not tried.
 - **The rotation editor's save through the page** — not checked (never pressed; the first save reformats fire-mage.json)
   — rotationStore.ts — NR S1d.
