@@ -35,13 +35,14 @@ const players = (f: Fight) => inWorld(f.world).filter((u) => u.kind === "player"
 /** One heroic fight looked at every 100 ms: each inferno ball's stacks as it flies, and how the spread stands as the vortex goes off. */
 const balls = new Map<number, { stacks: number[]; hit: number }>();
 /** How many nuclei were after someone, and after the tank on Keleseth, at each look; and the most at once. */
-const nuclei = { all: 0, his: 0, most: 0 };
+const nuclei = { all: 0, his: 0, most: 0, stacks: 0 };
 const heroic = fought("25h", 100, 3, "rising-gods", (f) => {
   const tank = f.world.units.find((u) => f.world.run!.slotOf[u.id] === "ot")!;
   const held = inWorld(f.world).filter((u) => u.kind === "darkNucleus" && u.alive && u.target !== null);
   nuclei.all += held.length;
   nuclei.his += held.filter((u) => u.target === tank.id).length;
   nuclei.most = Math.max(nuclei.most, held.length);
+  nuclei.stacks = Math.max(nuclei.stacks, stacksOf(tank, S.nucleusResist));
   for (const u of inWorld(f.world)) if (u.kind === "infernoBall" && u.alive) {
     const b = balls.get(u.id) ?? { stacks: [], hit: 0 };
     b.stacks.push(stacksOf(u, S.infernoStacks));
@@ -51,9 +52,11 @@ const heroic = fought("25h", 100, 3, "rising-gods", (f) => {
 
 test("the Blood Orb goes round: 47 s after the pull on Rising Gods, 45 s in AzerothCore, then every 46 s, and the life goes with it", () => {
   const orbs = (f: Fight) => eventsOf(f.world.events, "aura").filter((e) => [S.invocationKeleseth, S.invocationTaldaram, S.invocationValanar].includes(e.spell as never)).map((e) => at(f, e.t)).filter((t) => t > 1);
-  const rg = [...new Set(orbs(heroic).map((t) => Math.round(t)))];
+  const rg = [...new Set(orbs(heroic))];
   assert.equal(RISING_GODS.invocation, 47000);
-  assert.deepEqual(rg.slice(0, 2), [47, 93]);
+  assert.equal(Math.round(rg[0]!), 47);
+  // Every 46 s, and up to a cast later: he does not begin it during another one.
+  assert.ok(rg[1]! - rg[0]! >= 46 && rg[1]! - rg[0]! < 48, `${rg[1]! - rg[0]!} s to the next`);
   assert.equal(Math.round(orbs(fought("10n", 46.5, 3, "azerothcore"))[0]!), 45);
   const focus = bossUnit(heroic.world)!;
   for (const k of ["boss", "keleseth", "taldaram"]) if (kind(heroic, k) !== focus) assert.equal(kind(heroic, k).hp, 1, `${k} without the orb`);
@@ -83,10 +86,9 @@ test("a Dark Nucleus goes for nobody by itself, turns to whoever hits it, and ta
 });
 
 test("the tank on Keleseth draws the nuclei from afar and keeps them: most are his, and most of his fight he stands", () => {
-  const ot = inWorld(heroic.world).find((u) => heroic.world.run!.slotOf[u.id] === "ot")!;
   assert.ok(nuclei.most >= 3, `at most ${nuclei.most} nuclei`);
   assert.ok(nuclei.his / nuclei.all > 0.7, `${nuclei.his} of ${nuclei.all} looks`);
-  assert.ok(stacksOf(ot, S.nucleusResist) >= 2);
+  assert.ok(nuclei.stacks >= 3, `at most ${nuclei.stacks} on him`);
 });
 
 test("the Ball of Inferno Flame burns one player at a time on Rising Gods, everyone near in AzerothCore, and comes in nearly spent", () => {

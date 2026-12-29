@@ -191,7 +191,7 @@ const walkPace = (unit: Unit): number => {
   for (const a of unit.auras) {
     if (a.since === undefined) continue;
     for (const e of recordOf(a.spell)?.effects ?? []) {
-      if (!AURA_EFFECTS.has(e.effect) && !dynamicHeld(a, e)) continue;
+      if (!speedHeld(a, e)) continue;
       if (e.aura === MOD_DECREASE_SPEED) slow = Math.min(slow, heldAmount(a, e));
       else if (e.aura === MOD_MINIMUM_SPEED) floor = Math.max(floor, heldAmount(a, e));
     }
@@ -349,7 +349,7 @@ export const pace = (unit: Unit): number => {
   for (const a of unit.auras) {
     if (a.since === undefined) continue;
     for (const e of recordOf(a.spell)?.effects ?? []) {
-      if (!AURA_EFFECTS.has(e.effect) && !dynamicHeld(a, e)) continue;
+      if (!speedHeld(a, e)) continue;
       if (e.aura === MOD_DECREASE_SPEED) runner = Math.min(runner, heldAmount(a, e));
       else if (e.aura === MOD_INCREASE_SPEED) fast = Math.max(fast, heldAmount(a, e));
       else if (e.aura === MOD_MINIMUM_SPEED) floor = Math.max(floor, heldAmount(a, e));
@@ -364,6 +364,13 @@ export const pace = (unit: Unit): number => {
  * aura effect of its type (GetMaxNegativeAuraModifier U l.11092–11095).
  */
 const dynamicHeld = (a: Aura, e: { i: number; effect: number }): boolean => a.dynamic === true && e.effect === 27 && a.effects !== undefined && ((a.effects >> e.i) & 1) === 1;
+/**
+ * Whether a unit holds this effect of an aura on it: an effect its holder is immune to is not in the application's mask (Aura.effects;
+ * Unit::GetMaxNegativeAuraModifier goes over the applied ones only). Mind Flay's slow (MECHANIC_SNARE) stays off every boss whose
+ * creature_immunities hold the snare, while its damage lands.
+ */
+const speedHeld = (a: Aura, e: { i: number; effect: number }): boolean =>
+  (AURA_EFFECTS.has(e.effect) && (a.effects === undefined || ((a.effects >> e.i) & 1) === 1)) || dynamicHeld(a, e);
 /** SPELL_AURA_MOD_INCREASE_SPEED, SPELL_AURA_MOD_DECREASE_SPEED (SAD), SPELL_AURA_MOD_MINIMUM_SPEED (SAD l.368). */
 const MOD_INCREASE_SPEED = 31, MOD_DECREASE_SPEED = 33, MOD_MINIMUM_SPEED = 305;
 /** The sheet's largest positive MOD_MINIMUM_SPEED amount (0 without one), by sheet (a sheet never changes; a new one replaces it). */

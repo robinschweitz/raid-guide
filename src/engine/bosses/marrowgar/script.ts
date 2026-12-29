@@ -91,6 +91,10 @@ const S = MARROWGAR.spells;
  *   tanks or more the farthest one left out) [Fable, 13 Dec 2026]): 10N 127.2 (the tanks' medians 118.5–135.8; 31 swings, 6 tanks), 25N
  *   203.6 (194.4–208.0; 24, 4); 10H 214.0 (175.0–222.8; 17, 3) and 25H 351.1 (316.6–364.5; 44, 6) keep AzerothCore's 177.82 and
  *   352, which lie inside.
+ * - stormTargets: he charges the farthest player, with 25 as with 10 (AzerothCore: with 25 a random one of the two farthest). A tick of the storm
+ *   falls with the distance, so the logs show whom he stands at: in 21 storms with 25 players the first charge went to a lone player far away (often
+ *   a hunter) in all but one, and later he only passed the stack (one tick) and never stayed in it, where the second farthest would have been every
+ *   other time in a raid with one bait a side [I, 29 Dec 2026; the owner sees the same in the game].
  * - coldflame25h: a 25H tick most often 12589 (138 of 448), 25N's most often 7760 = 8000 × 0.97 and 10H's 9000 = its base:
  *   12589 / 0.97 ≈ 13000, where Spell.dbc 70825 has 11000 (no taken modifier lifts 11000 to 12589 in so many ticks).
  */
@@ -98,6 +102,7 @@ export const RISING_GODS = {
   firstSpikes: 15000,
   storm: { "10n": 20000, "25n": 20000, "10h": 30000, "25h": 30000 },
   damageModifier: { "10n": 127.2, "25n": 203.6 } as Partial<Record<World["difficulty"], number>>,
+  stormTargets: 1,
   coldflame25h: 13000,
 } as const;
 
@@ -212,8 +217,8 @@ function stormTarget(world: World, boss: Unit): Unit | null {
   const candidates = players(world)
     .filter((p) => dist(p.pos, boss.pos) <= 175 && p.pos.x <= MARROWGAR.gateX && p.id !== boss.target && !isUnattackable(p))
     .sort((a, b) => dist(b.pos, boss.pos) - dist(a.pos, boss.pos) || a.id - b.id);
-  // SelectTargetList(…, Is25ManRaid() ? 2 : 1, MaxDistance) and a random one of them (l.221–225).
-  const top = candidates.slice(0, is25(world) ? 2 : 1);
+  // SelectTargetList(…, Is25ManRaid() ? 2 : 1, MaxDistance) and a random one of them (l.221–225); Rising Gods: RISING_GODS.stormTargets.
+  const top = candidates.slice(0, world.profile === "rising-gods" ? RISING_GODS.stormTargets : is25(world) ? 2 : 1);
   if (top.length) return top.length === 1 ? top[0]! : top[Math.floor(next(world.rng) * top.length)]!;
   const fallback = victimId === null ? null : world.units[victimId]!;
   return fallback && fallback.pos.x <= MARROWGAR.gateX ? fallback : null;

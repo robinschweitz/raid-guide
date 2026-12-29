@@ -124,3 +124,46 @@ test("the engine: a plain swing rolls (177.074 … 265.611 + 805/14) × DamageMo
     assert.ok(new Set(hits).size > 1);
   }
 });
+
+/** Each storm of a fixture as its ticks: how much the raid's middle player takes, over what he takes in most of the storm (near him it is more). */
+function stackAt(events: readonly Row[]): number[][] {
+  const taken = (e: Row): number | null => {
+    const v = e[5].split(",");
+    if (e[1] === "SPELL_MISSED") return v[1] === "ABSORB" ? Number(v[2]) : null;
+    return Number(v[1]) + Number(v[4]) + Number(v[5]) + Number(v[6]);
+  };
+  const storms: Row[][] = [];
+  let last = -Infinity;
+  for (const e of events.filter((x) => [69075, 70834, 70835, 70836].includes(x[4]))) { if (e[0] - last > 12000) storms.push([]); storms.at(-1)!.push(e); last = e[0]; }
+  const middle = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1] ?? 0;
+  return storms.map((storm) => {
+    const ticks: Map<string, number>[] = [], own = new Map<string, number[]>();
+    for (const e of storm) {
+      const amount = taken(e), i = Math.round((e[0] - storm[0]![0]) / 2000);
+      if (!amount) continue;
+      (ticks[i] ??= new Map()).set(e[3], amount);
+      own.set(e[3], [...(own.get(e[3]) ?? []), amount]);
+    }
+    const usual = new Map([...own].filter(([, xs]) => xs.length > 3).map(([p, xs]) => [p, middle([...xs])]));
+    return Array.from(ticks, (tick) => middle([...(tick ?? [])].filter(([p]) => usual.has(p)).map(([p, a]) => a / usual.get(p)!)));
+  }).filter((ticks) => ticks.length > 5 && ticks[0]! > 0);
+}
+
+test("the logs: 2 s into a storm with 25 players he is away from the stack, and he does not stay in it later", () => {
+  const storms = readdirSync(DIR).filter((f) => /^25[NH].*json$/.test(f)).flatMap((f) => stackAt((JSON.parse(readFileSync(`${DIR}/${f}`, "utf8")) as Fixture).events));
+  assert.ok(storms.length >= 20, `${storms.length} storms`);
+  const into = storms.filter((t) => t[1]! >= 1.4).length, stays = storms.filter((t) => t.some((x, i) => i > 0 && x >= 1.35 && (t[i + 1] ?? 0) >= 1.35)).length;
+  assert.ok(into <= 1 && stays <= 1, `${into} first charges into the stack, ${stays} storms with a stay in it, of ${storms.length}`);
+});
+
+test("the engine: with 25 players the storm's first charge goes to the farthest one on rising-gods, on azerothcore to one of the two farthest", () => {
+  const first = (profile: World["profile"], seed: number) => {
+    const { w } = room("25n", profile, seed, "storm");
+    run(w, 12000, marrowgarSystems);
+    const charge = eventsOf(w.events, "move").find((e) => e.speed === 25)!;
+    return w.units[charge.target!]!.name;
+  };
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  assert.deepEqual([...new Set(seeds.map((s) => first("rising-gods", s)))], ["Far"]);
+  assert.deepEqual([...new Set(seeds.map((s) => first("azerothcore", s)))].sort(), ["Far", "Tank"]);
+});

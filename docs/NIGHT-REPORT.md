@@ -8772,3 +8772,34 @@ A finished run was put away under the rotations that came after it, so the chang
 ## Gaps and not verified
 
 docs/GAPS.md, where it says that finished runs are kept.
+
+# Marrowgar's storm: his pace and his first charge (29 Dec 2026)
+
+Owner: "the bone storm feels too slow, Marrowgar moves rather slowly. Besides, in 25N the first charge somehow does not go to the off tank, who stands farthest away".
+
+## Why
+
+- **Every boss was slowed though immune:** movement.ts `pace` read an aura's effects from the spell alone and not which of them its holder really has (Aura.effects). Mind Flay's slow of 50 % so held on bosses immune to it (creature_immunities 286 and the like: MECHANIC_SNARE), in about half of all moments of a fight with a shadow priest. Marrowgar's charges ran at 12.5 in place of 25 yd/s.
+- **The first charge** went to a random one of the two farthest with 25 players, as in AzerothCore (boss_lord_marrowgar.cpp l.221-225). Rising Gods' logs say otherwise: a storm tick falls with the distance, so they show whom he stands at. In 21 storms with 25 players the first charge went into the stack once, later he only passed it.
+
+## Built
+
+- `pace` and the walk's pace count only the effects a unit holds. What may be slowed (ghouls, Blood Beasts, cultists) still is.
+- Rising Gods' profile: he charges the farthest player in every mode (RISING_GODS.stormTargets) [I]. AzerothCore's profile keeps its rule.
+- No playbook was edited.
+
+## Checked
+
+- Nine fights before, nine after: with 25 players the first charge goes to the bait spot every time (25N the off tank, 25H the first bait), 68 yd take 3 s (before: up to 4.75 s). The rhythm stays: a charge every 5 s, four in a storm of 20 s.
+- The four charges in the logs (the owner asked, then agreed): each arrival lights Coldflame, and new Coldflame hits gather at about 2.3, 8.2, 13.2 and 18.2 s of a storm; here he arrives at 1.6, 7.8, 12.8 and 17.9 s. In 13 of 14 storms of 10N and 25N someone is hit around 18.2 s, after the fourth.
+- Tactics editor, 25N, from the storm on: the first charge on the off tank.
+- Wins: the comparison with the old state was cut off. With the new one 63 fights ran (one or two a boss and mode): every normal fight but one of the Lich King's (10N) was won, and the heroic losses are among the fights known as not reliable (Putricide 25H, Valithria, Sindragosa, the Lich King, Halion).
+- Tests: tests/engine-boss-pace.test.ts, tests/engine-marrowgar-rising-gods.test.ts.
+- The whole suite: 3998 pass, 3 failed: the reference runs (below) and two of the council's whose expectations hung on one seed's chance (the second orb after 47.2 s in place of 46.0; the nuclei's stacks at the last look); they now ask for what holds in every fight.
+- Reference runs: 12 of 36 changed, all with 25 players. With the old choice of two put back and the pace kept all 36 are identical (no shadow priest is in them), so the target is the only cause. Written anew.
+
+## Gaps and not verified
+
+- Whom he charges is read from damage, not from places; that he takes the farthest of all is the simplest rule that fits [I].
+- No AzerothCore reference run for the pace.
+- The win rates against the old state on the same seeds.
